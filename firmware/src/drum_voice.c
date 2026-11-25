@@ -79,6 +79,13 @@ enum {
 #define DV_NKIT 8                                        /* (1.5.6, #216: DEEP TIGHT PERC after 77) */
 #define DV_KITOF(t) ((uint32_t)(t) >> 4)
 #define DV_KTYPE(kit, lane) ((uint8_t)(((kit) << 4) | (lane)))
+/* FM-1 SK: a lane of the SK-ONE kit (KIT SK-ONE, eng_drum.c): 0xF0 + the lane; it plays an SK voice (sk_voice.c),
+ * the drum the lane holds in SK-ONE (DV_SK_DRUM: KICK SNARE, HI TOM on CLAP, the hats, LOW TOM on TOM, CLAVE on RIM,
+ * the cymbal on BELL) */
+#define DV_SKTYPE(lane) ((uint8_t)(0xF0u | (lane)))
+#define DV_IS_SK(t) (((uint32_t)(t) & 0xF8u) == 0xF0u)
+static const uint8_t DV_SK_DRUM[8] = {0, 1, 6, 2, 3, 5, 7, 4};
+#include "sk_voice.c"
 
 typedef struct {
     uint8_t type;                                        /* DVT_*, or a model kit's (DV_KTYPE) */
@@ -103,12 +110,17 @@ typedef struct {                                         /* coefficients (dv_set
 
 typedef struct {
     uint8_t type, trig, choke, live;
-    uint16_t n, cnt;                                     /* counters: samples, teeth / hold blocks */
-    uint32_t ph[3];
-    uint32_t e[3];                                       /* fast envelopes, Q16 */
-    int32_t q[2];                                        /* slow envelopes, Q30 */
-    int32_t s[5];                                        /* filter states */
-    int32_t rng;
+    union {
+        struct {
+            uint16_t n, cnt;                             /* counters: samples, teeth / hold blocks */
+            uint32_t ph[3];
+            uint32_t e[3];                               /* fast envelopes, Q16 */
+            int32_t q[2];                                /* slow envelopes, Q30 */
+            int32_t s[5];                                /* filter states */
+            int32_t rng;
+        };
+        sk_voice_t sk;                                   /* FM-1 SK: an SK voice's state (DV_IS_SK) */
+    };
 } dv_voice_t;
 
 typedef struct {                                         /* the metal source: 6 square waves */
@@ -640,9 +652,22 @@ static void dv_setup_kit(dv_coef_t *c, const dv_param_t *p)
     }
 }
 
-static void dv_setup(dv_coef_t *c, const dv_param_t *p)
+/* FM-1 SK: an SK lane only takes LEVEL and the accent (LEVEL 100: the drum at its level in the kit) */
+static __attribute__((noinline)) void dv_setup_sk(dv_coef_t *c, const dv_param_t *p)
 {
-    if (DV_KITOF(p->type) - 1u < DV_NKIT)
+    uint32_t i;
+    for (i = 0; i < sizeof *c / 4u; i++)
+        ((uint32_t *)c)[i] = 0;
+    c->type = p->type;
+    c->out = (int32_t)(5202u * (uint32_t)p->level / 127u);
+    c->out += (c->out * (int32_t)p->accent * 75) >> 14;
+}
+
+static __attribute__((noinline)) void dv_setup(dv_coef_t *c, const dv_param_t *p)   /* (FM-1 SK: out of line, as the runs; a parameter change only) */
+{
+    if (DV_IS_SK(p->type))
+        dv_setup_sk(c, p);
+    else if (DV_KITOF(p->type) - 1u < DV_NKIT)
         dv_setup_kit(c, p);
     else
         dv_setup_own(c, p);
@@ -907,6 +932,10 @@ static void dv_strike(const dv_coef_t *c, dv_voice_t *v)
 {
     dv_init(v, c->type);
     v->live = 1;
+    if (DV_IS_SK(c->type)) {                             /* FM-1 SK */
+        sk_strike(&v->sk, DV_SK_DRUM[c->type & 7u]);
+        return;
+    }
     v->rng = DV_SEED + c->type;
     v->e[0] = v->e[1] = v->e[2] = 65536u;
     v->q[0] = 1 << 30;
@@ -943,7 +972,7 @@ static __attribute__((noinline)) void dv_out(const dv_coef_t *c, int32_t *y, uin
 }
 
 /* one block of the voice into y (Q15 at its level); metal: the metal source's block, or 0 */
-static void dv_run(const dv_coef_t *c, dv_voice_t *v, const int32_t *metal, int32_t *y, uint32_t n)
+static __attribute__((noinline)) void dv_run(const dv_coef_t *c, dv_voice_t *v, const int32_t *metal, int32_t *y, uint32_t n)
 {
     uint32_t i;
     if (v->trig)
@@ -952,6 +981,12 @@ static void dv_run(const dv_coef_t *c, dv_voice_t *v, const int32_t *metal, int3
         for (i = 0; i < n; i++)
             y[i] = 0;
         v->live = 0;
+        return;
+    }
+    if (DV_IS_SK(c->type)) {                             /* FM-1 SK */
+        sk_run(&v->sk, y, n);
+        v->live = v->sk.live;
+        dv_out(c, y, n);
         return;
     }
     if (dv_uses_metal(c->type) && c->span[1]) {          /* a model kit's metal: the source and white noise */
@@ -994,6 +1029,8 @@ static void dv_run(const dv_coef_t *c, dv_voice_t *v, const int32_t *metal, int3
 /* the run a type plays through (DVT_*): itself, or its model kit's lane's */
 static uint32_t dv_run_type(uint32_t type)
 {
+    if (DV_IS_SK(type))                                  /* FM-1 SK */
+        return type;
     return DV_KITOF(type) - 1u < DV_NKIT ? DV_KIT[DV_KITOF(type) - 1u][type & 7u].run : type < DVT_COUNT ? type : 0u;
 }
 

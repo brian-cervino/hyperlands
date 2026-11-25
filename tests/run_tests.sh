@@ -486,6 +486,12 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/drum_test" tests/drum_test.c -lm
     mkdir -p build/drum_demo
     run "DRUM: voice targets, controls, no clipping, retrigger, hat choke, the kick on a small speaker, keys, 8 lanes, cost, demos" "$OUT/drum_test" build/drum_demo
+    # FM-1 SK: the SK-ONE kit's voices (src/sk_voice.c) against the prototype's sound (tools/sk_ref.py)
+    $CC -O2 -w $HALI -Ibuild/gen -o "$OUT/sk_test" tests/sk_test.c -lm
+    mkdir -p build/sk_ref
+    run "SK-ONE: the prototype's reference (tools/sk_ref.py, checked against its checksums)" python3 tools/sk_ref.py build/sk_ref
+    run "SK-ONE: the 8 SK voices: no clipping, their length, retrigger, cost" "$OUT/sk_test" build/sk_ref
+    run "SK-ONE: each drum against the prototype (level, bands, envelope)" python3 tools/sk_compare.py build/sk_ref
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm
     mkdir -p build/noise_demo
     run "NOISE: colour slopes, key-tracked filter and clock, META period, DC, clipping, retrigger, cost, demos" "$OUT/noise_test" build/noise_demo

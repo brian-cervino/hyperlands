@@ -83,9 +83,17 @@ enum {
  * the drum the lane holds in SK-ONE (DV_SK_DRUM: KICK SNARE, HI TOM on CLAP, the hats, LOW TOM on TOM, CLAVE on RIM,
  * the cymbal on BELL) */
 #define DV_SKTYPE(lane) ((uint8_t)(0xF0u | (lane)))
-#define DV_IS_SK(t) (((uint32_t)(t) & 0xF8u) == 0xF0u)
+#define DV_IS_SK(t) (((uint32_t)(t) & 0xF0u) == 0xF0u)  /* (0xF8 + the lane: SK-ONE CRUNCH) */
 static const uint8_t DV_SK_DRUM[8] = {0, 1, 6, 2, 3, 5, 7, 4};
 #include "sk_voice.c"
+/* FM-1 SK: a lane of a kit of kv_voice.c (KIT ANALOG 80 .. COLD MACHINE): 0x90 + 8 x the kit + the lane; the kit's drums
+ * on the lanes by role (DV_KV_DRUM: KICK SNARE, its 8th drum (clap, claves) on CLAP, the hats, LOW TOM on TOM, HI TOM on
+ * RIM, the cymbal on BELL) */
+#define DV_KVTYPE(kit, lane) ((uint8_t)(0x90u + 8u * (kit) + (lane)))
+#define DV_IS_KV(t) ((uint32_t)(t) - 0x90u < 8u * KV_NKIT)
+static const uint8_t DV_KV_DRUM[8] = {0, 1, 7, 2, 3, 5, 6, 4};
+#include "kv_voice.c"
+static int16_t *dv_room;                                 /* the part's room line for kv_run (drum_render sets it) */
 
 typedef struct {
     uint8_t type;                                        /* DVT_*, or a model kit's (DV_KTYPE) */
@@ -120,6 +128,7 @@ typedef struct {
             int32_t rng;
         };
         sk_voice_t sk;                                   /* FM-1 SK: an SK voice's state (DV_IS_SK) */
+        kv_voice_t kv;                                   /* FM-1 SK: a kit voice's (DV_IS_KV) */
     };
 } dv_voice_t;
 
@@ -652,20 +661,24 @@ static void dv_setup_kit(dv_coef_t *c, const dv_param_t *p)
     }
 }
 
-/* FM-1 SK: an SK lane only takes LEVEL and the accent (LEVEL 100: the drum at its level in the kit) */
+/* FM-1 SK: an SK lane takes LEVEL and the accent (LEVEL 100: the drum at its level in the kit), TUNE (inc[0]: the pitch,
+ * Q16, 2^(tune / 192)) and DECAY (inc[1]: the envelopes' rate, Q16, x2 faster at 0 .. x2 slower at 127, as designed at
+ * 64) */
 static __attribute__((noinline)) void dv_setup_sk(dv_coef_t *c, const dv_param_t *p)
 {
     uint32_t i;
     for (i = 0; i < sizeof *c / 4u; i++)
         ((uint32_t *)c)[i] = 0;
     c->type = p->type;
+    c->inc[0] = dv_exp2((uint32_t)clamp(p->tune * 4096 / 192 + 4 * 4096, 0, 8 * 4096)) >> 4;   /* +-4 octaves at most */
+    c->inc[1] = dv_exp2((uint32_t)((64 - (int32_t)p->decay) * 64 + 4 * 4096)) >> 4;
     c->out = (int32_t)(5202u * (uint32_t)p->level / 127u);
     c->out += (c->out * (int32_t)p->accent * 75) >> 14;
 }
 
 static __attribute__((noinline)) void dv_setup(dv_coef_t *c, const dv_param_t *p)   /* (FM-1 SK: out of line, as the runs; a parameter change only) */
 {
-    if (DV_IS_SK(p->type))
+    if (DV_IS_SK(p->type) || DV_IS_KV(p->type))
         dv_setup_sk(c, p);
     else if (DV_KITOF(p->type) - 1u < DV_NKIT)
         dv_setup_kit(c, p);
@@ -933,7 +946,11 @@ static void dv_strike(const dv_coef_t *c, dv_voice_t *v)
     dv_init(v, c->type);
     v->live = 1;
     if (DV_IS_SK(c->type)) {                             /* FM-1 SK */
-        sk_strike(&v->sk, DV_SK_DRUM[c->type & 7u]);
+        sk_strike(&v->sk, DV_SK_DRUM[c->type & 7u], c->type & 8u);
+        return;
+    }
+    if (DV_IS_KV(c->type)) {
+        kv_strike(&v->kv, (c->type - 0x90u) >> 3, DV_KV_DRUM[c->type & 7u], c->inc[1]);
         return;
     }
     v->rng = DV_SEED + c->type;
@@ -984,8 +1001,14 @@ static __attribute__((noinline)) void dv_run(const dv_coef_t *c, dv_voice_t *v, 
         return;
     }
     if (DV_IS_SK(c->type)) {                             /* FM-1 SK */
-        sk_run(&v->sk, y, n);
+        sk_run(&v->sk, y, n, c->inc[0], c->inc[1]);
         v->live = v->sk.live;
+        dv_out(c, y, n);
+        return;
+    }
+    if (DV_IS_KV(c->type)) {
+        kv_run(&v->kv, y, n, c->inc[0], dv_room);
+        v->live = v->kv.live;
         dv_out(c, y, n);
         return;
     }
@@ -1029,7 +1052,7 @@ static __attribute__((noinline)) void dv_run(const dv_coef_t *c, dv_voice_t *v, 
 /* the run a type plays through (DVT_*): itself, or its model kit's lane's */
 static uint32_t dv_run_type(uint32_t type)
 {
-    if (DV_IS_SK(type))                                  /* FM-1 SK */
+    if (DV_IS_SK(type) || DV_IS_KV(type))                /* FM-1 SK */
         return type;
     return DV_KITOF(type) - 1u < DV_NKIT ? DV_KIT[DV_KITOF(type) - 1u][type & 7u].run : type < DVT_COUNT ? type : 0u;
 }

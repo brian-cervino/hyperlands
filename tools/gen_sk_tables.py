@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sk_ref  # noqa: E402
 
 SR, CTL, TABN = 44100, 32, 1024
-HEADROOM = 0.5                      # the kit's loudest drum (LOW TOM, .96) at -6.7 dBFS
+HEADROOM = 0.7071                   # the kit's loudest drum (LOW TOM, .96) at -3.4 dBFS (Nov 25: +3 dB, the drums sat under Felucca's synths)
 Q14 = 16384.0
 
 # (the recipe, as kits.js: lengths and envelopes in ms, envelope points [ms, dB])

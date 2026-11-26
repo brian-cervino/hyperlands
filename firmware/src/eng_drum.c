@@ -39,11 +39,12 @@
 /* 1.5.6 (Discussion #216): DEEP TIGHT PERC (9..11), kits put together from the five's pieces (drum_voice.c DV_KIT),
  * appended. Firmware before 1.5.6 clamps 9..11 to 8 (77) when it loads them (param_fit) */
 enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP, DK_TIGHT, DK_PERC, DK_SK1,
-       DK_COUNT };   /* (stored values; FM-1 SK: SK-ONE appended) */
+       DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD,
+       DK_COUNT };   /* (stored values; FM-1 SK: SK-ONE, SK-ONE CRUNCH and the prototype's kits appended) */
 /* the kit a stored KIT value plays: HAND CYM H+CYM (retired after 1.0.4) -> 66 (a conga on TOM), 10 (a cymbal on
  * BELL), 77 (claves on RIM, a cymbal on BELL) */
 static const uint8_t DK_PLAYS[DK_COUNT] = {DK_STD, DK_66, DK_10, DK_77, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP,
-                                           DK_TIGHT, DK_PERC, DK_SK1};
+                                           DK_TIGHT, DK_PERC, DK_SK1, DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD};
 static uint32_t drum_kit_plays(int32_t v) { return DK_PLAYS[clamp(v, 0, DK_COUNT - 1)]; }
 /* the model kits' pieces where a lane plays another than its own (the lane's name): 1 TOM -> CONGA, 2 RIM -> CLAVE,
  * 4 BELL -> CYM */
@@ -63,7 +64,8 @@ typedef struct {
     uint8_t pad;
 } drum_lane_t;
 
-ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE);
+ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE + KV_ROOMN * sizeof(int16_t));   /* (FM-1 SK: the room line after the
+                                                          * lanes, kv_voice.c) */
 /* 1.4.1: each part's lanes muted (bit l: lane l), the EDIT layer's black keys 1..8 (ui_layer.c EQA_DRUM): a channel
  * mute. The lane plays on as always (hits, keys, MIDI: its voice, the CPU, the choke) and drum_render drops its output,
  * so unmuted it sounds as if it never was. Performance state: not saved, not recorded, no undo; a sound load into the
@@ -72,7 +74,7 @@ static uint8_t drum_mute[NPART];
 
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC",
-                                         "SK-ONE"};
+                                         "SK-ONE", "CRUNCH", "ANALOG", "RHYTHM", "ELECTRO", "NEON", "COLD"};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
 /* General MIDI notes 35..81 -> the drum (DVT_*; DVT_PUNCH: the kick KICK picks) and semitones from its
@@ -94,8 +96,10 @@ static uint32_t drum_gm(const int16_t *p, uint32_t note, int32_t *st)
     uint32_t n = note >= 35u && note <= 81u ? note : 36u + (note + 120u - 36u) % 12u, t = (uint32_t)DRUM_GM[n - 35u][0];
     uint32_t kit = drum_kit_plays(p[P_E0]);           /* STD, the model kits */
     *st = DRUM_GM[n - 35u][1];
-    if (kit == DK_SK1)                                   /* FM-1 SK: SK-ONE's own drum on the note's lane */
-        return DV_SKTYPE(DV_TYPE_LANE[t]);
+    if (kit == DK_SK1 || kit == DK_SK1C)                 /* FM-1 SK: SK-ONE's own drum on the note's lane */
+        return (uint32_t)DV_SKTYPE(DV_TYPE_LANE[t]) | (kit == DK_SK1C ? 8u : 0u);
+    if (kit >= DK_A80)                                   /* .. the prototype's kits' */
+        return DV_KVTYPE(kit - DK_A80, DV_TYPE_LANE[t]);
     if (kit >= DK_80)
         return DV_KTYPE(kit - DK_80 + 1u, DV_TYPE_LANE[t]);
     return t == DVT_PUNCH && p[P_E6] > 0 ? DVT_ROUND : t;
@@ -128,8 +132,10 @@ static const char *drum_lane_name(const track_t *t, uint32_t l)
     static const char *const SK[NLANE] = {"KICK", "SNARE", "HITOM", "HATCL", "HATOP", "LOTOM", "CLAVE", "CYM"};
     uint32_t kit = drum_swaps(t);
     l &= NLANE - 1u;
-    if (drum_kit_plays(t->p[P_E0]) == DK_SK1)            /* FM-1 SK */
+    if (drum_kit_plays(t->p[P_E0]) == DK_SK1 || drum_kit_plays(t->p[P_E0]) == DK_SK1C)   /* FM-1 SK */
         return SK[l];
+    if (drum_kit_plays(t->p[P_E0]) >= DK_A80)
+        return KV_NAME[drum_kit_plays(t->p[P_E0]) - DK_A80][DV_KV_DRUM[l]];
     if (l == DV_TOM && (kit & 1u))
         return "CONGA";
     if (l == DV_RIM && (kit & 2u))
@@ -143,8 +149,10 @@ static const char *drum_lane_abbr(const track_t *t, uint32_t l)
     static const char *const SK[NLANE] = {"BD", "SD", "HT", "CH", "OH", "LT", "CL", "CY"};
     uint32_t kit = drum_swaps(t);
     l &= NLANE - 1u;
-    if (drum_kit_plays(t->p[P_E0]) == DK_SK1)            /* FM-1 SK */
+    if (drum_kit_plays(t->p[P_E0]) == DK_SK1 || drum_kit_plays(t->p[P_E0]) == DK_SK1C)   /* FM-1 SK */
         return SK[l];
+    if (drum_kit_plays(t->p[P_E0]) >= DK_A80)
+        return KV_ABBR[drum_kit_plays(t->p[P_E0]) - DK_A80][DV_KV_DRUM[l]];
     if (l == DV_TOM && (kit & 1u))
         return "CG";
     if (l == DV_RIM && (kit & 2u))
@@ -303,6 +311,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     }
     if (dv_uses_metal(L->c.type) && (L->v.live || L->v.trig))
         dv_metal_run(&L->mb, mb, n);
+    dv_room = (int16_t *)(drum_kit_of(t) + DV_NLANE);    /* FM-1 SK: the part's room line (kv_voice.c) */
     dv_run(&L->c, &L->v, mb, y, n);
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> ((uint32_t)v->s[0] & (DV_NLANE - 1u))) & 1u)
         return;                                          /* (a muted lane rings on unheard) */
@@ -318,10 +327,22 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     }
 }
 
+/* FM-1 SK: on SK-ONE the black keys 1..8 play its 8 drums in the kit's order (KICK SNARE CL HAT OP HAT CYMBAL LOW TOM
+ * HI TOM CLAVE), as the prototype: each the note of the lane that holds it (DRUM_LANE_NOTE, DV_SK_DRUM) */
+static const uint8_t SK_BLACK_NOTE[8] = {36, 38, 42, 46, 56, 45, 39, 37};
+static const uint8_t KV_BLACK_NOTE[8] = {36, 38, 42, 46, 56, 45, 37, 39};   /* (the prototype's kits: HI TOM on RIM) */
 /* the GM drum map, the first C (key 7) is the kick (C2, 36) */
 static int32_t drum_keys(const track_t *t, uint32_t k)
 {
-    (void)t;
+    static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0};   /* from F (key 0, note 53): F# G# A# C# D# */
+    uint32_t kit = drum_kit_plays(t->p[P_E0]);
+    if (kit >= DK_SK1 && k < 27u && BLACK[k % 12u]) {
+        uint32_t j, b = 0;
+        for (j = 0; j < k; j++)
+            b += BLACK[j % 12u];
+        if (b < 8u)
+            return kit >= DK_A80 ? KV_BLACK_NOTE[b] : SK_BLACK_NOTE[b];
+    }
     return clamp(29 + 12 * song.octave + (int32_t)k, 0, 127);
 }
 
@@ -332,8 +353,15 @@ static const preset_t DRUM_PRESETS[] = {
     {"DEEP KIT", {DK_DEEP, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 28), PAT(12)},
     {"TIGHT KIT", {DK_TIGHT, 64, 64, 56, 64, 100, 0, 16}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 8), PAT(12)},
     {"PERC KIT", {DK_PERC, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 24), PAT(12)},
-    /* FM-1 SK: SK-ONE, the SK-1's drums from their recipe (sk_voice.c); TUNE TONE DECY SNAP KICK do not apply yet */
+    /* FM-1 SK: SK-ONE, the SK-1's drums from their recipe (sk_voice.c); TUNE and DECY apply, TONE SNAP KICK not yet */
     {"SK-ONE KIT", {DK_SK1, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    /* FM-1 SK: SK-ONE through the SK-1's sampler (9.4 kHz, 8 bits), and the prototype's kits (kv_voice.c) */
+    {"SK CRUNCH", {DK_SK1C, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"ANALOG 80", {DK_A80, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"RHYTHM 78", {DK_R78, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"ELECTRO 09", {DK_E09, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"NEON 84", {DK_N84, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"COLD MACHINE", {DK_COLD, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
 };
 
 static const engine_t ENG_DRUM = {

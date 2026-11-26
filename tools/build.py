@@ -108,7 +108,8 @@ def generate():
             [tools / "gen_fm6_patches.py", GEN / "felucca_fm6.h"],
             [tools / "gen_samples.py", GEN / "felucca_samples.h"],
             [tools / "gen_adpcm.py", GEN / "felucca_adpcm.h"],
-            [tools / "gen_sk_tables.py", GEN / "sk_tables.h"]]   # FM-1 SK: the SK-ONE kit (sk_voice.c)
+            [tools / "gen_sk_tables.py", GEN / "sk_tables.h"],   # FM-1 SK: the SK-ONE kit (sk_voice.c)
+            [tools / "gen_kv_tables.py", GEN / "kv_tables.h"]]   # .. the prototype's other kits (kv_voice.c)
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []

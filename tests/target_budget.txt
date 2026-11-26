@@ -1,8 +1,8 @@
 # FELUCCA target cost budget (tests/target_budget.py): instructions in the loops of each
 # function in build/felucca.dis, x4 per nesting level, divides x9. The check allows +10 %.
 # Rewritten by BUDGET_UPDATE=1.
-# FM-1 SK (Nov 25): drum_render 89 -> 397 is layout, not work: with SK-ONE's lanes (types 0xF0..) the compiler puts a
-# once-a-block branch after the sample loop and jumps back to it, which reads as a loop here. sk_run: the SK voices.
+# FM-1 SK (Nov 25): sk_run, the SK-ONE voices (with SK-ONE CRUNCH's filters and 8-bit step per sample); kv_run, the
+# prototype's other kits (kv_voice.c: up to two layers a drum, six squares in a metal, nested loops: x4 a level here).
 analog_render 614
 phase_render 77
 phase_render_f 107
@@ -16,7 +16,7 @@ wheel_block 86
 grain_render 1723
 grain_block 137
 phys_render 61
-drum_render 397
+drum_render 77
 noise_render 259
 fm6_render 364
 fm6_op_run 72
@@ -38,7 +38,8 @@ dv_bell_run 52
 dv_cym_run 67
 dv_out 35
 dv_metal_mix 16
-sk_run 387
+sk_run 610
+kv_run 2644
 slicer_track 556
 slice_render 436
 slc_rev 120

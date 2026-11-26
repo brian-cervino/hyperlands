@@ -492,6 +492,9 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "SK-ONE: the prototype's reference (tools/sk_ref.py, checked against its checksums)" python3 tools/sk_ref.py build/sk_ref
     run "SK-ONE: the 8 SK voices: no clipping, their length, retrigger, cost" "$OUT/sk_test" build/sk_ref
     run "SK-ONE: each drum against the prototype (level, bands, envelope)" python3 tools/sk_compare.py build/sk_ref
+    # FM-1 SK: the prototype's other kits (src/kv_voice.c) and SK-ONE CRUNCH against its reference (tools/kits_ref.py)
+    run "kits: the prototype's reference (tools/kits_ref.py, checked against its checksums)" python3 tools/kits_ref.py build/sk_ref
+    run "kits: each drum against the prototype (level, bands, envelope)" python3 tools/sk_compare.py --kits build/sk_ref
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm
     mkdir -p build/noise_demo
     run "NOISE: colour slopes, key-tracked filter and clock, META period, DC, clipping, retrigger, cost, demos" "$OUT/noise_test" build/noise_demo

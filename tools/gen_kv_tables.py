@@ -5,11 +5,13 @@ same data its reference renders), and SK-ONE CRUNCH's numbers (sk_voice.c). At 4
 
   tools/gen_kv_tables.py OUT.h
 
-A drum is one or two layers (a "mix" recipe: two, the second at its gain), then a room (a "room" recipe), then the kit's
-level (kits.js norm: the drum's peak, measured here) with its fade at the end. A layer is one of kits.js's drum functions
-as data: an oscillator (a swept sine, two sines, six square waves), a noise (kits.js's own LCG and seed, so the same
-values), up to two filters (its biquads as trapezoidal SVFs), and its envelopes. Times as taus in microseconds (the voice
-makes them per-block decays, DECAY scaling them) or as sample counts.
+A drum is one or two layers (a "mix" recipe: two, the second at its gain), then the kit's level (kits.js norm: the
+drum's peak, measured here) with its fade at the end. A layer is one of kits.js's drum functions as data: an oscillator
+(a swept sine or square, one or two sines, six square waves, up to five decaying partials, the scrape's four wobbling
+sines), a noise (kits.js's own LCG and seed, so the same values; or the crackle's dust), up to two filters (its biquads as
+trapezoidal SVFs) and its envelopes; then, as its recipe wraps it, a bit crush, a stutter (copies of its start), a room
+(six early reflections). Times as taus in microseconds (the voice makes them per-block decays, DECAY scaling them) or as
+sample counts.
 """
 import math
 import sys
@@ -21,16 +23,21 @@ import gen_sk_tables  # noqa: E402
 
 SR = 44100
 HEADROOM = gen_sk_tables.HEADROOM   # (the same level as SK-ONE)
-KITS = ["ANALOG 80", "RHYTHM 78", "ELECTRO 09", "NEON 84", "COLD MACHINE"]
+KITS = ["ANALOG 80", "RHYTHM 78", "ELECTRO 09", "NEON 84", "COLD MACHINE", "GLITCH POP", "MICRO CUTS", "INDUSTRIAL"]
 # the lanes' names (5 letters) and their 2-letter column names, from kits.js's short names
 NAME5 = {"K": "KICK", "S": "SNARE", "CH": "HATCL", "OH": "HATOP", "CY": "CYM", "LT": "LOTOM", "HT": "HITOM",
-         "CP": "CLAP", "CL": "CLAVE", "LC": "LCNGA", "HC": "HCNGA", "TB": "TAMB"}
+         "CP": "CLAP", "CL": "CLAVE", "LC": "LCNGA", "HC": "HCNGA", "TB": "TAMB", "BS": "BRUSH", "TK": "TICK",
+         "SH": "SHAKE", "CR": "CRAKL", "BL": "BLIP", "ZP": "ZAP", "GL": "GLTCH", "MC": "MICRO", "ST": "STUTR",
+         "BH": "HISS", "TH": "THUMP", "BP": "BEEP", "PP": "POP", "MS": "METAL", "SC": "SCRAP", "PI": "PIPE",
+         "AN": "ANVIL", "SL": "SLAM", "CG": "CLANG", "HM": "HAMMR", "HI": "HIT"}
 SHORT = {"ANALOG 80": ["K", "S", "CH", "OH", "CY", "LT", "HT", "CP"], "RHYTHM 78": ["K", "S", "CH", "OH", "CY", "LC", "HC", "CL"],
          "ELECTRO 09": ["K", "S", "CH", "OH", "CY", "LT", "HT", "CP"], "NEON 84": ["K", "S", "CH", "OH", "CY", "LT", "HT", "CP"],
-         "COLD MACHINE": ["K", "S", "CH", "OH", "TB", "LT", "HT", "CP"]}
-OSC_NONE, OSC_SWEEP, OSC_TWO, OSC_SQ = 0, 1, 2, 3
-NE_NONE, NE_CONST, NE_EXP, NE_RAMP = 0, 1, 2, 3
-PE_ONE, PE_EXP, PE_GATE, PE_CLAP, PE_ATT = 0, 1, 2, 3, 4
+         "COLD MACHINE": ["K", "S", "CH", "OH", "TB", "LT", "HT", "CP"],
+         "GLITCH POP": ["K", "BS", "TK", "SH", "CR", "BL", "ZP", "GL"], "MICRO CUTS": ["K", "S", "MC", "ST", "BH", "TH", "BP", "PP"],
+         "INDUSTRIAL": ["K", "S", "CH", "OH", "CG", "HM", "HI", "SL"]}
+OSC_NONE, OSC_SWEEP, OSC_TWO, OSC_SQ, OSC_PART, OSC_SCRAPE = 0, 1, 2, 3, 4, 5
+NE_NONE, NE_CONST, NE_EXP, NE_RAMP, NE_CRACKLE = 0, 1, 2, 3, 4
+PE_ONE, PE_EXP, PE_GATE, PE_CLAP, PE_ATT, PE_SCRAPE = 0, 1, 2, 3, 4, 5
 
 
 def us(rate):
@@ -50,16 +57,29 @@ def inc(f):
     return round(f / SR * 2 ** 32) & 0xFFFFFFFF
 
 
+def lcg_after(seed, n):
+    """kits.js rng(seed)'s state after n values"""
+    s = seed & 0xFFFFFFFF
+    for _ in range(n):
+        s = (s * 1664525 + 1013904223) & 0xFFFFFFFF
+    return s
+
+
+def new_layer():
+    return dict(osc=OSC_NONE, inc=[0] * 6, poff=[0] * 4, g=[0, 0], np=0, pa=[0] * 5, ptau=[0] * 5, sq=0, tau_t=0,
+                tau_sw=0, swell=0, ramp=0, seed=0, seed2=0, ng=0, nenv=NE_NONE, imp=0, dens=0, tau_n=0, fall=0, filt=[],
+                post=PE_ONE, tau_p=0, gate=0, gfade=0, glvl=0, bursts=0, bstart=[0] * 4, t0=0, tlvl=0, tau_tail=0, att=0,
+                drive=0, dinv=0, crsh=0, crst=0, stn=0, stgate=0, st9=0, stoff=[0] * 3, stg=[0] * 3, room=0,
+                rlp=(0, 0, 0, 0, 0), rmix=0, n=0, nout=0)
+
+
 def layer(block, a):
-    L = dict(osc=OSC_NONE, inc=[0] * 6, g=[0, 0], tau_t=0, tau_sw=0, swell=0, ramp=0, seed=0, ng=0, nenv=NE_NONE,
-             tau_n=0, fall=0, filt=[], post=PE_ONE, tau_p=0, gate=0, gfade=0, glvl=0, bursts=0, bstart=[0] * 4, t0=0,
-             tlvl=0, tau_tail=0, att=0, drive=0, dinv=0, n=0)
-    length = a.get("length")
+    L = new_layer()
     if block == "kick":
         f, f0, k, dec = a.get("f", 50), a.get("f0", 150), a.get("k", 35), a.get("dec", 6)
         length = a.get("length", .6)
-        L.update(osc=OSC_SWEEP, inc=[inc(f), inc(f0 - f) if f0 > f else 0, 0, 0, 0, 0], g=[4096, 0], tau_t=us(dec),
-                 tau_sw=us(k), seed=7, ng=round(a.get("click", .2) * 4096), nenv=NE_RAMP, ramp=first_at(.004))
+        L.update(osc=OSC_SWEEP, inc=[inc(f), inc(f0 - f), 0, 0, 0, 0], g=[4096, 0], tau_t=us(dec), tau_sw=us(k),
+                 seed=7, ng=round(a.get("click", .2) * 4096), nenv=NE_RAMP, ramp=first_at(.004))
         if a.get("swell"):
             L["swell"] = round(a["swell"] * SR)
         d = a.get("drive", 1)
@@ -69,10 +89,15 @@ def layer(block, a):
         f, f0, k, dec = a.get("f", 200), a.get("f0", 0), a.get("k", 20), a.get("dec", 8)
         f0 = f0 or f
         length = a.get("length", .5)
-        L.update(osc=OSC_SWEEP, inc=[inc(f), inc(f0 - f) if f0 > f else 0, 0, 0, 0, 0], g=[4096, 0], tau_t=us(dec),
+        L.update(osc=OSC_SWEEP, inc=[inc(f), inc(f0 - f), 0, 0, 0, 0], g=[4096, 0], tau_t=us(dec),
                  tau_sw=us(k) if f0 != f else 0)
         if a.get("noise"):
             L.update(seed=11, ng=round(a["noise"] * 4096), nenv=NE_EXP, tau_n=us(a.get("ndec", 40)))
+    elif block == "sweep":
+        f0, f1, k, dec, sq = a.get("f0", 2600), a.get("f1", 180), a.get("k", 90), a.get("dec", 25), a.get("sq", False)
+        length = a.get("length", .08)
+        L.update(osc=OSC_SWEEP, inc=[inc(f1), inc(f0 - f1), 0, 0, 0, 0], g=[round((.6 if sq else 1) * 4096), 0],
+                 sq=1 if sq else 0, tau_t=us(dec), tau_sw=us(k) if f0 != f1 else 0)
     elif block == "snare":
         nmix = a.get("nmix", .6)
         length = a.get("length", .35)
@@ -83,6 +108,13 @@ def layer(block, a):
                  post=PE_EXP, tau_p=us(a.get("ndec", 12)))
         if a.get("gate"):
             L.update(post=PE_GATE, gate=first_at(a["gate"]), gfade=round(.012 * SR), glvl=round(.55 * 32768))
+    elif block == "brush":
+        tmix = a.get("tmix", .2)
+        length = a.get("length", .3)
+        L.update(osc=OSC_TWO, inc=[inc(a.get("tf", 210)), 0, 0, 0, 0, 0], g=[round(tmix * 4096), 0], tau_t=us(30),
+                 seed=71, ng=round((1 - tmix) * 1.5 * 4096), nenv=NE_CONST,
+                 filt=[("lp", a.get("lp", 5500), .7), ("hp", 400, .7)], post=PE_ATT,
+                 att=round(a.get("att", .004) * SR), tau_p=us(a.get("dec", 9)))
     elif block == "metal":
         fr = a.get("fr") or kits_ref.METAL_FR
         length = a.get("length", .12)
@@ -110,21 +142,73 @@ def layer(block, a):
         length = a.get("length", .14)
         L.update(seed=83, ng=4096, nenv=NE_CONST, filt=[("bp", a.get("bp", 6500), 1.5)], post=PE_ATT,
                  att=round(a.get("att", .015) * SR), tau_p=us(a.get("dec", 25)))
-    L["n"] = math.floor(SR * length)
+    elif block == "click":
+        dec = a.get("dec", 300)
+        length = a.get("length", .02)
+        L.update(seed=61, ng=round(a.get("noise", .3) * 4096), nenv=NE_EXP, tau_n=us(dec), imp=1,
+                 filt=[("hp", a.get("hp", 4000), .7)], post=PE_EXP, tau_p=us(dec * .6))
+    elif block == "crackle":
+        length = a.get("length", .45)
+        L.update(seed=97, ng=4096, nenv=NE_CRACKLE, dens=round(a.get("density", 180) / SR * 2 ** 32), tau_n=us(4),
+                 filt=[("lp", a.get("lp", 7000), .7)], post=PE_EXP, tau_p=us(3))
+    elif block == "partials":
+        lst, length = a["lst"], a["length"]
+        assert len(lst) <= 5 and all(len(p) == 3 for p in lst), "partials: up to 5, no sweeps (ACOUSTIC's: later)"
+        L.update(osc=OSC_PART, np=len(lst), inc=[inc(p[0]) for p in lst] + [0] * (6 - len(lst)),
+                 pa=[round(p[1] * 4096) for p in lst] + [0] * (5 - len(lst)), ptau=[us(p[2]) for p in lst] + [0] * (5 - len(lst)))
+        if a.get("att"):
+            L["swell"] = round(a["att"] * SR)
+        if a.get("noise"):
+            L.update(seed=101, ng=round(a["noise"] * 4096), nenv=NE_CONST, post=PE_EXP, tau_p=us(a.get("ndec", 40)),
+                     filt=[("bp", a["nbp"], a.get("nq", 1))] if a.get("nbp") else [])
+    elif block == "scrape":
+        length, fr = a.get("length", 1.3), a.get("fr", (1870, 2930, 4410, 6120))
+        n = math.floor(SR * length)
+        L.update(osc=OSC_SCRAPE, inc=[inc(f) for f in fr] + [0, 0], g=[round(.8 / len(fr) * 4096), len(fr)],
+                 poff=[round(j / (2 * math.pi) * 2 ** 32) & 0xFFFFFFFF for j in range(len(fr))],
+                 seed=131, seed2=lcg_after(131, n), ng=round(a.get("noise", .5) * 4096), nenv=NE_CONST,
+                 filt=[("bp", a.get("bp", 3200), 4), ("hp", 1200, .7)], post=PE_SCRAPE, att=round(.05 * SR),
+                 tau_p=us(2.2))
+    else:
+        raise SystemExit(f"gen_kv_tables: no block {block}")
+    L["n"] = L["nout"] = math.floor(SR * length)
     L["filt"] = [gen_sk_tables.svf(*f) for f in L["filt"]]
     return L
 
 
-def drum(rec):
-    """the layers, their gains, the room (or None)"""
+def wrapped(rec):
+    """one layer, with its crush, stutter and room (kits.js wraps them around a drum function)"""
+    if rec[0] == "crush":
+        L = wrapped(rec[1])
+        L["crsh"], L["crst"] = 15 - rec[2], round(max(1, SR / rec[3]) * 65536)
+        return L
+    if rec[0] == "stutter":
+        L = wrapped(rec[1])
+        n, gate, gap = rec[2].get("n", 3), rec[2].get("gate", .012), rec[2].get("gap", .018)
+        assert gap >= gate and n <= 3
+        L.update(stn=n, stgate=min(first_at(gate), L["n"]), st9=first_at(gate * .9),
+                 stoff=[math.floor(k * gap * SR) for k in range(n)] + [0] * (3 - n),
+                 stg=[round((1 - k * .18) * 4096) for k in range(n)] + [0] * (3 - n), nout=math.floor(SR * (n * gap + gate)))
+        return L
+    if rec[0] == "drive":                                # kits.js drive: tanh(v amt) / tanh(amt)
+        L = wrapped(rec[1])
+        assert not L["drive"] and not L["crsh"] and not L["stn"] and not L["room"], "drive: first, once"
+        L["drive"], L["dinv"] = round(rec[2] * 4096), round(4096 / math.tanh(rec[2]))
+        return L
     if rec[0] == "room":
-        ls, gs, _ = drum(rec[1])
-        return ls, gs, rec[2]
+        L = wrapped(rec[1])
+        r = rec[2]
+        L.update(room=1, rlp=gen_sk_tables.svf("lp", r.get("lp", 5000), .7), rmix=round(r.get("mix", .18) * 4096),
+                 nout=L["nout"] + math.floor(SR * .09))
+        return L
+    return layer(rec[0], rec[1])
+
+
+def drum(rec):
+    """the layers and their gains"""
     if rec[0] == "mix":
-        a, ga, _ = drum(rec[1])
-        b, gb, _ = drum(rec[2])
-        return a + b, ga + [round(rec[3] * 4096)], None
-    return [layer(rec[0], rec[1])], [4096], None
+        return [wrapped(rec[1]), wrapped(rec[2])], [4096, round(rec[3] * 4096)]
+    return [wrapped(rec)], [4096]
 
 
 def main():
@@ -136,54 +220,57 @@ def main():
     for kit in KITS:
         row = []
         for lane, (peak, rec) in enumerate(kits_ref.KIT_DEFS[kit]):
-            ls, gs, rm = drum(rec)
+            ls, gs = drum(rec)
             raw = kits_ref.render(rec)
             n = len(raw)
+            assert n == max(l["nout"] for l in ls), (kit, lane, n, [l["nout"] for l in ls])
             p = max(abs(v) for v in raw)
-            d = dict(layer=len(layers), nl=len(ls), lg=gs + [0] * (2 - len(gs)), n=n, fade=min(n, math.floor(n * .02) + 8),
-                     gain=round(peak / p * HEADROOM * 2 * 4096), room=0, rlp=(0, 0, 0, 0, 0), rmix=0)
-            if rm:
-                d.update(room=1, rlp=gen_sk_tables.svf("lp", rm.get("lp", 5000), .7), rmix=round(rm.get("mix", .18) * 4096))
+            row.append(dict(layer=len(layers), nl=len(ls), lg=gs + [0] * (2 - len(gs)), n=n,
+                            fade=min(n, math.floor(n * .02) + 8), gain=round(peak / p * HEADROOM * 2 * 4096)))
             layers += ls
-            row.append(d)
         drums.append(row)
         names.append([NAME5[s] for s in SHORT[kit]])
         abbr.append(SHORT[kit])
     L.append("typedef struct { uint8_t kind; int16_t a1, a2, a3, k; } kv_filt_t;")
     L.append("""typedef struct {
-    uint8_t osc, nenv, post, fall, nf, bursts;
-    uint16_t swell, ramp, gate, gfade, t0, att;
-    int16_t g[2], ng, glvl, tlvl, drive, dinv;
-    uint16_t bstart[4];
-    uint32_t seed, n, tau_t, tau_sw, tau_n, tau_p, tau_tail;
-    uint32_t inc[6];
-    kv_filt_t f[2];
+    uint8_t osc, nenv, post, fall, nf, bursts, sq, imp, np, crsh, stn, room;
+    uint16_t swell, ramp, gate, gfade, t0, att, stgate, st9;
+    int16_t g[2], ng, glvl, tlvl, drive, dinv, rmix;
+    int16_t pa[5], stg[3];
+    uint16_t bstart[4], stoff[3];
+    uint32_t seed, seed2, n, nout, tau_t, tau_sw, tau_n, tau_p, tau_tail, crst, dens;
+    uint32_t ptau[5], inc[6], poff[4];
+    kv_filt_t f[2], rlp;
 } kv_layer_t;
 typedef struct {
     uint16_t layer;
-    uint8_t nl, room;
-    int16_t lg[2], gain, rmix;
+    uint8_t nl, pad;
+    int16_t lg[2], gain;
     uint32_t n;
     uint16_t fade;
-    kv_filt_t rlp;
 } kv_drum_t;""")
     L.append(f"static const kv_layer_t KV_LAYER[{len(layers)}] = {{")
     for l in layers:
         f = l["filt"] + [(0, 0, 0, 0, 0)] * (2 - len(l["filt"]))
-        L.append("    {%d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, {%d, %d}, %d, %d, %d, %d, %d, {%s}, %du, %du, %du, %du, %du, "
-                 "%du, %du, {%s}, {%s}}," % (
-                     l["osc"], l["nenv"], l["post"], l["fall"], len(l["filt"]), l["bursts"], l["swell"], l["ramp"], l["gate"],
-                     l["gfade"], l["t0"], l["att"], l["g"][0], l["g"][1], l["ng"], l["glvl"], l["tlvl"], l["drive"], l["dinv"],
-                     ", ".join(map(str, l["bstart"])), l["seed"], l["n"], l["tau_t"], l["tau_sw"], l["tau_n"], l["tau_p"],
-                     l["tau_tail"], ", ".join(f"{v}u" for v in l["inc"]),
-                     ", ".join("{%d, %d, %d, %d, %d}" % x for x in f)))
+
+        def ints(xs, u=""):
+            return ", ".join(f"{v}{u}" for v in xs)
+        L.append("    {" + ", ".join([
+            ints([l[k] for k in ("osc", "nenv", "post", "fall")] + [len(l["filt"])] +
+                 [l[k] for k in ("bursts", "sq", "imp", "np", "crsh", "stn", "room")]),
+            ints([l[k] for k in ("swell", "ramp", "gate", "gfade", "t0", "att", "stgate", "st9")]),
+            "{" + ints(l["g"]) + "}", ints([l[k] for k in ("ng", "glvl", "tlvl", "drive", "dinv", "rmix")]),
+            "{" + ints(l["pa"]) + "}", "{" + ints(l["stg"]) + "}", "{" + ints(l["bstart"]) + "}", "{" + ints(l["stoff"]) + "}",
+            ints([l[k] for k in ("seed", "seed2", "n", "nout", "tau_t", "tau_sw", "tau_n", "tau_p", "tau_tail", "crst", "dens")], "u"),
+            "{" + ints(l["ptau"], "u") + "}", "{" + ints(l["inc"], "u") + "}", "{" + ints(l["poff"], "u") + "}",
+            "{" + ", ".join("{%d, %d, %d, %d, %d}" % x for x in f) + "}", "{%d, %d, %d, %d, %d}" % l["rlp"]]) + "},")
     L.append("};")
-    L.append(f"static const kv_drum_t KV_DRUM[KV_NKIT][8] = {{")
+    L.append("static const kv_drum_t KV_DRUM[KV_NKIT][8] = {")
     for k, row in enumerate(drums):
         L.append(f"    {{   /* {KITS[k]} */")
         for d in row:
-            L.append("        {%d, %d, %d, {%d, %d}, %d, %d, %du, %d, {%d, %d, %d, %d, %d}}," % (
-                d["layer"], d["nl"], d["room"], d["lg"][0], d["lg"][1], d["gain"], d["rmix"], d["n"], d["fade"], *d["rlp"]))
+            L.append("        {%d, %d, 0, {%d, %d}, %d, %du, %d}," % (d["layer"], d["nl"], d["lg"][0], d["lg"][1], d["gain"],
+                                                                    d["n"], d["fade"]))
         L.append("    },")
     L.append("};")
     taps = [[.007, .5], [.013, .38], [.021, .3], [.034, .22], [.047, .16], [.063, .1]]
@@ -196,7 +283,7 @@ typedef struct {
         "{" + ", ".join(f'"{s}"' for s in r) + "}" for r in abbr) + "};")
     # SK-ONE CRUNCH (sk_voice.c): kits_ref.crunch at the drum's level (HEADROOM, as sk_tables.h)
     peak = [.89, .86, .56, .42, .41, .96, .84, .56]
-    lens = [len(x) for x in kits_ref.CHECK["SK-ONE CRUNCH"]] if False else [c[0] for c in kits_ref.CHECK["SK-ONE CRUNCH"]]
+    lens = [c[0] for c in kits_ref.CHECK["SK-ONE CRUNCH"]]
     pk = [p * HEADROOM * 32768 for p in peak]
     L.append("static const uint16_t SK_CRUNCH_N[8] = {" + ", ".join(map(str, lens)) + "};")
     L.append("static const uint16_t SK_CRUNCH_INV[8] = {" + ", ".join(str(round(127 / v * (1 << 20))) for v in pk) + "};")

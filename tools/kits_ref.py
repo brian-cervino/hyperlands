@@ -150,9 +150,121 @@ def shaker(bp=6500, att=.015, dec=25, length=.14):
     return [f32(y[i] * min(1, (i / SR) / att) * math.exp(-(i / SR) * dec)) for i in range(len(y))]
 
 
+def drive(x, amt):
+    """kits.js drive (Nov 26): tanh saturation, its level kept at full scale"""
+    k = math.tanh(amt)
+    return [f32(math.tanh(v * amt) / k) for v in x]
+
+
 def mix(a, b, gb=1):
     n = max(len(a), len(b))
     return [f32((a[i] if i < len(a) else 0) + (b[i] if i < len(b) else 0) * gb) for i in range(n)]
+
+
+def brush(lp=5500, att=.004, dec=9, length=.3, tf=210, tmix=.2):
+    x, r = N(length), rng(71)
+    for i in range(len(x)):
+        x[i] = f32(r())
+    y = biquad(biquad(x, "lp", lp, .7), "hp", 400, .7)
+    for i in range(len(y)):
+        t = i / SR
+        e = min(1, t / att) * math.exp(-t * dec)
+        y[i] = f32(y[i] * e * (1 - tmix) * 1.5 + math.sin(TAU * tf * t) * math.exp(-t * 30) * tmix)
+    return y
+
+
+def click(hp=4000, length=.02, dec=300, noise=.3):
+    x, r = N(length), rng(61)
+    x[0], x[1], x[2] = 1.0, f32(-.8), f32(.5)
+    for i in range(len(x)):
+        x[i] = f32(x[i] + r() * noise * math.exp(-(i / SR) * dec))
+    y = biquad(x, "hp", hp, .7)
+    return [f32(y[i] * math.exp(-(i / SR) * dec * .6)) for i in range(len(y))]
+
+
+def crackle(length=.45, density=180, lp=7000):
+    x, r = N(length), rng(97)
+    for i in range(len(x)):
+        t = i / SR
+        if (r() + 1) / 2 < density / SR * math.exp(-t * 4):
+            x[i] = 1.0 if r() > 0 else -1.0
+    y = biquad(x, "lp", lp, .7)
+    return [f32(y[i] * math.exp(-(i / SR) * 3)) for i in range(len(y))]
+
+
+def sweep(f0=2600, f1=180, k=90, dec=25, length=.08, sq=False):
+    x, ph = N(length), 0.0
+    for i in range(len(x)):
+        t = i / SR
+        f = f1 + (f0 - f1) * math.exp(-t * k)
+        ph += TAU * f / SR
+        s = math.sin(ph)
+        x[i] = f32(((.6 if s >= 0 else -.6) if sq else s) * math.exp(-t * dec))
+    return x
+
+
+def stutter(x, n=3, gate=.012, gap=.018):
+    y = [0.0] * math.floor(SR * (n * gap + gate))
+    for k in range(n):
+        o = math.floor(k * gap * SR)
+        i = 0
+        while i < gate * SR and i < len(x):
+            if o + i < len(y):
+                y[o + i] = f32(y[o + i] + x[i] * (1 - k * .18) * (1 if i < gate * SR * .9 else .3))
+            i += 1
+    return y
+
+
+def crush(x, bits, rate):
+    st, q = max(1, SR / rate), 2 ** (bits - 1)
+    h, c, y = 0.0, 0.0, [0.0] * len(x)
+    for i in range(len(x)):
+        if c <= 0:
+            h = sk_ref.js_round(max(-1, min(1, x[i])) * q) / q
+            c += st
+        c -= 1
+        y[i] = f32(h)
+    return y
+
+
+def partials(lst, length, noise=0, nbp=0, nq=1, ndec=40, att=0):
+    x, r = N(length), rng(101)
+    for i in range(len(x)):
+        t = i / SR
+        v = 0
+        for p in lst:
+            f, a, d = p[0], p[1], p[2]
+            f0 = p[3] if len(p) > 3 else 0
+            k = p[4] if len(p) > 4 else 0
+            fr = f + (f0 - f) * math.exp(-t * (k or 30)) if f0 else f
+            v += a * math.sin(TAU * fr * t + 0) * math.exp(-t * d)
+        x[i] = f32(v * (min(1, t / att) if att else 1))
+    if noise:
+        n = N(length)
+        for i in range(len(n)):
+            n[i] = f32(r())
+        nb = biquad(n, "bp", nbp, nq) if nbp else n
+        for i in range(len(x)):
+            x[i] = f32(x[i] + nb[i] * noise * math.exp(-(i / SR) * ndec))
+    return x
+
+
+def scrape(length=1.3, fr=(1870, 2930, 4410, 6120), noise=.5, bp=3200):
+    x, r, w = N(length), rng(131), 0.0
+    n = N(length)
+    for i in range(len(n)):
+        n[i] = f32(r())
+    nb = biquad(biquad(n, "bp", bp, 4), "hp", 1200, .7)
+    for i in range(len(x)):
+        t = i / SR
+        if i % 64 == 0:
+            w += (r() * .5 - w) * .3
+        v = 0
+        for j in range(len(fr)):
+            v += math.sin(TAU * fr[j] * (1 + w * .01) * t + j) / len(fr)
+        e = min(1, t / .05) * math.exp(-t * 2.2) * (.55 + .45 * abs(w) * 2)
+        x[i] = f32((v * .8 + nb[i] * noise) * e)
+    return x
 
 
 # the kits as data: per drum (its peak, its recipe); a recipe is (block, {args}), ("room", recipe, {args}) or
@@ -196,8 +308,37 @@ KIT_DEFS = {
         (.85, ("tone", dict(f=98, f0=190, k=10, dec=9, length=.4, noise=.3, ndec=80))),
         (.8, ("tone", dict(f=150, f0=280, k=10, dec=10, length=.35, noise=.3, ndec=80))),
         (.8, ("clap", dict(bursts=4, gate=.12, length=.22, bp=1300, q=1.8)))],
+    "GLITCH POP": [
+        (1, ("kick", dict(f=56, f0=115, k=28, dec=6, length=.45, click=.18, drive=1.4))),
+        (.75, ("brush", dict())), (.5, ("click", dict())), (.45, ("shaker", dict())), (.65, ("crackle", dict())),
+        (.55, ("sweep", dict(f0=720, f1=640, k=60, dec=55, length=.06))), (.55, ("sweep", dict())),
+        (.55, ("stutter", ("crush", ("noise_hit", dict(bp=2500, q=1, dec=30, length=.05)), 4, 3000), dict(n=2, gate=.02, gap=.03)))],
+    "MICRO CUTS": [
+        (1, ("kick", dict(f=52, f0=180, k=40, dec=8, length=.35, click=.3, drive=1.8))),
+        (.75, ("crush", ("snare", dict(f1=200, f2=350, tdec=24, ndec=16, nmix=.65, hp=1500, length=.25)), 5, 8000)),
+        (.5, ("click", dict(hp=6000, length=.012, dec=600, noise=.15))),
+        (.45, ("stutter", ("noise_hit", dict(hp=7000, dec=20, length=.05)), dict(n=3, gate=.012, gap=.02))),
+        (.4, ("crush", ("noise_hit", dict(hp=3000, dec=9, length=.3)), 6, 11000)),
+        (.7, ("sweep", dict(f0=140, f1=110, k=30, dec=28, length=.1, sq=True))),
+        (.45, ("sweep", dict(f0=1760, f1=1760, k=1, dec=60, length=.03, sq=True))),
+        (.5, ("sweep", dict(f0=5000, f1=500, k=400, dec=120, length=.025)))],
+    "INDUSTRIAL": [   # Nov 26 (v2): harsh and driven on purpose
+        (1, ("mix", ("kick", dict(f=50, f0=200, k=45, dec=7, length=.45, click=.6, drive=5)),
+             ("noise_hit", dict(bp=3000, q=.8, dec=120, length=.03)), .5)),
+        (.9, ("mix", ("drive", ("snare", dict(f1=185, f2=300, tdec=13, ndec=9, nmix=.5, hp=700, length=.4)), 2.8),
+              ("drive", ("noise_hit", dict(bp=2400, q=.7, dec=18, length=.3)), 2), .55)),
+        (.5, ("crush", ("drive", ("noise_hit", dict(hp=5000, dec=70, length=.06)), 2), 5, 12000)),
+        (.45, ("drive", ("metal", dict(dec=9, length=.4, noise=.8, hp=6000)), 2.5)),
+        (.6, ("mix", ("drive", ("metal", dict(fr=[310, 477, 605, 912, 1210, 1530], bp=3000, q=.9, dec=8, length=.6, noise=.3)), 3),
+              ("drive", ("noise_hit", dict(bp=1500, q=.6, dec=25, length=.2)), 2), .6)),
+        (.85, ("drive", ("tone", dict(f=70, f0=180, k=25, dec=9, length=.5, noise=.5, ndec=40)), 3.5)),
+        (.7, ("mix", ("drive", ("tone", dict(f=160, f0=420, k=40, dec=14, length=.35, noise=.4, ndec=60)), 3),
+              ("drive", ("metal", dict(dec=20, length=.3, noise=.2, hp=3000)), 3), .5)),
+        (1, ("mix", ("kick", dict(f=40, f0=120, k=22, dec=5, length=.7, click=.5, drive=3)),
+             ("room", ("drive", ("noise_hit", dict(bp=600, q=.6, dec=9, length=.45)), 2.5), dict(mix=.6, lp=2500)), .9))],
 }
-BLOCKS = {"kick": kick, "tone": tone, "snare": snare, "metal": metal, "noise_hit": noise_hit, "clap": clap, "shaker": shaker}
+BLOCKS = {"kick": kick, "tone": tone, "snare": snare, "metal": metal, "noise_hit": noise_hit, "clap": clap, "shaker": shaker,
+          "brush": brush, "click": click, "crackle": crackle, "sweep": sweep, "partials": partials, "scrape": scrape}
 
 
 def render(rec):
@@ -206,6 +347,12 @@ def render(rec):
         return room(render(rec[1]), **rec[2])
     if rec[0] == "mix":
         return mix(render(rec[1]), render(rec[2]), rec[3])
+    if rec[0] == "stutter":
+        return stutter(render(rec[1]), **rec[2])
+    if rec[0] == "crush":
+        return crush(render(rec[1]), rec[2], rec[3])
+    if rec[0] == "drive":
+        return drive(render(rec[1]), rec[2])
     return BLOCKS[rec[0]](**rec[1])
 
 
@@ -261,6 +408,9 @@ CHECK = {
     "ELECTRO 09": [[22050, 34.438522269, 2042.922842489, 4827.276474226, -0.01501564122736454], [15434, 3.976003681, 292.153199724, 1336.578325263, -0.5039269328117371], [4410, 0.000007913, 22.937953913, 169.713193945, 0.03002060204744339], [24255, -0.00001198, 131.45366527, 1162.99188694, -0.034801531583070755], [70560, -4.29e-7, 292.403673164, 3047.214733395, -0.12925221025943756], [22050, 36.607312566, 920.541718535, 2970.006997363, 0.6520736217498779], [19845, 22.914461603, 718.982320228, 2463.007524552, -0.08815161138772964], [15434, -4.560953755, 102.908436538, 643.044464053, -0.2303617298603058]],
     "NEON 84": [[26460, 53.324994485, 4359.992053153, 8363.812116082, 0.7461380958557129], [13230, 9.359898667, 232.824385186, 1222.927431706, -0.18331055343151093], [3528, -0.000006123, 12.059819622, 106.859249041, 0.04575107619166374], [19845, -0.000007589, 73.111391402, 747.274041235, -0.03221464902162552], [61739, 0.000037983, 300.500691575, 2880.773778842, 0.23690909147262573], [35280, 19.840878307, 1359.33704214, 4898.549143851, -0.15425661206245422], [30869, 12.358729587, 1050.029225428, 4064.764889168, -0.5130659341812134], [13230, -5.205801478, 236.315096538, 1268.995869513, -0.25360754132270813]],
     "COLD MACHINE": [[13230, 52.096562184, 1600.814963209, 3402.443535128, 0.7949936389923096], [12789, 12.086595358, 180.39058143, 859.942017008, -0.24491199851036072], [2646, -0.000016546, 6.953887842, 72.226342973, 0.03494343161582947], [14112, -0.000018427, 45.536588282, 475.433012607, -0.007799286395311356], [14112, -0.011748354, 40.403596594, 379.313962735, -0.10827047377824783], [17640, 25.78884427, 572.031154453, 2066.1269502, 0.3099914789199829], [15434, 17.00750243, 472.42986661, 1776.479035446, -0.45160868763923645], [9702, -4.000450913, 176.610765881, 904.025127699, -0.19577442109584808]],
+    "GLITCH POP": [[19845,61.235034814,3063.292943461,5997.052801774,0.9557615518569946],[13230,4.356789428,131.342764175,849.745458897,0.26152461767196655],[882,0.000067278,0.831145884,7.714156072,-0.023106761276721954],[6174,0.007294887,42.075073127,313.967147383,-0.028059782460331917],[19845,3.758978631,12.334266082,35.625448135,0],[2646,5.458657717,62.917315927,275.267340501,-0.37502196431159973],[3528,-0.210276234,132.526679757,535.459214738,0.23485030233860016],[3528,72.021950737,59.948005418,247.046803869,0]],
+    "MICRO CUTS": [[15434,42.90423938,2774.354464854,5100.971536552,0.7169613242149353],[11025,29.109375,407.498291016,1227.515625,-0.75],[529,0.000045682,0.451389236,2.532699389,-0.0033545182086527348],[3175,-0.005392488,27.963374464,166.416708008,0.21139125525951385],[13230,11.407903528,111.291282331,799.659747601,-0.36250001192092896],[4410,53.230115665,384.569701838,1033.677628385,0.6569370627403259],[1323,1.225501896,72.350901224,274.941994464,0.392757773399353],[1102,0.906798058,23.697043559,112.726035032,-0.17558062076568604]],
+    "INDUSTRIAL": [[19845,53.50064459,5228.373644814,8669.116938325,0.4980086088180542],[17640,3.249588896,1101.77410094,3115.041826413,-0.6119968891143799],[2646,-19.03125,52.532226563,228.21875,0.4375],[17640,-2.306264173,298.694020689,1519.699251064,-0.30945298075675964],[26460,-14.115541096,295.120713272,1595.337703123,0.11838772892951965],[22050,51.391916774,3374.275383854,6163.15521623,0.8319535851478577],[15434,14.022082873,647.910500356,2108.728602012,-0.43733498454093933],[30869,49.470095176,2621.810164694,6822.537909583,0.6356802582740784]],
     "SK-ONE CRUNCH": [[1805, 44.738267139, 47.986751344, 193.29117872, 0.6166929006576538], [2689, 99.353702656, 84.176930247, 329.386781899, 0.15574803948402405], [2468, 44.469291676, 20.386294485, 137.200000412, 0.19842520356178284], [8641, -0.026456741, 4.764013669, 130.074325598, -0.04629921168088913], [11509, 1.110551329, 4.034879295, 144.494328183, 0.09685039520263672], [4231, 11.467086918, 133.962489427, 479.508653032, 0.030236219987273216], [2905, 82.961571231, 53.45730021, 263.158100661, 0.43653541803359985], [3126, 1.415433149, 22.904504969, 192.423937673, -0.29543307423591614]],
 }
 

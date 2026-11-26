@@ -39,12 +39,13 @@
 /* 1.5.6 (Discussion #216): DEEP TIGHT PERC (9..11), kits put together from the five's pieces (drum_voice.c DV_KIT),
  * appended. Firmware before 1.5.6 clamps 9..11 to 8 (77) when it loads them (param_fit) */
 enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP, DK_TIGHT, DK_PERC, DK_SK1,
-       DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD,
+       DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD, DK_GLITCH, DK_MICRO, DK_IND,
        DK_COUNT };   /* (stored values; FM-1 SK: SK-ONE, SK-ONE CRUNCH and the prototype's kits appended) */
 /* the kit a stored KIT value plays: HAND CYM H+CYM (retired after 1.0.4) -> 66 (a conga on TOM), 10 (a cymbal on
  * BELL), 77 (claves on RIM, a cymbal on BELL) */
 static const uint8_t DK_PLAYS[DK_COUNT] = {DK_STD, DK_66, DK_10, DK_77, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP,
-                                           DK_TIGHT, DK_PERC, DK_SK1, DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD};
+                                           DK_TIGHT, DK_PERC, DK_SK1, DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD,
+                                           DK_GLITCH, DK_MICRO, DK_IND};
 static uint32_t drum_kit_plays(int32_t v) { return DK_PLAYS[clamp(v, 0, DK_COUNT - 1)]; }
 /* the model kits' pieces where a lane plays another than its own (the lane's name): 1 TOM -> CONGA, 2 RIM -> CLAVE,
  * 4 BELL -> CYM */
@@ -74,7 +75,8 @@ static uint8_t drum_mute[NPART];
 
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC",
-                                         "SK-ONE", "CRUNCH", "ANALOG", "RHYTHM", "ELECTRO", "NEON", "COLD"};
+                                         "SK-ONE", "CRUNCH", "ANALOG", "RHYTHM", "ELECTRO", "NEON", "COLD", "GLITCH",
+                                         "MICRO", "INDUS"};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
 /* General MIDI notes 35..81 -> the drum (DVT_*; DVT_PUNCH: the kick KICK picks) and semitones from its
@@ -362,6 +364,9 @@ static const preset_t DRUM_PRESETS[] = {
     {"ELECTRO 09", {DK_E09, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
     {"NEON 84", {DK_N84, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
     {"COLD MACHINE", {DK_COLD, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"GLITCH POP", {DK_GLITCH, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"MICRO CUTS", {DK_MICRO, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
+    {"INDUSTRIAL", {DK_IND, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(12)},
 };
 
 static const engine_t ENG_DRUM = {

@@ -2,7 +2,7 @@
 # function in build/felucca.dis, x4 per nesting level, divides x9. The check allows +10 %.
 # Rewritten by BUDGET_UPDATE=1.
 # FM-1 SK (Nov 25): sk_run, the SK-ONE voices (with SK-ONE CRUNCH's filters and 8-bit step per sample); kv_run, the
-# prototype's other kits (kv_voice.c: up to two layers a drum, six squares in a metal, nested loops: x4 a level here).
+# prototype's other kits (kv_voice.c): every building block's loop counts here (static), a drum runs only its own.
 analog_render 614
 phase_render 77
 phase_render_f 107
@@ -39,7 +39,7 @@ dv_cym_run 67
 dv_out 35
 dv_metal_mix 16
 sk_run 610
-kv_run 2644
+kv_run 4917
 slicer_track 556
 slice_render 436
 slc_rev 120

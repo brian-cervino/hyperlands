@@ -81,19 +81,23 @@ def kits(d):
     import kits_ref
     bad = []
     print(f"{'kit drum':22} {'peak dB':>8} {'RMS dB':>7} {'band max':>9} {'band mean':>10} {'env max':>8} {'corr':>6}")
-    for kit in list(kits_ref.KIT_DEFS) + ["SK-ONE CRUNCH"]:
+    for kit in kits_ref.KIT_DEFS:
         for lane in range(8):
             s = kits_ref.slug(kit)
             r = [v * HEADROOM for v in load(d / f"kit_{s}_{lane}.f32")]
             c = load(d / f"kv_c_{s}_{lane}.f32")
             pk, rms, bmax, bmean, emax, corr = measure(r, c)
-            if abs(rms) > 1 or bmean > 1 or emax > 3:
-                bad.append(f"{kit} {lane}")
+            # glitches (Nov 26: a sweep's envelope crossed below 0 and crackled; levels and bands did not show it): no
+            # jump from one sample to the next much bigger than the prototype's own biggest
+            jr = max(abs(r[i] - r[i - 1]) for i in range(1, len(r)))
+            jc = max(abs(c[i] - c[i - 1]) for i in range(1, min(len(c), len(r))))
+            if abs(rms) > 1 or bmean > 1 or emax > 3 or jc > jr * 1.5 + .02:
+                bad.append(f"{kit} {lane}" + (f" (a jump {jc:.3f}, the prototype's {jr:.3f})" if jc > jr * 1.5 + .02 else ""))
             print(f"{kit[:14] + ' ' + str(lane):22} {pk:+8.2f} {rms:+7.2f} {bmax:9.2f} {bmean:10.2f} {emax:8.2f} {corr:6.3f}")
     if bad:
         print("sk_compare kits: FAIL: " + ", ".join(bad))
         sys.exit(1)
-    print("sk_compare kits: every drum within 1 dB (RMS, mean band gap) and 3 dB (envelope) of the prototype: ok")
+    print("sk_compare kits: every drum within 1 dB (RMS, mean band gap) and 3 dB (envelope) of the prototype, no glitch: ok")
 
 
 def main():

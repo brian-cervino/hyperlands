@@ -83,7 +83,7 @@ enum {
  * the drum the lane holds in SK-ONE (DV_SK_DRUM: KICK SNARE, HI TOM on CLAP, the hats, LOW TOM on TOM, CLAVE on RIM,
  * the cymbal on BELL) */
 #define DV_SKTYPE(lane) ((uint8_t)(0xF0u | (lane)))
-#define DV_IS_SK(t) (((uint32_t)(t) & 0xF0u) == 0xF0u)  /* (0xF8 + the lane: SK-ONE CRUNCH) */
+#define DV_IS_SK(t) (((uint32_t)(t) & 0xF8u) == 0xF0u)
 static const uint8_t DV_SK_DRUM[8] = {0, 1, 6, 2, 3, 5, 7, 4};
 #include "sk_voice.c"
 /* FM-1 SK: a lane of a kit of kv_voice.c (KIT ANALOG 80 .. COLD MACHINE): 0x90 + 8 x the kit + the lane; the kit's drums
@@ -946,7 +946,7 @@ static void dv_strike(const dv_coef_t *c, dv_voice_t *v)
     dv_init(v, c->type);
     v->live = 1;
     if (DV_IS_SK(c->type)) {                             /* FM-1 SK */
-        sk_strike(&v->sk, DV_SK_DRUM[c->type & 7u], c->type & 8u);
+        sk_strike(&v->sk, DV_SK_DRUM[c->type & 7u]);
         return;
     }
     if (DV_IS_KV(c->type)) {

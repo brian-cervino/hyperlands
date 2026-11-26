@@ -22,7 +22,7 @@ static uint32_t render(uint32_t drum, float *out, uint32_t max)
     static sk_voice_t v;
     int32_t y[CTL];
     uint32_t n = 0, k;
-    sk_strike(&v, drum & 7u, drum >> 3);   /* (drum + 8: SK-ONE CRUNCH) */
+    sk_strike(&v, drum);
     while (n < max) {
         sk_run(&v, y, CTL, 65536u, 65536u);
         for (k = 0; k < CTL && n < max; k++)
@@ -70,9 +70,9 @@ static double kit_cost_of(uint32_t type0, uint32_t always)
 }
 
 /* the prototype's other kits (kv_voice.c): kit k's drum d into OUTDIR/kv_c_<kit>_<d>.f32, as tools/kits_ref.py names
- * them; SK-ONE CRUNCH too. Checks as the SK voices': no full scale, the length, a retrigger the same */
+ * them. Checks as the SK voices': no full scale, the length, a retrigger the same */
 static const char *const KV_SLUG[KV_NKIT] = {"analog_80", "rhythm_78", "electro_09", "neon_84", "cold_machine",
-                                             "glitch_pop", "micro_cuts", "industrial"};
+                                             "glitch_pop", "micro_cuts", "industrial", "acoustic"};
 static uint32_t kv_render(uint32_t kit, uint32_t drum, float *out, uint32_t max)
 {
     static kv_voice_t v;
@@ -94,11 +94,10 @@ static void kv_all(const char *dir)
 {
     static float a[FS * 2], b[FS * 2];
     uint32_t kit, d, i;
-    for (kit = 0; kit <= KV_NKIT; kit++)                 /* (KV_NKIT: SK-ONE CRUNCH) */
+    for (kit = 0; kit < KV_NKIT; kit++)
         for (d = 0; d < 8u; d++) {
-            uint32_t n = kit < KV_NKIT ? kv_render(kit, d, a, FS * 2) : render(d + 8u, a, FS * 2);
-            uint32_t m = kit < KV_NKIT ? kv_render(kit, d, b, FS * 2) : render(d + 8u, b, FS * 2);
-            uint32_t len = kit < KV_NKIT ? KV_DRUM[kit][d].n : SK_CRUNCH_N[d], clip = 0, same = n == m;
+            uint32_t n = kv_render(kit, d, a, FS * 2), m = kv_render(kit, d, b, FS * 2);
+            uint32_t len = KV_DRUM[kit][d].n, clip = 0, same = n == m;
             for (i = 0; i < n; i++) {
                 clip += a[i] >= 32767.0f / 32768.0f || a[i] <= -32767.0f / 32768.0f;
                 same &= a[i] == b[i];
@@ -111,7 +110,7 @@ static void kv_all(const char *dir)
             if (dir) {
                 char path[512];
                 FILE *f;
-                snprintf(path, sizeof path, "%s/kv_c_%s_%u.f32", dir, kit < KV_NKIT ? KV_SLUG[kit] : "sk_one_crunch", d);
+                snprintf(path, sizeof path, "%s/kv_c_%s_%u.f32", dir, KV_SLUG[kit], d);
                 f = fopen(path, "wb");
                 if (f) {
                     fwrite(a, sizeof(float), len, f);
@@ -172,7 +171,7 @@ int main(int argc, char **argv)
         uint32_t n0 = 0, n1 = 0, z0 = 0, z1 = 0, i, pass;
         for (pass = 0; pass < 3u; pass++) {               /* the low tom: as designed, DECAY x0.5 rate, TUNE +12 st */
             uint32_t len = 0, zc = 0;
-            sk_strike(&v, 5, 0);
+            sk_strike(&v, 5);
             for (i = 0; i + CTL <= FS && v.live; i += CTL)
                 sk_run(&v, y + i, CTL, pass == 2u ? 131072u : 65536u, pass == 1u ? 32768u : 65536u);
             for (len = i; len && !y[len - 1]; len--)
@@ -196,11 +195,11 @@ int main(int argc, char **argv)
     if (instr_now()) {
         double a4 = kit_cost_of(DV_SKTYPE(0), 0), aw = kit_cost_of(DV_SKTYPE(0), 1);
         uint32_t k;
-        for (k = 0; k <= KV_NKIT; k++) {
-            uint32_t ty = k < KV_NKIT ? DV_KVTYPE(k, 0) : (uint32_t)DV_SKTYPE(0) | 8u;
+        for (k = 0; k < KV_NKIT; k++) {
+            uint32_t ty = DV_KVTYPE(k, 0);
             double c4 = kit_cost_of(ty, 0), cw = kit_cost_of(ty, 1);
             printf("sk_test: cost, %s: struck every 0.25 s %.0f (~%.1f %%), all 8 at once %.0f (~%.1f %%)\n",
-                   k < KV_NKIT ? KV_SLUG[k] : "sk_one_crunch", c4, c4 * 0.017, cw, cw * 0.017);
+                   KV_SLUG[k], c4, c4 * 0.017, cw, cw * 0.017);
         }
         printf("sk_test: cost, the 8 SK lanes, host instructions per sample (device estimate): struck every 0.25 s %.0f "
                "(~%.1f %%), all 8 sounding at once %.0f (~%.1f %%)\n", a4, a4 * 0.017, aw, aw * 0.017);

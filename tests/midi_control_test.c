@@ -912,7 +912,7 @@ static int pc_test(void)
         ok &= n == 19u && last == d->max;                /* (1.5.6, #216: DEEP TIGHT PERC 6..8; FM-1 SK: SK-ONE .. COLD 9..15) */
         pc(3, DK_COUNT + 2u); frame();
         ok &= dr->p[P_E0] == last;
-        bad += check("  DRUM: 0..18 the 19 kits (STD 80 10 66 55 77 DEEP TIGHT PERC, FM-1 SK's 10; HAND CYM H+CYM skipped), only KIT; 19.. ignored", ok);
+        bad += check("  DRUM: 0..18 the 19 kits (STD 80 10 66 55 77 DEEP TIGHT PERC, FM-1 SK's 10; HAND CYM H+CYM and CRUNCH skipped), only KIT; 19.. ignored", ok);
     }
 
     /* FM6: its presets, then the bank's voices */

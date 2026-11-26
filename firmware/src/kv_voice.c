@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* FM-1 SK: the kit voices, the drums of the prototype's synthesized kits (ANALOG 80 RHYTHM 78 ELECTRO 09 NEON 84 COLD
- * MACHINE GLITCH POP MICRO CUTS INDUSTRIAL), played live from their recipe (the browser prototype's kits.js; its port and
+ * MACHINE GLITCH POP MICRO CUTS INDUSTRIAL ACOUSTIC), played live from their recipe (the browser prototype's kits.js; its port and
  * reference: tools/kits_ref.py; the tables: tools/gen_kv_tables.py -> kv_tables.h).
  *
  * A drum is one or two layers, each one of kits.js's drum functions as data, summed (the second at its gain), then the
  * kit's level with kits.js's short fade at the end. A layer:
  *   oscillator  a sine (or a square) swept down from f0 to f (kick, tone, sweep), one or two sines (snare, brush), six
- *               square waves (metal), up to five decaying partials, or the scrape's four sines that wobble (a random
+ *               square waves (metal), up to seven decaying partials (the first may sweep; the cymbal's and its ping), or the scrape's four sines that wobble (a random
  *               walk every 64 samples), each from phase 0 at the hit, as kits.js computes them
  *   noise       kits.js's own LCG from its seed (the same values every hit), at a level, a ramp (the kick's click), an
  *               exponential (the tone's, the click's, with its three impulses), or the crackle's sparse dust
- *   filters     up to two of kits.js's biquads as trapezoidal SVFs, on the noise (or, fall: on everything, metal)
+ *   filters     up to two of kits.js's biquads as trapezoidal SVFs, on the noise (or, fall: on everything, metal, the
+ *               cymbal); the cymbal's noise first through a bank of up to three bands, summed
  *   envelopes   the tone's exponential (and its sweep), then one on the filtered part: an exponential, the snare's
  *               gate, the clap's bursts and tail, the shaker's rise, the scrape's; the kick's swell and its drive (tanh)
  *   wrappers    a bit crush (held at its rate, its bits from full scale), a stutter (copies of its first gate, each
@@ -25,17 +26,27 @@
 typedef struct { int32_t q, a, d; } kv_env_t;            /* q Q30 (per block); a d Q20 (per sample) */
 
 typedef struct {
-    uint32_t ph[6];
     uint32_t rng, rng2;                                  /* the noise's LCG; the scrape's wobble (its later values) */
-    int32_t fs[2][2], rs[2];                             /* the filters' states, the room's low-pass */
-    kv_env_t et, esw, en, ep, etl, pe[5];                /* tone, sweep, noise, post, the clap's tail, the partials */
-    uint32_t kt, ksw, kn, kp, ktl, kpe[5];               /* their decays per block, Q16 (DECAY applied) */
+    int32_t fs[2][2], rs[2], bs[3][2];                   /* the filters', the room's low-pass's, the noise bank's states */
+    kv_env_t et, esw, en, ep, etl;                       /* tone, sweep, noise, post, the clap's tail */
+    uint32_t kt, ksw, kn, kp, ktl;                       /* their decays per block, Q16 (DECAY applied) */
     uint32_t n, nout;                                    /* the source's length, the layer's (DECAY applied) */
-    uint32_t pinc[6], winc[4];                           /* the oscillators' increments at TUNE; the scrape's wobbled */
+    uint32_t pinc[8], pspan;                             /* the oscillators' increments at TUNE (the first partial's sweep) */
     int32_t rsw, rramp, rgf, ratt;                       /* 1 / the swell, the click's ramp, the gate's fade, the rise (Q16) */
-    int32_t eb, cc, ch, w;                               /* the clap's burst (Q15); the crush's count (Q16) and hold;
-                                                          * the scrape's wobble (Q16) */
+    int32_t eb, cc, ch;                                  /* the clap's burst (Q15); the crush's count (Q16) and hold */
     uint16_t widx, pad;                                  /* the line's write index (room) */
+    union {                                              /* (a layer has one oscillator: its state only) */
+        uint32_t ph[8];                                  /* sines, squares */
+        struct {
+            uint32_t ph[7];
+            kv_env_t pe[7];                              /* each partial's exponential */
+            uint32_t kpe[7];
+        } p;
+        struct {
+            uint32_t winc[4];                            /* the wobbled increments */
+            int32_t w;                                   /* the wobble (Q16) */
+        } sc;
+    };
 } kv_lstate_t;
 
 typedef struct {
@@ -101,10 +112,12 @@ static __attribute__((noinline)) void kv_strike(kv_voice_t *v, uint32_t kit, uin
         s->kn = kv_kb(kv_tau(L->tau_n, rate));
         s->kp = kv_kb(kv_tau(L->tau_p, rate));
         s->ktl = kv_kb(kv_tau(L->tau_tail, rate));
-        for (j = 0; j < L->np; j++) {
-            s->pe[j].q = 1 << 30;
-            s->kpe[j] = kv_kb(kv_tau(L->ptau[j], rate));
-        }
+        if (L->osc == 4)
+            for (j = 0; j < L->np; j++) {
+                s->p.ph[j] = L->poff[j];                 /* (sin(2 pi f t + its offset)) */
+                s->p.pe[j].q = 1 << 30;
+                s->p.kpe[j] = kv_kb(kv_tau(L->ptau[j], rate));
+            }
         s->rsw = L->swell ? (int32_t)(65536u / L->swell) : 0;
         s->rramp = L->ramp ? (int32_t)(655360u / (L->ramp * 10u - 6u)) : 0;   /* (176.4 samples: 4 ms) */
         s->rgf = L->gfade ? (int32_t)(65536u / L->gfade) : 0;
@@ -121,9 +134,13 @@ static __attribute__((noinline)) void kv_strike(kv_voice_t *v, uint32_t kit, uin
 
 static inline void kv_block(kv_env_t *e, uint32_t kb)
 {
+    int32_t diff;
     e->a = e->q >> 10;
     e->q = mulq16(e->q, kb);
-    e->d = ((e->q >> 10) - e->a) >> CTL_LOG2;
+    diff = (e->q >> 10) - e->a;
+    e->d = (diff + (diff < 0 ? (1 << CTL_LOG2) - 1 : 0)) >> CTL_LOG2;   /* rounded toward 0: the ramp never passes its
+                                                          * end, so a decay never crosses below 0 (Nov 26: it did, by a
+                                                          * step, and a sweep read the negative as a huge pitch: crackle) */
 }
 
 /* a filter step (sk_voice.c sk_svf) */
@@ -191,15 +208,25 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
         for (k = 0; k < m; k++)
             t[k] = 0;
         for (j = 0; j < L->np; j++) {
-            uint32_t ph = s->ph[j], pi = s->pinc[j];
-            int32_t e = s->pe[j].a, de = s->pe[j].d, a = L->pa[j];
-            for (k = 0; k < m; k++) {
-                t[k] += (((KV_SIN(ph) * a) >> 13) * (e >> 6)) >> 14;
-                ph += pi;
-                e += de;
-            }
-            s->ph[j] = ph;
-            s->pe[j].a = e;
+            uint32_t ph = s->p.ph[j], pi = s->pinc[j];
+            int32_t e = s->p.pe[j].a, de = s->p.pe[j].d, a = L->pa[j];
+            if (j == 0 && L->psw) {                      /* swept: sin(2 pi f(t) t), f(t) = f + (f0 - f) e(t), as kits.js */
+                int32_t es = s->esw.a, des = s->esw.d;
+                for (k = 0; k < m; k++) {
+                    uint32_t fi = pi + (uint32_t)mulq16((int32_t)s->pspan, (uint32_t)(es >> 4));
+                    t[k] += (((KV_SIN(fi * (i0 + k) + L->poff[0]) * a) >> 13) * (e >> 6)) >> 14;
+                    es += des;
+                    e += de;
+                }
+                s->esw.a = es;
+            } else
+                for (k = 0; k < m; k++) {
+                    t[k] += (((KV_SIN(ph) * a) >> 13) * (e >> 6)) >> 14;
+                    ph += pi;
+                    e += de;
+                }
+            s->p.ph[j] = ph;
+            s->p.pe[j].a = e;
         }
         break;
     case 5:                                              /* the scrape: four sines at f (1 + w / 100) t, w a walk */
@@ -210,16 +237,16 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
                 int32_t r, f;
                 s->rng2 = s->rng2 * 1664525u + 1013904223u;
                 r = (int32_t)(s->rng2 - 0x80000000u) >> 15;   /* (Q16) */
-                s->w += (((r >> 1) - s->w) * 19661) >> 16;
-                f = (s->w * 655) >> 16;                  /* w / 100 (Q16), without a divide */
+                s->sc.w += (((r >> 1) - s->sc.w) * 19661) >> 16;
+                f = (s->sc.w * 655) >> 16;               /* w / 100 (Q16), without a divide */
                 for (j = 0; j < 4u; j++)
-                    s->winc[j] = s->pinc[j] + (uint32_t)(f < 0 ? -mulq16((int32_t)s->pinc[j], (uint32_t)-f)
-                                                               : mulq16((int32_t)s->pinc[j], (uint32_t)f));
+                    s->sc.winc[j] = s->pinc[j] + (uint32_t)(f < 0 ? -mulq16((int32_t)s->pinc[j], (uint32_t)-f)
+                                                                  : mulq16((int32_t)s->pinc[j], (uint32_t)f));
             }
             for (j = 0; j < (uint32_t)L->g[1]; j++)
-                v += KV_SIN(s->winc[j] * i + L->poff[j]);
+                v += KV_SIN(s->sc.winc[j] * i + L->poff[j]);
             t[k] = (v * L->g[0]) >> 13;
-            aw = s->w < 0 ? -s->w : s->w;
+            aw = s->sc.w < 0 ? -s->sc.w : s->sc.w;
             wf[k] = 9011 + ((aw * 14746) >> 16);         /* .55 + .45 |w| 2, Q14 */
         }
         break;
@@ -265,6 +292,15 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
         for (; k < m; k++)
             y[k] = 0;
         s->rng = r;
+        if (L->nbank) {                                  /* the cymbal: the noise through a bank of bands, summed */
+            uint32_t b;
+            for (k = 0; k < m; k++) {
+                int32_t in = y[k], sum = 0;
+                for (b = 0; b < L->nbank; b++)
+                    sum += kv_svf(&L->fb[b], in, s->bs[b]);
+                y[k] = sum;
+            }
+        }
         if (L->nenv == 2) {                              /* .. under its exponential */
             int32_t e = s->en.a, de = s->en.d;
             for (k = 0; k < m; k++) {
@@ -470,16 +506,18 @@ static __attribute__((noinline)) void kv_run(kv_voice_t *v, int32_t *y, uint32_t
         kv_lstate_t *s = &v->l[l];
         const kv_layer_t *L = &KV_LAYER[d->layer + l];
         uint32_t j;
-        for (j = 0; j < 6u; j++)
+        for (j = 0; j < 8u; j++)
             s->pinc[j] = (uint32_t)mulq16((int32_t)L->inc[j], pitch);
+        s->pspan = (uint32_t)mulq16((int32_t)L->pspan, pitch);
         kv_block(&s->et, s->kt);
         kv_block(&s->esw, s->ksw);
         kv_block(&s->en, s->kn);
         kv_block(&s->ep, s->kp);
         if (i0 >= L->t0)
             kv_block(&s->etl, s->ktl);
-        for (j = 0; j < L->np; j++)
-            kv_block(&s->pe[j], s->kpe[j]);
+        if (L->osc == 4)
+            for (j = 0; j < L->np; j++)
+                kv_block(&s->p.pe[j], s->p.kpe[j]);
         kv_layer_run(L, s, i0, n, d->lg[l], y, line);
     }
     m = v->n - i0 < n ? v->n - i0 : n;

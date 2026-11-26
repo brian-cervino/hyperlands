@@ -643,7 +643,7 @@ static int test_patterns(void)
     t->p[P_SSWING] = 0;
     up_store(6, "NOPAT");
     memset(up_rec(6)->note, 0, sizeof up_rec(6)->note);   /* .. a record with no pattern: not listed */
-    bad += check("user presets with a pattern are listed after the factory ones", pat_count() == NPATTERNS + 1u);
+    bad += check("user presets with a pattern are listed after the factory ones", pat_count() == NFACTORY + 1u);
     track_defaults_steps(t);
     turn(EN_K1, 20);                              /* (to the end of the list) */
     press(B_OCTUP);

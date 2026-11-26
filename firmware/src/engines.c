@@ -199,6 +199,30 @@ static const struct {
 #undef T_
 #define NPATTERNS (sizeof PATTERNS / sizeof PATTERNS[0])
 
+/* FM-1 SK: the prototype's 10 rhythms as factory drum grids, in SAVE > PHRASES after PATTERNS (14..23): one bar of 16
+ * steps, each step's lane hits (eng_drum.c lanes: 1 KICK, 2 SNARE, 4 CLAP, 8 HAT CL, 16 HAT OP, 32 TOM, 64 RIM,
+ * 128 BELL), as the kit each is written for places its drums (SK-ONE: HI TOM on CLAP, CLAVE on RIM; the other kits:
+ * their 8th drum on CLAP, HI TOM on RIM; the cymbal on BELL), so the black keys and the grid agree. Loaded as the
+ * grid of a DRUM track (ui.c load_grid16); the kit, tempo and the prototype's fills come with our sequencer (Phase 6).
+ * From fm1-sk/prototype (v5_template.html SK_KEEP, OUR_RHYTHMS), Nov 26 */
+static const struct {
+    const char *name;
+    uint8_t hit[16];
+} GRIDS[] = {
+    {"SK POP", {1, 0, 16, 0, 32, 0, 8, 0, 1, 0, 8, 0, 2, 0, 1, 0}},          /* 14 SK-ONE, 120 BPM */
+    {"SK ROCK", {1, 0, 8, 0, 2, 0, 1, 0, 1, 0, 2, 0, 2, 0, 16, 0}},          /* 15 SK-ONE, 120 BPM */
+    {"SK BOSSA", {1, 0, 8, 0, 16, 0, 1, 0, 1, 0, 8, 0, 2, 0, 32, 0}},        /* 16 SK-ONE, 120 BPM */
+    {"SK DISCO", {1, 0, 16, 0, 2, 0, 16, 64, 1, 4, 16, 0, 2, 0, 16, 0}},     /* 17 SK-ONE, 120 BPM */
+    {"EBM", {1, 0, 8, 0, 3, 0, 8, 4, 1, 0, 8, 0, 3, 0, 8, 4}},               /* 18 COLD MACHINE, 124 BPM */
+    {"DARKWAVE", {9, 0, 8, 0, 10, 0, 9, 0, 9, 0, 8, 0, 10, 0, 24, 0}},       /* 19 NEON 84, 134 BPM */
+    {"SYNTHPOP", {9, 0, 24, 0, 11, 0, 24, 0, 9, 0, 24, 0, 11, 0, 24, 0}},    /* 20 ELECTRO 09, 120 BPM */
+    {"INDUSTRL", {129, 0, 0, 1, 2, 0, 5, 0, 0, 0, 33, 0, 2, 1, 4, 2}},       /* 21 INDUSTRIAL, 100 BPM */
+    {"GATED80S", {9, 0, 8, 0, 10, 0, 8, 0, 9, 0, 9, 0, 10, 0, 8, 0}},        /* 22 NEON 84, 105 BPM */
+    {"ECLASH", {9, 0, 24, 0, 13, 0, 24, 2, 9, 0, 24, 0, 13, 0, 24, 2}},      /* 23 ELECTROCLASH: ANALOG 80, 128 BPM */
+};
+#define NGRIDS (sizeof GRIDS / sizeof GRIDS[0])
+#define NFACTORY (NPATTERNS + NGRIDS)                    /* the factory phrases: PATTERNS, then GRIDS */
+
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
                                                                        * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */

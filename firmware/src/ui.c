@@ -1212,17 +1212,17 @@ static void track_defaults_steps(track_t *t)
  * a user preset's pattern brings its stored LEN (at most 16), DIV, SWING and GATE too. The notes are
  * loaded as they are: the patterns are written for the register of their kind of sound, DRUM and
  * SLICE patterns are drum and slice numbers, and SCL TRANS / OCT transpose what plays */
-static uint32_t pat_count(void) { return NPATTERNS + up_pat_count(); }
+static uint32_t pat_count(void) { return NFACTORY + up_pat_count(); }   /* (FM-1 SK: GRIDS after PATTERNS) */
 
 static void pat_label(uint32_t n, char *tag, char *name)   /* tag: 4 bytes ("01", "U07"), name: 13 */
 {
-    if (n < NPATTERNS) {
+    if (n < NFACTORY) {
         tag[0] = (char)('0' + (n + 1u) / 10u);
         tag[1] = (char)('0' + (n + 1u) % 10u);
         tag[2] = 0;
-        str_cpy(name, PATTERNS[n].name, 13);
+        str_cpy(name, n < NPATTERNS ? PATTERNS[n].name : GRIDS[n - NPATTERNS].name, 13);
     } else {
-        uint32_t k = up_pat_nth(n - NPATTERNS);
+        uint32_t k = up_pat_nth(n - NFACTORY);
         up_slot_label(tag, k);
         up_name(k, name);
     }
@@ -1233,8 +1233,11 @@ static void pat_load(track_t *t, uint32_t n)
     load_begin(t, UNDO_PAT);
     if (n < NPATTERNS)
         load_pat16(t, PATTERNS[n].note, PATTERNS[n].flags);
-    else
-        up_pat_load(t, up_pat_nth(n - NPATTERNS));
+    else if (n < NFACTORY) {                         /* FM-1 SK: a rhythm, as a drum grid (no accents) */
+        static const uint8_t NOACC[16];
+        load_grid16(t, GRIDS[n - NPATTERNS].hit, NOACC);
+    } else
+        up_pat_load(t, up_pat_nth(n - NFACTORY));
     pat_sig[trk_index(t)] = steps_sig(t);
     pat_last[trk_index(t)] = (uint8_t)(n + 1u);
     pat_from[trk_index(t)] = 0;                     /* (a phrase: no PROJECT slot) */
@@ -1646,11 +1649,11 @@ static int32_t preset_pat_hint(void)
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     uint32_t u = user_of(TSEL);
     if (u < UP_SLOTS)
-        return up_has_pat(u) ? (int32_t)(NPATTERNS + up_pat_rank(u)) : -1;
+        return up_has_pat(u) ? (int32_t)(NFACTORY + up_pat_rank(u)) : -1;
     if (!e->npresets)
         return -1;
     u = e->presets[TSEL->preset % e->npresets].pat;
-    return u && u <= NPATTERNS ? (int32_t)u - 1 : -1;
+    return u && u <= NFACTORY ? (int32_t)u - 1 : -1;
 }
 
 static void preset_hinted(void)                     /* after a sound load: SAVE > PHRASES starts at the suggested pattern */

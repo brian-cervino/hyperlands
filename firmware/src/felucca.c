@@ -93,7 +93,7 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 #include "params.c"
 #include "mod.c"               /* the modulation matrix, used by voice.c and fx.c */
 #include "voice.c"
-#include "slicer.c"              /* per-track SLICER insert, used by fx.c */
+#include "bend.c"                /* FM-1 SK: the circuit bends, per track (in the SLICER's place), used by fx.c */
 #include "fx.c"
 
 /* ------------------------------------------------- MIDI, sequencer --- */

@@ -478,26 +478,19 @@ static void graph_insert(const track_t *t, uint16_t c)
         py = y;
     }
 }
-/* SLICER page: the pattern's 16 steps, a 'x' step a full bar; a '.' step: GATE a bar as high as it stays
- * open (DEPTH), STUT hatched (it repeats the last 'x'); the step playing underlined. Grey when OFF. */
+/* BEND page (FM-1 SK, bend.c): the 16 bends in a row, the track's one a bar as high as its AMOUNT (grey: CLEAN),
+ * the others a stub; while bent the 16th playing underlined */
 static void graph_slicer(const track_t *t, uint16_t c)
 {
-    uint32_t i, pat = sl_pattern(t), mode = (uint32_t)t->p[P_SLCR], cur = sl[t - trk].idx;
-    int32_t open = 70 - t->p[P_SLDEPTH] * 70 / 127;      /* px a closed GATE step keeps */
-    uint16_t col = mode == SL_OFF ? T_DIM : c;
+    uint32_t i, mode = (uint32_t)t->p[P_SLCR] % B_COUNT, cur = bd[(uint32_t)(t - trk) % NTRK].idx;
+    int32_t h = 8 + t->p[P_SLDEPTH] * 64 / 127;
     for (i = 0; i < 16u; i++) {
-        int32_t x = bar_x(i), y;
-        if ((pat >> i) & 1u) {
-            cv_rrect(x, 8, 9, 72, 2, mode == SL_OFF ? T_RAISE : col, T_SURF);
-        } else if (mode == SL_STUT) {
-            for (y = 8; y < 80; y += 4)
-                cv_rect(x, y, 9, 1, col);
-        } else {
+        int32_t x = bar_x(i);
+        if (i == mode)
+            cv_rrect(x, 80 - h, 9, h, 2, mode == B_CLEAN ? T_DIM : c, T_SURF);
+        else
             cv_rrect(x, 77, 9, 3, 1, T_RAISE, T_SURF);
-            if (open > 3)
-                cv_rrect(x, 80 - open, 9, open, 2, T_RAISE, T_SURF);
-        }
-        if (mode != SL_OFF && i == cur)
+        if (mode != B_CLEAN && i == cur)
             cv_rect(x, 84, 9, 2, T_ACCENT);
     }
 }
@@ -1219,8 +1212,8 @@ static uint32_t graph_signature(void)
     }
     if (pg->graph == GR_MOD)
         h ^= (mod_ui_slot + 1u) * 40503u;
-    if (pg->graph == GR_SLCR && t->p[P_SLCR])        /* the SLICER's step playing */
-        h ^= (sl[song.sel].idx + 1u) * 2654435761u;
+    if (pg->graph == GR_SLCR && t->p[P_SLCR])        /* the bend's 16th playing */
+        h ^= (bd[song.sel % NTRK].idx + 1u) * 2654435761u;
     if (pg->graph == GR_SLOTS) {                     /* (a checksum over each slot) */
         for (i = 0; i < 4u; i++)
             h ^= (uint32_t)graph_project_used(i) << (20u + i);

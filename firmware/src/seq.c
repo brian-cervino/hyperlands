@@ -915,7 +915,7 @@ static void seq_start(void)
     beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
     clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
     song.playing = 1;
-    slicer_start();                                /* slicer.c: its step 0 with the sequencer's */
+    slicer_start();                                /* bend.c: the bends' 16ths with the sequencer's */
     perf_start();                                  /* perform.c: its 1/16 grid too */
 }
 
@@ -1141,9 +1141,43 @@ static const motion_store_t *chain_motion(const track_t *t)
 /* step idx plays: its chance (the one roll, as seq_step made it: a step that does not play applies no lock), the
  * automation and the locks before the notes (so a note-on reads them: eng_drum's KIT, ..), the notes live recording
  * already sounds left out (rskip), then its notes. On its start, or (NUDGE) at its start + its nudge */
+/* FM-1 SK: SHUFFLE, the 10th circuit bend (P_SLCR, bend.c), works here: each beat's four steps play in a scrambled
+ * order (the prototype's: at a beat's first step, with the chance of the bend's AMOUNT, a random order of the four,
+ * else as written). The sequence only: notes played live are not moved. A row's last beat short of four steps keeps
+ * the ones past the end in place */
+static uint8_t shuf_perm[NTRK][4];
+static uint32_t shuf_rs[NTRK] = {12345u, 23456u, 34567u, 45678u};
+static __attribute__((noinline)) void shuf_beat(const track_t *t)
+{
+    uint32_t k = trk_index(t) % NTRK, i, q[4] = {0, 1, 2, 3}, use = 0;
+    if (t->p[P_SLCR] == B_SHUF) {
+        uint32_t *rs = &shuf_rs[k];
+        for (i = 3; i > 0; i--) {
+            uint32_t j, v;
+            *rs = *rs * 1664525u + 1013904223u;
+            j = ((*rs >> 16) * (i + 1u)) >> 16;
+            v = q[i];
+            q[i] = q[j];
+            q[j] = v;
+        }
+        *rs = *rs * 1664525u + 1013904223u;
+        use = *rs < (uint32_t)(t->p[P_SLDEPTH] * 258) << 17;
+    }
+    for (i = 0; i < 4u; i++)
+        shuf_perm[k][i] = (uint8_t)(use ? q[i] : i);
+}
+static inline uint32_t shuf_idx(const track_t *t, uint32_t idx)
+{
+    uint32_t len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u, j;
+    if (t->p[P_SLCR] != B_SHUF)
+        return idx;
+    j = (idx & ~3u) + shuf_perm[trk_index(t) % NTRK][idx & 3u];
+    return j < len ? j : idx;
+}
+
 static __attribute__((noinline)) void seq_play(track_t *t, uint32_t idx, uint32_t period)
 {
-    const step_t *s = &seq_steps(t)[idx];
+    const step_t *s = &seq_steps(t)[shuf_idx(t, idx)];   /* (FM-1 SK: SHUFFLE plays another of the beat's steps) */
     const motion_store_t *m = chain_motion(t);
     uint32_t skip = SEQ_ROLLED, i, k;
     if (seq_miss(t, s, idx))
@@ -1227,6 +1261,8 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
 {
     if (!t->seq_idx)
         t->cond_loop = (uint8_t)(top || t->cond_loop + 1u >= COND_LOOPS ? 0u : t->cond_loop + 1u);
+    if (!(t->seq_idx & 3u))
+        shuf_beat(t);                               /* FM-1 SK: SHUFFLE's order for this beat */
     rec_hold(t, t->seq_idx, len);
 }
 

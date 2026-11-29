@@ -80,7 +80,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     song.playing = 0;
     memset(trk, 0, sizeof trk);
     MOD_W_CLEAR();
-    memset(sl, 0, sizeof sl);
+    memset(bd, 0, sizeof bd);
     memset(&motion, 0, sizeof motion);
     host_tracks_init();
     for (k = 0; k < NPART; k++)
@@ -408,7 +408,7 @@ static void test_stored(void)
         const char *u;
         track_t *t = &trk[0];
         for (p = 0; p < NPAGES; p++) {
-            if (str_eq(PAGES[p].title, "SLICER")) ps = p;
+            if (str_eq(PAGES[p].title, "BEND")) ps = p;
             if (str_eq(PAGES[p].title, "INSERT")) pi = p;
             if (str_eq(PAGES[p].title, "INSERT 2")) pi2 = p;
             if (str_eq(PAGES[p].title, "DLY")) pd = p;

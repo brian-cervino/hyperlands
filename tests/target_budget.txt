@@ -3,6 +3,9 @@
 # Rewritten by BUDGET_UPDATE=1.
 # FM-1 SK (Nov 26): sk_run, the SK-ONE voices; kv_run, the prototype's other kits (kv_voice.c): every building
 # block's loop counts here (static), a drum runs only its own.
+# FM-1 SK (Nov 28): bend_track, the circuit bends (bend.c): all 15 bends' loops count here, a bent part runs one
+# (Nov 29, with the replay fades: the static count is high, its divides once a 16th; tests/bend_test.c measures
+# each bend: 0.5 .. 2.1 % of the device).
 analog_render 614
 phase_render 77
 phase_render_f 107
@@ -39,11 +42,11 @@ dv_cym_run 67
 dv_out 35
 dv_metal_mix 16
 sk_run 420
-kv_run 6764
-slicer_track 556
+kv_run 6791
+bend_track 82159
 slice_render 436
 slc_rev 120
-fm1_alnk0_irq 3923
+fm1_alnk0_irq 3938
 fm1_timer5_irq 14959
 click_render 30
 mod_begin 170

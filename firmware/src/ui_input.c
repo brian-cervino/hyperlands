@@ -1334,6 +1334,18 @@ static void seq_entry(uint32_t pressed)
  *   HOME, PRESETS and every other page (EDIT, ENV, LFO, FX, SCL, ARP, MIXER, CLOCK, ...): the selected track's
  *     sound, one list over every engine, then the used user presets (preset_step). A sound load keeps the steps
  *     (SAVE held undoes it). Up to 1.0.3 it did that on HOME and PRESETS only */
+/* FM-1 SK: ALGORITHM turned: the next / previous bend of the selected track (bend.c), its name and what it does */
+static void bend_turn(int32_t s)
+{
+    track_t *t = &trk[song.sel % NTRK];
+    int16_t v = (int16_t)(((int32_t)t->p[P_SLCR] + (s > 0 ? 1 : B_COUNT - 1)) % B_COUNT);
+    t->p[P_SLCR] = v;
+    motion_capture(t, P_SLCR, v);
+    ui_say(N_SLCR[v], "");
+    str_cpy(ui.msg2, BEND_INFO[v], sizeof ui.msg2);
+    ui.force = 1;
+}
+
 static void presets_turn(int32_t s)
 {
     const page_t *pg = cur_page();
@@ -1840,8 +1852,13 @@ static void ui_input(void)
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0)
         presets_turn(s);
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page */
+    if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* FM-1 SK: ALGORITHM, the selected track's circuit bend, on every
+                                                     * page (it wraps: past BLEED, CLEAN); its name and what it does */
+#if FM1SK_KNOBS
+        bend_turn(s);
+#else
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+#endif
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
         if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
             sel_play(sel_mode(), s);
@@ -1851,6 +1868,11 @@ static void ui_input(void)
                                                          * letting go, LFO is held (MOMENTARY) or steps are held */
             for (k = (uint32_t)(s > 0 ? s : -s); k && !lay && !kq && !mom_down() && !lock_held(); k--)
                 page_turn(s);
+#if FM1SK_KNOBS
+        } else if (!glo) {                              /* FM-1 SK: SELECT picks the track, a detent each (it wraps,
+                                                         * 4 -> 1); the tempo is GLO + SELECT (and CLOCK's KNOB 1, TAP) */
+            track_select((uint32_t)(((int32_t)song.sel + s % (int32_t)NTRK + (int32_t)NTRK) % (int32_t)NTRK));
+#endif
         } else if (glo || !(ui_prefs & PREF_BPM_LOCK)) {
             song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);
             ui.bpm_t = 40;                              /* the header's BPM lights up; no message over the header */

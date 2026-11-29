@@ -102,15 +102,14 @@ static int test_slicer(void)
     uint32_t c, k, f, miss = 0, lens = 0, blocks = 0;
     int bad = 0;
     for (c = 0; c < sizeof C / sizeof C[0]; c++) {
-        sl_t s;
+        bend_t s;
         host_tracks_init();
         song.g[G_BPM] = 97;
         set_swing(&trk[0], C[c][0], C[c][1]);
-        trk[0].p[P_SLRATE] = 1;
         memset(&s, 0, sizeof s);
         s.idx = 15;
         for (k = 0; k < 32u; k++) {
-            sl_enter(&trk[0], &s);
+            b_step(&trk[0], &s, 0);
             lens += s.len != step_samples(&trk[0], s.base, s.idx);
         }
     }
@@ -120,21 +119,19 @@ static int test_slicer(void)
     song.g[G_BPM] = 131;
     for (k = 0; k < NTRK; k++) {                     /* every track past 100 in sum, the SLICER on */
         trk[k].p[P_SLEN] = 16;
-        trk[k].p[P_SLRATE] = 1;
-        trk[k].p[P_SLCR] = SL_GATE;
-        trk[k].p[P_SLPAT] = (int16_t)(3u + k);
+        trk[k].p[P_SLCR] = (int16_t)(B_ADDR + k);   /* FM-1 SK: the bends' 16ths */
         trk[k].p[P_SLDEPTH] = 127;
         trk[k].p[P_SSWING] = (int16_t)(40 + 20 * k);
     }
     song.g[G_SWING] = 100;
-    memset(sl, 0, sizeof sl);
+    memset(bd, 0, sizeof bd);
     transport_req = 1;
     for (f = 0; f < 8u * FS; f += CTL) {
         int32_t o[2 * CTL];
         mix_block(o, CTL);
         blocks++;
         for (k = 0; k < NTRK; k++) {                 /* the SLICER step that holds the block's first sample */
-            uint32_t idx = sl[k].pos >= CTL ? sl[k].idx : (sl[k].idx + 15u) & 15u;
+            uint32_t idx = bd[k].pos >= CTL ? bd[k].idx : (bd[k].idx + 15u) & 15u;
             miss += idx != trk[k].seq_idx % 16u;
         }
     }

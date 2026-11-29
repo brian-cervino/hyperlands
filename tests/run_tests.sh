@@ -313,6 +313,9 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "1.5.5 SEQ: conditions and FILL, SONG, storage, editor; SEQ TOOLS EUCLID, DOUBLE, HALF" "$OUT/seq155_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ui155_test" tests/ui155_test.c -lm
     run "1.5.5 fixes and UI: PAN +-100, AUTOMATION KNOB 3, SELECT PAGE, OCT- on the press (1.5.6), PROJECT ERASE, CLEAN INIT" "$OUT/ui155_test"
+    # FM-1 SK: our knobs (ALGORITHM the bend, SELECT the track; the tests above keep Felucca's, FM1SK_KNOBS 0)
+    $CC -O1 -w $HALI -Ibuild/gen -o "$OUT/knobs_test" tests/knobs_test.c -lm
+    run "FM-1 SK knobs: ALGORITHM the selected track's bend, SELECT the track (both wrap), GLO + SELECT the tempo, FX > BEND" "$OUT/knobs_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/v156_test" tests/v156_test.c -lm
     run "1.5.6: the matrix's VEL / TIME (#213), DRUM kits DEEP TIGHT PERC (#216), LEDS INV LO / HI (#212), SELECT MODW / VEL (#84)" "$OUT/v156_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/v16_test" tests/v16_test.c -lm
@@ -414,9 +417,6 @@ if [ -f build/gen/felucca_tables.h ]; then
     mkdir -p build/fold155_demo
     run "PHASE FOLD (1.5.5): FOLD 0 bit for bit, bounded, no DC, brighter with FOLD, alias-aware gain, cost, demo" \
         "$OUT/fold155_test" build/fold155_demo
-    $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/slicer_test" tests/slicer_test.c -lm
-    mkdir -p build/slicer_demo
-    run "SLICER: no clicks, timing, sync with the sequencer, STUT, cost, demos" "$OUT/slicer_test" build/slicer_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/swing_test" tests/swing_test.c -lm
     run "SWING: track + global at most 100, sequencer and SLICER step lengths, the SWG display" "$OUT/swing_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/perform_test" tests/perform_test.c -lm
@@ -495,6 +495,12 @@ if [ -f build/gen/felucca_tables.h ]; then
     # FM-1 SK: the prototype's other kits (src/kv_voice.c) and SK-ONE CRUNCH against its reference (tools/kits_ref.py)
     run "kits: the prototype's reference (tools/kits_ref.py, checked against its checksums)" python3 tools/kits_ref.py build/sk_ref
     run "kits: each drum against the prototype (level, bands, envelope)" python3 tools/sk_compare.py --kits build/sk_ref
+    # FM-1 SK: the circuit bends (src/bend.c, in the SLICER's place) against the prototype's (tools/bend_ref.py)
+    $CC -O2 -w $HALI -Ibuild/gen -o "$OUT/bend_test" tests/bend_test.c -lm
+    mkdir -p build/bend_ref
+    run "bends: the prototype's reference (tools/bend_ref.py, checked against its checksums)" python3 tools/bend_ref.py build/bend_ref
+    run "bends: CLEAN untouched, BLEED, a change fades, no runaway, cost" "$OUT/bend_test" build/bend_ref
+    run "bends: each against the prototype (level, bands, envelope, steps)" python3 tools/bend_compare.py build/bend_ref
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm
     mkdir -p build/noise_demo
     run "NOISE: colour slopes, key-tracked filter and clock, META period, DC, clipping, retrigger, cost, demos" "$OUT/noise_test" build/noise_demo

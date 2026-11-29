@@ -80,7 +80,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     mod_seed = 0x2545F491u;
     memset(trk, 0, sizeof trk);
     MOD_W_CLEAR();
-    memset(sl, 0, sizeof sl);
+    memset(bd, 0, sizeof bd);
     memset(T_ESYNC(&trk[0]), 0, 3u * sizeof(uint32_t));   /* (one core: the shared one; two: in trk, cleared above) */
     host_tracks_init();
     for (k = 0; k < NPART; k++)

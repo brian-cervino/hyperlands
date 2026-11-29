@@ -34,7 +34,7 @@ static void part_setup(track_t *t, uint32_t k, uint32_t e)
         t->p[P_LD_FLT] = 20;
     }
     if (k == 1u) {
-        t->p[P_SLCR] = 1;                           /* the SLICER: sl[1] */
+        t->p[P_SLCR] = 1;                           /* FM-1 SK: a bend (ADDRESS) on part 1 */
         t->p[P_SLDEPTH] = 100;
     }
     if (k == 2u)

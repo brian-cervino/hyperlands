@@ -76,7 +76,7 @@ static void perf_reset(void)
     memcpy((void *)perf_map, PF_DEF, sizeof PF_DEF);
     memset((void *)perf_k, 0, sizeof perf_k);
     sl_lent = 0;
-    memset(sl, 0, sizeof sl);
+    memset(bd, 0, sizeof bd);
 }
 /* the stage alone on the test signal: samples [t0, t1); ev: press (+e + 1) / let go (-(e + 1)) at block bt */
 typedef struct { uint32_t t; int e; } ev_t;
@@ -341,17 +341,13 @@ static void stut_at(uint32_t t)
     uint32_t k;
     if (t == 44032u)
         perf_press(PF_R16, 1);
-    if (t > 50000u && t < 80000u)
-        for (k = 0; k < NTRK; k++)
-            if (sl[k].rec_on || sl[k].loop)
-                slicer_ok = 0;
     if (t > 50000u && t < 80000u && !sl_lent)
         slicer_ok = 0;
     if (t == 80000u)
         perf_press(PF_R16, 0);
     if (t == 80000u + 320u)
         for (k = 0; k < NTRK; k++)
-            if (sl_lent || sl[k].rec || sl[k].loop)
+            if (sl_lent || bd[k].hw > 400u)        /* (FM-1 SK: the bends' history cleared when it came back) */
                 slicer_ok = 0;
 }
 static int test_slicer(void)
@@ -359,14 +355,14 @@ static int test_slicer(void)
     uint32_t k;
     song_setup();
     for (k = 0; k < NTRK; k++) {
-        trk[k].p[P_SLCR] = SL_STUT;
-        trk[k].p[P_SLPAT] = 1;
-        trk[k].p[P_SLRATE] = 1;
+        trk[k].p[P_SLCR] = B_STUT;                 /* FM-1 SK: the bends in the SLICER's place */
         trk[k].p[P_SLDEPTH] = 127;
     }
     slicer_ok = 1;
     song_render(120000, stut_at);
-    return check("SLICER STUT: live (no recording, no repeat) while REPEAT has the buffer, dropped after", slicer_ok);
+    for (k = 0; k < NTRK; k++)
+        trk[k].p[P_SLCR] = 0;                       /* (FM-1 SK: no bend left on for the tests after) */
+    return check("bend STUTTER: REPEAT has the buffer while held, the bends' history cleared after", slicer_ok);
 }
 
 /* -------------------------------------------------------------- 5. keys --- */

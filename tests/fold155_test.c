@@ -409,7 +409,7 @@ static void fresh(uint32_t pi)                         /* the boot state, track 
     mod_seed = 0x2545F491u;
     memset(trk, 0, sizeof trk);
     MOD_W_CLEAR();
-    memset(sl, 0, sizeof sl);
+    memset(bd, 0, sizeof bd);
     host_tracks_init();
     for (k = 0; k < NPART; k++)
         host_preset(&trk[k], k ? 0u : ENGI_PHASE, k ? 0u : pi);

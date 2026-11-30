@@ -924,6 +924,7 @@ static int project_save_as(uint32_t slot, const char *name)
     return 0;
 }
 static int project_save(uint32_t slot) { return project_save_as(slot, 0); }
+static uint32_t proj_cur_slot(void) { return proj_cur; }   /* FM-1 SK: the slot the music is in (ow_ui.c), PROJ_NO_SLOT none */
 static void project_cur_name(char *b) { str_cpy(b, proj_name, PROJ_NAME_LEN + 1u); }   /* b: 13 bytes */
 
 /* slot's name -> b (PROJ_NAME_LEN + 1 bytes); 0 = an empty slot (b ""). Uses proj_scratch */

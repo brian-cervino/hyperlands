@@ -543,8 +543,8 @@ static void ow_song_keys(uint32_t keys)
 
 static void ow_song_knob(uint32_t k, int32_t s)
 {
-    if (k == 0u) {
-        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)NGRIDS);
+    if (k == 0u) {                                         /* -, the rhythms, then the saved songs A..D */
+        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)NGRIDS + 4);
     } else if (k == 1u) {
         song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + s, GP[G_BPM].min, GP[G_BPM].max);
         ui.bpm_t = 40;
@@ -635,7 +635,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     /* a page button (not PLAY, REC, SEQ, OCT): this page goes, the button is Felucca's */
     others = pressed & ~(bseq | 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
                          1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME] | 1u << panel.btn[B_FX] |
-                         1u << panel.btn[B_SCL]);   /* (HOME, FX: ow_home_btn, ow_fx_btn; SEL: HOLD) */
+                         1u << panel.btn[B_SCL] | 1u << panel.btn[B_SAVE]);   /* (HOME, FX, SAVE: theirs; SEL: HOLD) */
     if (others) {
         ow_close();
         return;
@@ -644,7 +644,15 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         return;
     /* SEQ: held, the song view; let go, it stays open until a button is pressed (a rhythm picked loads then) */
     if (ow.seq_view && !ow.seq_t0 && pressed) {
-        if (ow.pick && !chain_busy())
+        if (ow.pick > NGRIDS && !chain_busy()) {           /* a saved song: loaded (unsaved changes: asked first) */
+            uint32_t sl = ow.pick - NGRIDS - 1u;
+            if (!project_used(sl))
+                ui_message("EMPTY SLOT");
+            else if (proj_changed())
+                confirm_open(CF_LOAD_PROJ, sl);
+            else
+                project_load(sl);
+        } else if (ow.pick && !chain_busy())
             ow_load_rhythm(ow.pick - 1u);
         ow.pick = 0;
         ow.seq_view = 0;
@@ -951,7 +959,7 @@ static void ow_draw_song(int32_t y0, int32_t h)
     uint32_t i, n = ow_nbars();
     cv_text(4, y0 + 1, &AF_S, "SONG", T_TEXT);
     if (ow.pick) {
-        ow_text_c(0, 240, y0 + h - 32, &AF_S, "loads when SEQ is let go", T_MID);
+        ow_text_c(0, 240, y0 + h - 32, &AF_S, "loads when a button is pressed", T_MID);
     } else {
         ow_text_c(0, 240, y0 + h - 32, &AF_S, "CLR twice: clear the song", T_MID);
     }
@@ -976,7 +984,16 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
     }
     if (ow.seq_view) {
         lb[0] = "SEQ"; lb[1] = "TEMPO"; lb[2] = "LENGTH"; lb[3] = "WORLD";
-        if (ow.pick)
+        if (ow.pick > NGRIDS) {                            /* a saved song: its letter and name */
+            char b[24];
+            v[0][0] = (char)('A' + ow.pick - NGRIDS - 1u);
+            v[0][1] = ' ';
+            v[0][2] = 0;
+            if (project_name(ow.pick - NGRIDS - 1u, b))
+                str_cpy(v[0] + 2, b[0] ? b : "SONG", 12);
+            else
+                str_cpy(v[0] + 2, "EMPTY", 12);
+        } else if (ow.pick)
             str_cpy(v[0], GRIDS[ow.pick - 1u].name, 14);
         else {
             str_cpy(v[0], "-", 14);
@@ -1402,7 +1419,7 @@ static void ow_pg_input(uint32_t pressed, uint32_t lay)
     uint32_t k, keep = 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
                        1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME] | 1u << panel.btn[B_ENV] |
                        1u << panel.btn[B_FX] | 1u << panel.btn[B_LFO] | 1u << panel.btn[B_EDIT] | 1u << panel.btn[B_ARP] |
-                       1u << panel.btn[B_SCL];
+                       1u << panel.btn[B_SCL] | 1u << panel.btn[B_SAVE];
     int32_t s;
     if (pressed & ~keep) {                                 /* SEQ, SEL, GLO, SAVE: their pages */
         op.pg = 0;
@@ -1743,14 +1760,14 @@ static void ow_fx_draw(void)
 }
 
 /* SEL tapped (ui_input.c page_tap): a synth track's HOLD on / off (seq.c: the keys latch, up to 4; off: they end);
- * 0 = not ours (a drum track: Felucca's SCL page for now; the fill comes with the next install) */
+ * a drum track's fill (ow_fill_tap) */
+static void ow_fill_tap(void);
 static int ow_sel_tap(void)
 {
     uint32_t b = 1u << song.sel;
-    if (drum_track(TSEL)) {                                /* (Felucca's SCL page opens: ours go) */
-        ow.on = 0;
-        op.pg = 0;
-        return 0;
+    if (drum_track(TSEL)) {                                /* a drum track: a fill */
+        ow_fill_tap();
+        return 1;
     }
     if (ow_hold & b) {
         ow_hold &= (uint8_t)~b;
@@ -1762,4 +1779,352 @@ static int ow_sel_tap(void)
     }
     ui.force = 1;
     return 1;
+}
+
+/* ------------------------------------------------- SEL on drums: a fill --- */
+/* (Control Map "Round 2"): SEL on a drum track while it plays: beats 3 and 4 of the bar (this one, or the next when it is
+ * too late for this one) become a fill made from the track's own beat, and the next downbeat gets a crash; then the
+ * steps are put back. Each press the next kind: SNARE ROLL (louder and louder), TOM RUN (high to low), STUTTER (beat 3
+ * again, its last 16ths doubled), DROP (the kick, then a snare double). The kicks stay the beat's own */
+static const char *const OW_FILL_NAME[4] = {"SNARE ROLL", "TOM RUN", "STUTTER", "DROP"};
+static struct {
+    uint8_t req, st, trk, kind, play;    /* st: 0 none, 1 written (before it), 2 playing it, 3 its downbeat playing;
+                                          * play: the kind asked for, kind: the next press's */
+    uint16_t at, d;                      /* the fill's first step (beat 3), the downbeat after it */
+    step_t bak[9];                       /* the steps it replaced: 8, then the downbeat */
+} fl;
+
+static void ow_fill_write(track_t *t)
+{
+    uint32_t i, len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), sk = drum_kit_plays(t->p[P_E0]) == DK_SK1;
+    uint32_t hi = sk ? 2u : 6u, lo = 5u;                   /* (the kits' high and low toms: eng_drum.c lanes) */
+    uint8_t lanes[8];
+    for (i = 0; i < 8u; i++) {
+        fl.bak[i] = t->step[fl.at + i];
+        lanes[i] = (uint8_t)step_lanes(&fl.bak[i]);
+    }
+    fl.bak[8] = t->step[fl.d];
+    for (i = 0; i < 8u; i++) {
+        step_t *s = &t->step[fl.at + i];
+        uint32_t h = lanes[i] & 1u;                        /* (the kick stays) */
+        uint32_t v = 60u + 9u * i;
+        if (fl.play == 0u)
+            h |= 2u;                                       /* SNARE ROLL */
+        else if (fl.play == 1u)
+            h |= i == 1u || i == 3u ? 0u : i < 4u ? 1u << hi : 1u << lo;   /* TOM RUN */
+        else if (fl.play == 2u)
+            h = i < 4u ? lanes[i] : lanes[i - 4u];         /* STUTTER: beat 3 again */
+        else
+            h = i == 0u ? 1u : i >= 6u ? 2u : 0u;          /* DROP */
+        step_clear(s);
+        if (h) {
+            s->time = ST_NOTE;
+            s->hit = (uint8_t)h;
+            s->vel = (uint8_t)(fl.play == 2u ? 100u : v);
+            if (fl.play == 2u && i >= 6u)
+                step_set_ratchet(s, 2);
+        }
+    }
+    {   /* the downbeat after it: its own hits and a crash (BELL: the kits' cymbal) */
+        step_t *s = &t->step[fl.d];
+        uint32_t h = step_lanes(&fl.bak[8]) | 0x80u;
+        step_clear(s);
+        s->time = ST_NOTE;
+        s->hit = (uint8_t)h;
+        s->acc = 0x80u;
+        s->vel = fl.bak[8].vel ? fl.bak[8].vel : 100u;
+    }
+    (void)len;
+}
+
+static void ow_fill_restore(void)
+{
+    track_t *t = &trk[fl.trk % NTRK];
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        t->step[fl.at + i] = fl.bak[i];
+    t->step[fl.d] = fl.bak[8];
+    fl.st = 0;
+}
+
+/* every pass (ui_input.c): a fill asked for is written in time, and the steps go back once it has played */
+static void ow_fill_poll(void)
+{
+    track_t *t = &trk[fl.trk % NTRK];
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), cur = t->seq_idx % len, bar;
+    if (fl.st && (!song.playing || !drum_track(t))) {      /* stopped: back at once */
+        ow_fill_restore();
+        fl.req = 0;
+        return;
+    }
+    if (fl.req && !fl.st && song.playing) {
+        bar = cur / 16u;
+        if (cur % 16u >= 7u)                               /* (too late for this bar's beat 3: the next bar) */
+            bar = (bar + 1u) % ((len + 15u) / 16u);
+        if (bar * 16u + 16u > len) {                       /* (a part bar: none) */
+            fl.req = 0;
+            return;
+        }
+        fl.at = (uint16_t)(bar * 16u + 8u);
+        fl.d = (uint16_t)((bar * 16u + 16u) % len);
+        ow_fill_write(t);
+        fl.st = 1;
+        fl.req = 0;
+        return;
+    }
+    if (fl.st == 1u && cur >= fl.at && cur < fl.at + 8u)
+        fl.st = 2;
+    else if (fl.st == 2u && cur == fl.d)
+        fl.st = 3;
+    else if (fl.st == 3u && cur != fl.d)
+        ow_fill_restore();
+}
+
+/* SEL on a drum track (ow_sel_tap) */
+static void ow_fill_tap(void)
+{
+    if (!song.playing) {
+        ui_message("PLAY, THEN SEL: A FILL");
+        return;
+    }
+    if (fl.st || fl.req)
+        return;                                            /* (one at a time) */
+    fl.trk = song.sel;
+    fl.req = 1;
+    fl.play = fl.kind & 3u;
+    ui_say("FILL: ", OW_FILL_NAME[fl.play]);
+    fl.kind = (uint8_t)((fl.kind + 1u) & 3u);
+}
+
+static int ow_sel_led(void)                                /* SEL lit: HOLD on, or a fill coming or playing */
+{
+    return (int)(((ow_hold >> song.sel) & 1u) || (fl.trk == song.sel && (fl.req || fl.st)));
+}
+
+/* ------------------------------------------------------------ SAVE --- */
+/* (Control Map "Round 2"): SAVE tapped: the song saved where it is (its slot); a song never saved: the SAVE menu.
+ * SAVE held 0.5 s: the SAVE menu (it stays open): KNOB 1 WHAT (SONG, SOUND = the selected track's sound, UNDO = put back
+ * the last sound or pattern load), KNOB 2 the slot (songs A..D, Felucca's project slots for now; sounds 1..32, the user
+ * presets), KNOB 3 the name's cursor, KNOB 4 its letter. SAVE again: done; another button: cancelled (and does its job) */
+#define OW_NAME 12u
+static const char OW_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-#&";
+enum { SV_SONG, SV_SOUND, SV_UNDO };
+static struct {
+    uint8_t view, what, slot, cur;
+    char name[OW_NAME + 1u];
+    uint32_t t0;
+} sv;
+
+static int ow_save_on(void) { return sv.view && !ui.menu && !ui.confirm && !name_on(); }
+
+static void ow_sv_name(void)                               /* the slot's name, or (empty) the music's / sound's own */
+{
+    char b[24];
+    b[0] = 0;
+    if (sv.what == SV_SONG) {
+        if (!project_name(sv.slot & 3u, b) || !b[0])
+            project_cur_name(b);
+    } else if (sv.what == SV_SOUND) {
+        if (up_used(sv.slot))
+            up_name(sv.slot, b);
+        else
+            sound_name(TSEL, b);
+    }
+    memset(sv.name, ' ', OW_NAME);
+    sv.name[OW_NAME] = 0;
+    memcpy(sv.name, b, str_len(b) < OW_NAME ? str_len(b) : OW_NAME);
+    sv.cur = 0;
+}
+
+static void ow_sv_open(void)
+{
+    sv.view = 1;
+    if (sv.what == SV_SONG && proj_cur_slot() < 4u)
+        sv.slot = (uint8_t)proj_cur_slot();
+    ow_sv_name();
+    ui.force = 1;
+}
+
+static void ow_sv_trim(char *b)                            /* the name without its trailing spaces */
+{
+    uint32_t n = OW_NAME;
+    memcpy(b, sv.name, OW_NAME);
+    b[OW_NAME] = 0;
+    while (n && b[n - 1u] == ' ')
+        b[--n] = 0;
+}
+
+static void ow_sv_do(void)
+{
+    char b[OW_NAME + 1u];
+    ow_sv_trim(b);
+    if (sv.what == SV_UNDO) {
+        if (chain_busy())
+            ui_message("STOP TO UNDO");
+        else
+            undo_swap();
+    } else if (sv.what == SV_SOUND) {
+        up_ui_named(2u, sv.slot % UP_SLOTS, b, cat_of_engine(TSEL->eng_req));
+    } else if (song.playing || chain_busy()) {
+        ui_message("STOP TO SAVE");
+    } else if (project_save_as(sv.slot & 3u, b)) {
+        ui_message("SAVE ERROR");
+    } else {
+        char l[3] = {(char)('A' + (sv.slot & 3u)), ' ', 0};
+        ui_say("SAVED ", l);
+        str_cpy(ui.msg + str_len(ui.msg), b, sizeof ui.msg - str_len(ui.msg));
+    }
+}
+
+static void ow_sv_knob(uint32_t k, int32_t s)
+{
+    if (k == 0u) {
+        sv.what = (uint8_t)clamp((int32_t)sv.what + s, SV_SONG, SV_UNDO);
+        sv.slot = sv.what == SV_SONG && proj_cur_slot() < 4u ? (uint8_t)proj_cur_slot() : 0u;
+        ow_sv_name();
+    } else if (k == 1u && sv.what != SV_UNDO) {
+        sv.slot = (uint8_t)clamp((int32_t)sv.slot + s, 0, sv.what == SV_SONG ? 3 : (int32_t)UP_SLOTS - 1);
+        ow_sv_name();
+    } else if (k == 2u && sv.what != SV_UNDO) {
+        sv.cur = (uint8_t)clamp((int32_t)sv.cur + s, 0, OW_NAME - 1);
+    } else if (k == 3u && sv.what != SV_UNDO) {
+        uint32_t i, n = sizeof OW_CHARS - 1u;
+        for (i = 0; i < n && OW_CHARS[i] != sv.name[sv.cur]; i++)
+            ;
+        i = i == n ? 0u : i;
+        sv.name[sv.cur] = OW_CHARS[(uint32_t)clamp((int32_t)i + s, 0, (int32_t)n - 1)];
+    }
+}
+
+/* SAVE (every pass; ui_input.c, in place of Felucca's tap = SAVE pages, hold = UNDO) */
+static void ow_save_btn(uint32_t pressed)
+{
+    uint32_t bs = 1u << panel.btn[B_SAVE], down = (fm1_in.buttons & bs) != 0u, k;
+    int32_t s;
+    if (ui.menu || ui.confirm || name_on()) {
+        sv.t0 = 0;
+        sv.view = 0;
+        return;
+    }
+    if (sv.view && !sv.t0 && pressed) {                    /* open: SAVE does it, another button cancels */
+        if (pressed & bs) {
+            ow_sv_do();
+            sv.t0 = fm1_ms | 3u;                           /* (this press: nothing more) */
+        }
+        sv.view = 0;
+        ui.force = 1;
+        return;
+    }
+    if (down && !sv.t0)
+        sv.t0 = fm1_ms | 1u;
+    if (down && !(sv.t0 & 2u) && !sv.view && fm1_ms - (sv.t0 & ~3u) >= 500u) {
+        sv.t0 |= 2u;                                       /* held: the menu */
+        ow_sv_open();
+    }
+    if (sv.view)
+        for (k = 0; k < 4u; k++)
+            if ((s = panel_enc(EN_K1 + k)) != 0) {
+                ow_sv_knob(k, s);
+                ui.hot_col = (uint8_t)k;
+                ui.hot_t = 40;
+            }
+    if (down || !sv.t0)
+        return;
+    k = sv.t0 & 2u;
+    sv.t0 = 0;
+    if (k)
+        return;
+    if (proj_cur_slot() < 4u && !song.playing && !chain_busy()) {   /* tapped: where it is */
+        sv.what = SV_SONG;
+        sv.slot = (uint8_t)proj_cur_slot();
+        project_cur_name(sv.name);
+        {
+            char b[OW_NAME + 1u];
+            str_cpy(b, sv.name, sizeof b);
+            if (project_save_as(sv.slot & 3u, 0))
+                ui_message("SAVE ERROR");
+            else {
+                char l[3] = {(char)('A' + (sv.slot & 3u)), ' ', 0};
+                ui_say("SAVED ", l);
+                str_cpy(ui.msg + str_len(ui.msg), b, sizeof ui.msg - str_len(ui.msg));
+            }
+        }
+    } else if (proj_cur_slot() < 4u) {
+        ui_message("STOP TO SAVE");
+    } else {
+        sv.what = SV_SONG;
+        ow_sv_open();                                      /* never saved: the menu */
+    }
+}
+
+static void ow_save_draw(void)
+{
+    static const char *const WHAT[3] = {"SONG", "SOUND", "UNDO"};
+    char v[4][14], b[24], nm[OW_NAME + 1u];
+    const char *lb[4] = {"WHAT", "SLOT", "CURSOR", "LETTER"};
+    uint32_t k, sig = 2166136261u, used;
+    int32_t y, ch = OW_BAR_Y - OW_TOP, x;
+    str_cpy(v[0], WHAT[sv.what % 3u], 14);
+    if (sv.what == SV_SONG) {
+        v[1][0] = (char)('A' + (sv.slot & 3u));
+        v[1][1] = 0;
+    } else if (sv.what == SV_SOUND) {
+        fmt_int(v[1], sv.slot + 1);
+    } else {
+        str_cpy(v[1], "-", 14);
+    }
+    fmt_int(v[2], sv.cur + 1);
+    v[3][0] = sv.name[sv.cur] == ' ' ? '_' : sv.name[sv.cur];
+    v[3][1] = 0;
+    used = sv.what == SV_SONG ? (uint32_t)project_name(sv.slot & 3u, b) : sv.what == SV_SOUND ? (uint32_t)up_used(sv.slot) : 0u;
+    if (sv.what == SV_SOUND && used)
+        up_name(sv.slot, b);
+    for (k = 0; k < OW_NAME; k++)
+        sig = ow_hash(sig, (uint8_t)sv.name[k]);
+    sig = ow_hash(sig, sv.what | (uint32_t)sv.slot << 2 | (uint32_t)sv.cur << 8 | used << 13 |
+                       (uint32_t)(ui.hot_t ? ui.hot_col + 1u : 0u) << 14);
+    if (!ui.force && sig == ow.sig_body)
+        return;
+    ow.sig_body = sig;
+    for (y = 0; y < ch; y += 96) {
+        int32_t hh = ch - y < 96 ? ch - y : 96;
+        cv_begin(240, (uint32_t)hh, T_BG);
+        cv_oy = -y;
+        cv_text(4, 1, &AF_S, "SAVE", T_TEXT);
+        if (sv.what == SV_UNDO) {
+            ow_text_c(0, 240, 60, &AF_M, "put back the last", T_TEXT);
+            ow_text_c(0, 240, 80, &AF_M, "sound or pattern load", T_TEXT);
+            ow_text_c(0, 240, ch - 30, &AF_S, "SAVE: undo   another button: cancel", T_MID);
+        } else {
+            ow_text_c(0, 240, 34, &AF_S, sv.what == SV_SONG ? "the song, its sounds and steps" : "this track's sound", T_MID);
+            x = 12;                                        /* the name, a cell a letter, the cursor's lit */
+            for (k = 0; k < OW_NAME; k++) {
+                char c[2] = {sv.name[k], 0};
+                int32_t cx = x + (int32_t)k * 18;
+                cv_rect(cx, 92, 16, 2, k == sv.cur ? T_ACCENT : T_GRID);
+                if (c[0] != ' ')
+                    ow_text_c(cx, 16, 68, &AF_M, c, k == sv.cur ? T_ACCENT : T_TEXT);
+            }
+            if (used && b[0]) {
+                str_cpy(nm, b, sizeof nm);
+                ow_text_c(0, 240, 112, &AF_S, "replaces", T_MID);
+                ow_text_c(0, 240, 128, &AF_M, nm, T_REC);
+            } else if (used) {
+                ow_text_c(0, 240, 120, &AF_S, "replaces what is there", T_REC);
+            }
+            ow_text_c(0, 240, ch - 18, &AF_S, "SAVE: save   another button: cancel", T_MID);
+        }
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(OW_TOP + y));
+    }
+    cv_begin(240, 240 - OW_BAR_Y, T_SURF);
+    for (k = 0; k < 4u; k++) {
+        int dim = sv.what == SV_UNDO && k;
+        ow_text_c((int32_t)k * 60, 60, 2, &AF_S, lb[k], T_MID);
+        ow_text_c((int32_t)k * 60, 60, 16, &AF_M, dim ? "-" : v[k],
+                  dim ? T_DIM : ui.hot_t && ui.hot_col == k ? T_ACCENT : T_THEME);
+    }
+    cv_blit(0, OW_BAR_Y);
+    ow.sig_bar = 0;
+    op.sig_bar = 0;
 }

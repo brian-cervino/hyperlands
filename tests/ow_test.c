@@ -286,6 +286,68 @@ int main(void)
     ok &= !(ow_hold & 1u) && gates() == 0u && !hold_keys[0];
     bad += check("SEL on a synth track: HOLD (keys latch, pressed again: let go; SEL again: all end)", ok);
 
+    /* ---- install 6: the drum fill, SAVE, saved songs in the song view ---- */
+    ui_power_on();
+    song.sel = 3;                                         /* the DRUM track, a beat: kick on 1 5 9 13, snare 5 13 */
+    track_defaults_steps(&trk[3]);
+    for (i = 0; i < 16u; i += 4u) grid_hit(&trk[3], i, 0, 1);
+    grid_hit(&trk[3], 4, 1, 1); grid_hit(&trk[3], 12, 1, 1);
+    {
+        step_t keep[16];
+        memcpy(keep, trk[3].step, sizeof keep);
+        press(B_SCL);
+        ok = msg_is("PLAY, THEN SEL: A FILL") && !fl.req;
+        song.playing = 1; trk[3].seq_idx = 2;
+        press(B_SCL); frame();                            /* SNARE ROLL, for this bar */
+        ok &= fl.st == 1u && fl.at == 8u && fl.d == 0u;
+        for (i = 8; i < 16u; i++)
+            ok &= (step_lanes(&trk[3].step[i]) & 2u) != 0u;
+        ok &= (step_lanes(&trk[3].step[12]) & 1u) && (step_lanes(&trk[3].step[0]) & 0x81u) == 0x81u;
+        trk[3].seq_idx = 9; frame();
+        ok &= fl.st == 2u;
+        trk[3].seq_idx = 0; frame();
+        ok &= fl.st == 3u;
+        trk[3].seq_idx = 1; frame();
+        ok &= fl.st == 0u && !memcmp(keep, trk[3].step, sizeof keep);
+        trk[3].seq_idx = 10;                              /* too late for this bar: the next (a 1-bar loop: this one again) */
+        press(B_SCL); frame();
+        ok &= fl.st == 1u && fl.at == 8u;
+        song.playing = 0; frame();
+        ok &= fl.st == 0u && !memcmp(keep, trk[3].step, sizeof keep);
+    }
+    bad += check("SEL on drums while playing: a fill on beats 3-4 and a crash, then the steps put back (stopped: at once)", ok);
+
+    ui_power_on();
+    press(B_SAVE);                                        /* never saved: the menu */
+    ok = ow_save_on() && sv.what == SV_SONG;
+    turn(EN_K4, 2);                                       /* the first letter: B */
+    ok &= sv.name[0] == 'B';
+    press(B_SAVE);                                        /* SAVE again: saved in A */
+    {
+        char b[24];
+        ok &= !ow_save_on() && project_name(0, b) && b[0] == 'B' && proj_cur_slot() == 0u;
+    }
+    trk[0].p[P_LEVEL] = 50;
+    press(B_SAVE);                                        /* now tapped: saved where it is, no menu */
+    ok &= !ow_save_on() && msg_is("SAVED A B") ;
+    btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+    ok &= ow_save_on();
+    turn(EN_K1, 1);                                       /* SOUND, slot 1 */
+    press(B_SAVE);
+    ok &= up_used(0) && !ow_save_on();
+    bad += check("SAVE: never saved: the menu (WHAT, SLOT, name); tapped after: where it is; held: SONG / SOUND", ok);
+
+    press(B_SEQ);
+    trk[0].p[P_LEVEL] = 60;                               /* (unsaved now) */
+    btn_down(B_SEQ); frames(400);
+    turn(EN_K1, NGRIDS + 1);                              /* A, the saved song */
+    btn_up(B_SEQ); frame();
+    press(B_SEQ);
+    ok = ui.confirm == CF_LOAD_PROJ;
+    press(B_OCTUP);                                       /* yes */
+    ok &= !ui.confirm && trk[0].p[P_LEVEL] == 50;
+    bad += check("the song view lists the saved songs after the rhythms; unsaved changes: asked first, then loaded", ok);
+
     if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
         const char *d = getenv("OW_SHOTS");
         static const uint8_t mel[][3] = {{0, 57, 2}, {2, 60, 2}, {4, 64, 4}, {8, 62, 2}, {10, 60, 1}, {12, 55, 4}};
@@ -333,7 +395,8 @@ int main(void)
         press(B_ENV); screen_save(d, "ow_env");
         press(B_LFO); screen_save(d, "ow_lfo");
         press(B_FX); screen_save(d, "ow_fx");
-        btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32);
+        btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
+        btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_PLAY); transport_req = 0;
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

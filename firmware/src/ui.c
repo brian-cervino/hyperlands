@@ -63,6 +63,12 @@ static void ow_fx_btn(uint32_t pressed);
 static int ow_fx_on(void);
 static void ow_fx_draw(void);
 static int ow_sel_tap(void);
+static uint32_t proj_cur_slot(void);
+static void ow_fill_poll(void);
+static int ow_sel_led(void);
+static void ow_save_btn(uint32_t pressed);
+static int ow_save_on(void);
+static void ow_save_draw(void);
 #endif
 /* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses (as ui_layer.c layer_seen):
  * saved with the settings; 0 in older ones = every setting's default (append-only: a new setting takes a new bit,

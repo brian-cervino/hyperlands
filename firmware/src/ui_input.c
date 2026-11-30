@@ -438,7 +438,9 @@ static void ui_leds(void)
         led_put(nl, panel.btn[B_HOME], 1);
     if (ow_fx_on())
         led_put(nl, panel.btn[B_FX], 1);
-    led_put(nl, panel.btn[B_SCL], (int)((ow_hold >> song.sel) & 1u));   /* (HOLD on) */
+    led_put(nl, panel.btn[B_SCL], ow_sel_led());       /* (HOLD on, a fill coming) */
+    if (ow_save_on())
+        led_put(nl, panel.btn[B_SAVE], 1);
     if (ow_pg_on()) {                                   /* our track pages: their button lit */
         led_clear(nl, panel.btn[FAM_BTN[fam]]);
         led_put(nl, panel.btn[ow_pg_btn()], 1);
@@ -1636,7 +1638,11 @@ static void ui_input(void)
     home = btn_hold(&ui.home_t0, B_HOME, now, 1);
 #endif
     rec = btn_hold(&ui.rec_t0, B_REC, now, 0);          /* (a tap; held, the REC layer: ui_layer.c) */
+#if FM1SK_UI
+    save = BT_NONE;                                     /* (FM-1 SK: SAVE is ow_save_btn: tap saves, held the SAVE menu) */
+#else
     save = btn_hold(&ui.save_t0, B_SAVE, now, !ui.menu && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
+#endif
     layer_lock_input(pressed);                          /* (#83: a button closes a locked layer) */
     layer_arm(pressed, now);
     if (((pressed >> panel.btn[B_REC]) & 1u) && ui.ly == LAYER_REC)
@@ -1665,7 +1671,9 @@ static void ui_input(void)
     notes &= ~kb_layer;
 #if FM1SK_UI
     home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
-    ow_fx_btn(pressed);                                        /* .. FX held = FX setup, tapped = the FX page */
+    ow_fx_btn(pressed);
+    ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */
+    ow_fill_poll();                                     /* .. a drum fill in time, its steps put back */                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
         combo |= (pressed & ~ly_bit(ui.ly) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */

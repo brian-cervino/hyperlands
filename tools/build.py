@@ -255,7 +255,9 @@ def build_app():
                                ("common/bin/objcopy", "-O", "binary", "-j", ".ram_text", elf, OUT / "ramtext.bin"),
                                ("common/bin/objdump", "-t", elf),
                                ("common/bin/objdump", "-d", elf),
-                               ("common/bin/objdump", "-d", "-j", ".ram_text", elf))
+                               ("common/bin/objdump", "-d", *(["--mcpu=r3"] if FPU else []), "-j", ".ram_text", elf))
+    # (FM-1 SK, Nov 30: with the FPU the RAM code is read with its float instructions known: without --mcpu=r3 the
+    # disassembler takes the second half of one for a "call", and the check below would see calls that are not there)
     (OUT / "felucca.dis").write_text(dis)
 
     def symv(name):

@@ -1357,6 +1357,12 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t id = 0xFFu;
+    if (op.pg == OP_EDIT && e == &ENG_SYNTH) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
+        static const uint8_t ID[4] = {P_E6, P_E7, P_ED_FX, P_E1};
+        static const char *const LB[4] = {"VOICES", "DETUNE", "SUB", "DRIVE"};
+        *lb = LB[k & 3u];
+        return ID[k & 3u];
+    }
     if (op.pg == OP_ENV)
         id = e->knob[k & 3u];
     else if (op.pg == OP_EDIT)

@@ -232,7 +232,10 @@ int main(void)
         const char *lb;
         ok &= ow_pg_id(0, &lb) == P_E2 && str_eq(lb, "CUTOFF");
     }
-    bad += check("SYNTH: ENV is CUTOFF RESO ATTACK RELEASE (0 = the sound's own)", ok);
+    press(B_EDIT);                                        /* SYNTH's EDIT: VOICES DETUNE SUB DRIVE */
+    turn(EN_K1, 3); turn(EN_K2, -4); turn(EN_K3, 5); turn(EN_K4, 6);
+    ok &= op.pg == OP_EDIT && trk[0].p[P_E6] == 3 && trk[0].p[P_E7] == -4 && trk[0].p[P_ED_FX] == 5 && trk[0].p[P_E1] == 6;
+    bad += check("SYNTH: ENV is CUTOFF RESO ATTACK RELEASE, EDIT VOICES DETUNE SUB DRIVE (0 = the sound's own)", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();

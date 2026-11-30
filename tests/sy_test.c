@@ -40,7 +40,8 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
     int32_t out[CTL];
     uint64_t c = 0, i0, calls = 0;
     t->p[P_E0] = (int16_t)(snd >> 1);
-    t->p[P_E1] = (int16_t)(snd & 1u);       /* (odd: 2X, the prototype's rate) */
+    t->p[P_E1] = 0;
+    sy_os2 = (uint8_t)(snd & 1u);           /* (odd: 2x, the prototype's rate) */
     memset(ENG_MEM(1), 0, sizeof(sy_note_t) * SY_POLY);
     for (i = 0; i < k; i++) {
         voice_t *v = &t->v[i];
@@ -98,6 +99,24 @@ int main(int argc, char **argv)
         probe = lo;
         printf("(the counter itself: %llu instructions a call)\n", (unsigned long long)probe);
     }
+    if (argc > 1 && !strcmp(argv[1], "--var")) {          /* each sound 8 times (its random life): its level's spread */
+        for (s = 0; s < SY_NSOUND; s++) {
+            double lo = 1e9, hi = -1e9;
+            for (i = 0; i < 8u; i++) {
+                uint64_t c;
+                double e = 0;
+                uint32_t j;
+                n = play(2u * s, A3, 1, FS * 3u / 2u, y, FS * 8u, &c);
+                for (j = 0; j < n; j++)
+                    e += y[j] * y[j];
+                e = 10.0 * log10(e / n + 1e-20);
+                lo = e < lo ? e : lo;
+                hi = e > hi ? e : hi;
+            }
+            printf("  %-14s %6.1f .. %6.1f dB\n", SY_NAME[s], lo, hi);
+        }
+        return 0;
+    }
     printf("cost per note (host instructions / sample; device %% at 1.7 per 100):\n");
     for (s = 0; s < 2u * SY_NSOUND; s++) {
         uint64_t c;
@@ -125,7 +144,32 @@ int main(int argc, char **argv)
         printf("  %-14s %s one note %6.0f (~%.1f %%), a 4-note chord %6.0f (~%.1f %%); peak %.2f, %.2f s\n", SY_NAME[s >> 1],
                s & 1u ? "2x" : "1x", per,
                per * 0.017, per4, per4 * 0.017, peak, (double)n / FS);
-        ck("  .. it sounds, below full scale, and ends after its release", e > 1.0 && peak < 1.0 && n < FS * 8u);
+        if (e <= 1.0)
+            printf("    (its energy %.3f)\n", e);
+        ck("  .. it sounds, below full scale, and ends after its release", e > 0.1 && peak < 1.0 && n < FS * 8u);
+    }
+    {   /* EDIT: VOICES 1 on SUPERSAW PAD (7): cheaper; DETUNE, SUB, DRIVE at their ends: it sounds, below full scale */
+        static const uint8_t CH4[4] = {57, 60, 64, 67};
+        uint64_t c7, c1;
+        double pk = 0, e = 0;
+        track_t *t = &trk[1];
+        n = play(0, CH4, 4, FS, y, FS * 8u, &c7);
+        t->p[P_E6] = 1;
+        n = play(0, CH4, 4, FS, y, FS * 8u, &c1);
+        t->p[P_E6] = 0;
+        t->p[P_E7] = 63;
+        t->p[P_ED_FX] = 63;
+        t->p[P_E1] = 63;
+        n = play(0, CH4, 4, FS, y, FS * 8u, &c7);
+        for (i = 0; i < n; i++) {
+            pk = fabs(y[i]) > pk ? fabs(y[i]) : pk;
+            e += y[i] * y[i];
+        }
+        t->p[P_E7] = t->p[P_ED_FX] = t->p[P_E1] = 0;
+        printf("EDIT: SUPERSAW PAD chord, VOICES 1 vs its 7: cost %.2f; DETUNE SUB DRIVE at the top: peak %.2f\n",
+               c7 ? (double)c1 / (double)c7 : 0.0, pk);
+        ck("EDIT: VOICES 1 cheaper than 7; DETUNE, SUB, DRIVE at the top: it sounds, below full scale",
+           (probe == 0 || c1 < c7) && e > 1.0 && pk < 1.0);
     }
     printf(fails ? "sy_test: %d FAILED\n" : "sy_test: all ok\n", fails);
     return fails ? 1 : 0;

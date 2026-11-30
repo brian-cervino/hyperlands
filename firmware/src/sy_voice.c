@@ -29,6 +29,7 @@ typedef struct {
     float atk, dk, sus, fatk, fdk, fsus, relk;   /* per sample: attack step, decay and release coefficients */
     float vibhz, vibct, vibdel, wob, scoop, scoopk, gate_beats, gated, body, amp;
     float gl[SY_U], gr[SY_U], xs[SY_U];  /* the stack's pans, its detune (cents) */
+    float spread, det, asemi;            /* (EDIT's VOICES / DETUNE build them again: the pan spread, the detune, A's offset) */
 } sy_patch_t;
 #include "felucca_sy.h"                  /* tools/gen_sy_tables.py */
 
@@ -40,9 +41,10 @@ typedef struct {
     float lcut, fo, keyoct, vg, scoopk8; /* log2 Hz; env depth (octaves); key follow (octaves); level; scoop per tick */
     float inc[SY_U], incb, incsub, incbody, G, pwa, pwb, gate;   /* this tick's */
     uint32_t t, rs;
-    uint8_t ast, fst, snd, dead, fast, os;
+    uint8_t ast, fst, snd, dead, fast, os, uni;
 } sy_note_t;
 ENG_MEM_FITS("SYNTH", sizeof(sy_note_t) * SY_POLY);
+static uint8_t sy_os2;                   /* (tests: the prototype's 2x rate; the FM-1 runs 1x: Nov 29, no difference heard) */
 static uint32_t sy_rs = 0x5EED1234u;     /* the analog life's random numbers (all parts: only feel) */
 static inline uint32_t sy_rnd(void) { return sy_rs = sy_rs * 1664525u + 1013904223u; }
 static inline float sy_frnd(void) { return (float)(int32_t)sy_rnd() * (1.0f / 2147483648.0f); }   /* -1 .. 1 */
@@ -105,6 +107,18 @@ static inline float sy_flog2(float x)                    /* x > 0 */
     y = m.f - 1.0f;
     return e + y * (1.44269502f + y * (-0.721347511f + y * (0.479381156f + y * (-0.347381472f + y * (0.240330398f + y * (-0.130412988f + y * 0.0369070284f))))));
 }
+static float sy_fsqrt(float x)                            /* x >= 0 (note-on only): a bit guess, three Newton steps */
+{
+    union { float f; uint32_t u; } c = {x};
+    float y;
+    if (x <= 0.0f)
+        return 0.0f;
+    c.u = (c.u >> 1) + 0x1FC00000u;
+    y = c.f;
+    y = .5f * (y + x / y);
+    y = .5f * (y + x / y);
+    return .5f * (y + x / y);
+}
 static inline float sy_ftanh(float x)                    /* Pade (7, 6), clamped past 4.97 */
 {
     float x2;
@@ -159,13 +173,24 @@ static void sy_note_on(track_t *t, voice_t *v)
     p = &SY_PATCH[s];
     memset(n, 0, sizeof *n);
     n->snd = (uint8_t)s;
-    n->os = t->p[P_E1] ? 2u : 1u;        /* EDIT 2 "2X": the prototype's rate (twice the sample rate); the standard is 1x
-                                          * (Nov 29: no difference heard on the FM-1, half the cost) */
-    for (u = 0; u < (uint32_t)p->uni; u++) {
+    n->os = sy_os2 ? 2u : 1u;
+    /* EDIT's VOICES (P_E6: 0 = the sound's own, 1..7) and DETUNE (P_E7: 0 = its own, -64..63 = 0 .. ~200 %): the stack
+     * built again as the prototype builds it (avVoice: x across -1..1, pan x spread, levels sqrt(2 / U)) */
+    n->uni = (uint8_t)(t->p[P_E6] > 0 && t->p[P_E6] <= SY_U ? t->p[P_E6] : p->uni);
+    for (u = 0; u < n->uni; u++) {
+        float x, gl = p->gl[u], gr = p->gr[u], xs = p->xs[u];
+        if (n->uni != p->uni || t->p[P_E7]) {
+            float pan, nu = (float)n->uni;
+            x = n->uni > 1u ? (float)u / (nu - 1.0f) * 2.0f - 1.0f : 0.0f;
+            pan = x * p->spread;
+            gl = sy_fsqrt((1.0f - pan) * (1.0f / nu));
+            gr = sy_fsqrt((1.0f + pan) * (1.0f / nu));
+            xs = p->asemi + x * p->det * (1.0f + (float)t->p[P_E7] * (1.0f / 64.0f));
+        }
         n->pa[u] = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
-        n->ra[u] = sy_fexp2((p->xs[u] + sy_frnd() * p->ana) * (1.0f / 1200.0f));
-        n->ga[u] = p->gl[u] * p->alvl;
-        n->gb[u] = p->gr[u] * p->alvl;
+        n->ra[u] = sy_fexp2((xs + sy_frnd() * p->ana) * (1.0f / 1200.0f));
+        n->ga[u] = gl * p->alvl;
+        n->gb[u] = gr * p->alvl;
     }
     n->fast = p->aw == 0 && p->pmb == 0.0f && !p->sync;
     n->pb = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
@@ -218,7 +243,7 @@ static inline void sy_tick(sy_note_t *n, const sy_patch_t *p, const vmod_t *m, f
     n->incb = fB * n->rb / os;
     n->incsub = fB * .5f / os;
     n->incbody = fB;
-    for (u = 0; u < (uint32_t)p->uni; u++)
+    for (u = 0; u < n->uni; u++)
         n->inc[u] = fA * n->ra[u] / os;
     lf = n->lcut + n->fo * n->fe + n->keyoct + cofs;     /* the cutoff, into the ladder's gain (log2 Hz, a table) */
     idx = (lf - (float)SY_G_LO) * 32.0f;
@@ -252,12 +277,13 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
     sy_note_t *n = sy_note_of(t, v);
     const sy_patch_t *p;
     uint32_t i, j, u, os;
-    float cofs, kk, atk, relk;
+    float cofs, kk, atk, relk, sc, os_n, drv, subv;
     if (!n || n->dead)
         return;
     p = &SY_PATCH[n->snd % SY_NSOUND];
     /* ENV's CUTOFF RESO ATTACK RELEASE (P_E2..P_E5): 0 = the sound's own; read every block, so CUTOFF and RESO move
      * notes already sounding. CUTOFF +-4 octaves, RESO +-2 of the ladder's feedback, ATTACK and RELEASE times x1/16 .. x16 */
+    os_n = (float)n->os;
     cofs = !t->p[P_E2] ? 0.0f : (float)t->p[P_E2] * (1.0f / 16.0f);
     kk = p->k;
     if (t->p[P_E3]) {
@@ -265,6 +291,13 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
         kk = kk < 0.0f ? 0.0f : kk > 3.9f ? 3.9f : kk;
     }
     atk = !t->p[P_E4] ? p->atk : p->atk * sy_fexp2((float)-t->p[P_E4] * (1.0f / 16.0f));
+    /* the output: 1 / (2 drive), the ladder's resonance made up (the prototype's comp = 1 + .55 k; Nov 30: it was
+     * missing, the resonant sounds came out up to 8 dB quiet), the oversampling's sum */
+    /* EDIT's DRIVE (P_E1: 0 = the sound's own; x1/8 .. x8, its level kept: 1 / (2 drive)) and SUB (P_ED_FX: +-1 on its own) */
+    drv = !t->p[P_E1] ? p->drive : p->drive * sy_fexp2((float)t->p[P_E1] * (3.0f / 64.0f));
+    subv = !t->p[P_ED_FX] ? p->sub : p->sub + (float)t->p[P_ED_FX] * (1.0f / 64.0f);
+    subv = subv < 0.0f ? 0.0f : subv > 1.0f ? 1.0f : subv;
+    sc = (!t->p[P_E1] ? p->sc : .5f / drv) * (1.0f + kk * .55f) * (2.0f / (float)os_n);
     relk = !t->p[P_E5] ? p->relk : 1.0f - (1.0f - p->relk) * sy_fexp2((float)-t->p[P_E5] * (1.0f / 16.0f));
     for (i = 0; i < nn; i += SY_CT) {
         float a1;
@@ -307,7 +340,7 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
                 }
                 bv = sy_wave(p->bw, n->pb, n->incb, n->pwb);
                 if (n->fast) {                           /* (saws, no Poly-Mod from B, no sync: the common case) */
-                    for (u = 0; u < (uint32_t)p->uni; u++) {
+                    for (u = 0; u < n->uni; u++) {
                         float pa = n->pa[u] + n->inc[u], o;
                         if (pa >= 1.0f)
                             pa -= 1.0f;
@@ -317,7 +350,7 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
                         aR += o * n->gb[u];
                     }
                 } else
-                    for (u = 0; u < (uint32_t)p->uni; u++) {
+                    for (u = 0; u < n->uni; u++) {
                         float dA = n->inc[u] * (1.0f + p->pmb * bv), o;
                         if (p->sync && wrapped)
                             n->pa[u] = frac * dA;
@@ -332,16 +365,16 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
                         aR += o * n->gb[u];
                     }
                 ctr = bv * p->blvl;
-                if (p->sub != 0.0f) {
+                if (subv != 0.0f) {
                     n->psub += n->incsub;
                     if (n->psub >= 1.0f)
                         n->psub -= 1.0f;
-                    ctr += n->psub < .5f ? p->sub : -p->sub;
+                    ctr += n->psub < .5f ? subv : -subv;
                 }
                 if (p->nz != 0.0f)
                     ctr += sy_frnd() * p->nz;
-                xL = (aL + ctr) * p->drive;               /* the Moog-style ladders, the feedback through tanh */
-                xR = (aR + ctr) * p->drive;
+                xL = (aL + ctr) * drv;                    /* the Moog-style ladders, the feedback through tanh */
+                xR = (aR + ctr) * drv;
                 uu = sy_ftanh(xL - kk * n->yL);
                 for (st = 0; st < 4u; st++) {
                     w = (uu - n->sL[st]) * n->G;
@@ -360,8 +393,8 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
                 oR += uu;
             }
             a = n->ae * p->amp * n->vg * n->gate;
-            L = oL * p->sc * (2.0f / (float)n->os);
-            R = oR * p->sc * (2.0f / (float)n->os);
+            L = oL * sc;
+            R = oR * sc;
             if (p->body != 0.0f) {
                 float b;
                 n->pbody += n->incbody;
@@ -387,23 +420,21 @@ static int sy_done(track_t *t, voice_t *v)
 }
 
 /* the sounds (the prototype's sends: ch / dl / rv x 127) */
-static const preset_t SY_PRESETS[] = {
-    {"SUPERSAW PAD", {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0}, 0, 0, FX(0, 51, 25, 108), PAT(5)},
-    {"ANTHEM SAW", {1, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0}, 0, 0, FX(0, 38, 64, 83), PAT(4)},
-};
+/* SY_PRESETS: generated with the sounds (tools/gen_sy_tables.py: every analog-voice sound of the prototype's bank) */
 
+static const char *const SY_VOICE_NAMES[8] = {"OWN", "1", "2", "3", "4", "5", "6", "7"};
 static const engine_t ENG_SYNTH = {
     .name = "SYNTH",
     .page_title = {"SOUND", "-"},
     .edit = {
         {"SND", F_INT, 0, SY_NSOUND - 1, 0, 0, 0},
-        {"2X", F_INT, 0, 1, 0, 0, 0},
+        {"DRIVE", F_BIPCT, -64, 63, 0, 0, 0},
         {"CUTOFF", F_BIPCT, -64, 63, 0, 0, 0},
         {"RESO", F_BIPCT, -64, 63, 0, 0, 0},
         {"ATTACK", F_BIPCT, -64, 63, 0, 0, 0},
         {"RELEASE", F_BIPCT, -64, 63, 0, 0, 0},
-        {"-", F_INT, 0, 127, 0, 0, 0},
-        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"VOICES", F_ENUM, 0, 7, 0, SY_VOICE_NAMES, 0},
+        {"DETUNE", F_BIPCT, -64, 63, 0, 0, 0},
     },
     .presets = SY_PRESETS,
     .npresets = NELEM(SY_PRESETS),

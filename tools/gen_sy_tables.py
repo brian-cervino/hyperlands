@@ -24,8 +24,15 @@ AVW = {"saw": 0, "pulse": 1, "tri": 2, "sine": 3}
 # the prototype's sound bank (its PATCHES as the page builds them: defaults, level trims), exported from the page:
 # tools/sy_bank.json. The analog voice's sounds (av) built here, in this order (the engine's presets)
 BANK = json.load(open(Path(__file__).resolve().parent / "sy_bank.json"))
-NAMES = ["SUPERSAW PAD", "ANTHEM SAW"]
-SOUNDS = [next(p for p in BANK if p["name"] == n) for n in NAMES]
+# every analog-voice sound of the bank (Nov 30): SUPERSAW PAD and ANTHEM SAW first (the first install's, so a saved
+# SND 0 / 1 stays the same sound), then the bank's order
+FIRST = ["SUPERSAW PAD", "ANTHEM SAW"]
+SOUNDS = [next(p for p in BANK if p["name"] == n) for n in FIRST] + \
+         [p for p in BANK if p.get("av") and p["name"] not in FIRST]
+# the prototype's categories as Felucca's PRESETS letters (category.c: B L P U K D F O) and the pattern each suggests
+# (engines.c PATTERNS: 4 LEAD, 5 PAD, 6 KEYS, 13 ARP)
+CAT = {"LEAD": ("L", 4), "HARD LEAD": ("L", 4), "ANTHEM": ("L", 4), "PAD": ("P", 5), "DREAM": ("P", 5),
+       "CHORD": ("K", 6), "ARP": ("U", 13)}
 
 
 def q(v, bits=15):
@@ -77,12 +84,13 @@ def patch(p):
         scoop=scoop[0] * 100 if scoop else 0, scoopk=math.exp(-1 / (scoop[1] * SR / 3)) if scoop else 0,
         gate_beats=gate[0], gated=gate[1], body=p.get("body") or 0, amp=.32 * p.get("gain", 1),
         glide=p.get("glide") or 0,
+        spread=spread, det=det, asemi=(A.get("semi") or 0) * 100,
     )
 
 
 FIELDS = ["uni", "ana", "aw", "apw", "alvl", "bw", "bpw", "blvl", "bct", "sync", "pmenv", "pmb", "sub", "nz", "pwmhz",
           "pwmd", "cut", "fenv", "key", "k", "drive", "sc", "atk", "dk", "sus", "fatk", "fdk", "fsus", "relk", "vibhz",
-          "vibct", "vibdel", "wob", "scoop", "scoopk", "gate_beats", "gated", "body", "amp"]
+          "vibct", "vibdel", "wob", "scoop", "scoopk", "gate_beats", "gated", "body", "amp", "spread", "det", "asemi"]
 
 
 def cf(v):
@@ -123,6 +131,16 @@ def main():
         L.append(f"    {{{f},\n     .gl = {{{','.join(map(cf, p['gl']))}}}, .gr = {{{','.join(map(cf, p['gr']))}}},"
                  f" .xs = {{{','.join(map(cf, p['xs']))}}}}},   /* {p['name']} */")
     L.append("};")
+    # the presets (the engine's PRESETS list): SND = the sound, the sends as the prototype's (FX: DIST, CHORUS, DELAY,
+    # REVERB, 0..1 x 127), MONO, the suggested pattern; and their PRESETS categories
+    L.append("static const preset_t SY_PRESETS[SY_NSOUND] = {")
+    for i, (snd, p) in enumerate(zip(SOUNDS, P)):
+        ch, dl, rv = (round(127 * min(1, max(0, snd.get(k) or 0))) for k in ("ch", "dl", "rv"))
+        cat, pat = CAT.get(snd.get("cat"), ("O", 0))
+        L.append(f'    {{"{p["name"]}", {{{i}, 0, 0, 0, 0, 0, 0, 0}}, {{0, 0, 0, 0}}, 0, {1 if snd.get("mono") else 0}, '
+                 f'FX(0, {ch}, {dl}, {rv}), PAT({pat})}},')
+    L.append("};")
+    L.append('#define SY_CATS "' + "".join(CAT.get(s.get("cat"), ("O", 0))[0] for s in SOUNDS) + '"')
     out.write_text("\n".join(L) + "\n")
 
 

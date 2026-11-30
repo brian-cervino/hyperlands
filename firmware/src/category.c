@@ -39,7 +39,7 @@ static const char *const PRESET_CAT[16] = {
 #if FELUCCA_SLICE
     "DD",                        /* 13 SLICE: CHOP, STUTTER */
 #else
-    "PL",                        /* 13 FM-1 SK SYNTH: SUPERSAW PAD, ANTHEM SAW (the bank follows) */
+    SY_CATS,                     /* 13 FM-1 SK SYNTH: the prototype's analog-voice sounds (tools/gen_sy_tables.py) */
 #endif
     "LLBBKKPD",                  /* 14 ADPCM: SQUARE LEAD, PULSE LEAD, SAW BASS, SUB BASS, SOFT SINE, ORGAN, ECHO PAD,
                                   * NOISE HAT */

@@ -303,7 +303,7 @@ static uint32_t step_leds(void)
 static int keys_own(void)
 {
 #if FM1SK_UI
-    if (ow_seq_on() && !ui.layer)
+    if ((ow_seq_on() || ow_mute_on()) && !ui.layer)
         return 1;
 #endif
     return (name_on() && !ui.menu) || ui.layer || grid_on()
@@ -378,6 +378,8 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     if (br)
         *br = 0;
 #if FM1SK_UI
+    if (ow_mute_on())
+        return ow_mute_leds();
     if (ow_seq_on() && !ui.layer)
         return ow_key_leds(br);
 #endif
@@ -430,6 +432,8 @@ static void ui_leds(void)
         led_clear(nl, panel.btn[FAM_BTN[fam]]);
         led_put(nl, panel.btn[B_SEQ], 1);
     }
+    if (ow_mute_on())
+        led_put(nl, panel.btn[B_HOME], 1);
 #endif
     if ((k = arp_led()) != 2u && (!ui.layer || layer_btn() != B_ARP))
         led_put(nl, panel.btn[B_ARP], FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
@@ -1613,7 +1617,11 @@ static void ui_input(void)
         pressed &= ~(1u << panel.btn[B_OCTUP]);
         ui_message("KEPT");
     }
+#if FM1SK_UI
+    home = 0;                                           /* (FM-1 SK: HOME's tap, hold and its keys: ow_home_btn) */
+#else
     home = btn_hold(&ui.home_t0, B_HOME, now, 1);
+#endif
     rec = btn_hold(&ui.rec_t0, B_REC, now, 0);          /* (a tap; held, the REC layer: ui_layer.c) */
     save = btn_hold(&ui.save_t0, B_SAVE, now, !ui.menu && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
     layer_lock_input(pressed);                          /* (#83: a button closes a locked layer) */
@@ -1642,6 +1650,9 @@ static void ui_input(void)
     if (lay)
         lkeys |= notes & ~fm1_in.notes;                 /* (tapped and let go already) */
     notes &= ~kb_layer;
+#if FM1SK_UI
+    home = ow_home_btn(lkeys);                          /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
+#endif
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
         combo |= (pressed & ~ly_bit(ui.ly) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */
                   ~(ui.ly == LAYER_REC ? 1u << panel.btn[B_PLAY] : 0u)) != 0u;   /* a tap, it arms: as before) */
@@ -1787,7 +1798,7 @@ static void ui_input(void)
     }
 #if FM1SK_UI
     if (ow_seq_on())                                    /* our SEQ page: the keys, KNOB 1..4, SEQ held, REC (ow_ui.c) */
-        ow_seq_input(pressed, &notes, &lytap, lay);
+        ow_seq_input(pressed, &notes, lkeys, &lytap, lay);
 #endif
     if (lytap)                                          /* a layer's button acts on release (held: the layer; SEQ's */
         layer_tap(lytap);                               /* on every page since 1.2, its tap the SEQ pages) */

@@ -1653,6 +1653,16 @@ static void ui_draw_page(uint32_t counting)
         name_draw();
         return;
     }
+#if FM1SK_UI
+    if (ow_mute_on()) {                                 /* FM-1 SK: HOME held, mute / solo (ow_ui.c) */
+        draw_head();
+        ow_mute_draw();
+        if (ui.hot_t)
+            ui.hot_t--;
+        ui.force = 0;
+        return;
+    }
+#endif
     if (ui.layer) {                                     /* a layer's map over the page (ui_layer.c) */
         if (ui.force)
             draw_frame();

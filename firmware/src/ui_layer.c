@@ -142,6 +142,13 @@ static void layer_masks(void)
 {
     uint32_t m = !layer_allowed() || (ui.ly && (ui.ly_t0 & LY_DEAD)) ? 0u
                : ui.ly ? ly_bit(ui.ly) : layer_bits() & ~fm1_in.buttons;
+#if FM1SK_UI
+    if (!ui.ly && layer_allowed() && !ui.menu && !ui.confirm && !name_on()) {
+        m |= 1u << panel.btn[B_HOME];                   /* FM-1 SK: keys pressed with HOME held: mute / solo, */
+        if (ow_seq_on())                                /* with SEQ held on our SEQ page: the song view's (ow_ui.c) */
+            m |= 1u << panel.btn[B_SEQ];
+    }
+#endif
     kb_mask = m;
     perf_mask = m & ly_bit(LAYER_FX);
     kb_lock = (uint8_t)(m && ui.lock ? 1u | (ui.lock == LAYER_FX ? 2u : 0u) : 0u);   /* (no button held: the ISR's) */

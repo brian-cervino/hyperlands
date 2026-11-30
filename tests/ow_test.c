@@ -118,6 +118,62 @@ int main(void)
     ok &= ow.on;
     bad += check("a page button leaves it (Felucca's page opens); SEQ comes back", ok);
 
+    /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
+    ui_power_on();
+    press(B_SEQ);
+    btn_down(B_HOME); frames(300);
+    ok = ow_mute_on() && !ui.menu;
+    tap(white(0));                                        /* mute 1 */
+    ok &= ow.mute == 1u && ow_quiet == 1u && gates() == 0;
+    tap(white(5));                                        /* solo 2: 1 muted, 3 and 4 quiet */
+    ok &= ow.solo == 2u && ow_quiet == 0xDu;
+    turn(EN_K3, 2);
+    ok &= trk[2].p[P_LEVEL] == TP[P_LEVEL].def + 4;
+    btn_up(B_HOME); frames(32);
+    ok &= !ow_mute_on() && !ui.menu && ow.on && ow_quiet == 0xDu;
+    btn_down(B_HOME); frames(300); tap(white(5)); tap(white(0)); btn_up(B_HOME); frames(32);
+    ok &= ow_quiet == 0u;
+    bad += check("HOME held: keys 1-4 mute, 5-8 solo (silent keys), KNOB 3 track 3's level; let go: kept, no menu", ok);
+
+    btn_down(B_HOME); frames(800); btn_up(B_HOME); frames(32);
+    ok = ui.menu != 0;
+    if (!ok) printf("  (no menu)\n");
+    press(B_HOME); frames(32);
+    ok &= !ui.menu;
+    if (ui.menu) printf("  (menu stays)\n");
+    press(B_SEQ);
+    press(B_HOME);
+    if (ow.on || !ui.home) printf("  (on %d home %d)\n", ow.on, ui.home);
+    ok &= !ow.on && ui.home;
+    bad += check("HOME held 0.8 s and let go: the MENU; HOME tapped: HOME (our SEQ page goes)", ok);
+
+    press(B_SEQ);
+    btn_down(B_SEQ); frames(400);
+    turn(EN_K1, 5);                                       /* EBM */
+    ok = ow.pick == 5u;
+    btn_up(B_SEQ); frames(32);
+    ok &= song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
+          str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "COLD MACHINE") && ow.pick == 0u;
+    bad += check("SEQ held, KNOB 1 a rhythm: loads as SEQ is let go (its kit, tempo, the drum track selected)", ok);
+
+    held(blk(10), 600);                                   /* drums: CLR held, then tapped: the track */
+    tap(blk(10));
+    for (i = 0, ok = 1; i < NSTEP; i++)
+        ok &= !trk[3].step[i].hit;
+    bad += check("drums: % held, then tapped: the drum track cleared", ok);
+
+    song.sel = 0;
+    frame();
+    tap(white(2));
+    btn_down(B_SEQ); frames(400);
+    tap(blk(10));
+    tap(blk(10));
+    btn_up(B_SEQ); frames(32);
+    for (i = 0, ok = 1; i < NSTEP; i++)
+        ok &= trk[0].step[i].time != ST_NOTE || !trk[0].step[i].n;
+    ok &= gates() == 0;
+    bad += check("SEQ held: CLR twice clears the song (the keys silent)", ok);
+
     if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
         const char *d = getenv("OW_SHOTS");
         static const uint8_t mel[][3] = {{0, 57, 2}, {2, 60, 2}, {4, 64, 4}, {8, 62, 2}, {10, 60, 1}, {12, 55, 4}};
@@ -151,8 +207,15 @@ int main(void)
         ow.sel = 12; ow.sel_lane = 1;
         screen_save(d, "ow_grid");
         btn_down(B_SEQ); frames(400);
+        turn(EN_K1, 6);
         screen_save(d, "ow_song");
+        turn(EN_K1, -6);
         btn_up(B_SEQ); frame();
+        ow.mute = 2; ow.solo = 0; ow_quiet_apply();
+        btn_down(B_HOME); frames(300);
+        screen_save(d, "ow_mute");
+        btn_up(B_HOME); frames(32);
+        ow.mute = 0; ow_quiet_apply();
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

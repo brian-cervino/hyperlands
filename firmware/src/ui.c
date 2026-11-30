@@ -58,6 +58,10 @@ static int ow_page_tap(uint32_t b);
 static void ow_pg_input(uint32_t pressed, uint32_t lay);
 static void ow_pg_draw(void);
 static uint32_t ow_pg_btn(void);
+static void ow_fx_btn(void);
+static int ow_fx_on(void);
+static void ow_fx_draw(void);
+static int ow_sel_tap(void);
 #endif
 /* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses (as ui_layer.c layer_seen):
  * saved with the settings; 0 in older ones = every setting's default (append-only: a new setting takes a new bit,

@@ -37,6 +37,10 @@ static uint32_t kb_prev;
 static volatile uint8_t kb_boot_hold;    /* #137: set from power-on to the end of the splash (main.c): the keys sound nothing,
                                           * and one held across its end stays silent until it is let go and pressed again */
 static uint8_t kb_note[27], kb_trk[27];  /* per key: the note it started and on which track */
+/* FM-1 SK: HOLD (SEL on a synth track, ow_ui.c): a key's note latches (its release is ignored), up to 4 a track; the key
+ * pressed again lets it go (on the track holding it); ow_hold_off: the UI lets a track's held notes go (SEL again) */
+static volatile uint8_t ow_hold, ow_hold_off;
+static uint32_t hold_keys[NTRK];          /* the keys holding a note on each track */
 static uint8_t in_key;                   /* the key (+ 1) whose notes go into input_on now (key_on), 0: none (MIDI IN) */
 static uint8_t kb_vel = 100;             /* 1.5.6 (#84): the keys' velocity (MENU > SELECT VEL, ui_input.c sel_play) */
 /* #191: where each track's held[i] came from, so the arp maps it again as it plays (arp_list: TRN, ROOT, SCALE, QNT as
@@ -813,6 +817,19 @@ static void keyboard_block(void)
     uint32_t cur = fm1_in.notes, ch, k;
     uint32_t lay, fx, mute;
     ch = cur ^ kb_prev;                          /* keys also sound while entering steps */
+#if FM1SK_UI
+    if (ow_hold_off) {                           /* HOLD off: the track's held notes end */
+        for (k = 0; k < NTRK * 27u; k++)
+            if (((ow_hold_off >> (k / 27u)) & 1u) && ((hold_keys[k / 27u] >> (k % 27u)) & 1u)) {
+                key_off(k % 27u, &trk[k / 27u]);
+                kb_note[k % 27u] = KB_SILENT;     /* (a key still down: its release ends nothing) */
+            }
+        for (k = 0; k < NTRK; k++)
+            if ((ow_hold_off >> k) & 1u)
+                hold_keys[k] = 0;
+        ow_hold_off = 0;
+    }
+#endif
     if (perf_remap)
         perf_key_remap();
     if (!ch)
@@ -843,6 +860,19 @@ static void keyboard_block(void)
                     perf_key_press(k, 1);
                 continue;
             }
+#if FM1SK_UI
+            {   /* HOLD: a key that holds a note (on any track) pressed again lets it go */
+                uint32_t h;
+                for (h = 0; h < NTRK && !((hold_keys[h] >> k) & 1u); h++)
+                    ;
+                if (h < NTRK) {
+                    key_off(k, &trk[h]);
+                    hold_keys[h] &= ~(1u << k);
+                    kb_note[k] = KB_SILENT;
+                    continue;
+                }
+            }
+#endif
             if ((mute >> k) & 1u)                 /* NAME (ui_name.c): every key types, none sounds; SONG: A..D */
                 kb_note[k] = KB_SILENT;
             else if (song.grid == 1u)             /* the DRUM grid: a lane key plays its lane, the rest are the UI's */
@@ -852,6 +882,11 @@ static void keyboard_block(void)
             if (kb_note[k] == KB_SILENT)
                 continue;
             key_on(k, &trk[kb_trk[k]]);
+#if FM1SK_UI
+            if (((ow_hold >> kb_trk[k]) & 1u) && song.grid == 0u &&
+                __builtin_popcount(hold_keys[kb_trk[k]]) < 4)
+                hold_keys[kb_trk[k]] |= 1u << k;  /* HOLD: it latches */
+#endif
 #ifdef FM1_INPUT_LAT
             kb_lat(k);
 #endif
@@ -863,6 +898,10 @@ static void keyboard_block(void)
             }
             if (kb_note[k] == KB_SILENT)
                 continue;
+#if FM1SK_UI
+            if ((hold_keys[kb_trk[k] % NTRK] >> k) & 1u)
+                continue;                         /* HOLD: latched */
+#endif
             key_off(k, &trk[kb_trk[k] % NTRK]);
         }
     }

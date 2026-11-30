@@ -228,6 +228,53 @@ int main(void)
     }
     bad += check("SYNTH: ENV is CUTOFF RESO ATTACK RELEASE (0 = the sound's own)", ok);
 
+    /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
+    ui_power_on();
+    song.sel = 0;
+    press(B_HOME);
+    btn_down(B_FX); frames(350);
+    ok = ow_fx_on();
+    key_down(white(0)); frame(); key_up(white(0)); frame();
+    ok &= gates() == 0;
+    turn(EN_K1, 2);                                       /* REVERB */
+    i = (uint32_t)song.g[G_RTYPE];
+    turn(EN_K2, -1);
+    ok &= ow.fx_sel == 2u && song.g[G_RTYPE] == (int16_t)(i - 1u);
+    i = (uint32_t)song.g[G_RSIZE];
+    turn(EN_K3, 3);
+    ok &= song.g[G_RSIZE] == (int16_t)(i + 3u);
+    turn(EN_K1, 1);                                       /* DRIVE: the track's INSERT, OFF .. CRUSH */
+    turn(EN_K2, 20);
+    ok &= ow.fx_sel == 3u && trk[0].p[P_ITYPE] == OW_ITYPE_MAX;
+    btn_up(B_FX); frames(32);
+    ok &= !ow_fx_on() && op.pg == OP_HOME;
+    press(B_FX);
+    ok &= op.pg == OP_FX;
+    bad += check("FX held: FX SETUP (effect, type, two settings; DRIVE the track's insert), keys silent; tapped: FX", ok);
+
+    btn_down(B_HOME); frames(300);
+    key_down(white(8)); frame();
+    ok = (perf_held & PF_BIT(PF_R8)) != 0u && gates() == 0;
+    key_up(white(8)); frame();
+    ok &= !(perf_held & PF_BIT(PF_R8));
+    btn_up(B_HOME); frames(32);
+    bad += check("HOME held, key 9: REPEAT 1/8 while held (keys 9..16 the effects)", ok);
+
+    song.sel = 0;
+    trk[0].p[P_VOICE] = V_POLY;                           /* (ACID is mono: one voice) */
+    press(B_HOME);
+    press(B_SCL);
+    ok = (ow_hold & 1u) && op.pg == OP_HOME;
+    key_down(white(0)); frame(); key_up(white(0)); frame();
+    key_down(white(2)); frame(); key_up(white(2)); frame();
+    ok &= gates() == 2u && hold_keys[0] == ((1u << white(0)) | (1u << white(2)));
+    key_down(white(0)); frame(); key_up(white(0)); frame();   /* again: that note ends */
+    ok &= gates() == 1u;
+    press(B_SCL);                                         /* HOLD off: the rest end */
+    keyboard_block();
+    ok &= !(ow_hold & 1u) && gates() == 0u && !hold_keys[0];
+    bad += check("SEL on a synth track: HOLD (keys latch, pressed again: let go; SEL again: all end)", ok);
+
     if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
         const char *d = getenv("OW_SHOTS");
         static const uint8_t mel[][3] = {{0, 57, 2}, {2, 60, 2}, {4, 64, 4}, {8, 62, 2}, {10, 60, 1}, {12, 55, 4}};
@@ -275,6 +322,7 @@ int main(void)
         press(B_ENV); screen_save(d, "ow_env");
         press(B_LFO); screen_save(d, "ow_lfo");
         press(B_FX); screen_save(d, "ow_fx");
+        btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32);
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

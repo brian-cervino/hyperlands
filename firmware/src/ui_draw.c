@@ -1654,9 +1654,12 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #if FM1SK_UI
-    if (ow_mute_on()) {                                 /* FM-1 SK: HOME held, mute / solo (ow_ui.c) */
+    if (ow_mute_on() || ow_fx_on()) {                   /* FM-1 SK: HOME held, mute / solo; FX held, FX setup (ow_ui.c) */
         draw_head();
-        ow_mute_draw();
+        if (ow_fx_on())
+            ow_fx_draw();
+        else
+            ow_mute_draw();
         if (ui.hot_t)
             ui.hot_t--;
         ui.force = 0;

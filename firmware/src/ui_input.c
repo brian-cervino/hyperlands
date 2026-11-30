@@ -303,7 +303,7 @@ static uint32_t step_leds(void)
 static int keys_own(void)
 {
 #if FM1SK_UI
-    if ((ow_seq_on() || ow_mute_on()) && !ui.layer)
+    if ((ow_seq_on() || ow_mute_on() || ow_fx_on()) && !ui.layer)
         return 1;
 #endif
     return (name_on() && !ui.menu) || ui.layer || grid_on()
@@ -378,6 +378,8 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     if (br)
         *br = 0;
 #if FM1SK_UI
+    if (ow_fx_on())
+        return 0;
     if (ow_mute_on())
         return ow_mute_leds();
     if (ow_seq_on() && !ui.layer)
@@ -434,6 +436,9 @@ static void ui_leds(void)
     }
     if (ow_mute_on())
         led_put(nl, panel.btn[B_HOME], 1);
+    if (ow_fx_on())
+        led_put(nl, panel.btn[B_FX], 1);
+    led_put(nl, panel.btn[B_SCL], (int)((ow_hold >> song.sel) & 1u));   /* (HOLD on) */
     if (ow_pg_on()) {                                   /* our track pages: their button lit */
         led_clear(nl, panel.btn[FAM_BTN[fam]]);
         led_put(nl, panel.btn[ow_pg_btn()], 1);
@@ -1448,6 +1453,8 @@ static int page_tap(uint32_t b)
     }
     if (ow_page_tap(b))                                 /* .. ENV FX LFO EDIT ARP: our track pages */
         return 1;
+    if (b == B_SCL && ow_sel_tap())                     /* .. SEL: a synth track's HOLD */
+        return 1;
 #endif
     if (b == B_EDIT && detail_on()) {                    /* DETAIL (1.5.1): the step's CHANCE RATCH NUDGE VEL back */
         if (chain_busy())
@@ -1658,6 +1665,7 @@ static void ui_input(void)
     notes &= ~kb_layer;
 #if FM1SK_UI
     home = ow_home_btn(lkeys);                          /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
+    ow_fx_btn();                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
         combo |= (pressed & ~ly_bit(ui.ly) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */

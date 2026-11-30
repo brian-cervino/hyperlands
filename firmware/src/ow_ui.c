@@ -51,6 +51,10 @@ static struct {
     /* hold HOME: mute and solo, the four volumes (a live state, not saved) */
     uint32_t home_t0;                    /* HOME pressed at (| 1), 0 up */
     uint8_t home_combo, mute_view, mute, solo;   /* solo: 0 none, 1..4 */
+    uint32_t thr;                        /* hold HOME: the white keys holding an effect (keys 9..16) */
+    uint8_t thr_e[27];
+    uint32_t fx_t0;                      /* hold FX: pressed at (| 1), 0 up */
+    uint8_t fx_combo, fx_view, fx_sel;   /* .. its view, the effect KNOB 1 picked (chorus delay reverb drive) */
     /* the CPU readout: the peak of each half second */
     uint32_t cpu_t, cpu_pk, cpu_show;
     uint32_t sig_body, sig_bar, sig_cpu; /* what was drawn last */
@@ -629,7 +633,8 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         ow.srec = 0;
     /* a page button (not PLAY, REC, SEQ, OCT): this page goes, the button is Felucca's */
     others = pressed & ~(bseq | 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
-                         1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME]);   /* (HOME: ow_home_btn) */
+                         1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME] | 1u << panel.btn[B_FX] |
+                         1u << panel.btn[B_SCL]);   /* (HOME, FX: ow_home_btn, ow_fx_btn; SEL: HOLD) */
     if (others) {
         ow_close();
         return;
@@ -1088,6 +1093,10 @@ static void ow_seq_draw(void)
  * one (again: off); KNOB 1..4 the four tracks' volumes. Muted through PERFORM's track mutes (perform.c ow_quiet, a
  * click-free fade on the mix; nothing saved). HOME tapped: HOME (it leaves our SEQ page); held 0.7 s and let go with
  * nothing pressed or turned: the MENU, as before */
+/* hold HOME, white keys 9..16: REPEAT 1/8 1/16 1/32, REVERSE, TAPE STOP, FREEZE, WASH (the reverb thrown), ECHO */
+static const uint8_t OW_THR[8] = {PF_R8, PF_R16, PF_R32, PF_REV, PF_TAPE, PF_FRZ, PF_RTHR, PF_ETHR};
+static const char *const OW_THR_NAME[8] = {"RPT 8", "RPT 16", "RPT 32", "REVRS", "STOP", "FREEZE", "WASH", "ECHO"};
+
 static void ow_quiet_apply(void)
 {
     ow_quiet = (uint8_t)(ow.mute | (ow.solo ? ~(1u << (ow.solo - 1u)) & 15u : 0u));
@@ -1098,6 +1107,11 @@ static uint32_t ow_home_btn(uint32_t lkeys)
 {
     uint32_t down = (fm1_in.buttons >> panel.btn[B_HOME]) & 1u, k, dur, combo;
     int32_t s;
+    for (k = 0; k < 27u; k++)                              /* an effect's key let go: it ends */
+        if (((ow.thr >> k) & 1u) && !((fm1_in.notes >> k) & 1u)) {
+            ow.thr &= ~(1u << k);
+            perf_press(ow.thr_e[k], 0);
+        }
     if (down) {
         if (!ow.home_t0) {
             ow.home_t0 = fm1_ms | 1u;
@@ -1111,9 +1125,13 @@ static uint32_t ow_home_btn(uint32_t lkeys)
         }
         for (k = 0; k < 27u; k++) {
             uint32_t p = key_place(k);
-            if (!((lkeys >> k) & 1u) || key_black(k) || p >= 8u)
+            if (!((lkeys >> k) & 1u) || key_black(k))
                 continue;
-            if (p < 4u)
+            if (p >= 8u) {                                 /* keys 9..16: an effect while held (perform.c) */
+                ow.thr_e[k] = OW_THR[p - 8u];
+                ow.thr |= 1u << k;
+                perf_press(ow.thr_e[k], 1);
+            } else if (p < 4u)
                 ow.mute ^= (uint8_t)(1u << p);
             else
                 ow.solo = (uint8_t)(ow.solo == p - 3u ? 0u : p - 3u);
@@ -1194,7 +1212,7 @@ static void ow_mute_draw(void)
             else if (ow.solo == k + 1u)
                 cv_text_r(234, yy + 11, &AF_M, "SOLO", T_OK, T_BG);
         }
-        ow_text_c(0, 240, ch - 16, &AF_S, "keys 1-4 mute   5-8 solo", T_MID);
+        ow_text_c(0, 240, ch - 16, &AF_S, "1-4 mute  5-8 solo  9-16 effects", T_MID);
         cv_oy = 0;
         cv_blit(0, (uint32_t)(OW_TOP + y));
     }
@@ -1341,7 +1359,8 @@ static void ow_pg_input(uint32_t pressed, uint32_t lay)
 {
     uint32_t k, keep = 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
                        1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME] | 1u << panel.btn[B_ENV] |
-                       1u << panel.btn[B_FX] | 1u << panel.btn[B_LFO] | 1u << panel.btn[B_EDIT] | 1u << panel.btn[B_ARP];
+                       1u << panel.btn[B_FX] | 1u << panel.btn[B_LFO] | 1u << panel.btn[B_EDIT] | 1u << panel.btn[B_ARP] |
+                       1u << panel.btn[B_SCL];
     int32_t s;
     if (pressed & ~keep) {                                 /* SEQ, SEL, GLO, SAVE: their pages */
         op.pg = 0;
@@ -1390,6 +1409,12 @@ static void ow_pg_body(int32_t h)
         f = text_w(&AF_L, b) <= 228 ? &AF_L : &AF_M;
         ow_text_c(0, 240, 52, f, b, T_THEME);
         ow_text_c(0, 240, 92, &AF_S, e->name, T_MID);
+        if ((ow_hold >> song.sel) & 1u) {                   /* HOLD and the notes it holds */
+            char hb[8] = "HOLD ";
+            hb[5] = (char)('0' + __builtin_popcount(hold_keys[song.sel]));
+            hb[6] = 0;
+            ow_text_c(0, 240, 128, &AF_S, hb, T_ACCENT);
+        }
         if (t->p[P_SLCR])                                   /* the circuit, when there is one */
             ow_text_c(0, 240, 110, &AF_S, N_SLCR[t->p[P_SLCR] % B_COUNT], T_TEXT);
         ow_track_strip(h - 26);
@@ -1503,4 +1528,181 @@ static uint32_t ow_pg_btn(void)                            /* the page's button 
 {
     static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP};
     return B[op.pg % OP_N];
+}
+
+
+/* -------------------------------------------------- hold FX: FX setup --- */
+/* (Control Map "Effects"): FX held: KNOB 1 picks the effect (CHORUS DELAY REVERB: the song's, shared; DRIVE: the track's
+ * INSERT), KNOB 2 its type (REVERB ROOM SPRING HALL CLOUD; DRIVE SOFT HARD FOLD FUZZ CRUSH; CHORUS and DELAY: one),
+ * KNOB 3 / 4 its two settings. FX tapped: the FX page */
+static const char *const OW_FX_NAME[4] = {"CHORUS", "DELAY", "REVERB", "DRIVE"};
+static const uint8_t OW_FX_G[3][3] = {{0xFF, G_CRATE, G_CDEPTH}, {0xFF, G_DTIME, G_DFDBK}, {G_RTYPE, G_RSIZE, G_RDAMP}};
+static const char *const OW_FX_LBL[4][2] = {{"RATE", "DEPTH"}, {"TIME", "FEEDBACK"}, {"SIZE", "TONE"}, {"", "MIX"}};
+#define OW_ITYPE_MAX 5                     /* (N_ITYPE: OFF SOFT HARD FOLD FUZZ CRUSH; PHASR FLANG CHOR are effects) */
+
+static int ow_fx_on(void) { return ow.fx_view && !ui.menu && !ui.confirm && !name_on(); }
+
+/* setting j (0 type, 1 / 2 the two) of effect e: its descriptor and value; 0 = none */
+static const param_desc_t *ow_fx_param(uint32_t e, uint32_t j, int16_t **vp)
+{
+    track_t *t = TSEL;
+    if (e < 3u) {
+        uint32_t id = OW_FX_G[e][j];
+        if (id == 0xFFu)
+            return 0;
+        *vp = &song.g[id];
+        return &GP[id];
+    }
+    {
+        uint32_t id = j == 0u ? P_ITYPE : j == 1u ? P_IA : P_IMIX;
+        *vp = &t->p[id];
+        return track_desc(t, id);
+    }
+}
+
+static void ow_fx_knob(uint32_t k, int32_t s)
+{
+    int16_t *vp;
+    const param_desc_t *d;
+    if (k == 0u) {
+        ow.fx_sel = (uint8_t)clamp((int32_t)ow.fx_sel + s, 0, 3);
+        return;
+    }
+    if (!(d = ow_fx_param(ow.fx_sel, k - 1u, &vp)))
+        return;
+    *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
+    if (ow.fx_sel == 3u && k == 1u && *vp > OW_ITYPE_MAX)
+        *vp = OW_ITYPE_MAX;
+    if (ow.fx_sel == 3u)
+        motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
+}
+
+static void ow_fx_btn(void)
+{
+    uint32_t down = (fm1_in.buttons >> panel.btn[B_FX]) & 1u, k, dur;
+    int32_t s;
+    if (ui.menu || ui.confirm || name_on()) {
+        ow.fx_t0 = 0;
+        ow.fx_view = 0;
+        return;
+    }
+    if (down) {
+        if (!ow.fx_t0) {
+            ow.fx_t0 = fm1_ms | 1u;
+            ow.fx_combo = 0;
+        }
+        if (!ow.fx_view && fm1_ms - (ow.fx_t0 & ~1u) >= 300u) {
+            ow.fx_view = 1;
+            ui.force = 1;
+        }
+        for (k = 0; k < 4u; k++)
+            if ((s = panel_enc(EN_K1 + k)) != 0) {
+                ow_fx_knob(k, s);
+                ow.fx_combo = 1;
+                if (!ow.fx_view) {
+                    ow.fx_view = 1;
+                    ui.force = 1;
+                }
+                ui.hot_col = (uint8_t)k;
+                ui.hot_t = 40;
+            }
+        return;
+    }
+    if (!ow.fx_t0)
+        return;
+    dur = fm1_ms - (ow.fx_t0 & ~1u);
+    ow.fx_t0 = 0;
+    if (ow.fx_view) {
+        ow.fx_view = 0;
+        ui.force = 1;
+    }
+    if (!ow.fx_combo && dur < 300u)                        /* tapped: the FX page */
+        ow_pg_open(OP_FX);
+}
+
+static void ow_fx_draw(void)
+{
+    char v[4][14], b[24];
+    const char *lb[4];
+    uint32_t k, e, sig = 2166136261u;
+    int32_t y, ch = OW_BAR_Y - OW_TOP;
+    int16_t *vp;
+    const param_desc_t *d;
+    for (k = 0; k < 4u; k++) {
+        const char *unit = "";
+        v[k][0] = 0;
+        if (k == 0u) {
+            lb[0] = "EFFECT";
+            str_cpy(v[0], OW_FX_NAME[ow.fx_sel & 3u], 14);
+        } else if (!(d = ow_fx_param(ow.fx_sel, k - 1u, &vp))) {
+            lb[k] = k == 1u ? "TYPE" : "";
+            str_cpy(v[k], "-", 14);
+        } else {
+            lb[k] = k == 1u ? "TYPE" : ow.fx_sel == 3u && k == 2u ? d->label : OW_FX_LBL[ow.fx_sel & 3u][k - 2u];
+            param_format(d, *vp, v[k], &unit);
+            if (unit && unit[0] && str_len(v[k]) + str_len(unit) < 13u)
+                str_cpy(v[k] + str_len(v[k]), unit, 14 - str_len(v[k]));
+        }
+        for (e = 0; v[k][e]; e++)
+            sig = ow_hash(sig, (uint8_t)v[k][e]);
+        sig = ow_hash(sig, (uint32_t)(ui.hot_t && ui.hot_col == k));
+    }
+    for (e = 0; e < 4u; e++)
+        if (ow_fx_param(e, 0, &vp))
+            sig = ow_hash(sig, (uint32_t)*vp);
+    sig = ow_hash(sig, ow.fx_sel | (uint32_t)song.sel << 4);
+    if (!ui.force && sig == ow.sig_body)
+        return;
+    ow.sig_body = sig;
+    for (y = 0; y < ch; y += 96) {
+        int32_t hh = ch - y < 96 ? ch - y : 96;
+        cv_begin(240, (uint32_t)hh, T_BG);
+        cv_oy = -y;
+        cv_text(4, 1, &AF_S, "FX SETUP", T_TEXT);
+        for (e = 0; e < 4u; e++) {                         /* the four effects, each with its type */
+            int32_t yy = 24 + (int32_t)e * 36;
+            const char *unit;
+            if (e == ow.fx_sel)
+                cv_rect(0, yy, 240, 32, T_TINT);
+            cv_text(10, yy + 8, &AF_M, OW_FX_NAME[e], e == ow.fx_sel ? T_TEXT : T_MID);
+            if ((d = ow_fx_param(e, 0, &vp)) != 0) {
+                param_format(d, *vp, b, &unit);
+                cv_text_r(230, yy + 8, &AF_M, b, e == ow.fx_sel ? T_THEME : T_MID, e == ow.fx_sel ? T_TINT : T_BG);
+            }
+        }
+        ow_text_c(0, 240, ch - 16, &AF_S, "DRIVE: this track only", T_MID);
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(OW_TOP + y));
+    }
+    cv_begin(240, 240 - OW_BAR_Y, T_SURF);
+    for (k = 0; k < 4u; k++) {
+        ow_text_c((int32_t)k * 60, 60, 2, &AF_S, lb[k], T_MID);
+        ow_text_c((int32_t)k * 60, 60, 16, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k],
+                  !lb[k][0] ? T_DIM : ui.hot_t && ui.hot_col == k ? T_ACCENT : T_THEME);
+    }
+    cv_blit(0, OW_BAR_Y);
+    ow.sig_bar = 0;
+    op.sig_bar = 0;
+}
+
+/* SEL tapped (ui_input.c page_tap): a synth track's HOLD on / off (seq.c: the keys latch, up to 4; off: they end);
+ * 0 = not ours (a drum track: Felucca's SCL page for now; the fill comes with the next install) */
+static int ow_sel_tap(void)
+{
+    uint32_t b = 1u << song.sel;
+    if (drum_track(TSEL)) {                                /* (Felucca's SCL page opens: ours go) */
+        ow.on = 0;
+        op.pg = 0;
+        return 0;
+    }
+    if (ow_hold & b) {
+        ow_hold &= (uint8_t)~b;
+        ow_hold_off |= (uint8_t)b;
+        ui_message("HOLD OFF");
+    } else {
+        ow_hold |= (uint8_t)b;
+        ui_message("HOLD: KEYS LATCH");
+    }
+    ui.force = 1;
+    return 1;
 }

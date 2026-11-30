@@ -144,13 +144,17 @@ static void layer_masks(void)
                : ui.ly ? ly_bit(ui.ly) : layer_bits() & ~fm1_in.buttons;
 #if FM1SK_UI
     if (!ui.ly && layer_allowed() && !ui.menu && !ui.confirm && !name_on()) {
-        m |= 1u << panel.btn[B_HOME];                   /* FM-1 SK: keys pressed with HOME held: mute / solo, */
+        m |= 1u << panel.btn[B_HOME] | 1u << panel.btn[B_FX];   /* FM-1 SK: keys with HOME held: mute / solo, effects;
+                                                         * with FX held: none (FX setup) */
         if (ow_seq_on())                                /* with SEQ held on our SEQ page: the song view's (ow_ui.c) */
             m |= 1u << panel.btn[B_SEQ];
     }
 #endif
     kb_mask = m;
     perf_mask = m & ly_bit(LAYER_FX);
+#if FM1SK_UI
+    perf_mask = 0;                                      /* (FM-1 SK: the effects are hold HOME's keys 9..16, ow_ui.c) */
+#endif
     kb_lock = (uint8_t)(m && ui.lock ? 1u | (ui.lock == LAYER_FX ? 2u : 0u) : 0u);   /* (no button held: the ISR's) */
 }
 
@@ -164,6 +168,7 @@ static void layer_arm(uint32_t pressed, uint32_t now)
         if ((pressed & ly_bit(l))
 #if FM1SK_UI
             && !(l == LAYER_SEQ && ow_seq_on())         /* (our SEQ page: SEQ held is its song view) */
+            && l != LAYER_FX                            /* (FX held: our FX setup, ow_ui.c) */
 #endif
             ) {
             ui.ly = (uint8_t)l;

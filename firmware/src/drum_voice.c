@@ -1001,13 +1001,13 @@ static __attribute__((noinline)) void dv_run(const dv_coef_t *c, dv_voice_t *v, 
         return;
     }
     if (DV_IS_SK(c->type)) {                             /* FM-1 SK */
-        sk_run(&v->sk, y, n, c->inc[0], c->inc[1]);
+        SK_FAR(sk_run)(&v->sk, y, n, c->inc[0], c->inc[1]);   /* (FM-1 SK: in RAM) */
         v->live = v->sk.live;
         dv_out(c, y, n);
         return;
     }
     if (DV_IS_KV(c->type)) {
-        kv_run(&v->kv, y, n, c->inc[0], dv_room);
+        SK_FAR(kv_run)(&v->kv, y, n, c->inc[0], dv_room);     /* (FM-1 SK: in RAM) */
         v->live = v->kv.live;
         dv_out(c, y, n);
         return;

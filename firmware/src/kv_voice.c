@@ -489,7 +489,7 @@ static void kv_layer_run(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint3
 }
 
 /* n samples (a block) of the voice into y (Q15); line: the part's line (KV_ROOMN), or 0 */
-static __attribute__((noinline)) void kv_run(kv_voice_t *v, int32_t *y, uint32_t n, uint32_t pitch, int16_t *line)
+static SK_HOT void kv_run(kv_voice_t *v, int32_t *y, uint32_t n, uint32_t pitch, int16_t *line)
 {
     const kv_drum_t *d = &KV_DRUM[v->kit][v->drum];
     uint32_t k, l, i0 = v->i, m;

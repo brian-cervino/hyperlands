@@ -11,7 +11,9 @@
  * holds the hashes of 1.4 (the engines' own arrays, before the shared region): any difference fails. The 380
  * sequences that play SAMPLE's PIANO (SAMPLE presets 0 / 1, GRAIN's FROZEN / SHIMMER) were rewritten in 1.5, when
  * PIANO went back to the full piano of 1.1.5; the other 340 are 1.4's.
- * env: GOLDEN_UPDATE=1 rewrites GOLDEN_FILE (only with a reason: a switch is to sound as it did). */
+ * env: GOLDEN_UPDATE=1 rewrites GOLDEN_FILE (only with a reason: a switch is to sound as it did).
+ * FM-1 SK (Nov 29): the file is our baseline now, not 1.4's: SAMPLE has no built-in recordings (PIANO gone: its
+ * sequences play the sine a missing set plays), engine 13 is SYNTH (SLICE not built). */
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
@@ -58,6 +60,8 @@ static void uplay(track_t *t, uint32_t e, uint32_t pi, uint32_t base, uint32_t w
 static const uint32_t UE[] = {0 /* ANALOG */, ENGI_SAMPLE, 7 /* WHEEL */, 8 /* GRAIN */, ENGI_PHYS, ENGI_DRUM, ENGI_FM6,
 #if FELUCCA_SLICE
                               13 /* SLICE */
+#else
+                              13 /* FM-1 SK: SYNTH (sy_voice.c), its notes in the region too */
 #endif
 };
 #define UNE (sizeof UE / sizeof UE[0])

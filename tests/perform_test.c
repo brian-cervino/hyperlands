@@ -1094,8 +1094,7 @@ static void dly_clear(void)
 {
     memset(dly_buf, 0, sizeof dly_buf);
     memset(cho_buf, 0, sizeof cho_buf);
-    memset(rev_comb, 0, sizeof rev_comb);
-    memset(&rev_u, 0, sizeof rev_u);
+    rev_test_reset();                                     /* (the reverb's buffers and state: FM-1 SK's or Felucca's) */
     memset(&fx, 0, sizeof fx);
     song.g[G_RTYPE] = 0;
 }

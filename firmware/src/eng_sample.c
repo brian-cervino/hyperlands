@@ -109,7 +109,7 @@ static void smp_user_scan(uint32_t k)
  * semitones), at half the peak of a full sample, through the engine's one-pole low-pass (lp Q15, state *y) and the
  * voice's amp (the ADSR: no click at the start, phase 0, or the end). *ph its phase. The UI says so once
  * (engines.c snd_missing, ui_input.c sample_notice). */
-static void smp_sine(int32_t *out, uint32_t n, const vmod_t *m, int32_t d16, int32_t lp, uint32_t *ph, int32_t *y)
+static __attribute__((noinline)) void smp_sine(int32_t *out, uint32_t n, const vmod_t *m, int32_t d16, int32_t lp, uint32_t *ph, int32_t *y)
 {
     uint32_t i, p = *ph, inc = pitch_inc((uint32_t)clamp(m->pitch16 + d16, 0, 2047));
     int32_t s = *y;

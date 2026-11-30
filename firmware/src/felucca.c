@@ -89,6 +89,9 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 
 /* ----------------------------------------------------------- sound --- */
 #include "core.h"
+#if FM1SK_RT
+#include "sk_rt.c"              /* FM-1 SK: 64-bit divides for the -O2 build (tools/build.py) */
+#endif
 #include "engines.c"             /* dsp.c, the eng_*.c files, the factory patterns */
 #include "params.c"
 #include "mod.c"               /* the modulation matrix, used by voice.c and fx.c */

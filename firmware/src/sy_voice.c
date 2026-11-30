@@ -1,0 +1,405 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* FM-1 SK (Off World): the prototype's analog voice (v5_template.html, class AVoice / avVoice), integer only, as
+ * the SYNTH engine (engine 13, in SLICE's place). Per note:
+ *   oscillator A, stacked up to 7 times across the stereo field (detune spread, a few random cents each: analog
+ *   life), optionally hard-synced to B; oscillator B; a sub square an octave below; noise. Waves: polyBLEP saw,
+ *   pulse (PWM), triangle, sine. Poly-Mod: the filter envelope bends A (semitones), B's wave modulates A's pitch.
+ *   A Moog-style ladder (four one-pole stages, the feedback through tanh) for left and right, twice the sample rate,
+ *   its cutoff from the base, the filter envelope (octaves), key follow. ADSR for the level and the filter (linear
+ *   attack, exponential decay and release), a scoop, delayed vibrato, slow analog drift, tape wobble, a tempo gate,
+ *   a clean sine body.
+ * Nov 30: in float on the FM-1's FPU, after the prototype's AVoice line by line (the integer version's 64-bit
+ * multiplies beside 16-bit loads trip the chip's fault, felucca-bsp docs/CPU.md: clicks; float code has none).
+ * The oscillators and ladders at the sample rate (the prototype's twice it: EDIT 2 "2X"; no difference heard, Nov 29).
+ * The prototype computes pitch and envelopes every sample, its cutoff every 8; here all three every SY_CT (8)
+ * samples (the level ramps between). The float math (coefficients, the unison's pans, the cutoff table) is done
+ * by tools/gen_sy_tables.py. Left and right are both computed (the cost is real); the part gets their mid for now
+ * (the stereo side through SPREAD: to do). Phase 5 first step: two sounds for the CPU test. */
+#define SY_CT 8
+#define SY_CT 8
+#define SY_POLY NVOICE
+#define SY_U 7
+typedef struct {
+    int uni, aw, bw, sync;
+    float ana;                           /* random tuning, cents */
+    float apw, alvl, bpw, blvl, bct;     /* B's offset, cents */
+    float pmenv, pmb;                    /* Poly-Mod: filter env -> A (semitones), B -> A */
+    float sub, nz, pwmhz, pwmd;
+    float cut, fenv, key, k, drive, sc; /* Hz, Hz; key follow; ladder feedback; drive; 1 / (2 drive) */
+    float atk, dk, sus, fatk, fdk, fsus, relk;   /* per sample: attack step, decay and release coefficients */
+    float vibhz, vibct, vibdel, wob, scoop, scoopk, gate_beats, gated, body, amp;
+    float gl[SY_U], gr[SY_U], xs[SY_U];  /* the stack's pans, its detune (cents) */
+} sy_patch_t;
+#include "felucca_sy.h"                  /* tools/gen_sy_tables.py */
+
+typedef struct {
+    float pa[SY_U], ra[SY_U], ga[SY_U], gb[SY_U];   /* A's phases (0..1), ratios, the stack's pans x A's level */
+    float pb, rb, psub, ppw, pv, pg, pw1, pw2, pbody;
+    float drift, dtgt, ae, fe, scp, a0;  /* drift (cents); the envelopes; the scoop now (cents); the level last tick */
+    float sL[4], sR[4], yL, yR;          /* the ladders */
+    float lcut, fo, keyoct, vg, scoopk8; /* log2 Hz; env depth (octaves); key follow (octaves); level; scoop per tick */
+    float inc[SY_U], incb, incsub, incbody, G, pwa, pwb, gate;   /* this tick's */
+    uint32_t t, rs;
+    uint8_t ast, fst, snd, dead, fast, os;
+} sy_note_t;
+ENG_MEM_FITS("SYNTH", sizeof(sy_note_t) * SY_POLY);
+static uint32_t sy_rs = 0x5EED1234u;     /* the analog life's random numbers (all parts: only feel) */
+static inline uint32_t sy_rnd(void) { return sy_rs = sy_rs * 1664525u + 1013904223u; }
+static inline float sy_frnd(void) { return (float)(int32_t)sy_rnd() * (1.0f / 2147483648.0f); }   /* -1 .. 1 */
+
+static sy_note_t *sy_note_of(track_t *t, voice_t *v)
+{
+    uint32_t i;
+    if (t < &trk[0] || t >= &trk[NPART])
+        return 0;
+    i = (uint32_t)(v - t->v);
+    return i < SY_POLY ? (sy_note_t *)ENG_MEM(t - trk) + i : 0;
+}
+
+/* integer helpers (the reverb's settings use them, ow_reverb.c); out of line: a 64-bit multiply in a helper of its
+ * own is clear of the chip's fault (felucca-bsp docs/CPU.md) */
+static __attribute__((noinline)) uint32_t sy_exp2(int32_t x)
+{
+    int32_t i = x >> 16;
+    uint32_t f = (uint32_t)x & 0xFFFFu, j = f >> 8, r = f & 255u;
+    uint32_t a = SY_EXP2[j], b = SY_EXP2[j + 1u], v = (a + (uint32_t)(((uint64_t)(b - a) * r) >> 8)) >> 14;   /* Q16 */
+    return i >= 0 ? v << i : v >> -i;
+}
+/* log2(x), x > 0: Q16 */
+static int32_t sy_log2(uint32_t x)
+{
+    int32_t e = 0;
+    uint32_t m;
+    if (!x)
+        return -(32 << 16);
+    while (x >= 512u) {
+        x >>= 1;
+        e++;
+    }
+    while (x < 256u) {
+        x <<= 1;
+        e--;
+    }
+    m = x - 256u;                        /* x = 256 .. 511: 2^8 (1 + m / 256) */
+    return ((e + 8) << 16) + (int32_t)SY_LOG2[m];
+}
+
+/* float helpers (no libm): 2^x, log2, tanh, the sine table */
+static inline float sy_fexp2(float x)
+{
+    union { float f; uint32_t u; } e;
+    int32_t i = (int32_t)(x >= 0.0f ? x : x - 1.0f);    /* floor */
+    float f = x - (float)i;
+    if (i < -126)
+        return 0.0f;
+    e.u = (uint32_t)(i + 127) << 23;
+    return e.f * (1.0f + f * (0.693147182f + f * (0.240226507f + f * (0.0555041087f + f * (0.00961812911f + f * 0.00133335581f)))));
+}
+static inline float sy_flog2(float x)                    /* x > 0 */
+{
+    union { float f; uint32_t u; } m;
+    float e, y;
+    m.f = x;
+    e = (float)((int32_t)((m.u >> 23) & 255u) - 127);
+    m.u = (m.u & 0x007FFFFFu) | 0x3F800000u;             /* 1 .. 2 */
+    y = m.f - 1.0f;
+    return e + y * (1.44269502f + y * (-0.721347511f + y * (0.479381156f + y * (-0.347381472f + y * (0.240330398f + y * (-0.130412988f + y * 0.0369070284f))))));
+}
+static inline float sy_ftanh(float x)                    /* Pade (7, 6), clamped past 4.97 */
+{
+    float x2;
+    if (x > 4.97f)
+        return 1.0f;
+    if (x < -4.97f)
+        return -1.0f;
+    x2 = x * x;
+    return x * (135135.0f + x2 * (17325.0f + x2 * (378.0f + x2))) / (135135.0f + x2 * (62370.0f + x2 * (3150.0f + x2 * 28.0f)));
+}
+static inline float sy_fsin(float p)                     /* sin(2 pi p), p in 0 .. 1 */
+{
+    return (float)sine_i((uint32_t)(p * 4294967040.0f)) * (1.0f / 32768.0f);
+}
+static inline float sy_blep(float t, float dt)
+{
+    if (t < dt) {
+        t /= dt;
+        return t + t - t * t - 1.0f;
+    }
+    if (t > 1.0f - dt) {
+        t = (t - 1.0f) / dt;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+static inline float sy_wave(int w, float p, float dt, float pw)   /* the prototype's wave() */
+{
+    if (w == 0)
+        return 2.0f * p - 1.0f - sy_blep(p, dt);
+    if (w == 1) {
+        float v = p < pw ? 1.0f : -1.0f, q = p + 1.0f - pw;
+        if (q >= 1.0f)
+            q -= 1.0f;
+        v += sy_blep(p, dt);
+        v -= sy_blep(q, dt);
+        return v - (2.0f * pw - 1.0f);
+    }
+    if (w == 2)
+        return p < .5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+    return sy_fsin(p);
+}
+
+static void sy_note_on(track_t *t, voice_t *v)
+{
+    sy_note_t *n = sy_note_of(t, v);
+    const sy_patch_t *p;
+    uint32_t u, s = (uint32_t)t->p[P_E0] % SY_NSOUND, k;
+    float fe;
+    if (!n)
+        return;
+    p = &SY_PATCH[s];
+    memset(n, 0, sizeof *n);
+    n->snd = (uint8_t)s;
+    n->os = t->p[P_E1] ? 2u : 1u;        /* EDIT 2 "2X": the prototype's rate (twice the sample rate); the standard is 1x
+                                          * (Nov 29: no difference heard on the FM-1, half the cost) */
+    for (u = 0; u < (uint32_t)p->uni; u++) {
+        n->pa[u] = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
+        n->ra[u] = sy_fexp2((p->xs[u] + sy_frnd() * p->ana) * (1.0f / 1200.0f));
+        n->ga[u] = p->gl[u] * p->alvl;
+        n->gb[u] = p->gr[u] * p->alvl;
+    }
+    n->fast = p->aw == 0 && p->pmb == 0.0f && !p->sync;
+    n->pb = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
+    n->rb = sy_fexp2((p->bct + sy_frnd() * p->ana) * (1.0f / 1200.0f));
+    n->ppw = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
+    n->pw1 = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
+    n->pw2 = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
+    n->scp = p->scoop;
+    n->scoopk8 = p->scoopk;
+    for (k = 0; k < 3u; k++)
+        n->scoopk8 *= n->scoopk8;                         /* (per SY_CT = 8 samples) */
+    n->vg = SY_VG[v->vel & 127];
+    fe = p->fenv * SY_VB[v->vel & 127];
+    n->lcut = sy_flog2(p->cut);
+    n->fo = sy_flog2((p->cut + (fe > 0.0f ? fe : 0.0f)) / p->cut);
+    n->keyoct = p->key * (float)((int32_t)v->note - 60) * (1.0f / 12.0f);
+    n->rs = sy_rnd();
+}
+
+/* once every SY_CT samples: pitch, cutoff, widths, gate */
+static inline void sy_tick(sy_note_t *n, const sy_patch_t *p, const vmod_t *m)
+{
+    float c, fB, fA, lf, idx, fr, os = (float)n->os;
+    uint32_t u, i;
+    const uint16_t *G;
+    n->scp *= n->scoopk8;                                 /* pitch: scoop, vibrato, drift, wobble (cents) */
+    c = n->scp;
+    if (p->vibct != 0.0f) {
+        float ramp = ((float)n->t - p->vibdel) * (1.0f / 13230.0f);   /* (over .3 s) */
+        ramp = ramp < 0.0f ? 0.0f : ramp > 1.0f ? 1.0f : ramp;
+        n->pv += p->vibhz * ((float)SY_CT / 44100.0f);
+        n->pv -= (float)(int32_t)n->pv;
+        c += sy_fsin(n->pv) * p->vibct * ramp;
+    }
+    if (!(n->t & 511u)) {
+        n->dtgt += sy_frnd() * .35f;
+        n->dtgt *= .97f;
+    }
+    n->drift += (n->dtgt * p->ana - n->drift) * .003994f;   /* (.0005 a sample) */
+    c += n->drift;
+    if (p->wob != 0.0f) {
+        n->pw1 += .6f * ((float)SY_CT / 44100.0f);
+        n->pw2 += 7.0f * ((float)SY_CT / 44100.0f);
+        n->pw1 -= (float)(int32_t)n->pw1;
+        n->pw2 -= (float)(int32_t)n->pw2;
+        c += sy_fsin(n->pw1) * p->wob * 14.0f + sy_fsin(n->pw2) * p->wob * 3.0f;
+    }
+    fB = (float)m->inc * (1.0f / 4294967296.0f) * sy_fexp2(c * (1.0f / 1200.0f));   /* cycles a sample */
+    fA = p->pmenv != 0.0f ? fB * sy_fexp2(p->pmenv * n->fe * (1.0f / 12.0f)) : fB;
+    n->incb = fB * n->rb / os;
+    n->incsub = fB * .5f / os;
+    n->incbody = fB;
+    for (u = 0; u < (uint32_t)p->uni; u++)
+        n->inc[u] = fA * n->ra[u] / os;
+    lf = n->lcut + n->fo * n->fe + n->keyoct;            /* the cutoff, into the ladder's gain (log2 Hz, a table) */
+    idx = (lf - (float)SY_G_LO) * 32.0f;
+    if (idx < 0.0f)
+        idx = 0.0f;
+    i = (uint32_t)idx;
+    fr = idx - (float)i;
+    G = n->os == 2u ? SY_G2 : SY_G1;
+    n->G = i >= SY_G_N - 1 ? (float)G[SY_G_N - 1] * (1.0f / 32768.0f)
+                           : ((float)G[i] + (float)(G[i + 1] - G[i]) * fr) * (1.0f / 32768.0f);
+    n->pwa = p->apw;
+    n->pwb = p->bpw;
+    if (p->pwmhz != 0.0f) {
+        float md;
+        n->ppw += p->pwmhz * ((float)SY_CT / 44100.0f);
+        n->ppw -= (float)(int32_t)n->ppw;
+        md = sy_fsin(n->ppw) * p->pwmd;
+        n->pwa = p->apw + md < .05f ? .05f : p->apw + md > .95f ? .95f : p->apw + md;
+        n->pwb = p->bpw - md < .05f ? .05f : p->bpw - md > .95f ? .95f : p->bpw - md;
+    }
+    n->gate = 1.0f;
+    if (p->gated != 0.0f) {                              /* the tempo gate: 1 - d/2 + d/2 tanh(4 sin) */
+        n->pg += (float)song.g[G_BPM] * (1.0f / 60.0f) / p->gate_beats * ((float)SY_CT / 44100.0f);
+        n->pg -= (float)(int32_t)n->pg;
+        n->gate = 1.0f - p->gated * .5f + p->gated * .5f * sy_ftanh(4.0f * sy_fsin(n->pg));
+    }
+}
+
+static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, const vmod_t *m)
+{
+    sy_note_t *n = sy_note_of(t, v);
+    const sy_patch_t *p;
+    uint32_t i, j, u, os;
+    if (!n || n->dead)
+        return;
+    p = &SY_PATCH[n->snd % SY_NSOUND];
+    for (i = 0; i < nn; i += SY_CT) {
+        float a1;
+        sy_tick(n, p, m);
+        for (j = 0; j < SY_CT && i + j < nn; j++) {
+            float oL = 0.0f, oR = 0.0f, L, R, a;
+            int32_t s;
+            if (!v->gate) {                              /* the envelopes: linear attack, exponential decay, release */
+                n->ae *= p->relk;
+                n->fe *= p->relk;
+                if (n->ae < 1e-4f)
+                    n->dead = 1;
+            } else {
+                if (!n->ast) {
+                    n->ae += p->atk;
+                    if (n->ae >= 1.0f) {
+                        n->ae = 1.0f;
+                        n->ast = 1;
+                    }
+                } else
+                    n->ae += (p->sus - n->ae) * p->dk;
+                if (!n->fst) {
+                    n->fe += p->fatk;
+                    if (n->fe >= 1.0f) {
+                        n->fe = 1.0f;
+                        n->fst = 1;
+                    }
+                } else
+                    n->fe += (p->fsus - n->fe) * p->fdk;
+            }
+            for (os = 0; os < n->os; os++) {
+                float bv, aL = 0.0f, aR = 0.0f, ctr, xL, xR, uu, w, frac = 0.0f;
+                int wrapped = 0;
+                uint32_t st;
+                n->pb += n->incb;
+                if (n->pb >= 1.0f) {
+                    n->pb -= 1.0f;
+                    wrapped = 1;
+                    frac = n->pb / n->incb;
+                }
+                bv = sy_wave(p->bw, n->pb, n->incb, n->pwb);
+                if (n->fast) {                           /* (saws, no Poly-Mod from B, no sync: the common case) */
+                    for (u = 0; u < (uint32_t)p->uni; u++) {
+                        float pa = n->pa[u] + n->inc[u], o;
+                        if (pa >= 1.0f)
+                            pa -= 1.0f;
+                        n->pa[u] = pa;
+                        o = 2.0f * pa - 1.0f - sy_blep(pa, n->inc[u]);
+                        aL += o * n->ga[u];
+                        aR += o * n->gb[u];
+                    }
+                } else
+                    for (u = 0; u < (uint32_t)p->uni; u++) {
+                        float dA = n->inc[u] * (1.0f + p->pmb * bv), o;
+                        if (p->sync && wrapped)
+                            n->pa[u] = frac * dA;
+                        else {
+                            n->pa[u] += dA;
+                            n->pa[u] -= (float)(int32_t)n->pa[u];
+                            if (n->pa[u] < 0.0f)
+                                n->pa[u] += 1.0f;
+                        }
+                        o = sy_wave(p->aw, n->pa[u], dA < 0.0f ? -dA : dA, n->pwa);
+                        aL += o * n->ga[u];
+                        aR += o * n->gb[u];
+                    }
+                ctr = bv * p->blvl;
+                if (p->sub != 0.0f) {
+                    n->psub += n->incsub;
+                    if (n->psub >= 1.0f)
+                        n->psub -= 1.0f;
+                    ctr += n->psub < .5f ? p->sub : -p->sub;
+                }
+                if (p->nz != 0.0f)
+                    ctr += sy_frnd() * p->nz;
+                xL = (aL + ctr) * p->drive;               /* the Moog-style ladders, the feedback through tanh */
+                xR = (aR + ctr) * p->drive;
+                uu = sy_ftanh(xL - p->k * n->yL);
+                for (st = 0; st < 4u; st++) {
+                    w = (uu - n->sL[st]) * n->G;
+                    uu = w + n->sL[st];
+                    n->sL[st] = uu + w;
+                }
+                n->yL = uu;
+                oL += uu;
+                uu = sy_ftanh(xR - p->k * n->yR);
+                for (st = 0; st < 4u; st++) {
+                    w = (uu - n->sR[st]) * n->G;
+                    uu = w + n->sR[st];
+                    n->sR[st] = uu + w;
+                }
+                n->yR = uu;
+                oR += uu;
+            }
+            a = n->ae * p->amp * n->vg * n->gate;
+            L = oL * p->sc * (2.0f / (float)n->os);
+            R = oR * p->sc * (2.0f / (float)n->os);
+            if (p->body != 0.0f) {
+                float b;
+                n->pbody += n->incbody;
+                if (n->pbody >= 1.0f)
+                    n->pbody -= 1.0f;
+                b = sy_fsin(n->pbody) * p->body;
+                L += b;
+                R += b;
+            }
+            s = (int32_t)((L + R) * .5f * a * 32768.0f);   /* (the part gets the mid for now; the side: to do) */
+            s = s > 65535 ? 65535 : s < -65535 ? -65535 : s;
+            out[i + j] += voice_amp(s, m, i + j);
+            n->t++;
+        }
+        (void)a1;
+    }
+}
+
+static int sy_done(track_t *t, voice_t *v)
+{
+    sy_note_t *n = sy_note_of(t, v);
+    return !n || n->dead;
+}
+
+/* the sounds (the prototype's sends: ch / dl / rv x 127) */
+static const preset_t SY_PRESETS[] = {
+    {"SUPERSAW PAD", {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0}, 0, 0, FX(0, 51, 25, 108), PAT(5)},
+    {"ANTHEM SAW", {1, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0}, 0, 0, FX(0, 38, 64, 83), PAT(4)},
+};
+
+static const engine_t ENG_SYNTH = {
+    .name = "SYNTH",
+    .page_title = {"SOUND", "-"},
+    .edit = {
+        {"SND", F_INT, 0, SY_NSOUND - 1, 0, 0, 0},
+        {"2X", F_INT, 0, 1, 0, 0, 0},
+        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"-", F_INT, 0, 127, 0, 0, 0},
+    },
+    .presets = SY_PRESETS,
+    .npresets = NELEM(SY_PRESETS),
+    .note_on = sy_note_on,
+    .render = sy_render,
+    .knob = {P_E0, P_LEVEL, P_ATK, P_REL},
+    .ownenv = 1,
+    .done = sy_done,
+    .mem = sizeof(sy_note_t) * SY_POLY,
+};

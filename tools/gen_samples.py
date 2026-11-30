@@ -414,8 +414,8 @@ class Builder:
 
 
 def slice_on():
-    """the SLICE engine is built (src/core.h: on unless FELUCCA_SLICE=0)"""
-    return os.environ.get("FELUCCA_SLICE", "1") != "0"
+    """the SLICE engine is built (src/core.h; FM-1 SK: off unless FELUCCA_SLICE=1)"""
+    return os.environ.get("FELUCCA_SLICE", "0") != "0"
 
 
 def input_key(have_cc0):
@@ -437,6 +437,9 @@ def input_key(have_cc0):
 def main(out):
     subprocess.run([sys.executable, str(Path(__file__).with_name("gen_waves.py")), str(GENDIR)], check=True)
     have_cc0 = CC0.exists() and any(CC0.glob("*/*.wav"))
+    if os.environ.get("FM1SK_CC0") != "1":
+        have_cc0 = False             # FM-1 SK: the built-in piano / flute / sax dropped (Feature Audit: -106 KB); SAMPLE plays
+                                     # the user slots. FM1SK_CC0=1 builds them in as Felucca does
     if not have_cc0:
         print("samples: CC0 library not fetched (tools/fetch_cc0.py) - no SAMPLE sets")
     key = input_key(have_cc0)

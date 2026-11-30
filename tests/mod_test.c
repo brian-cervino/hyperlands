@@ -82,8 +82,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     uint32_t k;
     memset(dly_buf, 0, sizeof dly_buf);
     memset(cho_buf, 0, sizeof cho_buf);
-    memset(rev_comb, 0, sizeof rev_comb);
-    memset(rev_ap, 0, sizeof rev_ap);
+    rev_test_reset();                                     /* (the reverb's buffers and state: FM-1 SK's or Felucca's) */
     memset(&fx, 0, sizeof fx);
     lim_env = LIM_T;
     memset(trk, 0, sizeof trk);

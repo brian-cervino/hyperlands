@@ -369,8 +369,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     if python3 -c "import PIL" 2>/dev/null; then python3 tests/ui_render.py build/ui_new build/ui_slot; fi
     $CC -w -DFELUCCA_FM4=1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_fm4" tests/ui_test.c -lm
     run "UI built with FELUCCA_FM4=1 (DIGITAL, kept in the tree): its OP pages, EDIT cycle, algorithm charts" "$OUT/ui_test_fm4"
-    $CC -w -DFELUCCA_ADPCM=1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_adpcm" tests/ui_test.c -lm
-    run "UI built with FELUCCA_ADPCM=1 (off by default): ADPCM last in PRESETS, no EDIT key (INIT stays on E5), its favourites" "$OUT/ui_test_adpcm"
+    echo "== skip UI with FELUCCA_ADPCM=1 (FM-1 SK: ADPCM needs SLICE, which is not built)"
     $CC -O1 -w -DFELUCCA_FM4=1 "-DFELUCCA_VERSION=\"$FV\"" -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/ui_render_fm4" tests/ui_render.c -lm
     mkdir -p build/ui_fm4/ppm build/ui_fm4_slot
     run "UI renders with FELUCCA_FM4=1: DIGITAL's screens (EDIT, OP ENV, the 8 algorithm charts), lint, GREY gray, MONO neutral" \
@@ -422,7 +421,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/perform_test" tests/perform_test.c -lm
     mkdir -p build/perform_demo build/fx_demo build/throw_demo
     run "FX layer effects: on the 1/16, stereo, too-long REPEAT, SLICER, silent keys, idle bit-identical, clicks, OCT UP / DN, FLANGER, PHASER, the key map, dotted TIME, REV / ECHO THROW, cost, demos" "$OUT/perform_test" build/perform_demo build/fx_demo build/throw_demo
-    $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/reverb_test" tests/reverb_test.c -lm
+    $CC -O2 -w -DFM1SK_REVERB=0 -Ibuild/gen -Ifirmware/src -o "$OUT/reverb_test" tests/reverb_test.c -lm   # (Felucca's reverbs: FM-1 SK builds its own, rv_test.c)
     mkdir -p build/reverb_demo
     run "REVERB TYPE: ROOM / SPRING bit-identical, SPRING and HALL decay / stability / level, HALL silence / stereo / ringing, model changes, cost, demos" "$OUT/reverb_test" build/fx_demo build/reverb_demo
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/regress" tests/regress.c -lm
@@ -470,7 +469,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     else
         echo "== skip PHYS reference test (no DaisySP: set DAISYSP to a checkout)"
     fi
-    if true; then                           # (the engine is built here whatever the firmware's default: FELUCCA_ADPCM=1)
+    if false; then                          # (FM-1 SK: ADPCM needs SLICE, not built: skipped)
         S=${SNES_SPC:-vendor/snes_spc}/snes_spc
         REF=-                               # (no snes_spc checkout: the comparison with it is skipped, the rest runs)
         if [ -f "$S/SPC_DSP.cpp" ] && command -v c++ >/dev/null 2>&1; then
@@ -501,6 +500,17 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "bends: the prototype's reference (tools/bend_ref.py, checked against its checksums)" python3 tools/bend_ref.py build/bend_ref
     run "bends: CLEAN untouched, BLEED, a change fades, no runaway, cost" "$OUT/bend_test" build/bend_ref
     run "bends: each against the prototype (level, bands, envelope, steps)" python3 tools/bend_compare.py build/bend_ref
+    # FM-1 SK: SYNTH, the prototype's analog voice (src/sy_voice.c; tools/gen_sy_tables.py from tools/sy_bank.json)
+    $CC -O2 -w $HALI -Ibuild/gen -o "$OUT/sy_test" tests/sy_test.c -lm
+    mkdir -p build/sy_ref
+    run "SYNTH: each sound sounds, below full scale, ends after its release; cost at 2x and 1x" "$OUT/sy_test" build/sy_ref
+    # FM-1 SK: the reverb (src/ow_reverb.c, the prototype's) against the prototype's impulses (tools/rv_ref/, from Chrome)
+    $CC -O2 -w $HALI -Ibuild/gen -o "$OUT/rv_test" tests/rv_test.c -lm
+    mkdir -p build/rv_ref
+    run "reverb: no hiss, the tail ends in silence, no runaway, cost" "$OUT/rv_test" build/rv_ref
+    for n in room spring hall cloud hall_s0 hall_s1 hall_dark hall_bright; do
+        run "reverb $n against the prototype (level, T60, pre-delay)" python3 tools/rv_compare.py --check $n build/rv_ref/rv_$n.f32
+    done
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/noise_test" tests/noise_test.c -lm
     mkdir -p build/noise_demo
     run "NOISE: colour slopes, key-tracked filter and clock, META period, DC, clipping, retrigger, cost, demos" "$OUT/noise_test" build/noise_demo
@@ -516,8 +526,7 @@ if [ -f build/gen/felucca_tables.h ]; then
         run "SLICE: tables, onsets, reverse, keys, modes, MAN slices and their store, demos" "$OUT/slice_test" \
             build/slice_demo/loop build/slice_demo
     else
-        echo "== SLICE: build/ was made with FELUCCA_SLICE=0 (no BREAK); run ./build.sh without it first"
-        fail=1
+        echo "== skip SLICE (FM-1 SK: not built, FELUCCA_SLICE=0)"
     fi
     # SAMPLE's PIANO (1.5: as 1.1.5), SLICE's PIANO (its middle C zone), 1.2's PIANO HD in a user slot
     if grep -q '^    {"PIANO", 0, 5},' build/gen/felucca_samples.h; then

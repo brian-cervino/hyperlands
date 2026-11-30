@@ -22,7 +22,8 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
          "dv_rim_run", "dv_bell_run", "dv_cym_run", "dv_out", "dv_metal_mix",
          "sk_run", "kv_run",                                # FM-1 SK: the SK-ONE kit's voices (sk_voice.c), the other kits' (kv_voice.c)
          "bend_track",                                      # FM-1 SK: the circuit bends (bend.c), per bent part
-         "slice_render", "slc_rev",                          # SLICE (eng_slice.c): the render, the reverse windows
+         "sy_render", "ow_reverb",                          # FM-1 SK: SYNTH (sy_voice.c), the reverb (ow_reverb.c)
+         "slice_render", "slc_rev",                          # SLICE (eng_slice.c): the render, the reverse windows (FM-1 SK: not built: OPTIONAL)
          "fm1_alnk0_irq", "fm1_timer5_irq",               # the audio ISR; TIMER5: the key / LED scan (bsp/boards/fm1/fm1_input.h)
          "mix_part",                                        # a part's block (fx.c), on either core since the second
          "uac_tap48",                                       # the USB audio input at 48 kHz: the 44.1 -> 48 resampler (usb.c)
@@ -39,7 +40,10 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
 OPTIONAL = {"digital_render": 12, "digital_render_legacy": 333, "digital_render_custom": 558,
             "uac_tap48": 642,           # (absent from a FELUCCA_UAC_48K=0 or FELUCCA_UAC=0 build; 507 until felucca-bsp
                                         # 14610bd (#16) put each multiply-accumulate out of line, a call a tap)
-            "mix_part": 1754,
+            "mix_part": 2067,           # (FM-1 SK, Nov 29: 1754 before the circuit bends' stage, bend.c, went in: its
+                                        # call, the BLEED copy and the fades' side path; measured per bend in bend_test.c)
+            "slice_render": 436, "slc_rev": 120,   # (FM-1 SK: SLICE not built, FELUCCA_SLICE=0)
+            "rev_room": 218, "rev_spring": 127, "rev_hall": 1994,   # (FM-1 SK: FM1SK_REVERB=1 builds ow_reverb in their place)
             "adp_render": 2577, "adp_block": 102, "adp_post": 309}   # (ADPCM: built only with FELUCCA_ADPCM=1)           # (bsp/chip/libc.c: the word-wise memset / memcpy, longer loops, faster; FELUCCA_CPU2=1, the default since 1.6.1: out of line, either core may run it)
 # a FELUCCA_CPU2=0 build (no mix_part: inlined into the audio ISR, as 1.6) has the one-core ISR, checked against this
 ONE_CORE = {"fm1_alnk0_irq": 13782}
@@ -158,10 +162,15 @@ def main():
                         return 1
                     base[p[0]] = value
     if os.environ.get("BUDGET_UPDATE"):
+        notes = []                                  # (FM-1 SK: the file's own notes after the header stay)
+        if os.path.exists(budget):
+            notes = [ln for ln in open(budget).read().splitlines()[3:] if ln.startswith("#")]
         with open(budget, "w") as f:
             f.write("# FELUCCA target cost budget (tests/target_budget.py): instructions in the loops of each\n"
                     f"# function in build/felucca.dis, x{NEST} per nesting level, divides x{1 + DIV_W}. The check allows "
                     f"+{TOL * 100:.0f} %.\n# Rewritten by BUDGET_UPDATE=1.\n")
+            for ln in notes:
+                f.write(ln + "\n")
             for n, r in res.items():
                 if n not in OPTIONAL:
                     f.write(f"{n} {r['cost']}\n")

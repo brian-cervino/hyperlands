@@ -58,7 +58,7 @@ static inline int32_t sk_env(const int16_t *e, uint32_t i)
 }
 
 /* n samples of the voice into y (Q15); a voice that has ended writes zeros */
-static __attribute__((noinline)) void sk_run(sk_voice_t *v, int32_t *y, uint32_t n, uint32_t pitch, uint32_t rate)
+static SK_HOT void sk_run(sk_voice_t *v, int32_t *y, uint32_t n, uint32_t pitch, uint32_t rate)
 {
     const sk_drum_t *d = &SK_DRUM[v->drum];
     const int16_t *env = SK_ENV + d->env, *nenv = d->nenv != 0xFFFFu ? SK_ENV + d->nenv : 0;

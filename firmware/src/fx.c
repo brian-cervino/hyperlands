@@ -6,6 +6,7 @@
 #define CHO_LEN 2048u
 static int16_t dly_buf[DLY_LEN] __attribute__((section(".pool")));
 static int16_t cho_buf[CHO_LEN] __attribute__((section(".pool")));
+#if !FM1SK_REVERB
 static const uint16_t REV_COMB[4] = {1116, 1188, 1277, 1356};
 static const uint16_t REV_AP[2] = {556, 441};
 static int16_t rev_comb[1116 + 1188 + 1277 + 1356] __attribute__((section(".pool")));
@@ -14,6 +15,7 @@ static union {                          /* ROOM's allpasses; SPRING's allpass ch
     int32_t sp[(556 + 441) / 2];
 } rev_u __attribute__((section(".pool")));
 #define rev_ap (rev_u.ap)
+#endif
 static struct {
     uint32_t dly_w, cho_w, cho_ph;
     int32_t dly_lp;
@@ -26,6 +28,7 @@ static struct {
     uint32_t sp_ph;                      /* .. the output tap's wobble */
 } fx;
 
+#if !FM1SK_REVERB
 /* SPRING (G_RTYPE 1): one spring of a spring tank, mono like the other buses, in the ROOM's own buffers (no
  * RAM of its own): the input and the loop's return -> a low cut (~110 Hz: a spring carries little bass) ->
  * SP_N stretched first-order allpasses, (a + z^-4) / (1 + a z^-4) (after Valimaki, Parker and Abel: below
@@ -88,6 +91,10 @@ static struct {                          /* HALL's state (in the pool: no .bss) 
     int16_t y[HL_NL][HL_NC];             /* the lines' ends, then what goes back into them */
 } hl __attribute__((section(".pool")));
 #define rev_side (hl.sd)
+#define REV_SIDE_ON (hl.side)
+#else
+#include "ow_reverb.c"            /* FM-1 SK: the prototype's reverb (in ROOM / SPRING / HALL's place) */
+#endif
 
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
@@ -240,6 +247,7 @@ static uint32_t delay_samples(void)
     return s < 16u ? 16u : s >= DLY_LEN ? DLY_LEN - 1u : s;
 }
 
+#if !FM1SK_REVERB
 /* ROOM (G_RTYPE 0): 4 damped combs + 2 allpasses (Freeverb-like, mono), added to out */
 static __attribute__((noinline)) void rev_room(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
@@ -504,6 +512,7 @@ static void rev_clear(void)
     fx.sp_lp = fx.sp_hp = fx.sp_he = 0;
     hl.x = hl.m = hl.s = hl.hp = hl.he = 0;
 }
+#endif
 
 #if FELUCCA_CPU2
 /* the dry mix and the sends, as each core adds its parts into them (after Jangada: mx[1] is the second core's,
@@ -533,6 +542,7 @@ static int32_t part_buf[CTL];                            /* a part's block (mix_
 #define SM1_b part_buf
 #endif
 
+#if !FM1SK_REVERB
 /* the model changed (to rt): the old one's block fades out (HALL's stereo difference with it), its buffers are
  * cleared, the new one starts from silence */
 static __attribute__((noinline)) void rev_switch(const int32_t *rev_in, int32_t *wet, uint32_t n, int32_t rt)
@@ -553,6 +563,22 @@ static __attribute__((noinline)) void rev_switch(const int32_t *rev_in, int32_t 
     }
     rev_clear();
     fx.rtype = (uint8_t)rt;
+}
+
+#endif
+
+/* the reverb's buffers and state to silence (the host tests, between renders) */
+static void __attribute__((unused)) rev_test_reset(void)
+{
+#if FM1SK_REVERB
+    uint32_t i;
+    for (i = 0; i < sizeof orb / 4u; i++)
+        ((uint32_t *)(void *)&orb)[i] = 0;
+    for (i = 0; i < sizeof orv / 4u; i++)
+        ((uint32_t *)(void *)&orv)[i] = 0;
+#else
+    rev_clear();
+#endif
 }
 
 /* process the three buses for one block; sends in, wet stereo-equal out */
@@ -589,6 +615,11 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         y += mulq15(x << 1, dmix);
         wet[i] = y;
     }
+#if FM1SK_REVERB
+    (void)rt;
+    or_setup();                                         /* FM-1 SK: the reverb's settings (when they changed) */
+    SK_FAR(ow_reverb)(rev_in, wet, n);                  /* .. the prototype's reverb (ow_reverb.c, in RAM) */
+#else
     rt = song.g[G_RTYPE];
     rt = rt == 1 || rt == 2 ? rt : 0;
     hl.side = 0;
@@ -600,6 +631,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         rev_spring(rev_in, wet, n);
     else
         rev_room(rev_in, wet, n);
+#endif
 }
 
 /* after the buses: HALL's stereo difference to the left and from the right of the dry mix (the wet bus adds the
@@ -865,10 +897,15 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
  * when built, nothing when retired. An estimate: it only steers the split, the sound does not depend on it */
 #if FELUCCA_CPU2
 static uint16_t part_cost[NTRK];                        /* the last block's, per part */
-static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, 70, 174, 144, 143, 189, 309, 113, 134,
+/* (FM-1 SK: DRUM 113 -> 200: our kits, sk_voice.c / kv_voice.c, cost more than Felucca's; tests/sk_test.c measures
+ * 600 .. 1300 instructions a sample for a busy kit) */
+static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67, 70, 174, 144, 143, 189, 309, 200, 134,
                                              181,
 #if FELUCCA_SLICE
                                              129,
+#else
+                                             300,      /* FM-1 SK: SYNTH at 1x (tests/sy_test.c: ~370 for a 7-saw stack, less
+                                                        * for the bank's lighter sounds) */
 #endif
 #if FELUCCA_ADPCM
                                              168,      /* ADPCM (ORGAN, 1693 instructions / sample at 8 notes) */
@@ -1071,7 +1108,7 @@ static void mix_block(int32_t *out, uint32_t n)
     if (perf)
         perf_pre(mix_l, mix_r, send_d, send_r, n);
     fx_buses(send_c, send_d, send_r, wet, n);
-    if (hl.side)
+    if (REV_SIDE_ON)
         rev_side_mix(mix_l, mix_r, n);                  /* HALL: stereo */
     if (scope_mix)
         scope_take_mix(n);

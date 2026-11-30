@@ -374,7 +374,8 @@ static int clean_sounds(track_t *t, uint32_t note)
         }
     }
     trk_note_off(t, note);
-    for (b = 0; b < 1500u; b++)
+    for (b = 0; b < (!FELUCCA_SLICE && t->engine == 13u ? 8000u : 1500u); b++)   /* (FM-1 SK: SYNTH's sounds keep the
+                                                                                 * prototype's releases, up to ~4 s) */
         mix_block(o, CTL);
     for (i = 0; i < NVOICE; i++)
         act += t->v[i].active;

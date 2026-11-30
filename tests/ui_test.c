@@ -493,6 +493,7 @@ static int test_sound_loads(void)
     project_load(1);
     bad += check("a project load drops the copy and takes none", undo.trk == 0 && undo_depth == 0);
     ui_power_on();
+    if (SMP_NSETS > 1)                                   /* (FM-1 SK: built without the recordings, FM1SK_CC0) */
     bad += check("SAMPLE factory browsing has four melodic presets and no PERC",
                  ENGINES[4]->npresets == 4u && str_eq(ENGINES[4]->presets[0].name, "PIANO") &&
                  str_eq(ENGINES[4]->presets[3].name, "SAX"));
@@ -509,12 +510,14 @@ static int test_sound_loads(void)
                 shown++;
         e = preset_all_at(pos0 + 1u, &k);
         apply_preset_to(TSEL, 1);
+        if (SMP_NSETS > 1)                               /* (FM-1 SK: built without the recordings) */
         bad += check("SAMPLE: old SET 1 / preset 1 (TRANH) play PIANO; browsing and knobs skip them",
                      SMP_SETS[1].z0 == SMP_SETS[0].z0 && SMP_SETS[1].nz == SMP_SETS[0].nz && pos == pos0 &&
                      shown == 3u && e == 4u && k == 2u && TSEL->preset == 0u && TSEL->p[P_E0] == 0 &&
                      str_eq(sd->names[1], "PIANO") && enum_step(sd, 0, 1) == 2 && enum_step(sd, 2, 1) == 0 &&
                      enum_step(sd, 1, 2) == 2 && enum_orig(sd, 1) == 0 && enum_orig(sd, 5) == 5 &&
                      enum_orig(&ENGINES[8]->edit[0], 1) == 0);
+        if (SMP_NSETS > 1)                               /* (FM-1 SK: built without the recordings) */
         bad += check("SAMPLE / GRAIN SET 4 (PERC, retired): a PIANO alias, knobs skip it, USR1..3 stay 5..7",
                      str_eq(sd->names[SMP_SET_PERC], "PIANO") && enum_orig(sd, SMP_SET_PERC) == 0 &&
                      enum_step(sd, 3, 4) == 5 && enum_step(sd, 5, 4) == 3 && str_eq(sd->names[5], "USR1") &&
@@ -3118,7 +3121,8 @@ static int test_product_ux(void)
         if (v > hi[col]) hi[col] = (int16_t)v;
     }
     ok &= !memcmp(lo, sample_wave.lo, sizeof lo) && !memcmp(hi, sample_wave.hi, sizeof hi);
-    bad += check("sample waveform is bounded, matches audio IMA decode and leaves voices intact", ok);
+    if (SMP_NSETS > 1)                                   /* (FM-1 SK: built without the recordings) */
+        bad += check("sample waveform is bounded, matches audio IMA decode and leaves voices intact", ok);
     ui_power_on(); return bad;
 }
 
@@ -3318,8 +3322,8 @@ static int test_layer(void)
     turn(EN_K1, 1);
     ok &= song.g[G_RTYPE] == 1 && str_eq(GP[G_RTYPE].names[song.g[G_RTYPE]], "SPRING");
     turn(EN_K1, 5);
-    ok &= song.g[G_RTYPE] == 2;
-    turn(EN_K1, -1);
+    ok &= song.g[G_RTYPE] == (FM1SK_REVERB ? 3 : 2);     /* (FM-1 SK: CLOUD the last) */
+    turn(EN_K1, FM1SK_REVERB ? -2 : -1);
     ok &= song.g[G_RTYPE] == 1;
     song.playing = 0;
     project_save(2);
@@ -3756,7 +3760,8 @@ static int test_sample_alert(void)
     TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 2u);
     frame();
     ok &= msg_is(nf);
-    bad += check("SAMPLE: another empty slot is said; back to it after a sample: said again", ok);
+    if (SMP_NSETS > 1)                                   /* (FM-1 SK: no PIANO to go back to) */
+        bad += check("SAMPLE: another empty slot is said; back to it after a sample: said again", ok);
     frames(1500);
     set_engine_of(TSEL, 8u);                         /* GRAIN, SRC USR2 */
     TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1u);
@@ -4175,7 +4180,8 @@ static int test_quick_layers(void)
         }
         ok &= seen == (1u << tot) - 1u && TSEL->preset == 0u && !alias;
         btn_up(B_EDIT); frame();
-        bad += check("  #124 SAMPLE: KNOB 2 right PIANO, FLUTE, SAX (No. 1 2 3), both ways round the list, never the alias", ok);
+        if (SMP_NSETS > 1)                               /* (FM-1 SK: built without the recordings) */
+            bad += check("  #124 SAMPLE: KNOB 2 right PIANO, FLUTE, SAX (No. 1 2 3), both ways round the list, never the alias", ok);
     }
     song.playing = 0;
     lay_combo(B_EDIT, white(LY_INIT));
@@ -5127,7 +5133,7 @@ static int test_fm4_retired(void)
                  eng_step(ENGI_FM6, -1) == 0u && eng_step(0, -1) == (FELUCCA_ADPCM ? ENGI_ADPCM : ENGI_DRUM));
     {   /* the display order (engines.c ENGINE_ORDER): every engine one can pick once; the PRESETS list follows it */
         static const char *const ORDER[] = {"ANALOG", "FM6", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN",
-                                            "PHYS", "NOISE", "SLICE", "DRUM",
+                                            "PHYS", "NOISE", FELUCCA_SLICE ? "SLICE" : "SYNTH", "DRUM",   /* (FM-1 SK) */
 #if FELUCCA_ADPCM
                                             "ADPCM",
 #endif
@@ -9110,6 +9116,8 @@ static fm6_snd_t fm6_sound(void)                    /* the selected track's C4 a
     song.master_q12 = 4096;
     for (b = 0; b < 256u && (b < 1u || t->xf_on || t->eng_req != t->engine); b++)
         mix_block(o, CTL);                           /* (a block first: a pending panic_req, as SAVE held's, done) */
+    rev_test_reset();                                /* (FM-1 SK: no reverb tail from the render before; its tail is
+                                                      * longer than Felucca's HALL's) */
     trk_note_on(t, 60, 100);
     for (b = 0; b < 128u; b++) {
         memset(o, 0, sizeof o);

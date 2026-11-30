@@ -109,7 +109,8 @@ def generate():
             [tools / "gen_samples.py", GEN / "felucca_samples.h"],
             [tools / "gen_adpcm.py", GEN / "felucca_adpcm.h"],
             [tools / "gen_sk_tables.py", GEN / "sk_tables.h"],   # FM-1 SK: the SK-ONE kit (sk_voice.c)
-            [tools / "gen_kv_tables.py", GEN / "kv_tables.h"]]   # .. the prototype's other kits (kv_voice.c)
+            [tools / "gen_kv_tables.py", GEN / "kv_tables.h"],   # .. the prototype's other kits (kv_voice.c)
+            [tools / "gen_sy_tables.py", GEN / "felucca_sy.h"]]   # FM-1 SK: the prototype's analog voice (sy_voice.c)
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []
@@ -203,8 +204,17 @@ def ld_regions():
     return regs
 
 
+# FM-1 SK (Nov 30): the AC79's single-precision FPU (the SDK's own flags, as fm1-base uses them; no fused multiply-add,
+# so a host build computes the same samples). FM1SK_FPU=0: Felucca's build (no FPU instructions)
+FPU = ["-mcpu=r3", "-mfprev1", "-ffp-contract=off"] if os.environ.get("FM1SK_FPU") != "0" else []
+# FM-1 SK (Nov 30): the app at -O2 (the sound, the audio ISR's paths), the main loop's UI / stores / editor still
+# minsize (tools/size_fns.py marks them, as before). FM1SK_O2=0: -Os as Felucca builds it
+OPT = "-O2" if os.environ.get("FM1SK_O2") != "0" else "-Os"
+
+
 def build_app():
-    flags = [*CFLAGS, *HAL_INC, "-Ifirmware/src", "-Ibuild/gen"]
+    flags = [OPT if f == "-Os" else f for f in CFLAGS] + FPU + [*HAL_INC, "-Ifirmware/src", "-Ibuild/gen",
+                                                                "-DFM1SK_RT=1"]   # (sk_rt.c: the device's 64-bit divides)
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
                  "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_UAC_MIDI_LAST", "FELUCCA_CPU2", "FELUCCA_ADPCM"):
@@ -218,7 +228,8 @@ def build_app():
     if VERSION:
         flags.append(f'-DFELUCCA_VERSION="{VERSION}"')
     # felucca.c goes to LLVM IR without the optimizer, the main-loop functions (UI, stores, editor) are
-    # marked minsize (tools/size_fns.py), then the IR is compiled at -Os. FELUCCA_SIZE=0: -Os everywhere
+    # marked minsize (tools/size_fns.py), then the IR is compiled at OPT (FM-1 SK: -O2; Felucca -Os). FELUCCA_SIZE=0:
+    # OPT everywhere
     size = os.environ.get("FELUCCA_SIZE") != "0"
     cmain = (("cc", *flags, "-S", "-emit-llvm", "-Xclang", "-disable-llvm-optzns", "-c",
               FW / "src" / "felucca.c", "-o", OUT / "felucca.ll") if size else

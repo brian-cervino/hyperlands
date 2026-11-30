@@ -17,8 +17,22 @@
 #define FM1SK_KNOBS 1            /* FM-1 SK: ALGORITHM = the selected track's circuit bend, SELECT = the track (0: Felucca's
                                   * ALGORITHM = track, SELECT = tempo; Felucca's UI tests build with 0) */
 #endif
+/* FM-1 SK (Nov 30): the hottest sound loops run from RAM (out of the flash cache's way: the XIP fetches stall them),
+ * on the device (FM1SK_RT, tools/build.py); they call nothing (the build checks .ram_text: no calls) */
+#if FM1SK_RT
+#define SK_HOT __attribute__((section(".ram_text"), noinline, flatten))   /* (flatten: every helper inlined into it) */
+#else
+#define SK_HOT __attribute__((noinline))
+#endif
+/* a call from the flash into RAM code: through a pointer (a direct call does not reach that far: the linker's
+ * 23-bit jump); the pointer volatile, so the compiler does not turn it back into one */
+#define SK_FAR(fn) (*(__typeof__(&fn) volatile *)&(__typeof__(&fn)){fn})
+#ifndef FM1SK_REVERB
+#define FM1SK_REVERB 1           /* FM-1 SK: the prototype's reverb (ow_reverb.c) in place of ROOM / SPRING / HALL (0: Felucca's) */
+#endif
 #ifndef FELUCCA_SLICE
-#define FELUCCA_SLICE 1          /* the SLICE engine (eng_slice.c), engine 13; FELUCCA_SLICE=0 builds without it */
+#define FELUCCA_SLICE 0          /* the SLICE engine (eng_slice.c), engine 13; FELUCCA_SLICE=0 builds without it (FM-1 SK:
+                                  * dropped, Feature Audit: -33 KB) */
 #endif
 #ifndef FELUCCA_FM4
 #define FELUCCA_FM4 0            /* the DIGITAL engine (eng_digital.c, four-operator FM): kept in the tree, not built
@@ -39,7 +53,7 @@
 #if FELUCCA_ADPCM && !FELUCCA_SLICE
 #error "FELUCCA_ADPCM needs FELUCCA_SLICE (ADPCM is engine 14, after SLICE)"
 #endif
-#define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
+#define NENGINES (14 + FELUCCA_ADPCM)   /* 13: SLICE, or (FM-1 SK, FELUCCA_SLICE=0) SYNTH (sy_voice.c); then ADPCM (14): the other engines keep their
                                                          * numbers */
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */

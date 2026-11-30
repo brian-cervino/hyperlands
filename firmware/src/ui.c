@@ -41,6 +41,14 @@ static uint32_t user_of(const track_t *t)    /* user preset slot its sound came 
 static uint32_t up_gen;                      /* bumped on every user bank change (redraws) */
 #include "favorites.c"
 #include "category.c"                   /* sound categories (Discussion #90): PRESETS > LIST */
+#if FM1SK_UI                            /* FM-1 SK: our pages (ow_ui.c, after ui_layer.c) */
+static int ow_seq_on(void);
+static void ow_open(void);
+static uint32_t ow_keys_mode(void);
+static uint32_t ow_key_leds(uint32_t *br);
+static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t *lytap, uint32_t lay);
+static void ow_seq_draw(void);
+#endif
 /* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses (as ui_layer.c layer_seen):
  * saved with the settings; 0 in older ones = every setting's default (append-only: a new setting takes a new bit,
  * its default is 0) */

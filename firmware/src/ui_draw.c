@@ -1670,6 +1670,23 @@ static void ui_draw_page(uint32_t counting)
         ui.force = 0;
         return;
     }
+#if FM1SK_UI
+    if (ow_seq_on()) {                                  /* FM-1 SK: our SEQ page under the top bar (ow_ui.c) */
+        draw_head();
+        ow_seq_draw();
+        if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
+            str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
+            ui.msg2[0] = 0;
+            ui.msg_t = 60;
+        }
+        if (ui.bpm_t)
+            ui.bpm_t--;
+        if (ui.hot_t)
+            ui.hot_t--;
+        ui.force = 0;
+        return;
+    }
+#endif
     if (!ui.home && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without
                                                          * FELUCCA_FM4: any track): EDIT 1 */
         ui.page = (uint8_t)page_first(FAM_EDIT);

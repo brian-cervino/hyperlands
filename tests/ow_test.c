@@ -1,0 +1,159 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* FM-1 SK (Off World): our SEQ page (firmware/src/ow_ui.c) on the real UI sources, with the stubs of tests/ui_test.c
+ * (as knobs_test.c), built with FM1SK_UI 1 and FM1SK_KNOBS 1 as the firmware is. Keys, knobs and buttons as the panel
+ * gives them; what the steps hold afterwards (seq.c's format: a NOTE step + its TIEs), the LEDs, the screen drawn */
+#define FM1SK_UI 1
+#define FM1SK_KNOBS 1
+#define UI_TEST_NO_MAIN 1
+#include "ui_test.c"
+
+static uint32_t blk(uint32_t b) { return key_at(1, b); }
+static void tap(uint32_t k) { key_down(k); frame(); key_up(k); frame(); }
+static void held(uint32_t k, uint32_t ms) { key_down(k); frames(ms); key_up(k); frame(); }
+static uint32_t lit_keys(void) { uint32_t br; return ow_key_leds(&br); }
+
+int main(void)
+{
+    int bad = 0, ok;
+    track_t *t;
+    uint32_t i;
+
+    ui_power_on();
+    song.sel = 0;                                         /* track 1: ANALOG (a synth) */
+    t = &trk[0];
+    press(B_SEQ);
+    ok = ow.on && ow_seq_on() && song.grid == 2u && !(fm1_led[panel.btn[B_HOME] >> 3] & 0) ;
+    bad += check("SEQ tapped: our page; the keys are steps (silent)", ok);
+
+    tap(white(0));
+    ok = t->step[0].time == ST_NOTE && t->step[0].n == 1 && t->step[0].note[0] == 60 && t->step[0].vel == 100 &&
+         note_len(t, 0) == 1 && ow.sel == 0;
+    tap(white(0));
+    ok &= t->step[0].time != ST_NOTE && ow.sel == -1;
+    bad += check("an empty step tapped: a note (C4, 100, 1/16), selected; tapped again: gone", ok);
+
+    turn(EN_K2, 1);                                       /* nothing selected: new notes 1/8 */
+    tap(white(4));
+    ok = note_len(t, 4) == 2 && t->step[5].time == ST_TIE && ow.def_len == 2;
+    turn(EN_K3, 2);
+    ok &= t->step[4].note[0] == 62;
+    turn(EN_K4, -2);
+    ok &= t->step[4].vel == 90;
+    turn(EN_K2, 2);                                       /* 1/8 -> 1/8. -> 1/4 */
+    ok &= note_len(t, 4) == 4 && t->step[7].time == ST_TIE;
+    bad += check("KNOB 2 / 3 / 4: LENGTH, PITCH, VELOCITY of the selected note (and of new notes)", ok);
+
+    tap(blk(1));                                          /* x3 */
+    tap(blk(5));                                          /* slide */
+    tap(blk(6));                                          /* accent */
+    tap(blk(7));                                          /* 75 % */
+    tap(blk(3));                                          /* octave down */
+    ok = step_ratchet(&t->step[4]) == 3 && (t->step[4].flags & SF_SLIDE) && (t->step[4].flags & SF_ACCENT) &&
+         step_chance(&t->step[4]) == 75 && t->step[4].note[0] == 50;
+    ok &= ((lit_keys() >> blk(1)) & 1u) && ((lit_keys() >> blk(5)) & 1u) && ((lit_keys() >> blk(6)) & 1u);
+    tap(blk(1));                                          /* x3 again: off */
+    ok &= step_ratchet(&t->step[4]) == 1;
+    bad += check("black keys: ratchet (again: off), slide, accent, chance, octave; their LEDs", ok);
+
+    tap(blk(8));                                          /* copy the step */
+    tap(white(10));                                       /* a new note there, selected */
+    tap(blk(9));                                          /* paste */
+    ok = t->step[10].note[0] == 50 && t->step[10].vel == 90 && note_len(t, 10) == 4 && ow.clip_kind == 1;
+    tap(blk(10));                                         /* CLR: the selected step */
+    ok &= t->step[10].time != ST_NOTE && t->step[11].time != ST_TIE && ow.sel == -1;
+    bad += check("CPY / PST a step (its notes, velocity, length); CLR clears it", ok);
+
+    held(blk(10), 600);                                   /* CLR held: armed; tapped again: the whole track */
+    ok = ow.clr_ms != 0 && t->step[4].time == ST_NOTE;
+    tap(blk(10));
+    for (i = 0, ok &= 1; i < NSTEP; i++)
+        ok &= t->step[i].time != ST_NOTE || !t->step[i].n;
+    bad += check("CLR held, then CLR: the whole track cleared", ok);
+
+    press(B_REC);                                         /* stopped: STEP REC */
+    ok = ow.srec && song.grid == 0u;
+    i = ow.cursor;
+    key_down(white(5)); frame();
+    key_down(white(7)); frame();
+    key_up(white(5)); frame();
+    key_up(white(7)); frame();
+    ok &= t->step[i].time == ST_NOTE && t->step[i].n == 2 && ow.cursor == i + ow.def_len;
+    press(B_REC);
+    ok &= !ow.srec;
+    bad += check("REC stopped: STEP REC; two keys together = one step, the cursor moves on by the length", ok);
+
+    btn_down(B_SEQ); frames(400);
+    ok = ow.seq_view;
+    turn(EN_K3, 1);
+    ok &= trk[0].p[P_SLEN] == 32 && trk[3].p[P_SLEN] == 32 && trk[0].step[16 + i].n == 2;
+    turn(EN_K2, 5);
+    btn_up(B_SEQ); frame();
+    ok &= !ow.seq_view && ow.on && song.g[G_BPM] == GP[G_BPM].def + 5;
+    turn(EN_K1, 1);
+    ok &= ow.bar == 1;
+    turn(EN_K1, 5);
+    ok &= ow.bar == 1;                                    /* (no wrap) */
+    bad += check("SEQ held: KNOB 3 LENGTH (every track, copied), KNOB 2 TEMPO; KNOB 1 the bar (stops at the ends)", ok);
+
+    song.sel = 3;                                         /* track 4: DRUM */
+    t = &trk[3];
+    track_defaults_steps(t);
+    frame();
+    ok = song.grid == 1u && ow.sel == -1;
+    tap(blk(2));
+    tap(white(3));
+    i = ow.bar * 16u + 3u;
+    ok &= ow.lane == 2 && ((step_lanes(&t->step[i]) >> 2) & 1u) && ow.sel == (int16_t)i;
+    tap(blk(9));                                          /* AC */
+    ok &= (step_accents(&t->step[i]) >> 2) & 1u;
+    held(white(3), 500);                                  /* held: selected, stays */
+    ok &= ((step_lanes(&t->step[i]) >> 2) & 1u) && ow.sel == (int16_t)i;
+    tap(white(3));                                        /* tapped: gone */
+    ok &= !((step_lanes(&t->step[i]) >> 2) & 1u);
+    bad += check("drums: black keys pick the drum, a white key toggles it (held: selected), AC accents", ok);
+
+    press(B_ENV);
+    ok = !ow.on && !ui.home && str_eq(cur_page()->title, "ENV");
+    press(B_SEQ);
+    ok &= ow.on;
+    bad += check("a page button leaves it (Felucca's page opens); SEQ comes back", ok);
+
+    if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
+        const char *d = getenv("OW_SHOTS");
+        static const uint8_t mel[][3] = {{0, 57, 2}, {2, 60, 2}, {4, 64, 4}, {8, 62, 2}, {10, 60, 1}, {12, 55, 4}};
+        ui_power_on();
+        press(B_SEQ);
+        screen_save(d, "ow_roll_empty");
+        t = &trk[0];
+        for (i = 0; i < sizeof mel / sizeof mel[0]; i++) {
+            ow.def_pitch = mel[i][1];
+            ow.def_len = mel[i][2];
+            ow.def_vel = (uint8_t)(70 + 10 * i);
+            ow.sel = -1;
+            tap(white(mel[i][0]));
+        }
+        t->step[4].n = 3; t->step[4].note[1] = 67; t->step[4].note[2] = 71;
+        step_set_ratchet(&t->step[8], 3);
+        t->step[2].flags |= SF_ACCENT;
+        t->step[10].flags |= SF_SLIDE;
+        step_set_chance(&t->step[12], 50);
+        ow.sel = 4;
+        screen_save(d, "ow_roll");
+        song.sel = 3;
+        frame();
+        for (i = 0; i < 16u; i++) {
+            if (!(i % 4u)) grid_hit(&trk[3], i, 0, 1);
+            if (i % 8u == 4u) grid_hit(&trk[3], i, 1, 1);
+            if (i % 2u == 0u) grid_hit(&trk[3], i, 3, 1);
+        }
+        grid_acc(&trk[3], 12, 1, 1);
+        ow.lane = 1;
+        ow.sel = 12; ow.sel_lane = 1;
+        screen_save(d, "ow_grid");
+        btn_down(B_SEQ); frames(400);
+        screen_save(d, "ow_song");
+        btn_up(B_SEQ); frame();
+    }
+    printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
+    return bad ? 1 : 0;
+}

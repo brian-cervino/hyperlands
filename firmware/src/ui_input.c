@@ -302,6 +302,10 @@ static uint32_t step_leds(void)
  * dark; 0: the keys held and the notes playing, over the idle glow */
 static int keys_own(void)
 {
+#if FM1SK_UI
+    if (ow_seq_on() && !ui.layer)
+        return 1;
+#endif
     return (name_on() && !ui.menu) || ui.layer || grid_on()
 #if FELUCCA_SLICE
            || (!ui.menu && !name_on() && slice_page_on())
@@ -373,6 +377,10 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     uint32_t c;
     if (br)
         *br = 0;
+#if FM1SK_UI
+    if (ow_seq_on() && !ui.layer)
+        return ow_key_leds(br);
+#endif
     c = name_on() && !ui.menu ? name_leds() : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds() | (song_keys_on() ? song_leds() : 0u);
 #if FELUCCA_SLICE
@@ -417,6 +425,12 @@ static void ui_leds(void)
     }
     if (!ui.layer || FAM_BTN[fam] != layer_btn())
         led_put(nl, panel.btn[FAM_BTN[fam]], 1);
+#if FM1SK_UI
+    if (ow_seq_on()) {                                  /* our SEQ page: SEQ lit (HOME is the page underneath) */
+        led_clear(nl, panel.btn[FAM_BTN[fam]]);
+        led_put(nl, panel.btn[B_SEQ], 1);
+    }
+#endif
     if ((k = arp_led()) != 2u && (!ui.layer || layer_btn() != B_ARP))
         led_put(nl, panel.btn[B_ARP], FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
     if (!ui.layer && (perf_latched || perf_k[0] || perf_k[1] || perf_k[2] || perf_k[3]))
@@ -1419,6 +1433,12 @@ static void layer_lock_input(uint32_t pressed);
 static int page_tap(uint32_t b)
 {
     uint32_t f;
+#if FM1SK_UI
+    if (b == B_SEQ) {                                   /* FM-1 SK: SEQ is our page (ow_ui.c) */
+        ow_open();
+        return 1;
+    }
+#endif
     if (b == B_EDIT && detail_on()) {                    /* DETAIL (1.5.1): the step's CHANCE RATCH NUDGE VEL back */
         if (chain_busy())
             ui_message("STOP TO EDIT");
@@ -1765,6 +1785,10 @@ static void ui_input(void)
         enc_drop();
         return;
     }
+#if FM1SK_UI
+    if (ow_seq_on())                                    /* our SEQ page: the keys, KNOB 1..4, SEQ held, REC (ow_ui.c) */
+        ow_seq_input(pressed, &notes, &lytap, lay);
+#endif
     if (lytap)                                          /* a layer's button acts on release (held: the layer; SEQ's */
         layer_tap(lytap);                               /* on every page since 1.2, its tap the SEQ pages) */
     if (home == BT_TAP)                                 /* HOME acts on release: a hold opens the menu */

@@ -1,0 +1,936 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* FM-1 SK (Off World): our SEQ page (Phase 6, install 1; fm1-sk/docs "FM-1 Control Map.md", the browser prototype is
+ * the reference). It takes over the keys, KNOB 1..4, SEQ and REC while it is up, and draws the whole screen under
+ * Felucca's top bar; underneath, Felucca's step engine plays (seq.c: a NOTE step + the TIE steps after it = a note and
+ * its length, up to 4 notes a step, the step's velocity, accent, slide, ratchet, chance; drum hits per lane, their
+ * accents). PRESETS, SELECT, ALGORITHM, PLAY, OCT and the other page buttons stay Felucca's (a page button leaves it).
+ *
+ *   SEQ tapped (any page): this page. White keys 1..16 = the steps of the bar shown.
+ *   Synth track: tap an empty step = a note there (selected); a note's step = select it; the selected one again =
+ *     delete it. KNOB 1 BAR, 2 LENGTH, 3 PITCH, 4 VELOCITY: of the selected note, or (none) what new notes get.
+ *     Black keys on the selected step: 1-3 ratchet x2 x3 x4 (again: off), 4 / 5 octave down / up, 6 slide,
+ *     7 accent, 8 chance 100 -> 75 -> 50 -> 25, 9 copy (held 0.5 s: the bar), 10 paste, 11 clear (held: the
+ *     whole track, CLR again within 3 s).
+ *   Drum track: black keys 1..8 pick the drum (and play it); a white key toggles it on the step (a hit held 0.4 s
+ *     is selected, not removed); 9 roll x2 x3 x4, 10 accent, 11 chance, for the selected hit's step.
+ *   REC, stopped, synth track: STEP REC: keys pressed together go into the cursor step; the last one let go moves
+ *     the cursor on by the note length. REC playing: Felucca's live recording (the keys play and record).
+ *   SEQ held: the song: KNOB 2 TEMPO, KNOB 3 LENGTH (1..4 bars, every track; longer copies what is there).
+ * Not yet (later installs): 32 bars, per-hit drum length / pitch / velocity, the drum fill, the rhythms list. */
+
+#define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
+#define OW_BAR_Y 206                     /* .. down to the knob bar (34 px) */
+#define OW_INFO_H 18                     /* the info line at the content's top */
+#define OW_HOLD_MS 500u                  /* CPY / CLR held */
+#define OW_DHOLD_MS 400u                 /* a drum hit held: selected, not removed */
+#define OW_SEQ_MS 300u                   /* SEQ held this long (or a knob turned): the song view */
+
+static const uint8_t OW_LEN[] = {1, 2, 3, 4, 6, 8, 12, 16, 32};
+static const char *const OW_LEN_NAME[] = {"1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1/2.", "1 BAR", "2 BARS"};
+#define OW_NLEN (sizeof OW_LEN / sizeof OW_LEN[0])
+
+static struct {
+    uint8_t on;
+    uint8_t bar;                         /* the bar the keys and the screen show, 0.. */
+    int16_t sel;                         /* the selected step (synth: a note's; drums: the selected hit's), -1 none */
+    uint8_t sel_lane;                    /* drums: the selected hit's lane */
+    uint8_t lane;                        /* drums: the chosen drum */
+    uint8_t def_len, def_pitch, def_vel; /* what new notes get (steps, MIDI note, 1..127) */
+    uint8_t srec, cursor, srec_n;        /* STEP REC: on, the cursor step, notes put into it by the keys held */
+    uint8_t trk;                         /* the track the selection belongs to */
+    uint8_t clip_kind;                   /* 0 nothing copied, 1 a step, 2 a bar */
+    step_t clip[16];
+    uint32_t bk_t0[11];                  /* black keys 9 and 11: when pressed (0 none), bit 0: acted */
+    uint32_t clr_ms;                     /* CLR held: the whole-track clear armed until then (0 none) */
+    uint32_t seq_t0;                     /* SEQ: pressed at (| 1), 0 up */
+    uint8_t seq_view;                    /* the song view (SEQ held) */
+    int16_t dpend;                       /* drums: a hit pressed on (step), -1 none */
+    uint32_t dpend_t0;
+    uint32_t sig_body, sig_bar;          /* what was drawn last */
+} ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100};
+
+static int ow_seq_on(void) { return ow.on && !ui.menu && !ui.confirm && !name_on(); }
+
+static uint32_t ow_len(void) { return (uint32_t)clamp(TSEL->p[P_SLEN], 1, NSTEP); }
+static uint32_t ow_nbars(void) { return (ow_len() + 15u) / 16u; }
+
+/* the key of white place p (0..15) / black place p (0..10) */
+static uint32_t ow_key(uint32_t black, uint32_t p)
+{
+    uint32_t k;
+    for (k = 0; k < 27u; k++)
+        if ((uint32_t)key_black(k) == black && key_place(k) == p)
+            return k;
+    return 0;
+}
+
+static void ow_open(void)
+{
+    if (!ow.on) {
+        ow.on = 1;
+        ow.sel = -1;
+        ow.srec = 0;
+        ow.seq_view = 0;
+        ow.dpend = -1;
+        ow.trk = song.sel;
+        ow.bar = (uint8_t)(song.playing ? TSEL->seq_idx / 16u : 0u);
+        if (ow.bar >= ow_nbars())
+            ow.bar = 0;
+    }
+    ui.home = 1;                         /* (Felucca's page underneath: HOME, so its SEQ keys stay out of the way) */
+    ui.force = 1;
+}
+static void ow_close(void)
+{
+    ow.on = 0;
+    ow.srec = 0;
+    ow.seq_view = 0;
+    ui.force = 1;
+}
+
+/* the keys while the page is up (seq.c song.grid): STEP REC or a live recording: they play; drums: the lane keys play;
+ * a synth track: silent (they are steps) */
+static uint32_t ow_keys_mode(void)
+{
+    if (ow.srec || ((song.rec >> song.sel) & 1u))
+        return 0;
+    return drum_track(TSEL) ? 1u : 2u;
+}
+
+/* the first step of the note covering step i (a TIE goes back to its NOTE), -1 none */
+static int32_t ow_note_at(const track_t *t, uint32_t i)
+{
+    while (i > 0u && t->step[i].time == ST_TIE)
+        i--;
+    return t->step[i].time == ST_NOTE && t->step[i].n ? (int32_t)i : -1;
+}
+
+static void ow_audition(uint32_t i)
+{
+    if (!song.playing && !seq_counting())
+        aud_req = (uint16_t)(i << 8 | (song.sel + 1u));
+}
+
+/* a note of the default pitch, velocity and length onto step i (a TIE of another note there: that note ends before it) */
+static void ow_add_note(track_t *t, uint32_t i)
+{
+    step_t *s = &t->step[i];
+    uint32_t j;
+    if (s->time == ST_TIE)               /* the TIEs after it were the other note's: they go */
+        for (j = i + 1u; j < ow_len() && t->step[j].time == ST_TIE; j++)
+            step_clear(&t->step[j]);
+    step_clear(s);
+    s->time = ST_NOTE;
+    s->n = 1;
+    s->note[0] = ow.def_pitch;
+    s->vel = ow.def_vel;
+    note_set_len(t, i, ow.def_len);
+}
+
+static void ow_del_note(track_t *t, uint32_t i)
+{
+    note_set_len(t, i, 1);
+    step_clear(&t->step[i]);
+}
+
+static uint32_t ow_len_index(uint32_t n, int32_t dir)     /* the length table's entry n snaps to, turning dir */
+{
+    uint32_t i;
+    for (i = 0; i < OW_NLEN; i++)
+        if (OW_LEN[i] == n)
+            return i;
+    for (i = 0; i < OW_NLEN && OW_LEN[i] < n; i++)
+        ;
+    return dir > 0 ? i - 1u : i;                           /* (turned up from 5: 6 is the next; down: 4) */
+}
+
+static void ow_len_name(char *b, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < OW_NLEN; i++)
+        if (OW_LEN[i] == n) {
+            str_cpy(b, OW_LEN_NAME[i], 12);
+            return;
+        }
+    fmt_int(b, (int32_t)n);
+    str_cpy(b + str_len(b), " STEPS", 8);
+}
+
+static void ow_edit_begin(track_t *t) { step_undo_take(t, 0); }
+static void ow_edit_end(track_t *t) { motion_undo_done(t); }
+
+/* ------------------------------------------------------------ the keys --- */
+static void ow_synth_white(uint32_t p)
+{
+    track_t *t = TSEL;
+    uint32_t i = ow.bar * 16u + p;
+    if (i >= ow_len())
+        return;
+    if (t->step[i].time == ST_NOTE && t->step[i].n) {
+        if (ow.sel == (int16_t)i) {
+            ow_edit_begin(t);
+            ow_del_note(t, i);
+            ow_edit_end(t);
+            ow.sel = -1;
+        } else {
+            ow.sel = (int16_t)i;
+            ow_audition(i);
+        }
+        return;
+    }
+    ow_edit_begin(t);
+    ow_add_note(t, i);
+    ow_edit_end(t);
+    ow.sel = (int16_t)i;
+    ow_audition(i);
+}
+
+static void ow_paste(track_t *t)
+{
+    uint32_t j;
+    if (ow.clip_kind == 2u) {                              /* a bar: into the bar shown */
+        ow_edit_begin(t);
+        for (j = 0; j < 16u && ow.bar * 16u + j < ow_len(); j++)
+            t->step[ow.bar * 16u + j] = ow.clip[j];
+        ow_edit_end(t);
+        ui_message("BAR PASTED");
+    } else if (ow.clip_kind == 1u && ow.sel >= 0) {
+        ow_edit_begin(t);
+        note_set_len(t, (uint32_t)ow.sel, 1);
+        t->step[ow.sel] = ow.clip[0];
+        t->step[ow.sel].time = ST_NOTE;
+        note_set_len(t, (uint32_t)ow.sel, ow.clip[1].vel ? ow.clip[1].vel : 1u);
+        ow_edit_end(t);
+        ui_message("STEP PASTED");
+    }
+}
+
+/* a black key of a synth track (place p 0..10) pressed */
+static void ow_synth_black(uint32_t p)
+{
+    track_t *t = TSEL;
+    step_t *s = ow.sel >= 0 ? &t->step[ow.sel] : 0;
+    uint32_t i;
+    if (p == 8u || p == 10u) {                             /* CPY, CLR: on release or when held (ow_black_holds) */
+        ow.bk_t0[p] = fm1_ms | 1u;
+        ow.bk_t0[p] &= ~2u;
+        return;
+    }
+    if (p == 9u) {
+        ow_paste(t);
+        return;
+    }
+    if (!s) {
+        ui_message("SELECT A STEP");
+        return;
+    }
+    ow_edit_begin(t);
+    if (p <= 2u) {                                         /* x2 x3 x4, again off */
+        step_set_ratchet(s, step_ratchet(s) == p + 2u ? 1u : p + 2u);
+    } else if (p <= 4u) {                                  /* OC- OC+ */
+        int32_t d = p == 3u ? -12 : 12;
+        for (i = 0; i < s->n; i++)
+            if ((int32_t)s->note[i] + d < 0 || (int32_t)s->note[i] + d > 127)
+                d = 0;
+        for (i = 0; i < s->n; i++)
+            s->note[i] = (uint8_t)(s->note[i] + d);
+        ow_audition((uint32_t)ow.sel);
+    } else if (p == 5u) {
+        s->flags ^= SF_SLIDE;
+    } else if (p == 6u) {
+        s->flags ^= SF_ACCENT;
+    } else if (p == 7u) {                                  /* 100 -> 75 -> 50 -> 25 -> 100 */
+        uint32_t c = step_chance(s);
+        step_set_chance(s, c > 75u ? 75u : c > 50u ? 50u : c > 25u ? 25u : 100u);
+    }
+    ow_edit_end(t);
+}
+
+/* CPY and CLR: a tap acts when let go, a hold when it has been held 0.5 s */
+static void ow_black_holds(void)
+{
+    track_t *t = TSEL;
+    uint32_t p, held;
+    for (p = 8u; p <= 10u; p += 2u) {
+        uint32_t t0 = ow.bk_t0[p], k = ow_key(1, p);
+        if (!t0)
+            continue;
+        held = (fm1_in.notes >> k) & 1u;
+        if (held && !(t0 & 2u) && fm1_ms - (t0 & ~3u) >= OW_HOLD_MS) {
+            ow.bk_t0[p] |= 2u;                             /* the hold acts once */
+            if (p == 8u) {
+                uint32_t j;
+                for (j = 0; j < 16u; j++)
+                    ow.clip[j] = ow.bar * 16u + j < ow_len() ? t->step[ow.bar * 16u + j] : (step_t){0};
+                ow.clip_kind = 2;
+                ui_message("BAR COPIED");
+            } else {
+                ow.clr_ms = fm1_ms + 3000u;
+                ui_message("CLR AGAIN: CLEAR TRACK");
+            }
+        } else if (!held) {
+            if (!(t0 & 2u)) {                              /* a tap */
+                if (p == 8u && ow.sel >= 0) {
+                    ow.clip[0] = t->step[ow.sel];
+                    ow.clip[1].vel = (uint8_t)note_len(t, (uint32_t)ow.sel);   /* (its length) */
+                    ow.clip_kind = 1;
+                    ui_message("STEP COPIED");
+                } else if (p == 10u && ow.clr_ms && fm1_ms < ow.clr_ms) {
+                    ow_edit_begin(t);
+                    track_defaults_steps(t);
+                    ow_edit_end(t);
+                    ow.clr_ms = 0;
+                    ow.sel = -1;
+                    ui_message("TRACK CLEARED");
+                } else if (p == 10u && ow.sel >= 0) {
+                    ow_edit_begin(t);
+                    ow_del_note(t, (uint32_t)ow.sel);
+                    ow_edit_end(t);
+                    ow.sel = -1;
+                    ui_message("STEP CLEARED");
+                } else if (p == 8u) {
+                    ui_message("SELECT A STEP");
+                }
+            }
+            ow.bk_t0[p] = 0;
+        }
+    }
+    if (ow.clr_ms && fm1_ms >= ow.clr_ms)
+        ow.clr_ms = 0;
+}
+
+static void ow_drum_white(uint32_t p)
+{
+    track_t *t = TSEL;
+    uint32_t i = ow.bar * 16u + p;
+    if (i >= ow_len())
+        return;
+    if ((step_lanes(&t->step[i]) >> ow.lane) & 1u) {       /* on: let go soon = off, held = selected */
+        ow.dpend = (int16_t)i;
+        ow.dpend_t0 = fm1_ms;
+        return;
+    }
+    step_undo_take(t, 0x1000u | ow.lane);
+    grid_hit(t, i, ow.lane, 1);
+    motion_undo_done(t);
+    ow.sel = (int16_t)i;
+    ow.sel_lane = ow.lane;
+}
+
+static void ow_drum_pend(void)
+{
+    track_t *t = TSEL;
+    uint32_t k;
+    if (ow.dpend < 0)
+        return;
+    k = ow_key(0, (uint32_t)ow.dpend % 16u);
+    if ((fm1_in.notes >> k) & 1u) {
+        if (fm1_ms - ow.dpend_t0 >= OW_DHOLD_MS) {         /* held: selected */
+            ow.sel = ow.dpend;
+            ow.sel_lane = ow.lane;
+            ow.dpend = -1;
+        }
+        return;
+    }
+    step_undo_take(t, 0x1000u | ow.lane);
+    grid_hit(t, (uint32_t)ow.dpend, ow.lane, 0);
+    motion_undo_done(t);
+    if (ow.sel == ow.dpend && ow.sel_lane == ow.lane)
+        ow.sel = -1;
+    ow.dpend = -1;
+}
+
+static void ow_drum_black(uint32_t p)
+{
+    track_t *t = TSEL;
+    step_t *s;
+    if (p < NLANE) {
+        ow.lane = (uint8_t)p;
+        return;
+    }
+    if (ow.sel < 0 || !((step_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
+        ui_message("SELECT A HIT");
+        return;
+    }
+    s = &t->step[ow.sel];
+    ow_edit_begin(t);
+    if (p == 8u) {                                         /* RL: x2 x3 x4 off */
+        uint32_t r = step_ratchet(s);
+        step_set_ratchet(s, r >= 4u ? 1u : r + 1u);
+    } else if (p == 9u) {
+        grid_acc(t, (uint32_t)ow.sel, ow.sel_lane, 2);
+    } else {
+        uint32_t c = step_chance(s);
+        step_set_chance(s, c > 75u ? 75u : c > 50u ? 50u : c > 25u ? 25u : 100u);
+    }
+    ow_edit_end(t);
+}
+
+/* STEP REC: a key down puts its note into the cursor step (the first of a chord replaces the step); the last one let
+ * go moves the cursor on by the note length */
+static void ow_srec_keys(uint32_t notes)
+{
+    track_t *t = TSEL;
+    uint32_t k;
+    for (k = 0; k < 27u; k++) {
+        step_t *s = &t->step[ow.cursor];
+        uint32_t n;
+        if (!((notes >> k) & 1u))
+            continue;
+        n = kb_map(t, k);
+        if (n > 127u)
+            continue;
+        ow_edit_begin(t);
+        if (!ow.srec_n) {
+            if (s->time == ST_TIE)
+                ow_add_note(t, ow.cursor);
+            note_set_len(t, ow.cursor, 1);
+            step_clear(s);
+            s->time = ST_NOTE;
+            s->vel = ow.def_vel;
+        }
+        if (s->n < 4u)
+            s->note[s->n++] = (uint8_t)n;
+        ow_edit_end(t);
+        ow.srec_n++;
+        ow.def_pitch = (uint8_t)n;
+    }
+    if (ow.srec_n && !(fm1_in.notes & ~kb_layer)) {        /* all let go */
+        uint32_t len = ow_len();
+        ow_edit_begin(t);
+        note_set_len(t, ow.cursor, ow.def_len);
+        ow_edit_end(t);
+        ow.sel = (int16_t)ow.cursor;
+        ow.cursor = (uint8_t)((ow.cursor + ow.def_len) % len);
+        ow.bar = (uint8_t)(ow.cursor / 16u);
+        ow.srec_n = 0;
+    }
+}
+
+/* ----------------------------------------------------------- the knobs --- */
+static void ow_lengthen(uint32_t bars)
+{
+    uint32_t i, k, old = ow_len();
+    for (k = 0; k < NTRK; k++) {
+        track_t *t = &trk[k];
+        uint32_t o = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
+        for (i = o; i < bars * 16u && i < NSTEP; i++)      /* longer: copies what is there */
+            t->step[i] = t->step[i % o];
+        t->p[P_SLEN] = (int16_t)(bars * 16u);
+    }
+    (void)old;
+    if (ow.bar >= bars)
+        ow.bar = (uint8_t)(bars - 1u);
+    if (ow.sel >= (int16_t)(bars * 16u))
+        ow.sel = -1;
+    if (ow.cursor >= bars * 16u)
+        ow.cursor = 0;
+}
+
+static void ow_song_knob(uint32_t k, int32_t s)
+{
+    if (k == 1u) {
+        song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + s, GP[G_BPM].min, GP[G_BPM].max);
+        ui.bpm_t = 40;
+    } else if (k == 2u && !chain_busy()) {
+        ow_lengthen((uint32_t)clamp((int32_t)ow_nbars() + s, 1, NSTEP / 16));
+    }
+}
+
+static void ow_knob(uint32_t k, int32_t s)
+{
+    track_t *t = TSEL;
+    int drum = drum_track(t);
+    step_t *st = ow.sel >= 0 ? &t->step[ow.sel] : 0;
+    if (k == 0u) {
+        ow.bar = (uint8_t)clamp((int32_t)ow.bar + s, 0, (int32_t)ow_nbars() - 1);
+        return;
+    }
+    if (chain_busy()) {
+        ui_message("STOP TO EDIT");
+        return;
+    }
+    if (drum) {
+        if (k == 3u && st) {                              /* the hit's step's velocity */
+            ow_edit_begin(t);
+            st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
+            ow_edit_end(t);
+        }
+        return;
+    }
+    if (k == 1u) {                                         /* LENGTH */
+        uint32_t cur = st ? note_len(t, (uint32_t)ow.sel) : ow.def_len;
+        int32_t i = (int32_t)ow_len_index(cur, s) + s;
+        uint32_t want = OW_LEN[clamp(i, 0, (int32_t)OW_NLEN - 1)];
+        if (st) {
+            ow_edit_begin(t);
+            ow.def_len = (uint8_t)note_set_len(t, (uint32_t)ow.sel, want);
+            ow_edit_end(t);
+        } else {
+            ow.def_len = (uint8_t)want;
+        }
+    } else if (k == 2u) {                                  /* PITCH: the whole chord */
+        if (st) {
+            uint32_t i;
+            int32_t d = s;
+            for (i = 0; i < st->n; i++)
+                d = clamp((int32_t)st->note[i] + d, 0, 127) - (int32_t)st->note[i];
+            ow_edit_begin(t);
+            for (i = 0; i < st->n; i++)
+                st->note[i] = (uint8_t)(st->note[i] + d);
+            ow_edit_end(t);
+            ow.def_pitch = st->note[0];
+            ow_audition((uint32_t)ow.sel);
+        } else {
+            ow.def_pitch = (uint8_t)clamp((int32_t)ow.def_pitch + s, 0, 127);
+        }
+    } else {                                               /* VELOCITY, 5 a detent */
+        if (st) {
+            ow_edit_begin(t);
+            st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
+            ow_edit_end(t);
+            ow.def_vel = st->vel;
+        } else {
+            ow.def_vel = (uint8_t)clamp((int32_t)ow.def_vel + 5 * s, 1, 127);
+        }
+    }
+}
+
+/* every pass of ui_input while the page is up, after the menu, NAME and dialogs (which come first) and before the
+ * layers' taps and the buttons: the keys it took are cleared from *notes, REC's tap from *lytap; KNOB 1..4 are read
+ * here (none left for the page underneath) */
+static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t *lytap, uint32_t lay)
+{
+    uint32_t k, bseq = 1u << panel.btn[B_SEQ], others;
+    int32_t s;
+    int drum = drum_track(TSEL);
+    if (song.sel != ow.trk) {                              /* another track: its own selection */
+        ow.trk = song.sel;
+        ow.sel = -1;
+        ow.dpend = -1;
+        ow.srec = 0;
+        if (ow.bar >= ow_nbars())
+            ow.bar = 0;
+    }
+    if (ow.sel >= (int16_t)ow_len())
+        ow.sel = -1;
+    if (drum && ow.srec)
+        ow.srec = 0;
+    /* a page button (not PLAY, REC, SEQ, OCT): this page goes, the button is Felucca's */
+    others = pressed & ~(bseq | 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
+                         1u << panel.btn[B_OCTUP]);
+    if (others) {
+        ow_close();
+        return;
+    }
+    if (lay)                                               /* a layer held (REC, FX ..): its keys and knobs */
+        return;
+    /* SEQ: held, the song view */
+    if (pressed & bseq)
+        ow.seq_t0 = fm1_ms | 1u;
+    if (ow.seq_t0 && !(fm1_in.buttons & bseq)) {
+        ow.seq_t0 = 0;
+        if (ow.seq_view) {
+            ow.seq_view = 0;
+            ui.force = 1;
+        }
+    } else if (ow.seq_t0 && !ow.seq_view && fm1_ms - (ow.seq_t0 & ~1u) >= OW_SEQ_MS) {
+        ow.seq_view = 1;
+        ui.force = 1;
+    }
+    for (k = 0; k < 4u; k++)
+        if ((s = panel_enc(EN_K1 + k)) != 0) {
+            if (ow.seq_t0) {
+                if (!ow.seq_view) {
+                    ow.seq_view = 1;
+                    ui.force = 1;
+                }
+                ow_song_knob(k, s);
+            } else {
+                ow_knob(k, s);
+            }
+            ui.hot_col = (uint8_t)k;
+            ui.hot_t = 40;
+        }
+    /* REC: stopped on a synth track, STEP REC; else Felucca's (live recording while playing) */
+    if (*lytap == LAYER_REC && !song.playing && !seq_counting() && !drum) {
+        *lytap = 0;
+        ow.srec = !ow.srec;
+        ow.srec_n = 0;
+        if (ow.srec) {
+            ow.cursor = (uint8_t)(ow.sel >= 0 ? (uint32_t)ow.sel : ow.bar * 16u);
+            song.rec &= (uint8_t)~(1u << song.sel);
+        }
+        ui_message(ow.srec ? "STEP REC" : "STEP REC OFF");
+    }
+    if (ow.srec) {
+        ow_srec_keys(*notes);
+        *notes = 0;
+        return;
+    }
+    if ((song.rec >> song.sel) & 1u)                       /* live recording: the keys play (and record) */
+        return;
+    if (chain_busy() && *notes) {
+        ui_message("STOP TO EDIT");
+        *notes = 0;
+    }
+    for (k = 0; k < 27u; k++) {
+        uint32_t p = key_place(k);
+        if (!((*notes >> k) & 1u))
+            continue;
+        if (drum)
+            key_black(k) ? ow_drum_black(p) : ow_drum_white(p);
+        else
+            key_black(k) ? ow_synth_black(p) : ow_synth_white(p);
+    }
+    *notes = 0;
+    if (drum)
+        ow_drum_pend();
+    else
+        ow_black_holds();
+}
+
+/* the key LEDs: lit the steps of the bar with notes (drums: the chosen drum's hits) and the playing step; the
+ * selected step breathes (STEP REC: the cursor); black keys lit for the selected step's flags (drums: the chosen drum) */
+static uint32_t ow_key_leds(uint32_t *br)
+{
+    const track_t *t = TSEL;
+    uint32_t p, m = 0, b = 0, len = ow_len();
+    int drum = drum_track(t);
+    if (ow.srec || ((song.rec >> song.sel) & 1u)) {        /* recording: the keys held, the cursor */
+        if (ow.srec && ow.cursor / 16u == ow.bar)
+            b |= 1u << ow_key(0, ow.cursor % 16u);
+        if (br)
+            *br = b;
+        return fm1_in.notes & ~kb_layer;
+    }
+    for (p = 0; p < 16u; p++) {
+        uint32_t i = ow.bar * 16u + p;
+        const step_t *s = &t->step[i];
+        if (i >= len)
+            break;
+        if (drum ? (step_lanes(s) >> ow.lane) & 1u : s->time == ST_NOTE && s->n)
+            m |= 1u << ow_key(0, p);
+        if (song.playing && t->seq_idx == i)
+            m ^= 1u << ow_key(0, p);                       /* (the playhead: a lit step goes dark, a dark one lights) */
+    }
+    if (ow.sel >= 0 && (uint32_t)ow.sel / 16u == ow.bar)
+        b |= 1u << ow_key(0, (uint32_t)ow.sel % 16u);
+    if (drum) {
+        m |= 1u << ow_key(1, ow.lane);
+    } else if (ow.sel >= 0) {
+        const step_t *s = &t->step[ow.sel];
+        uint32_t r = step_ratchet(s);
+        if (r > 1u)
+            m |= 1u << ow_key(1, r - 2u);
+        if (s->flags & SF_SLIDE)
+            m |= 1u << ow_key(1, 5);
+        if (s->flags & SF_ACCENT)
+            m |= 1u << ow_key(1, 6);
+        if (step_chance(s) < 100u)
+            m |= 1u << ow_key(1, 7);
+    }
+    if (!drum && ow.clip_kind)
+        m |= 1u << ow_key(1, 9);
+    if (br)
+        *br = b;
+    return m & ~b;
+}
+
+/* ------------------------------------------------------------ drawing --- */
+static uint32_t ow_hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+
+static uint16_t ow_vel_col(uint32_t vel, uint16_t c)       /* softer = dimmer */
+{
+    return ux_mix(T_BG, c, (int32_t)(35u + 65u * (vel ? vel : 96u) / 127u));
+}
+
+static void ow_text_c(int32_t x0, int32_t w, int32_t y, const aafont_t *f, const char *s, uint16_t c)
+{
+    cv_text(x0 + (w - text_w(f, s)) / 2, y, f, s, c);
+}
+
+/* the info line: the selected step's flags (synth) or the chosen drum and its hit's flags; STEP REC in red */
+static void ow_info(char *b, uint32_t n)
+{
+    const track_t *t = TSEL;
+    const step_t *s = ow.sel >= 0 ? &t->step[ow.sel] : 0;
+    b[0] = 0;
+    if (drum_track(t)) {
+        str_cpy(b, drum_lane_name(t, ow.lane), n);
+        if (s && ((step_lanes(s) >> ow.sel_lane) & 1u)) {
+            if (step_ratchet(s) > 1u) { str_cpy(b + str_len(b), " x", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_ratchet(s)); }
+            if ((step_accents(s) >> ow.sel_lane) & 1u) str_cpy(b + str_len(b), " ACC", n - str_len(b));
+            if (step_chance(s) < 100u) { str_cpy(b + str_len(b), " ", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_chance(s)); str_cpy(b + str_len(b), "%", n - str_len(b)); }
+        }
+        return;
+    }
+    if (!s)
+        return;
+    if (step_ratchet(s) > 1u) { str_cpy(b, "x", n); fmt_int(b + 1, (int32_t)step_ratchet(s)); }
+    if (s->flags & SF_SLIDE) str_cpy(b + str_len(b), b[0] ? " SLIDE" : "SLIDE", n - str_len(b));
+    if (s->flags & SF_ACCENT) str_cpy(b + str_len(b), b[0] ? " ACC" : "ACC", n - str_len(b));
+    if (step_chance(s) < 100u) {
+        if (b[0]) str_cpy(b + str_len(b), " ", n - str_len(b));
+        fmt_int(b + str_len(b), (int32_t)step_chance(s));
+        str_cpy(b + str_len(b), "%", n - str_len(b));
+    }
+}
+
+/* the piano roll of the bar shown: rows = semitones (the track's notes fitted, 18..36 rows), a small keyboard at the
+ * left, beat lines, the notes as flat bars (softer dimmer; accent a white top edge, ratchet a split, chance fainter,
+ * slide a tail), the selected one outlined, the playhead a thin line; nothing selected: the new note's row lit */
+static void ow_draw_roll(int32_t y0, int32_t h)
+{
+    const track_t *t = TSEL;
+    uint32_t len = ow_len(), i, j, lo = 127, hi = 0, rows, b0 = ow.bar * 16u;
+    int32_t rh, x0 = 16, cw = 14, top, r;
+    uint16_t col = T_THEME;
+    for (i = 0; i < len; i++)
+        if (t->step[i].time == ST_NOTE)
+            for (j = 0; j < t->step[i].n; j++) {
+                lo = t->step[i].note[j] < lo ? t->step[i].note[j] : lo;
+                hi = t->step[i].note[j] > hi ? t->step[i].note[j] : hi;
+            }
+    if (ow.sel < 0 || lo > hi) {
+        lo = ow.def_pitch < lo ? ow.def_pitch : lo;
+        hi = ow.def_pitch > hi ? ow.def_pitch : hi;
+    }
+    rows = hi - lo + 1u;
+    if (rows < 18u) {                                      /* at least 18 rows, centred on the notes */
+        uint32_t pad = (18u - rows) / 2u;
+        lo = lo >= pad ? lo - pad : 0u;
+        rows = 18u;
+    }
+    if (rows > 36u) {                                      /* at most 36: around what is being edited */
+        uint32_t c = ow.sel >= 0 ? t->step[ow.sel].note[0] : ow.def_pitch;
+        lo = c > 18u ? c - 18u : 0u;
+        rows = 36u;
+    }
+    if (lo + rows > 128u)
+        lo = 128u - rows;
+    rh = h / (int32_t)rows;
+    top = y0 + (h - rh * (int32_t)rows) / 2;
+    for (r = 0; r < (int32_t)rows; r++) {                  /* rows, the keyboard (the highest note on top) */
+        uint32_t n = lo + rows - 1u - (uint32_t)r;
+        int32_t y = top + r * rh, blk = (int32_t)((0x54Au >> (n % 12u)) & 1u);   /* (C# D# F# G# A#) */
+        if (ow.sel < 0 && n == ow.def_pitch && !ow.srec)
+            cv_rect(x0, y, cw * 16, rh, T_TINT);
+        else if (!blk)
+            cv_rect(x0, y, cw * 16, rh, ux_mix(T_BG, T_LANE, 45));
+        cv_rect(0, y, 13, rh - (rh > 3), blk ? T_RAISE : ux_mix(T_BG, T_TEXT, 55));
+        if (n % 12u == 0u)
+            cv_rect(x0, y + rh - 1, cw * 16, 1, T_RAISE);  /* the C rows */
+    }
+    for (i = 0; i <= 16u; i += 4u)                         /* beat lines */
+        cv_rect(x0 + (int32_t)i * cw - (i == 16u), top, 1, rh * (int32_t)rows, i ? T_RAISE : T_GRID);
+    if (ow.srec && ow.cursor / 16u == ow.bar)              /* STEP REC: the cursor column */
+        cv_frame(x0 + (int32_t)(ow.cursor % 16u) * cw, top, cw + 1, rh * (int32_t)rows, T_REC);
+    for (i = 0; i < len; i++) {                            /* the notes that sound in this bar */
+        const step_t *s = &t->step[i];
+        uint32_t nl, a, e;
+        if (s->time != ST_NOTE || !s->n)
+            continue;
+        nl = note_len(t, i);
+        if (i + nl <= b0 || i >= b0 + 16u)
+            continue;
+        a = i < b0 ? 0u : i - b0;
+        e = i + nl > b0 + 16u ? 16u : i + nl - b0;
+        for (j = 0; j < s->n; j++) {
+            int32_t row = (int32_t)(lo + rows - 1u) - (int32_t)s->note[j], x = x0 + (int32_t)a * cw + 1,
+                    w = (int32_t)(e - a) * cw - 1, y;
+            uint16_t c = ow_vel_col((s->flags & SF_ACCENT) ? 127u : s->vel, col);
+            if (row < 0 || row >= (int32_t)rows)
+                continue;
+            y = top + row * rh;
+            if (step_chance(s) < 100u)
+                c = ux_mix(T_BG, c, 55);
+            cv_rect(x, y, w, rh - (rh > 3), c);
+            if (s->flags & SF_ACCENT)
+                cv_rect(x, y, w, 1, T_TEXT);
+            if (step_ratchet(s) > 1u && i >= b0) {         /* a split per hit, in its first step */
+                uint32_t q, rt = step_ratchet(s);
+                for (q = 1; q < rt; q++)
+                    cv_rect(x + (cw * (int32_t)q) / (int32_t)rt - 1, y, 1, rh - (rh > 3), T_BG);
+            }
+            if ((s->flags & SF_SLIDE) && e < 16u)          /* slide: a tail into the next step */
+                cv_rect(x + w, y + rh / 2 - 1, cw / 2, 2, c);
+            if (ow.sel == (int16_t)i)
+                cv_frame(x - 1, y - 1, w + 2, rh + 1, T_TEXT);
+        }
+    }
+    if (song.playing && t->seq_idx / 16u == ow.bar)        /* the playhead */
+        cv_rect(x0 + (int32_t)(t->seq_idx % 16u) * cw, top, 1, rh * (int32_t)rows, T_ACCENT);
+    for (i = 0; i < len && !(t->step[i].time == ST_NOTE && t->step[i].n); i++)
+        ;
+    if (i == len && !ow.srec) {                            /* empty */
+        ow_text_c(0, 240, y0 + h / 2 - 22, &AF_M, "No notes yet", T_TEXT);
+        ow_text_c(0, 240, y0 + h / 2, &AF_S, "Tap a step to add a note,", T_MID);
+        ow_text_c(0, 240, y0 + h / 2 + 15, &AF_S, "or REC to play", T_MID);
+    }
+}
+
+/* the drum grid: 8 drums x the 16 steps of the bar, every cell visible; hits filled (accent brighter), the chosen
+ * drum's row lit, the selected hit outlined, the playhead column faintly lit */
+static void ow_draw_grid(int32_t y0, int32_t h)
+{
+    const track_t *t = TSEL;
+    uint32_t l, p, len = ow_len();
+    int32_t rh = h / NLANE, x0 = 26, cw = 13, top = y0 + (h - rh * NLANE) / 2;
+    for (l = 0; l < NLANE; l++) {
+        int32_t y = top + (int32_t)l * rh;
+        if (l == ow.lane)
+            cv_rect(0, y, 240, rh, T_TINT);
+        cv_text(2, y + (rh - 15) / 2, &AF_S, drum_lane_abbr(t, l), l == ow.lane ? T_TEXT : T_MID);
+        for (p = 0; p < 16u; p++) {
+            uint32_t i = ow.bar * 16u + p;
+            const step_t *s = &t->step[i];
+            int32_t x = x0 + (int32_t)p * cw;
+            uint16_t c;
+            if (i >= len)
+                break;
+            if (song.playing && t->seq_idx == i)
+                cv_rect(x, y, cw, rh, T_RAISE);
+            if ((step_lanes(s) >> l) & 1u) {
+                c = (step_accents(s) >> l) & 1u ? T_TEXT : ow_vel_col(s->vel, T_THEME);
+                if (step_chance(s) < 100u)
+                    c = ux_mix(T_BG, c, 55);
+                cv_rect(x + 1, y + 2, cw - 2, rh - 4, c);
+                if (step_ratchet(s) > 1u) {
+                    uint32_t q, rt = step_ratchet(s);
+                    for (q = 1; q < rt; q++)
+                        cv_rect(x + 1 + ((cw - 2) * (int32_t)q) / (int32_t)rt, y + 2, 1, rh - 4, T_BG);
+                }
+            } else {
+                cv_rect(x + 1, y + 2, cw - 2, rh - 4, p % 4u ? T_GRID : T_RAISE);
+            }
+            if (ow.sel == (int16_t)i && ow.sel_lane == l)
+                cv_frame(x, y + 1, cw, rh - 2, T_ACCENT);
+        }
+    }
+}
+
+/* the song view (SEQ held): TEMPO large, LENGTH as one block per bar (the playing bar lit) */
+static void ow_draw_song(int32_t y0, int32_t h)
+{
+    char b[12];
+    uint32_t i, n = ow_nbars();
+    cv_text(4, y0 + 1, &AF_S, "SONG", T_TEXT);
+    fmt_int(b, song.g[G_BPM]);
+    ow_text_c(0, 120, y0 + 20, &AF_S, "TEMPO", T_MID);
+    ow_text_c(0, 120, y0 + 40, &AF_L, b, T_THEME);
+    ow_text_c(120, 120, y0 + 20, &AF_S, "LENGTH", T_MID);
+    for (i = 0; i < n; i++) {
+        int32_t x = 120 + (120 - (int32_t)n * 24 + 4) / 2 + (int32_t)i * 24;
+        cv_rect(x, y0 + 48, 20, 20, song.playing && TSEL->seq_idx / 16u == i ? T_ACCENT : T_THEME);
+    }
+    (void)h;
+}
+
+static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
+{
+    const track_t *t = TSEL;
+    const step_t *s = ow.sel >= 0 ? &t->step[ow.sel] : 0;
+    uint32_t k;
+    for (k = 0; k < 4u; k++) {
+        v[k][0] = 0;
+        dim[k] = 0;
+    }
+    if (ow.seq_view) {
+        lb[0] = "SEQ"; lb[1] = "TEMPO"; lb[2] = "LENGTH"; lb[3] = "WORLD";
+        str_cpy(v[0], "-", 14); dim[0] = 1;
+        fmt_int(v[1], song.g[G_BPM]);
+        fmt_int(v[2], (int32_t)ow_nbars());
+        str_cpy(v[2] + str_len(v[2]), ow_nbars() > 1u ? " BARS" : " BAR", 8);
+        str_cpy(v[3], "-", 14); dim[3] = 1;
+        return;
+    }
+    lb[0] = "BAR"; lb[1] = "LENGTH"; lb[2] = "PITCH"; lb[3] = "VELOCITY";
+    fmt_int(v[0], ow.bar + 1);
+    str_cpy(v[0] + str_len(v[0]), "/", 3);
+    fmt_int(v[0] + str_len(v[0]), (int32_t)ow_nbars());
+    if (drum_track(t)) {
+        str_cpy(v[1], "-", 14); dim[1] = 1;
+        str_cpy(v[2], "-", 14); dim[2] = 1;
+        if (s && ((step_lanes(s) >> ow.sel_lane) & 1u))
+            fmt_int(v[3], s->vel ? s->vel : 96);
+        else {
+            str_cpy(v[3], "-", 14);
+            dim[3] = 1;
+        }
+        return;
+    }
+    ow_len_name(v[1], s ? note_len(t, (uint32_t)ow.sel) : ow.def_len);
+    note_name(v[2], s ? s->note[0] : ow.def_pitch);
+    if (s && s->n > 1u) {
+        str_cpy(v[2] + str_len(v[2]), " +", 3);
+        fmt_int(v[2] + str_len(v[2]), (int32_t)s->n - 1);
+    }
+    fmt_int(v[3], s ? (s->vel ? s->vel : 96) : ow.def_vel);
+}
+
+static uint32_t ow_sig_body(void)
+{
+    const track_t *t = TSEL;
+    uint32_t h = 2166136261u, i;
+    const uint8_t *p = (const uint8_t *)t->step;
+    for (i = 0; i < ow_len() * sizeof(step_t); i++)
+        h = ow_hash(h, p[i]);
+    h = ow_hash(h, ow.bar | (uint32_t)ow.lane << 8 | (uint32_t)(ow.sel + 1) << 12 | (uint32_t)ow.sel_lane << 24);
+    h = ow_hash(h, ow.srec | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
+                       (uint32_t)ow.def_pitch << 12 | (uint32_t)drum_track(t) << 20 | (uint32_t)t->eng_req << 21);
+    h = ow_hash(h, song.playing ? t->seq_idx + 1u : 0u);
+    h = ow_hash(h, (uint32_t)song.g[G_BPM] | (uint32_t)t->p[P_SLEN] << 12 | (uint32_t)t->p[P_E0] << 20);
+    return h;
+}
+
+static void ow_seq_draw(void)
+{
+    char v[4][14], info[32];
+    const char *lb[4];
+    uint8_t dim[4];
+    uint32_t k, sb = ow_sig_body(), sk;
+    int32_t y, h0 = 96;                                    /* (two strips: the canvas holds 124 rows) */
+    int32_t ch = OW_BAR_Y - OW_TOP;
+    ow_knob_values(v, lb, dim);
+    sk = 2166136261u;
+    for (k = 0; k < 4u; k++) {
+        const char *c;
+        for (c = v[k]; *c; c++)
+            sk = ow_hash(sk, (uint8_t)*c);
+        sk = ow_hash(sk, (uint32_t)(lb[k][0]) | (uint32_t)dim[k] << 8 | (ui.hot_t && ui.hot_col == k) << 9);
+    }
+    if (ui.force || sb != ow.sig_body) {
+        ow.sig_body = sb;
+        ow_info(info, sizeof info);
+        for (y = 0; y < ch; y += h0) {
+            int32_t hh = ch - y < h0 ? ch - y : h0;
+            cv_begin(240, (uint32_t)hh, T_BG);
+            cv_oy = -y;
+            if (ow.seq_view) {
+                ow_draw_song(0, ch);
+            } else {
+                if (ow.srec)
+                    cv_text(4, 1, &AF_S, "STEP REC", T_REC);
+                cv_text(ow.srec ? 70 : 4, 1, &AF_S, info, T_TEXT);
+                if (drum_track(TSEL))
+                    ow_draw_grid(OW_INFO_H, ch - OW_INFO_H);
+                else
+                    ow_draw_roll(OW_INFO_H, ch - OW_INFO_H);
+            }
+            cv_oy = 0;
+            cv_blit(0, (uint32_t)(OW_TOP + y));
+        }
+    }
+    if (ui.force || sk != ow.sig_bar) {                    /* the knob bar: label over value, one column a knob */
+        ow.sig_bar = sk;
+        cv_begin(240, 240 - OW_BAR_Y, T_SURF);
+        for (k = 0; k < 4u; k++) {
+            int32_t x = (int32_t)k * 60;
+            uint16_t vc = dim[k] ? T_DIM : (ui.hot_t && ui.hot_col == k) ? T_ACCENT : T_THEME;
+            ow_text_c(x, 60, 2, &AF_S, lb[k], T_MID);
+            ow_text_c(x, 60, 16, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
+        }
+        cv_blit(0, OW_BAR_Y);
+    }
+}

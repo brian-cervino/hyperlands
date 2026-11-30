@@ -154,7 +154,11 @@ static void layer_arm(uint32_t pressed, uint32_t now)
     if (ui.ly)
         return;
     for (l = LAYER_FX; l < LAYER_N; l++)
-        if (pressed & ly_bit(l)) {
+        if ((pressed & ly_bit(l))
+#if FM1SK_UI
+            && !(l == LAYER_SEQ && ow_seq_on())         /* (our SEQ page: SEQ held is its song view) */
+#endif
+            ) {
             ui.ly = (uint8_t)l;
             ui.ly_t0 = (now & ~15u) | 1u | (layer_allowed() ? 0u : LY_DEAD);
             lys.dtap = lys.dt_l == l && fm1_ms - lys.dt_ms <= LY_DTAP_MS;   /* (#83: the second tap of a double tap?) */
@@ -1292,3 +1296,7 @@ static void draw_layer(void)
         ui.foot_sig = 0;
     }
 }
+
+#if FM1SK_UI
+#include "ow_ui.c"                     /* FM-1 SK: our pages (Phase 6) */
+#endif

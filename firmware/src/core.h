@@ -13,6 +13,10 @@
 #define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
+#ifndef FM1SK_UI
+#define FM1SK_UI 0               /* FM-1 SK: our pages (ow_ui.c; Phase 6: the SEQ page first). The firmware builds with 1
+                                  * (tools/build.py); the host tests of Felucca's UI keep 0, tests/ow_test.c has 1 */
+#endif
 #ifndef FM1SK_KNOBS
 #define FM1SK_KNOBS 1            /* FM-1 SK: ALGORITHM = the selected track's circuit bend, SELECT = the track (0: Felucca's
                                   * ALGORITHM = track, SELECT = tempo; Felucca's UI tests build with 0) */

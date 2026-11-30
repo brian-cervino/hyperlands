@@ -316,6 +316,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     # FM-1 SK: our knobs (ALGORITHM the bend, SELECT the track; the tests above keep Felucca's, FM1SK_KNOBS 0)
     $CC -O1 -w $HALI -Ibuild/gen -o "$OUT/knobs_test" tests/knobs_test.c -lm
     run "FM-1 SK knobs: ALGORITHM the selected track's bend, SELECT the track (both wrap), GLO + SELECT the tempo, FX > BEND" "$OUT/knobs_test"
+    $CC -O1 -w $HALI -Ibuild/gen -o "$OUT/ow_test" tests/ow_test.c -lm
+    run "FM-1 SK SEQ page (ow_ui.c): steps, knobs, flags, copy / paste / clear, STEP REC, the song view, drums" "$OUT/ow_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/v156_test" tests/v156_test.c -lm
     run "1.5.6: the matrix's VEL / TIME (#213), DRUM kits DEEP TIGHT PERC (#216), LEDS INV LO / HI (#212), SELECT MODW / VEL (#84)" "$OUT/v156_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/v16_test" tests/v16_test.c -lm

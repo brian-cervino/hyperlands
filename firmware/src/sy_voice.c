@@ -186,7 +186,7 @@ static void sy_note_on(track_t *t, voice_t *v)
 }
 
 /* once every SY_CT samples: pitch, cutoff, widths, gate */
-static inline void sy_tick(sy_note_t *n, const sy_patch_t *p, const vmod_t *m)
+static inline void sy_tick(sy_note_t *n, const sy_patch_t *p, const vmod_t *m, float cofs)
 {
     float c, fB, fA, lf, idx, fr, os = (float)n->os;
     uint32_t u, i;
@@ -220,7 +220,7 @@ static inline void sy_tick(sy_note_t *n, const sy_patch_t *p, const vmod_t *m)
     n->incbody = fB;
     for (u = 0; u < (uint32_t)p->uni; u++)
         n->inc[u] = fA * n->ra[u] / os;
-    lf = n->lcut + n->fo * n->fe + n->keyoct;            /* the cutoff, into the ladder's gain (log2 Hz, a table) */
+    lf = n->lcut + n->fo * n->fe + n->keyoct + cofs;     /* the cutoff, into the ladder's gain (log2 Hz, a table) */
     idx = (lf - (float)SY_G_LO) * 32.0f;
     if (idx < 0.0f)
         idx = 0.0f;
@@ -252,23 +252,34 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
     sy_note_t *n = sy_note_of(t, v);
     const sy_patch_t *p;
     uint32_t i, j, u, os;
+    float cofs, kk, atk, relk;
     if (!n || n->dead)
         return;
     p = &SY_PATCH[n->snd % SY_NSOUND];
+    /* ENV's CUTOFF RESO ATTACK RELEASE (P_E2..P_E5): 0 = the sound's own; read every block, so CUTOFF and RESO move
+     * notes already sounding. CUTOFF +-4 octaves, RESO +-2 of the ladder's feedback, ATTACK and RELEASE times x1/16 .. x16 */
+    cofs = !t->p[P_E2] ? 0.0f : (float)t->p[P_E2] * (1.0f / 16.0f);
+    kk = p->k;
+    if (t->p[P_E3]) {
+        kk += (float)t->p[P_E3] * (1.0f / 32.0f);
+        kk = kk < 0.0f ? 0.0f : kk > 3.9f ? 3.9f : kk;
+    }
+    atk = !t->p[P_E4] ? p->atk : p->atk * sy_fexp2((float)-t->p[P_E4] * (1.0f / 16.0f));
+    relk = !t->p[P_E5] ? p->relk : 1.0f - (1.0f - p->relk) * sy_fexp2((float)-t->p[P_E5] * (1.0f / 16.0f));
     for (i = 0; i < nn; i += SY_CT) {
         float a1;
-        sy_tick(n, p, m);
+        sy_tick(n, p, m, cofs);
         for (j = 0; j < SY_CT && i + j < nn; j++) {
             float oL = 0.0f, oR = 0.0f, L, R, a;
             int32_t s;
             if (!v->gate) {                              /* the envelopes: linear attack, exponential decay, release */
-                n->ae *= p->relk;
-                n->fe *= p->relk;
+                n->ae *= relk;
+                n->fe *= relk;
                 if (n->ae < 1e-4f)
                     n->dead = 1;
             } else {
                 if (!n->ast) {
-                    n->ae += p->atk;
+                    n->ae += atk;
                     if (n->ae >= 1.0f) {
                         n->ae = 1.0f;
                         n->ast = 1;
@@ -331,7 +342,7 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
                     ctr += sy_frnd() * p->nz;
                 xL = (aL + ctr) * p->drive;               /* the Moog-style ladders, the feedback through tanh */
                 xR = (aR + ctr) * p->drive;
-                uu = sy_ftanh(xL - p->k * n->yL);
+                uu = sy_ftanh(xL - kk * n->yL);
                 for (st = 0; st < 4u; st++) {
                     w = (uu - n->sL[st]) * n->G;
                     uu = w + n->sL[st];
@@ -339,7 +350,7 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
                 }
                 n->yL = uu;
                 oL += uu;
-                uu = sy_ftanh(xR - p->k * n->yR);
+                uu = sy_ftanh(xR - kk * n->yR);
                 for (st = 0; st < 4u; st++) {
                     w = (uu - n->sR[st]) * n->G;
                     uu = w + n->sR[st];
@@ -387,10 +398,10 @@ static const engine_t ENG_SYNTH = {
     .edit = {
         {"SND", F_INT, 0, SY_NSOUND - 1, 0, 0, 0},
         {"2X", F_INT, 0, 1, 0, 0, 0},
-        {"-", F_INT, 0, 127, 0, 0, 0},
-        {"-", F_INT, 0, 127, 0, 0, 0},
-        {"-", F_INT, 0, 127, 0, 0, 0},
-        {"-", F_INT, 0, 127, 0, 0, 0},
+        {"CUTOFF", F_BIPCT, -64, 63, 0, 0, 0},
+        {"RESO", F_BIPCT, -64, 63, 0, 0, 0},
+        {"ATTACK", F_BIPCT, -64, 63, 0, 0, 0},
+        {"RELEASE", F_BIPCT, -64, 63, 0, 0, 0},
         {"-", F_INT, 0, 127, 0, 0, 0},
         {"-", F_INT, 0, 127, 0, 0, 0},
     },
@@ -398,7 +409,7 @@ static const engine_t ENG_SYNTH = {
     .npresets = NELEM(SY_PRESETS),
     .note_on = sy_note_on,
     .render = sy_render,
-    .knob = {P_E0, P_LEVEL, P_ATK, P_REL},
+    .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
     .ownenv = 1,
     .done = sy_done,
     .mem = sizeof(sy_note_t) * SY_POLY,

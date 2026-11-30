@@ -52,6 +52,12 @@ static uint32_t ow_home_btn(uint32_t lkeys);
 static int ow_mute_on(void);
 static void ow_mute_draw(void);
 static uint32_t ow_mute_leds(void);
+static int ow_pg_on(void);
+static void ow_pg_open(uint32_t pg);
+static int ow_page_tap(uint32_t b);
+static void ow_pg_input(uint32_t pressed, uint32_t lay);
+static void ow_pg_draw(void);
+static uint32_t ow_pg_btn(void);
 #endif
 /* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses (as ui_layer.c layer_seen):
  * saved with the settings; 0 in older ones = every setting's default (append-only: a new setting takes a new bit,

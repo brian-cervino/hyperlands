@@ -112,11 +112,15 @@ int main(void)
     ok &= !((step_lanes(&t->step[i]) >> 2) & 1u);
     bad += check("drums: black keys pick the drum, a white key toggles it (held: selected), AC accents", ok);
 
-    press(B_ENV);
-    ok = !ow.on && !ui.home && str_eq(cur_page()->title, "ENV");
+    press(B_GLO);
+    ok = !ow.on && !op.pg && !ui.home;
     press(B_SEQ);
     ok &= ow.on;
-    bad += check("a page button leaves it (Felucca's page opens); SEQ comes back", ok);
+    press(B_ENV);
+    ok &= !ow.on && op.pg == OP_ENV;
+    press(B_SEQ);
+    ok &= ow.on && !op.pg;
+    bad += check("GLO leaves it (Felucca's page); ENV: our ENV page; SEQ comes back", ok);
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
     ui_power_on();
@@ -144,8 +148,8 @@ int main(void)
     press(B_SEQ);
     press(B_HOME);
     if (ow.on || !ui.home) printf("  (on %d home %d)\n", ow.on, ui.home);
-    ok &= !ow.on && ui.home;
-    bad += check("HOME held 0.8 s and let go: the MENU; HOME tapped: HOME (our SEQ page goes)", ok);
+    ok &= !ow.on && op.pg == OP_HOME;
+    bad += check("HOME held 0.8 s and let go: the MENU; HOME tapped: our HOME page (the SEQ page goes)", ok);
 
     press(B_SEQ);
     btn_down(B_SEQ); frames(400);
@@ -173,6 +177,56 @@ int main(void)
         ok &= trk[0].step[i].time != ST_NOTE || !trk[0].step[i].n;
     ok &= gates() == 0;
     bad += check("SEQ held: CLR twice clears the song (the keys silent)", ok);
+
+    /* ---- install 3: the track pages ---- */
+    ui_power_on();
+    song.sel = 0;                                         /* ANALOG: ENV = CUTOFF RESO ATTACK RELEASE */
+    press(B_HOME);
+    ok = op.pg == OP_HOME;
+    i = (uint32_t)trk[0].p[P_SLDEPTH];
+    turn(EN_K1, -3); turn(EN_K3, 2);
+    ok &= trk[0].p[P_LEVEL] < TP[P_LEVEL].def && trk[0].p[P_SLDEPTH] == (int16_t)(i + 2);
+    press(B_ENV);
+    {
+        const engine_t *e = ENGINES[trk[0].eng_req];
+        int16_t c = trk[0].p[e->knob[0]];
+        turn(EN_K1, 2);
+        ok &= op.pg == OP_ENV && trk[0].p[e->knob[0]] != c;
+    }
+    press(B_FX);
+    i = (uint32_t)trk[0].p[P_REV];
+    turn(EN_K3, 5);
+    ok &= op.pg == OP_FX && trk[0].p[P_REV] == (int16_t)(i + 5);
+    press(B_LFO);
+    turn(EN_K4, 6);                                       /* DEPTH on PITCH */
+    ok &= op.pg == OP_LFO && trk[0].p[P_LD_PIT] == 6;
+    turn(EN_K3, 1);                                       /* DEST: FILTER, the depth moves */
+    ok &= !trk[0].p[P_LD_PIT] && trk[0].p[P_LD_FLT] == 6;
+    turn(EN_K2, 1);
+    ok &= trk[0].p[P_LSYNC] >= 1;
+    press(B_ARP);
+    turn(EN_K1, 1);
+    ok &= op.pg == OP_ARP && trk[0].p[P_AMODE] == 1;
+    press(B_ARP);
+    ok &= op.pg == OP_CHORD;
+    press(B_EDIT);
+    ok &= op.pg == OP_EDIT && !op.edit2;
+    press(B_EDIT);
+    ok &= op.edit2 == (str_eq(ENGINES[trk[0].eng_req]->page_title[1], "-") ? 0 : 1);
+    bad += check("track pages: HOME ENV FX LFO (DEST moves the depth) ARP / CHORD EDIT 1 / 2, each knob its setting", ok);
+
+    song.sel = 0;
+    set_engine_of(&trk[0], 13u);                          /* SYNTH */
+    apply_preset_to(&trk[0], 0);
+    trk[0].engine = trk[0].eng_req;
+    press(B_ENV);
+    turn(EN_K1, -8);
+    ok = trk[0].p[P_E2] == -8 && op.pg == OP_ENV;
+    {   /* the cutoff down an octave: the render quieter in the highs (a held chord), the same with 0 */
+        const char *lb;
+        ok &= ow_pg_id(0, &lb) == P_E2 && str_eq(lb, "CUTOFF");
+    }
+    bad += check("SYNTH: ENV is CUTOFF RESO ATTACK RELEASE (0 = the sound's own)", ok);
 
     if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
         const char *d = getenv("OW_SHOTS");
@@ -216,6 +270,11 @@ int main(void)
         screen_save(d, "ow_mute");
         btn_up(B_HOME); frames(32);
         ow.mute = 0; ow_quiet_apply();
+        song.sel = 0;
+        press(B_HOME); screen_save(d, "ow_home");
+        press(B_ENV); screen_save(d, "ow_env");
+        press(B_LFO); screen_save(d, "ow_lfo");
+        press(B_FX); screen_save(d, "ow_fx");
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

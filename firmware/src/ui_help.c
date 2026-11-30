@@ -21,7 +21,7 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"LFO DEST", "[K1-4]LFO AMOUNTS[LFO]MOD"},
     {"MOD", "[K1]SLOT[K2]SOURCE[K3]DEST"},
     {"FX", "[K1-4]SENDS[FX]HOLD: PERFORM"},
-    {"BEND", "[K1]BEND[K2]AMOUNT[FX]INSERT"},   /* FM-1 SK: the circuit bend (bend.c) */
+    {"CIRCUIT", "[K1]CIRCUIT[K2]AMOUNT[FX]INSERT"},   /* FM-1 SK: the circuit bend (bend.c) */
     {"INSERT", "[K1]TYPE[FX]DRY / WET"},
     {"INSERT 2", "[K1]DRY / WET[FX]DLY"},
     {"DLY", "[K1-4]ALL TRACKS[FX]REVERB"},

@@ -52,7 +52,7 @@ int main(void)
     bad += check("GLO + SELECT: the tempo (the track stays)", ok);
 
     ui_power_on();
-    go_title("BEND"); frame();
+    go_title("CIRCUIT"); frame();
     ok = cur_page()->id[0] == P_SLCR && cur_page()->id[1] == P_SLDEPTH && cur_page()->id[2] == 0xFF &&
          cur_page()->id[3] == 0xFF && TP[P_SLDEPTH].def == 64;
     TSEL->p[P_SLCR] = 0;

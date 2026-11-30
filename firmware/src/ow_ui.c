@@ -56,6 +56,33 @@ static struct {
     uint32_t sig_body, sig_bar, sig_cpu; /* what was drawn last */
 } ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100};
 
+enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_N };
+#define OP_DEST 0xFEu                    /* LFO: virtual knobs (one destination, one depth) */
+#define OP_DEPTH 0xFDu
+static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD"};
+static const uint8_t OP_ID[OP_N][4] = {
+    [OP_HOME] = {P_LEVEL, P_PAN, P_SLDEPTH, P_SPRD},
+    [OP_FX] = {P_CHOR, P_DLY, P_REV, P_DIST},
+    [OP_LFO] = {P_LWAVE, P_LSYNC, OP_DEST, OP_DEPTH},
+    [OP_ARP] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE},
+    [OP_CHORD] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC},
+};
+static const char *const OP_LBL[OP_N][4] = {
+    [OP_HOME] = {"VOLUME", "PAN", "CIRCUIT", "WIDTH"},
+    [OP_FX] = {"CHORUS", "DELAY", "REVERB", "DRIVE"},
+    [OP_LFO] = {"SHAPE", "RATE", "DEST", "DEPTH"},
+    [OP_ARP] = {"MODE", "RATE", "OCTAVES", "GATE"},
+    [OP_CHORD] = {"KEY", "SCALE", "STYLE", "VOICING"},
+};
+static const uint8_t OP_LD[3] = {P_LD_PIT, P_LD_FLT, P_LD_AMP};
+static const char *const OP_LD_NAME[3] = {"PITCH", "FILTER", "VOLUME"};
+
+static struct {
+    uint8_t pg, edit2;                   /* the page (OP_*), EDIT's second page */
+    uint8_t ldest[NTRK];                 /* LFO: each track's destination (0..2) when its depth is 0 */
+    uint32_t sig_body, sig_bar;
+} op;
+
 static int ow_seq_on(void) { return ow.on && !ui.menu && !ui.confirm && !name_on(); }
 static uint32_t ow_cpu(void);
 static void ow_cpu_text(int32_t y, uint16_t bg);
@@ -75,6 +102,7 @@ static uint32_t ow_key(uint32_t black, uint32_t p)
 
 static void ow_open(void)
 {
+    op.pg = 0;                           /* (a track page goes) */
     if (!ow.on) {
         ow.on = 1;
         ow.sel = -1;
@@ -1117,11 +1145,9 @@ static uint32_t ow_home_btn(uint32_t lkeys)
     }
     if (combo)
         return BT_NONE;
-    if (dur < 700u && ow.on && !ui.menu) {                 /* tapped: HOME (our SEQ page goes) */
-        ow.on = 0;
-        ow.srec = 0;
-        ow.seq_view = 0;
-        ui.home = 0;                                       /* (home_tap: from a page, HOME; on HOME it would go back) */
+    if (dur < 700u && !ui.menu) {                          /* tapped: our HOME page */
+        ow_pg_open(OP_HOME);
+        return BT_NONE;
     }
     return dur >= 700u ? BT_HOLD : BT_TAP;
 }
@@ -1206,4 +1232,275 @@ static void ow_cpu_text(int32_t y, uint16_t bg)
     fmt_int(b + 4, (int32_t)c);
     str_cpy(b + str_len(b), "%", 2);
     cv_text_r(236, y, &AF_S, b, c >= 85u ? T_REC : T_MID, bg);
+}
+
+/* ------------------------------------------------------- the track pages --- */
+/* HOME ENV FX EDIT LFO ARP (and CHORD: ARP tapped again), each the selected track's four settings on KNOB 1..4 (the
+ * knob bar shows each value once; the content draws what the values do). ENV and EDIT follow the track's engine: ENV
+ * its four main settings (engine_t knob: ANALOG CUTOFF RESO ATTACK RELEASE, SYNTH the same, DRUM its kit's), EDIT its
+ * EDIT 1 / EDIT 2 (EDIT tapped again). HOME, ENV, FX, LFO, EDIT, ARP open them (HOME and FX tapped; FX and EDIT held are
+ * Felucca's layers for now); SEQ, SEL, GLO, SAVE go to their pages. The keys play as on any page */
+static int ow_pg_on(void) { return op.pg && !ui.menu && !ui.confirm && !name_on(); }
+
+static void ow_pg_open(uint32_t pg)
+{
+    ow.on = 0;                           /* (our SEQ page goes) */
+    ow.srec = 0;
+    ow.seq_view = 0;
+    op.pg = (uint8_t)pg;
+    ui.home = 1;
+    ui.force = 1;
+}
+
+/* a page button tapped (ui_input.c page_tap): 1 = ours. Again on its own page: EDIT 1 <-> 2, ARP <-> CHORD */
+static int ow_page_tap(uint32_t b)
+{
+    uint32_t pg = b == B_ENV ? OP_ENV : b == B_FX ? OP_FX : b == B_LFO ? OP_LFO : b == B_EDIT ? OP_EDIT :
+                  b == B_ARP ? OP_ARP : OP_NONE;
+    const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
+    if (!pg)
+        return 0;
+    if (pg == OP_EDIT && ow_pg_on() && op.pg == OP_EDIT && !str_eq(e->page_title[1], "-"))
+        op.edit2 ^= 1u;
+    else if (pg == OP_EDIT && !(ow_pg_on() && op.pg == OP_EDIT))
+        op.edit2 = 0;
+    if (pg == OP_ARP && ow_pg_on() && (op.pg == OP_ARP || op.pg == OP_CHORD))
+        pg = op.pg == OP_ARP ? OP_CHORD : OP_ARP;
+    ow_pg_open(pg);
+    return 1;
+}
+
+static uint32_t ow_lfo_dest(const track_t *t)
+{
+    uint32_t i;
+    for (i = 0; i < 3u; i++)
+        if (t->p[OP_LD[i]])
+            return i;
+    return op.ldest[trk_index(t)] % 3u;
+}
+
+/* KNOB k's parameter on the page (0xFF none); *lb its label */
+static uint32_t ow_pg_id(uint32_t k, const char **lb)
+{
+    const track_t *t = TSEL;
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    uint32_t id = 0xFFu;
+    if (op.pg == OP_ENV)
+        id = e->knob[k & 3u];
+    else if (op.pg == OP_EDIT)
+        id = P_E0 + (op.edit2 ? 4u : 0u) + (k & 3u);
+    else
+        id = OP_ID[op.pg % OP_N][k & 3u];
+    if (op.pg == OP_ENV || op.pg == OP_EDIT) {
+        static const char *const SHORT[][2] = {{"CUT", "CUTOFF"}, {"RES", "RESO"}, {"ATK", "ATTACK"}, {"REL", "RELEASE"},
+                                               {"DEC", "DECAY"}, {"SUS", "SUSTAIN"}, {"LVL", "LEVEL"}, {"DET", "DETUNE"}};
+        const param_desc_t *d = track_desc(t, id);
+        uint32_t j;
+        *lb = d->label;
+        for (j = 0; j < sizeof SHORT / sizeof SHORT[0]; j++)   /* (the knob bar has room for the whole word) */
+            if (str_eq(d->label, SHORT[j][0]))
+                *lb = SHORT[j][1];
+        if (str_eq(d->label, "-"))
+            id = 0xFFu;
+    } else {
+        *lb = OP_LBL[op.pg % OP_N][k & 3u];
+    }
+    return id;
+}
+
+static void ow_pg_knob(uint32_t k, int32_t s)
+{
+    track_t *t = TSEL;
+    const char *lb;
+    uint32_t id = ow_pg_id(k, &lb);
+    const param_desc_t *d;
+    if (id == 0xFFu)
+        return;
+    if (id == OP_DEST) {                                   /* the depth moves to the new destination */
+        uint32_t a = ow_lfo_dest(t), b = (uint32_t)clamp((int32_t)a + s, 0, 2);
+        int32_t v = t->p[OP_LD[a]];
+        if (a == b)
+            return;
+        t->p[OP_LD[a]] = 0;
+        v = b == 2u ? (v < 0 ? -v : v) * 2 : a == 2u ? v / 2 : v;   /* (VOLUME 0..127, the others -64..63) */
+        t->p[OP_LD[b]] = (int16_t)clamp(v, TP[OP_LD[b]].min, TP[OP_LD[b]].max);
+        op.ldest[song.sel] = (uint8_t)b;
+        return;
+    }
+    if (id == OP_DEPTH)
+        id = OP_LD[ow_lfo_dest(t)];
+    d = track_desc(t, id);
+    t->p[id] = (int16_t)param_turn(d, t->p[id], accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
+    if (id == P_LSYNC && !t->p[id])                        /* (RATE: the tempo's note values; OFF is Felucca's LFO page) */
+        t->p[id] = 1;
+    motion_capture(t, id, t->p[id]);
+    ml_knob(t, id);
+}
+
+static void ow_pg_input(uint32_t pressed, uint32_t lay)
+{
+    uint32_t k, keep = 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
+                       1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME] | 1u << panel.btn[B_ENV] |
+                       1u << panel.btn[B_FX] | 1u << panel.btn[B_LFO] | 1u << panel.btn[B_EDIT] | 1u << panel.btn[B_ARP];
+    int32_t s;
+    if (pressed & ~keep) {                                 /* SEQ, SEL, GLO, SAVE: their pages */
+        op.pg = 0;
+        ui.force = 1;
+        return;
+    }
+    if (lay)
+        return;
+    for (k = 0; k < 4u; k++)
+        if ((s = panel_enc(EN_K1 + k)) != 0) {
+            ow_pg_knob(k, s);
+            ui.hot_col = (uint8_t)k;
+            ui.hot_t = 40;
+        }
+}
+
+/* the four tracks along the bottom of HOME: number (selected boxed), muted dim, the sound's name of the selected */
+static void ow_track_strip(int32_t y)
+{
+    uint32_t k;
+    for (k = 0; k < NTRK; k++) {
+        char b[2] = {(char)('1' + k), 0};
+        int32_t x = 6 + (int32_t)k * 30;
+        uint32_t q = (ow_quiet >> k) & 1u;
+        if (k == song.sel)
+            cv_frame(x - 4, y - 2, 24, 22, T_THEME);
+        cv_text(x + 2, y, &AF_M, b, q ? T_DIM : k == song.sel ? T_TEXT : T_MID);
+        if ((ow.mute >> k) & 1u)
+            cv_rect(x - 2, y + 18, 20, 2, T_REC);
+        else if (ow.solo == k + 1u)
+            cv_rect(x - 2, y + 18, 20, 2, T_OK);
+    }
+}
+
+static void ow_pg_body(int32_t h)
+{
+    const track_t *t = TSEL;
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    char b[24];
+    int32_t i, x0 = 12, w = 216, y0 = 34, gh = h - 70;
+    cv_text(4, 1, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], T_TEXT);
+    ow_cpu_text(1, T_BG);
+    if (op.pg == OP_HOME) {
+        const aafont_t *f;
+        sound_name(t, b);
+        f = text_w(&AF_L, b) <= 228 ? &AF_L : &AF_M;
+        ow_text_c(0, 240, 52, f, b, T_THEME);
+        ow_text_c(0, 240, 92, &AF_S, e->name, T_MID);
+        if (t->p[P_SLCR])                                   /* the circuit, when there is one */
+            ow_text_c(0, 240, 110, &AF_S, N_SLCR[t->p[P_SLCR] % B_COUNT], T_TEXT);
+        ow_track_strip(h - 26);
+        return;
+    }
+    if (op.pg == OP_LFO) {                                  /* two cycles of the shape */
+        uint32_t wv = (uint32_t)t->p[P_LWAVE];
+        int32_t py = -1, mid = y0 + gh / 2, a = gh / 2 - 4;
+        for (i = 0; i < w; i++) {
+            int32_t ph = (i * 2 * 256 / w) & 255, v;
+            if (wv == 0u) v = (int32_t)sine_i((uint32_t)ph << 24) / 256;
+            else if (wv == 1u) v = ph < 128 ? ph * 2 - 128 : 383 - ph * 2;
+            else if (wv == 2u) v = 127 - ph;
+            else if (wv == 3u) v = ph < 128 ? 127 : -127;
+            else v = (int32_t)((((uint32_t)(i * 2 * 16 / w) * 2654435761u) >> 24) & 255u) - 128;
+            v = mid - v * a / 128;
+            if (py >= 0)
+                cv_line(x0 + i - 1, py, x0 + i, v, T_THEME);
+            py = v;
+        }
+        cv_rect(x0, mid, w, 1, T_GRID);
+        return;
+    }
+    if (op.pg == OP_ENV && (e->knob[2] == P_E4 || e->knob[2] == P_ATK) && e->knob[3] != P_E7) {
+        /* an envelope shape: attack and release from KNOB 3 / 4 (their range's share), a held top between */
+        const param_desc_t *da = track_desc(t, e->knob[2]), *dr = track_desc(t, e->knob[3]);
+        int32_t va = t->p[e->knob[2]] - da->min, ra = da->max - da->min, vr = t->p[e->knob[3]] - dr->min,
+                rr = dr->max - dr->min, xa = x0 + 8 + 70 * va / (ra ? ra : 1), xr = xa + 80 + 70 * vr / (rr ? rr : 1);
+        int32_t yb = y0 + gh, yt = y0 + 8;
+        cv_line(x0, yb, xa, yt, T_THEME);
+        cv_line(xa, yt, xa + 80, yt, T_THEME);
+        cv_line(xa + 80, yt, xr, yb, T_THEME);
+        cv_rect(x0, yb, w, 1, T_GRID);
+        return;
+    }
+    if (op.pg == OP_FX || op.pg == OP_ARP || op.pg == OP_CHORD || op.pg == OP_ENV || op.pg == OP_EDIT) {
+        /* the four values as bars (what they do; the numbers are the knob bar's) */
+        for (i = 0; i < 4; i++) {
+            const char *lb;
+            uint32_t id = ow_pg_id((uint32_t)i, &lb);
+            const param_desc_t *d;
+            int32_t x = 18 + i * 56, bh;
+            if (id >= 0xF0u)
+                continue;
+            d = track_desc(t, id);
+            bh = (t->p[id] - d->min) * (gh - 10) / (d->max - d->min ? d->max - d->min : 1);
+            cv_rect(x, y0 + 6, 36, gh - 10, T_GRID);
+            cv_rect(x, y0 + 6 + gh - 10 - bh, 36, bh, T_THEME);
+        }
+        sound_name(t, b);
+        ow_text_c(0, 240, h - 22, &AF_S, b, T_MID);
+    }
+}
+
+static void ow_pg_draw(void)
+{
+    char v[4][14];
+    const char *lb[4];
+    uint32_t k, sb = 2166136261u, sk = 2166136261u, i;
+    int32_t y, ch = OW_BAR_Y - OW_TOP;
+    const track_t *t = TSEL;
+    (void)ow_cpu();
+    for (k = 0; k < 4u; k++) {
+        uint32_t id = ow_pg_id(k, &lb[k]);
+        const char *unit = "";
+        if (id == 0xFFu) {
+            str_cpy(v[k], "-", 14);
+            lb[k] = "";
+        } else if (id == OP_DEST) {
+            str_cpy(v[k], OP_LD_NAME[ow_lfo_dest(t)], 14);
+        } else {
+            uint32_t rid = id == OP_DEPTH ? OP_LD[ow_lfo_dest(t)] : id;
+            param_format(track_desc(t, rid), t->p[rid], v[k], &unit);
+            if (unit && unit[0] && str_len(v[k]) + str_len(unit) < 13u)
+                str_cpy(v[k] + str_len(v[k]), unit, 14 - str_len(v[k]));
+        }
+        for (i = 0; v[k][i]; i++)
+            sk = ow_hash(sk, (uint8_t)v[k][i]);
+        sk = ow_hash(sk, (uint32_t)(uintptr_t)lb[k] ^ (ui.hot_t && ui.hot_col == k) << 1);
+    }
+    for (i = 0; i < P_COUNT; i++)
+        sb = ow_hash(sb, (uint16_t)t->p[i]);
+    sb = ow_hash(sb, op.pg | (uint32_t)op.edit2 << 4 | (uint32_t)song.sel << 5 | (uint32_t)t->eng_req << 8 |
+                     (uint32_t)t->preset << 16 | (uint32_t)ow_quiet << 24 | (uint32_t)ow.solo << 28);
+    sb = ow_hash(sb, ow.cpu_show);
+    if (ui.force || sb != op.sig_body) {
+        op.sig_body = sb;
+        for (y = 0; y < ch; y += 96) {
+            int32_t hh = ch - y < 96 ? ch - y : 96;
+            cv_begin(240, (uint32_t)hh, T_BG);
+            cv_oy = -y;
+            ow_pg_body(ch);
+            cv_oy = 0;
+            cv_blit(0, (uint32_t)(OW_TOP + y));
+        }
+    }
+    if (ui.force || sk != op.sig_bar) {
+        op.sig_bar = sk;
+        cv_begin(240, 240 - OW_BAR_Y, T_SURF);
+        for (k = 0; k < 4u; k++) {
+            int32_t x = (int32_t)k * 60;
+            uint16_t vc = !lb[k][0] ? T_DIM : (ui.hot_t && ui.hot_col == k) ? T_ACCENT : T_THEME;
+            ow_text_c(x, 60, 2, text_w(&AF_S, lb[k]) > 58 ? &AF_S : &AF_S, lb[k], T_MID);
+            ow_text_c(x, 60, 16, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
+        }
+        cv_blit(0, OW_BAR_Y);
+    }
+}
+
+static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
+{
+    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP};
+    return B[op.pg % OP_N];
 }

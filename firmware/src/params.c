@@ -140,7 +140,7 @@ static const param_desc_t TP[P_COUNT] = {
     [P_DETUNE] = PD("DTUNE", F_INT, 0, 127, 40),
     [P_PAN] = PD("PAN", F_BIPCT, -64, 63, 0),
     [P_MUTE] = PE("MUTE", N_ONOFF, 0),
-    [P_SLCR] = PE("BEND", N_SLCR, 0),
+    [P_SLCR] = PE("CIRC", N_SLCR, 0),   /* FM-1 SK: CIRCUIT (the bend; "bend" read as pitch bend) */
     [P_SLPAT] = PD("PAT", F_INT, 1, 16, 1),        /* SL_PAT[] */
     [P_SLRATE] = PE("RATE", N_SLDIV, 1),
     [P_SLDEPTH] = PD("AMT", F_PCT, 0, 127, 64),   /* FM-1 SK: the bend's AMOUNT (the prototype's 50 %) */
@@ -470,7 +470,7 @@ static const page_t PAGES[] = {
     {"LFO DEST", FAM_LFO, SC_TRACK, GR_NONE, {P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP}},
     {"MOD", FAM_LFO, SC_TRACK, GR_MOD, {0xFF, P_M1SRC, P_M1DST, P_M1AMT}},   /* KNOB 1: the slot (mod_ui_slot) */
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
-    {"BEND", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLDEPTH, 0xFF, 0xFF}},   /* FM-1 SK: the circuit bend (bend.c) */
+    {"CIRCUIT", FAM_FX, SC_TRACK, GR_SLCR, {P_SLCR, P_SLDEPTH, 0xFF, 0xFF}},   /* FM-1 SK: the circuit bend (bend.c) */
     {"INSERT", FAM_FX, SC_TRACK, GR_INS, {P_ITYPE, P_IA, P_IB, P_IC}},   /* 1.5: the track's INSERT (fx.c) */
     {"INSERT 2", FAM_FX, SC_TRACK, GR_INS, {P_IMIX, 0xFF, 0xFF, 0xFF}},  /* .. its dry / wet */
     {"DLY", FAM_FX, SC_GLOBAL, GR_NONE, {G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX}},

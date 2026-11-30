@@ -51,10 +51,10 @@ dv_metal_mix 16
 sk_run 420
 kv_run 6829
 bend_track 82159
-sy_render 21511
+sy_render 26500
 ow_reverb 2512
-fm1_alnk0_irq 21518
-fm1_timer5_irq 32186
+fm1_alnk0_irq 21458
+fm1_timer5_irq 44630
 click_render 30
 mod_begin 291
 mod_voice 58
@@ -62,7 +62,7 @@ mod_end 6
 perf_begin 0
 perf_mute 18
 perf_pre 26
-perf_block 854
+perf_block 847
 perf_master 30
 perf_flanger 211
 perf_phaser 417

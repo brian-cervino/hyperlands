@@ -434,6 +434,10 @@ static void ui_leds(void)
     }
     if (ow_mute_on())
         led_put(nl, panel.btn[B_HOME], 1);
+    if (ow_pg_on()) {                                   /* our track pages: their button lit */
+        led_clear(nl, panel.btn[FAM_BTN[fam]]);
+        led_put(nl, panel.btn[ow_pg_btn()], 1);
+    }
 #endif
     if ((k = arp_led()) != 2u && (!ui.layer || layer_btn() != B_ARP))
         led_put(nl, panel.btn[B_ARP], FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
@@ -1442,6 +1446,8 @@ static int page_tap(uint32_t b)
         ow_open();
         return 1;
     }
+    if (ow_page_tap(b))                                 /* .. ENV FX LFO EDIT ARP: our track pages */
+        return 1;
 #endif
     if (b == B_EDIT && detail_on()) {                    /* DETAIL (1.5.1): the step's CHANCE RATCH NUDGE VEL back */
         if (chain_busy())
@@ -1799,6 +1805,8 @@ static void ui_input(void)
 #if FM1SK_UI
     if (ow_seq_on())                                    /* our SEQ page: the keys, KNOB 1..4, SEQ held, REC (ow_ui.c) */
         ow_seq_input(pressed, &notes, lkeys, &lytap, lay);
+    else if (ow_pg_on())                                /* our track pages: KNOB 1..4 */
+        ow_pg_input(pressed, lay);
 #endif
     if (lytap)                                          /* a layer's button acts on release (held: the layer; SEQ's */
         layer_tap(lytap);                               /* on every page since 1.2, its tap the SEQ pages) */

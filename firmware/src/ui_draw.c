@@ -1681,9 +1681,12 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #if FM1SK_UI
-    if (ow_seq_on()) {                                  /* FM-1 SK: our SEQ page under the top bar (ow_ui.c) */
+    if (ow_seq_on() || ow_pg_on()) {                    /* FM-1 SK: our SEQ and track pages under the top bar (ow_ui.c) */
         draw_head();
-        ow_seq_draw();
+        if (ow_seq_on())
+            ow_seq_draw();
+        else
+            ow_pg_draw();
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
             ui.msg2[0] = 0;

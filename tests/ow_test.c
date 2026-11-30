@@ -88,6 +88,8 @@ int main(void)
     ok &= trk[0].p[P_SLEN] == 32 && trk[3].p[P_SLEN] == 32 && trk[0].step[16 + i].n == 2;
     turn(EN_K2, 5);
     btn_up(B_SEQ); frame();
+    ok &= ow.seq_view;                                    /* (it stays open) */
+    press(B_SEQ);
     ok &= !ow.seq_view && ow.on && song.g[G_BPM] == GP[G_BPM].def + 5;
     turn(EN_K1, 1);
     ok &= ow.bar == 1;
@@ -134,13 +136,15 @@ int main(void)
     turn(EN_K3, 2);
     ok &= trk[2].p[P_LEVEL] == TP[P_LEVEL].def + 4;
     btn_up(B_HOME); frames(32);
-    ok &= !ow_mute_on() && !ui.menu && ow.on && ow_quiet == 0xDu;
-    btn_down(B_HOME); frames(300); tap(white(5)); tap(white(0)); btn_up(B_HOME); frames(32);
-    ok &= ow_quiet == 0u;
-    bad += check("HOME held: keys 1-4 mute, 5-8 solo (silent keys), KNOB 3 track 3's level; let go: kept, no menu", ok);
+    ok &= ow_mute_on() && !ui.menu && ow.on && ow_quiet == 0xDu;   /* let go: the view stays open */
+    tap(white(5)); tap(white(0));                         /* (its keys, HOME let go: silent) */
+    ok &= ow_quiet == 0u && gates() == 0;
+    press(B_PLAY); transport_req = 0; frames(32);         /* a button closes it */
+    ok &= !ow_mute_on() && ow.on;
+    bad += check("HOME held: 1-4 mute, 5-8 solo, KNOB 3 level; let go: stays open (its keys silent), a button closes it", ok);
 
-    btn_down(B_HOME); frames(800); btn_up(B_HOME); frames(32);
-    ok = ui.menu != 0;
+    btn_down(B_HOME); frames(1600); btn_up(B_HOME); frames(32);
+    ok = ui.menu != 0 && !ow_mute_on();
     if (!ok) printf("  (no menu)\n");
     press(B_HOME); frames(32);
     ok &= !ui.menu;
@@ -149,16 +153,18 @@ int main(void)
     press(B_HOME);
     if (ow.on || !ui.home) printf("  (on %d home %d)\n", ow.on, ui.home);
     ok &= !ow.on && op.pg == OP_HOME;
-    bad += check("HOME held 0.8 s and let go: the MENU; HOME tapped: our HOME page (the SEQ page goes)", ok);
+    bad += check("HOME held 1.5 s: the MENU; HOME tapped: our HOME page (the SEQ page goes)", ok);
 
     press(B_SEQ);
     btn_down(B_SEQ); frames(400);
     turn(EN_K1, 5);                                       /* EBM */
     ok = ow.pick == 5u;
     btn_up(B_SEQ); frames(32);
-    ok &= song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
+    ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
+    press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
+    ok &= !ow.seq_view && song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
           str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "COLD MACHINE") && ow.pick == 0u;
-    bad += check("SEQ held, KNOB 1 a rhythm: loads as SEQ is let go (its kit, tempo, the drum track selected)", ok);
+    bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected)", ok);
 
     held(blk(10), 600);                                   /* drums: CLR held, then tapped: the track */
     tap(blk(10));
@@ -173,6 +179,7 @@ int main(void)
     tap(blk(10));
     tap(blk(10));
     btn_up(B_SEQ); frames(32);
+    press(B_SEQ);
     for (i = 0, ok = 1; i < NSTEP; i++)
         ok &= trk[0].step[i].time != ST_NOTE || !trk[0].step[i].n;
     ok &= gates() == 0;
@@ -183,9 +190,8 @@ int main(void)
     song.sel = 0;                                         /* ANALOG: ENV = CUTOFF RESO ATTACK RELEASE */
     press(B_HOME);
     ok = op.pg == OP_HOME;
-    i = (uint32_t)trk[0].p[P_SLDEPTH];
-    turn(EN_K1, -3); turn(EN_K3, 2);
-    ok &= trk[0].p[P_LEVEL] < TP[P_LEVEL].def && trk[0].p[P_SLDEPTH] == (int16_t)(i + 2);
+    turn(EN_K1, -3); turn(EN_K3, -2);                     /* CIRCUIT MIX 100 -> 94 % (its dry share 4) */
+    ok &= trk[0].p[P_LEVEL] < TP[P_LEVEL].def && trk[0].p[P_SLRATE] == 4;
     press(B_ENV);
     {
         const engine_t *e = ENGINES[trk[0].eng_req];
@@ -246,11 +252,16 @@ int main(void)
     turn(EN_K1, 1);                                       /* DRIVE: the track's INSERT, OFF .. CRUSH */
     turn(EN_K2, 20);
     ok &= ow.fx_sel == 3u && trk[0].p[P_ITYPE] == OW_ITYPE_MAX;
+    turn(EN_K1, 1);                                       /* CIRCUIT: AMOUNT, MIX */
+    turn(EN_K4, -3);
+    ok &= ow.fx_sel == 4u && trk[0].p[P_SLRATE] == 6;
     btn_up(B_FX); frames(32);
-    ok &= !ow_fx_on() && op.pg == OP_HOME;
-    press(B_FX);
-    ok &= op.pg == OP_FX;
-    bad += check("FX held: FX SETUP (effect, type, two settings; DRIVE the track's insert), keys silent; tapped: FX", ok);
+    ok &= ow_fx_on() && op.pg == OP_HOME;                 /* let go: it stays open */
+    turn(EN_K4, 3);
+    ok &= trk[0].p[P_SLRATE] == 0;
+    press(B_FX);                                          /* FX closes it: the FX page */
+    ok &= !ow_fx_on() && op.pg == OP_FX;
+    bad += check("FX held: FX SETUP (effect, type, settings; DRIVE, CIRCUIT the track's), stays open; FX: the FX page", ok);
 
     btn_down(B_HOME); frames(300);
     key_down(white(8)); frame();

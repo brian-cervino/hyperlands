@@ -1664,8 +1664,8 @@ static void ui_input(void)
         lkeys |= notes & ~fm1_in.notes;                 /* (tapped and let go already) */
     notes &= ~kb_layer;
 #if FM1SK_UI
-    home = ow_home_btn(lkeys);                          /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
-    ow_fx_btn();                                        /* .. FX held = FX setup, tapped = the FX page */
+    home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
+    ow_fx_btn(pressed);                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
         combo |= (pressed & ~ly_bit(ui.ly) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */

@@ -48,6 +48,7 @@ static float *load(const char *path, uint32_t *n)
 }
 
 /* the bend over x (n samples, full scale 1.0) on track 0 into y; the instructions it took */
+static int16_t bend_dry;                       /* FM-1 SK: P_SLRATE, the circuit's dry share (MIX = 127 - it) */
 static uint64_t run_bend(uint32_t mode, const float *x, float *y, uint32_t n, int32_t amt)
 {
     track_t *t = &trk[0];
@@ -62,6 +63,7 @@ static uint64_t run_bend(uint32_t mode, const float *x, float *y, uint32_t n, in
     t->p[P_SSWING] = 0;
     t->p[P_SLCR] = (int16_t)mode;
     t->p[P_SLDEPTH] = (int16_t)amt;
+    t->p[P_SLRATE] = bend_dry;
     slicer_start();
     for (i = 0; i < n; i += CTL) {
         uint32_t m = n - i < CTL ? n - i : CTL;
@@ -248,6 +250,26 @@ int main(int argc, char **argv)
            perm_ok && moved > 340u);
         ck("SHUFFLE: at AMOUNT 0 and with CLEAN, the steps as written", !still && !clean_moved);
         ck("SHUFFLE: a 6-step pattern never plays past its end", tail_ok);
+    }
+    {   /* MIX (the dry share): 127 = the track as it came in, 63 = half way between it and the bent sound */
+        float *w = malloc(n * sizeof *w), *h = malloc(n * sizeof *h);
+        double e0 = 0, e1 = 0;
+        bend_dry = 0;
+        run_bend(B_DATA, x, w, n, 64);
+        bend_dry = 127;
+        run_bend(B_DATA, x, y, n, 64);
+        bend_dry = 64;
+        run_bend(B_DATA, x, h, n, 64);
+        bend_dry = 0;
+        for (i = 2000; i < n; i++) {
+            double m = x[i] + (w[i] - x[i]) * (63.0 * 258.0 / 32768.0);
+            e0 = fmax(e0, fabs(y[i] - x[i]));
+            e1 = fmax(e1, fabs(h[i] - m));
+        }
+        printf("MIX: dry share 127: %.2g from the input; 64: %.2g from half way\n", e0, e1);
+        ck("CIRCUIT MIX: 0 % the track dry, 50 % half way between dry and bent", e0 < 1e-4 && e1 < 2e-3);
+        free(w);
+        free(h);
     }
     free(x);
     free(y);

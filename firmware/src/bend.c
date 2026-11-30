@@ -567,7 +567,8 @@ static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, int32_t
         bend_reset(s, k);
     }
     on = s->mode != B_CLEAN && !(sl_lent && ((B_HIST >> s->mode) & 1u));
-    tg = want == s->mode && on ? 32768 : 0;
+    /* MIX (ow_ui.c: P_SLRATE the dry share, 0 = fully bent): the stage's level glides to it (B_FADE, 10 ms) */
+    tg = want == s->mode && on ? (t->p[P_SLRATE] > 0 ? (127 - clamp(t->p[P_SLRATE], 0, 127)) * 258 : 32768) : 0;
     if (!s->g && !tg) {                 /* nothing to do: the 16ths run on */
         while (i < n) {
             uint32_t m;

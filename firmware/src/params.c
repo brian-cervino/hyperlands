@@ -142,7 +142,8 @@ static const param_desc_t TP[P_COUNT] = {
     [P_MUTE] = PE("MUTE", N_ONOFF, 0),
     [P_SLCR] = PE("CIRC", N_SLCR, 0),   /* FM-1 SK: CIRCUIT (the bend; "bend" read as pitch bend) */
     [P_SLPAT] = PD("PAT", F_INT, 1, 16, 1),        /* SL_PAT[] */
-    [P_SLRATE] = PE("RATE", N_SLDIV, 1),
+    [P_SLRATE] = PD("DRY", F_PCT, 0, 127, 0),     /* FM-1 SK: the circuit's dry share (MIX = 127 - it; ow_ui.c, bend.c):
+                                                     * 0 fully bent, as every track before it */
     [P_SLDEPTH] = PD("AMT", F_PCT, 0, 127, 64),   /* FM-1 SK: the bend's AMOUNT (the prototype's 50 %) */
 #define MSLOT(k) [P_M##k##SRC] = PE("SRC" #k, N_MSRC, 0), [P_M##k##DST] = PE("DST" #k, N_MDST, 0), \
                  [P_M##k##AMT] = PD("AMT" #k, F_BIPCT, -64, 63, 0)

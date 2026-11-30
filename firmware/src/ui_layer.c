@@ -156,6 +156,10 @@ static void layer_masks(void)
     perf_mask = 0;                                      /* (FM-1 SK: the effects are hold HOME's keys 9..16, ow_ui.c) */
 #endif
     kb_lock = (uint8_t)(m && ui.lock ? 1u | (ui.lock == LAYER_FX ? 2u : 0u) : 0u);   /* (no button held: the ISR's) */
+#if FM1SK_UI
+    if (!ui.ly && ow_keys_locked())                     /* FM-1 SK: a hold view latched open: its keys, none sounds */
+        kb_lock = 1;
+#endif
 }
 
 /* a layer button pressed (its edge) while none is armed: it is now, a dead one where no layer opens */

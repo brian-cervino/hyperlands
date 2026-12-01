@@ -1115,9 +1115,30 @@ static void ow_seq_draw(void)
  * one (again: off); KNOB 1..4 the four tracks' volumes. Muted through PERFORM's track mutes (perform.c ow_quiet, a
  * click-free fade on the mix; nothing saved). HOME tapped: HOME (it leaves our SEQ page); held 0.7 s and let go with
  * nothing pressed or turned: the MENU, as before */
-/* hold HOME, white keys 9..16: REPEAT 1/8 1/16 1/32, REVERSE, TAPE STOP, FREEZE, WASH (the reverb thrown), ECHO */
-static const uint8_t OW_THR[8] = {PF_R8, PF_R16, PF_R32, PF_REV, PF_TAPE, PF_FRZ, PF_RTHR, PF_ETHR};
-static const char *const OW_THR_NAME[8] = {"RPT 8", "RPT 16", "RPT 32", "REVRS", "STOP", "FREEZE", "WASH", "ECHO"};
+/* hold HOME, white keys 9..16 (Control Map "PERFORM, revised"), all at set amounts while held: LP (a low-pass at ~520 Hz)
+ * and HP (a high-pass at ~900 Hz: PERFORM's FILTER macro at -70 / +70, perform.c: 30 Hz x 2^(i / 7)), ECHO (the delay
+ * thrown), WASH (the reverb thrown), SWEEP (a high-pass rising over a bar), REPEAT (the 1/16), REVERSE (in HALF's place
+ * until half time is built), STOP (tape stop) */
+#define OW_LP 0xF0u
+#define OW_HP 0xF1u
+static const uint8_t OW_THR[8] = {OW_LP, OW_HP, PF_ETHR, PF_RTHR, PF_HPF, PF_R16, PF_REV, PF_TAPE};
+static const char *const OW_THR_NAME[8] = {"LP", "HP", "ECHO", "WASH", "SWEEP", "RPT", "REV", "STOP"};
+static void ow_thr(uint32_t e, int down)
+{
+    if (e == OW_LP || e == OW_HP)                          /* (the last filter pressed wins; let go: open) */
+        perf_k[0] = (int8_t)(down ? (e == OW_LP ? -70 : 70) : 0);
+    else
+        perf_press(e, down);
+}
+
+static uint32_t ow_filter_keys(void)                       /* the held keys holding LP or HP */
+{
+    uint32_t k, m = 0;
+    for (k = 0; k < 27u; k++)
+        if (((ow.thr >> k) & 1u) && (ow.thr_e[k] == OW_LP || ow.thr_e[k] == OW_HP))
+            m |= 1u << k;
+    return m;
+}
 
 static void ow_quiet_apply(void)
 {
@@ -1137,7 +1158,7 @@ static void ow_mute_input(uint32_t lkeys)
         if (p >= 8u) {                                     /* keys 9..16: an effect while held (perform.c) */
             ow.thr_e[k] = OW_THR[p - 8u];
             ow.thr |= 1u << k;
-            perf_press(ow.thr_e[k], 1);
+            ow_thr(ow.thr_e[k], 1);
         } else if (p < 4u)
             ow.mute ^= (uint8_t)(1u << p);
         else
@@ -1164,7 +1185,14 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
     for (k = 0; k < 27u; k++)                              /* an effect's key let go: it ends */
         if (((ow.thr >> k) & 1u) && !((fm1_in.notes >> k) & 1u)) {
             ow.thr &= ~(1u << k);
-            perf_press(ow.thr_e[k], 0);
+            if ((ow.thr_e[k] == OW_LP || ow.thr_e[k] == OW_HP) && ow_filter_keys()) {
+                uint32_t q;                                /* (another filter key still held: its filter) */
+                for (q = 0; q < 27u && !((ow_filter_keys() >> q) & 1u); q++)
+                    ;
+                ow_thr(ow.thr_e[q % 27u], 1);
+            } else {
+                ow_thr(ow.thr_e[k], 0);
+            }
         }
     if (ui.menu || ui.confirm || name_on()) {
         ow.mute_view = 0;
@@ -1240,10 +1268,10 @@ static void ow_mute_draw(void)
 {
     char b[24];
     uint32_t k, sig = 2166136261u;
-    int32_t y, rh = 36, ch = OW_BAR_Y - OW_TOP;
+    int32_t y, rh = 32, ch = OW_BAR_Y - OW_TOP;
     for (k = 0; k < NTRK; k++)
         sig = ow_hash(sig, (uint32_t)trk[k].p[P_LEVEL] | (uint32_t)trk[k].eng_req << 8 | (uint32_t)trk[k].preset << 16);
-    sig = ow_hash(sig, ow.mute | (uint32_t)ow.solo << 4 | (uint32_t)(ui.hot_t ? ui.hot_col + 1u : 0u) << 8);
+    sig = ow_hash(sig, ow.mute | (uint32_t)ow.solo << 4 | (uint32_t)(ui.hot_t ? ui.hot_col + 1u : 0u) << 8 | ow.thr << 12);
     if (!ui.force && sig == ow.sig_body)
         return;
     ow.sig_body = sig;
@@ -1266,7 +1294,21 @@ static void ow_mute_draw(void)
             else if (ow.solo == k + 1u)
                 cv_text_r(234, yy + 11, &AF_M, "SOLO", T_OK, T_BG);
         }
-        ow_text_c(0, 240, ch - 16, &AF_S, "1-4 mute  5-8 solo  9-16 effects", T_MID);
+        ow_text_c(0, 240, ch - 32, &AF_S, "keys 1-4 mute   5-8 solo", T_MID);
+        {   /* keys 9..16: the effects' names, a held one lit */
+            int32_t xx, tw = 0, gap = 6;
+            uint32_t q, held = 0;
+            for (q = 0; q < 27u; q++)
+                if ((ow.thr >> q) & 1u)
+                    held |= 1u << (key_place(q) - 8u);
+            for (q = 0; q < 8u; q++)
+                tw += text_w(&AF_S, OW_THR_NAME[q]);
+            while (gap > 2 && tw + 7 * gap > 236)
+                gap--;
+            xx = (240 - tw - 7 * gap) / 2;
+            for (q = 0; q < 8u; q++)
+                xx = cv_text(xx, ch - 16, &AF_S, OW_THR_NAME[q], (held >> q) & 1u ? T_TEXT : T_MID) + gap;
+        }
         cv_oy = 0;
         cv_blit(0, (uint32_t)(OW_TOP + y));
     }

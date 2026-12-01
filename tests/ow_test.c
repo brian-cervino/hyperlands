@@ -285,12 +285,24 @@ int main(void)
     bad += check("FX held: FX SETUP (effect, type, settings; DRIVE, CIRCUIT the track's), stays open; FX: the FX page", ok);
 
     btn_down(B_HOME); frames(300);
-    key_down(white(8)); frame();
-    ok = (perf_held & PF_BIT(PF_R8)) != 0u && gates() == 0;
+    key_down(white(8)); frame();                          /* LP: the FILTER macro at -70 (~520 Hz) */
+    ok = perf_k[0] == -70 && gates() == 0;
+    key_down(white(9)); frame();                          /* HP too: the last pressed */
+    ok &= perf_k[0] == 70;
+    key_up(white(9)); frame();                            /* HP let go: LP again */
+    ok &= perf_k[0] == -70;
     key_up(white(8)); frame();
-    ok &= !(perf_held & PF_BIT(PF_R8));
+    ok &= perf_k[0] == 0;
+    key_down(white(13)); frame();                         /* REPEAT 1/16 */
+    ok &= (perf_held & PF_BIT(PF_R16)) != 0u;
+    key_up(white(13)); frame();
+    ok &= !(perf_held & PF_BIT(PF_R16));
+    key_down(white(12)); frame();                         /* SWEEP: the rising high-pass */
+    ok &= (perf_held & PF_BIT(PF_HPF)) != 0u;
+    key_up(white(12)); frame();
     btn_up(B_HOME); frames(32);
-    bad += check("HOME held, key 9: REPEAT 1/8 while held (keys 9..16 the effects)", ok);
+    press(B_PLAY); transport_req = 0; frames(32);         /* (closes the view) */
+    bad += check("HOME held, keys 9..16: LP HP (the last held), ECHO WASH SWEEP REPEAT REVERSE STOP while held", ok);
 
     song.sel = 0;
     trk[0].p[P_VOICE] = V_POLY;                           /* (ACID is mono: one voice) */
@@ -408,7 +420,9 @@ int main(void)
         btn_up(B_SEQ); frame();
         ow.mute = 2; ow.solo = 0; ow_quiet_apply();
         btn_down(B_HOME); frames(300);
+        key_down(white(11)); frame();
         screen_save(d, "ow_mute");
+        key_up(white(11)); frame();
         btn_up(B_HOME); frames(32);
         ow.mute = 0; ow_quiet_apply();
         song.sel = 0;

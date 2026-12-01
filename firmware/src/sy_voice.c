@@ -174,7 +174,8 @@ static void sy_note_on(track_t *t, voice_t *v)
     memset(n, 0, sizeof *n);
     n->snd = (uint8_t)s;
     n->os = sy_os2 ? 2u : 1u;
-    /* EDIT's VOICES (P_E6: 0 = the sound's own, 1..7) and DETUNE (P_E7: 0 = its own, -64..63 = 0 .. ~200 %): the stack
+    /* EDIT's VOICES (P_E6: 0 = the sound's own, 1..7) and DETUNE (P_E7: 0 = its own, +-1/2 cent a step; ow_ui.c shows
+     * 0..100 = 0..50 cents): the stack
      * built again as the prototype builds it (avVoice: x across -1..1, pan x spread, levels sqrt(2 / U)) */
     n->uni = (uint8_t)(t->p[P_E6] > 0 && t->p[P_E6] <= SY_U ? t->p[P_E6] : p->uni);
     for (u = 0; u < n->uni; u++) {
@@ -185,7 +186,8 @@ static void sy_note_on(track_t *t, voice_t *v)
             pan = x * p->spread;
             gl = sy_fsqrt((1.0f - pan) * (1.0f / nu));
             gr = sy_fsqrt((1.0f + pan) * (1.0f / nu));
-            xs = p->asemi + x * p->det * (1.0f + (float)t->p[P_E7] * (1.0f / 64.0f));
+            float dd = p->det + (float)t->p[P_E7] * .5f;
+            xs = p->asemi + x * (dd > 0.0f ? dd : 0.0f);
         }
         n->pa[u] = (float)(sy_rnd() >> 8) * (1.0f / 16777216.0f);
         n->ra[u] = sy_fexp2((xs + sy_frnd() * p->ana) * (1.0f / 1200.0f));

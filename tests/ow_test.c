@@ -238,13 +238,17 @@ int main(void)
         ow_sy_format(&trk[0], P_E6, b);
         ok &= op.pg == OP_EDIT && str_eq(b, "7");         /* (SUPERSAW PAD's stack) */
         ow_sy_format(&trk[0], P_E7, b);
-        ok &= str_eq(b, "100%");
+        ok &= str_eq(b, "40");                            /* DETUNE: its 20 cents, of 50 */
+        ow_sy_format(&trk[0], P_E1, b);
+        ok &= str_eq(b, "25");                            /* DRIVE: its x0.6, on 0 (x0.3) .. 100 (x4.8) */
         turn(EN_K1, -3); turn(EN_K2, -4); turn(EN_K3, 5); turn(EN_K4, 6);
-        ok &= trk[0].p[P_E6] == 4 && trk[0].p[P_E7] == -16 && trk[0].p[P_ED_FX] == 20 && trk[0].p[P_E1] == 18;
+        ok &= trk[0].p[P_E6] == 4 && trk[0].p[P_ED_FX] == 20;
         ow_sy_format(&trk[0], P_E6, b);
         ok &= str_eq(b, "4");
         ow_sy_format(&trk[0], P_E7, b);
-        ok &= str_eq(b, "75%");
+        ok &= str_eq(b, "32");                            /* (2 a click) */
+        ow_sy_format(&trk[0], P_E1, b);
+        ok &= str_eq(b, "37");
         press(B_ENV);
         ow_sy_format(&trk[0], P_E2, b);                   /* (CUTOFF turned 8 clicks down above: an octave) */
         ok &= str_eq(b, "750Hz");

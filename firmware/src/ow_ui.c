@@ -1409,6 +1409,32 @@ static void ow_pct(char *b, float v)
     fmt_int(b, (int32_t)(v + .5f));
     str_cpy(b + str_len(b), "%", 2);
 }
+/* DETUNE and DRIVE as amounts of 0..100 (the user, Nov 30: "% of the sound's own" read backwards): DETUNE 0 in tune ..
+ * 100 = 50 cents across the stack (the bank's sounds 0..44); DRIVE 0 = the ladder driven x0.3 (clean) .. 100 = x4.8
+ * (four octaves up: heavy), the bank's x0.6 .. x1.4 = 25 .. 55. Stored as offsets from the sound's own (0 = its own) */
+#define OW_DRV0 .3f
+static int32_t ow_sy_amount(const track_t *t, uint32_t id)
+{
+    const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+    float u;
+    if (id == P_E7)
+        u = (p->det + (float)t->p[id] * .5f) * 2.0f;
+    else
+        u = sy_flog2(p->drive * sy_fexp2((float)t->p[id] * (3.0f / 64.0f)) / OW_DRV0) * 25.0f;
+    return clamp((int32_t)(u + (u < 0.0f ? -.5f : .5f)), 0, 100);
+}
+static void ow_sy_amount_set(track_t *t, uint32_t id, int32_t u)
+{
+    const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+    float e;
+    u = clamp(u, 0, 100);
+    if (id == P_E7)
+        e = ((float)u * .5f - p->det) * 2.0f;
+    else
+        e = sy_flog2(OW_DRV0 * sy_fexp2((float)u * (1.0f / 25.0f)) / p->drive) * (64.0f / 3.0f);
+    t->p[id] = (int16_t)clamp((int32_t)(e + (e < 0.0f ? -.5f : .5f)), -64, 63);
+}
+
 static void ow_sy_format(const track_t *t, uint32_t id, char *b)
 {
     const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
@@ -1431,13 +1457,13 @@ static void ow_sy_format(const track_t *t, uint32_t id, char *b)
         ow_time(b, 5.0f / ((1.0f - p->relk) * 44100.0f) * sy_fexp2(v * (1.0f / 16.0f)));
     } else if (id == P_E6) {                               /* VOICES */
         fmt_int(b, t->p[id] > 0 ? t->p[id] : p->uni);
-    } else if (id == P_E7) {                               /* DETUNE, of the sound's own */
-        ow_pct(b, 100.0f + v * (100.0f / 64.0f));
-    } else if (id == P_ED_FX) {                            /* SUB: its level */
+    } else if (id == P_E7) {                               /* DETUNE: 0..100 = 0..50 cents across the stack */
+        fmt_int(b, ow_sy_amount(t, id));
+    } else if (id == P_ED_FX) {                            /* SUB: its level, 0..100 */
         x = p->sub + v * (1.0f / 64.0f);
-        ow_pct(b, (x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x) * 100.0f);
-    } else {                                               /* DRIVE, of the sound's own */
-        ow_pct(b, 100.0f * sy_fexp2(v * (3.0f / 64.0f)));
+        fmt_int(b, (int32_t)((x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x) * 100.0f + .5f));
+    } else {                                               /* DRIVE: 0 clean .. 100 heavy */
+        fmt_int(b, ow_sy_amount(t, id));
     }
 }
 
@@ -1473,8 +1499,13 @@ static void ow_pg_knob(uint32_t k, int32_t s)
         motion_capture(t, id, t->p[id]);
         return;
     }
-    if (ow_sy_param(t, id))                                /* (a click: CUTOFF 1/8 octave, times x1.14, DETUNE / SUB 6 %) */
-        s *= id == P_E7 || id == P_ED_FX ? 4 : id == P_E2 || id == P_E3 ? 2 : 3;
+    if (ow_sy_param(t, id) && (id == P_E7 || id == P_E1)) {   /* DETUNE, DRIVE: 0..100, 2 a click */
+        ow_sy_amount_set(t, id, ow_sy_amount(t, id) + 2 * s);
+        motion_capture(t, id, t->p[id]);
+        return;
+    }
+    if (ow_sy_param(t, id))                                /* (a click: CUTOFF 1/8 octave, times x1.14, SUB 6 %) */
+        s *= id == P_ED_FX ? 4 : id == P_E2 || id == P_E3 ? 2 : 3;
     d = track_desc(t, id);
     t->p[id] = (int16_t)param_turn(d, t->p[id], accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
     if (id == P_LSYNC && !t->p[id])                        /* (RATE: the tempo's note values; OFF is Felucca's LFO page) */
@@ -1589,7 +1620,15 @@ static void ow_pg_body(int32_t h)
                 continue;
             d = track_desc(t, id);
             cv_rect(x, y0 + 6, 36, gh - 10, T_GRID);
-            if (d->min < 0) {                              /* both ways (0 = the sound's own): from the middle */
+            if (ow_sy_param(t, id) && (id == P_E7 || id == P_E1 || id == P_ED_FX || id == P_E6)) {   /* SYNTH's EDIT:
+                                                                                                     * amounts, from 0 */
+                const sy_patch_t *sp = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+                float f = id == P_E6 ? (float)(t->p[id] > 0 ? t->p[id] : sp->uni) / 7.0f
+                        : id == P_ED_FX ? sp->sub + (float)t->p[id] * (1.0f / 64.0f) : (float)ow_sy_amount(t, id) / 100.0f;
+                f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+                bh = (int32_t)(f * (float)(gh - 10));
+                cv_rect(x, y0 + 6 + gh - 10 - bh, 36, bh, T_THEME);
+            } else if (d->min < 0) {                       /* both ways (0 = the sound's own): from the middle */
                 int32_t mid = y0 + 6 + (gh - 10) / 2, hh = t->p[id] * ((gh - 10) / 2) / (t->p[id] < 0 ? -d->min : d->max);
                 cv_rect(x, hh > 0 ? mid - hh : mid, 36, hh > 0 ? hh : -hh, T_THEME);
                 cv_rect(x - 3, mid, 42, 1, T_TEXT);

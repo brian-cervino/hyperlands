@@ -237,7 +237,7 @@ int main(int argc, char **argv)
                 sp[r] = hi - lo;
             }
             t->p[P_E7] = 0;
-            printf("  DETUNE   turned to 150 %%: the stack spans %.1f cents (its own %.1f)\n", sp[1], sp[0]);
+            printf("  DETUNE   16 cents up: the stack spans %.1f cents (its own %.1f)\n", sp[1], sp[0]);
             ck("  .. it widens the stack", sp[1] > sp[0] * 1.3);
         }
     }

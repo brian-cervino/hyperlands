@@ -604,6 +604,11 @@ static int32_t env_tick(track_t *t, voice_t *v)
         }
         break;
     case 4:                                             /* given up for another part: this block fades it */
+#if FM1SK_KILLFADE
+        v->env -= ((1 << 24) + FM1SK_KILLFADE - 1) / FM1SK_KILLFADE;         /* (FM-1 SK: over FM1SK_KILLFADE blocks, core.h) */
+        if (v->env > 0)
+            break;
+#endif
         v->env = 0;
         v->stage = 0;
         v->active = 0;
@@ -718,8 +723,14 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
                     v->env = v->env_out = 0;
                     continue;
                 }
+#if FM1SK_KILLFADE
+                if (v->stage != 4u) {                   /* (given up: env_tick's fade, FM1SK_KILLFADE) */
+#endif
                 v->env = 1 << 24;                       /* (the ADSR's release never ends it) */
                 env = 32767;
+#if FM1SK_KILLFADE
+                }
+#endif
             }
             if (e->amp)                                 /* the engine's own amplitude curve */
                 env = e->amp(t, v, env);

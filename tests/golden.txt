@@ -257,7 +257,7 @@ sends/ANALOG/delay 08fb756ab1cbe6a0
 sends/ANALOG/reverb 44fcd4e8164d7f76
 sends/ANALOG/all fac7627ce520190f
 sends/ANALOG/dist 4b9742cafaf5368e
-song/4track_mix 691188eeb3ae4818
+song/4track_mix aea1cdd27139ea5f
 bend/address/ANALOG_ACID ab552831edc86209
 bend/data/ANALOG_ACID 4de27356735618b2
 bend/clock/ANALOG_ACID b35f0475141d631d
@@ -272,4 +272,4 @@ bend/howl/ANALOG_ACID 32e78b3ca61a41ad
 bend/bitrot/ANALOG_ACID 35d5fceebf06d4bd
 bend/lockup/ANALOG_ACID f424817c93813242
 bend/bleed/ANALOG_ACID 79ca16dd315d4283
-bend/song_stut_rev_xtalk 675a3a0b400880da
+bend/song_stut_rev_xtalk 2ab35a85b25920e2

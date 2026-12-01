@@ -162,11 +162,11 @@ static void put_step(track_t *t, uint32_t i, uint32_t n, const uint8_t *notes, u
 }
 
 static uint32_t busy_now(void)                   /* sounding voices of the parts (none fading after a block) */
-{
-    uint32_t p, i, n = 0;
+{                                                /* (FM-1 SK: a given-up voice fades FM1SK_KILLFADE blocks, out of */
+    uint32_t p, i, n = 0;                        /* the budget as voices_busy counts it) */
     for (p = 0; p < NPART; p++)
         for (i = 0; i < NVOICE; i++)
-            n += trk[p].v[i].active;
+            n += trk[p].v[i].active && (!FM1SK_KILLFADE || trk[p].v[i].stage != 4u);
     return n;
 }
 

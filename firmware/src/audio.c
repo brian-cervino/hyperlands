@@ -76,15 +76,29 @@ static __attribute__((noinline)) uint32_t shed_check(uint32_t all)
     return (all - t5_nested_ticks) / FM1_TICKS_PER_US;
 }
 
+/* a voice's level for the guard's choice (the quietest tail): FM-1 SK: SYNTH and SYNTH 2 keep their own envelope, so
+ * their v->env is always full (voice.c): their level instead (sy_level) */
+static int32_t shed_level(const track_t *t, const voice_t *v)
+{
+#if !FELUCCA_SLICE
+    if (t->engine == 13u || t->engine == ENGI_GV)
+        return sy_level((track_t *)t, (voice_t *)v);
+#endif
+    return v->env;
+}
+
 static void shed_voice(void)
 {
     uint32_t p, i;
     voice_t *best = 0;
+    int32_t best_lv = 0;
     for (p = 0; p < NPART; p++)
         for (i = 0; i < NVOICE; i++) {
             voice_t *v = &trk[p].v[i];
-            if (v->active && !v->gate && v->stage != 4u && (!best || v->env < best->env))
+            if (v->active && !v->gate && v->stage != 4u && (!best || shed_level(&trk[p], v) < best_lv)) {
                 best = v;
+                best_lv = shed_level(&trk[p], v);
+            }
         }
     if (best) {
         voice_kill(best);

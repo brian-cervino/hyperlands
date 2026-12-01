@@ -18,6 +18,11 @@
                                   * limiter, and the limiter about 2:1 above its threshold instead of a hard clamp (fx.c):
                                   * a busy beat at MASTER full was limited 6-10 dB, squashed (tests/zz_loop.c) */
 #endif
+#ifndef FM1SK_KILLFADE
+#define FM1SK_KILLFADE 6         /* FM-1 SK (Dec 1): a voice given up (another part's budget, the overload guard, audio.c)
+                                  * fades over this many blocks (6: 4.4 ms) instead of one (0.7 ms: it clicked, the user
+                                  * heard it on fast strums and 1/32 runs); 0: Felucca's one block */
+#endif
 #ifndef FM1SK_UI
 #define FM1SK_UI 0               /* FM-1 SK: our pages (ow_ui.c; Phase 6: the SEQ page first). The firmware builds with 1
                                   * (tools/build.py); the host tests of Felucca's UI keep 0, tests/ow_test.c has 1 */

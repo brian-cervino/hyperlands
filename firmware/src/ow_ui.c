@@ -56,7 +56,7 @@ static struct {
     uint32_t fx_t0;                      /* hold FX: pressed at (| 1), 0 up */
     uint8_t fx_combo, fx_view, fx_sel;   /* .. its view, the effect KNOB 1 picked (chorus delay reverb drive) */
     /* the CPU readout: the peak of each half second */
-    uint32_t cpu_t, cpu_pk, cpu_show;
+    uint32_t cpu_t, cpu_pk, cpu_show, cut_n, cut_t;   /* (cpu_show + 1000: a voice cut by the guard lately) */
     uint32_t sig_body, sig_bar, sig_cpu; /* what was drawn last */
 } ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100};
 
@@ -91,6 +91,7 @@ static struct {
 static int ow_seq_on(void) { return ow.on && !ui.menu && !ui.confirm && !name_on(); }
 static uint32_t ow_cpu(void);
 static void ow_cpu_text(int32_t y, uint16_t bg);
+static void ow_cpu_fmt(char *b);
 
 static uint32_t ow_len(void) { return (uint32_t)clamp(TSEL->p[P_SLEN], 1, NSTEP); }
 static uint32_t ow_nbars(void) { return (ow_len() + 15u) / 16u; }
@@ -1090,10 +1091,8 @@ static void ow_seq_draw(void)
         cv_oy = 0;
         {   /* (right-aligned at 236 of the screen: 66 of the strip) */
             char b[12];
-            str_cpy(b, "CPU ", sizeof b);
-            fmt_int(b + 4, (int32_t)ow.cpu_show);
-            str_cpy(b + str_len(b), "%", 2);
-            cv_text_r(66, 1, &AF_S, b, ow.cpu_show >= 85u ? T_REC : T_MID, T_BG);
+            ow_cpu_fmt(b);
+            cv_text_r(66, 1, &AF_S, b, ow.cpu_show % 1000u >= 85u || ow.cpu_show >= 1000u ? T_REC : T_MID, T_BG);
         }
         cv_blit(170, OW_TOP);
     }
@@ -1329,23 +1328,35 @@ static void ow_mute_draw(void)
 static uint32_t ow_cpu(void)
 {
     uint32_t c = song.cpu_q8 * 100u / 256u;
+#ifdef CPU_AVG                                              /* (audio.c: the device build; the host tests have none) */
+    if (shed_count != ow.cut_n) {                           /* the overload guard cut a voice (audio.c): CUT for 3 s */
+        ow.cut_n = shed_count;
+        ow.cut_t = fm1_ms | 1u;
+    }
+#endif
+    if (ow.cut_t && fm1_ms - ow.cut_t >= 3000u)
+        ow.cut_t = 0;
     if (c > ow.cpu_pk)
         ow.cpu_pk = c;
     if (fm1_ms - ow.cpu_t >= 500u) {
-        ow.cpu_show = ow.cpu_pk;
+        ow.cpu_show = ow.cpu_pk + (ow.cut_t ? 1000u : 0u);
         ow.cpu_pk = c;
         ow.cpu_t = fm1_ms;
     }
     return ow.cpu_show;
 }
+/* "CPU 72%"; "CUT 72%" in red for 3 s after the overload guard cut a voice */
+static void ow_cpu_fmt(char *b)
+{
+    str_cpy(b, ow.cpu_show >= 1000u ? "CUT " : "CPU ", 12);
+    fmt_int(b + 4, (int32_t)(ow.cpu_show % 1000u));
+    str_cpy(b + str_len(b), "%", 2);
+}
 static void ow_cpu_text(int32_t y, uint16_t bg)
 {
     char b[12];
-    uint32_t c = ow.cpu_show;
-    str_cpy(b, "CPU ", sizeof b);
-    fmt_int(b + 4, (int32_t)c);
-    str_cpy(b + str_len(b), "%", 2);
-    cv_text_r(236, y, &AF_S, b, c >= 85u ? T_REC : T_MID, bg);
+    ow_cpu_fmt(b);
+    cv_text_r(236, y, &AF_S, b, ow.cpu_show % 1000u >= 85u || ow.cpu_show >= 1000u ? T_REC : T_MID, bg);
 }
 
 /* ------------------------------------------------------- the track pages --- */

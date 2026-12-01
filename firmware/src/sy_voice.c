@@ -578,6 +578,18 @@ static __attribute__((noinline)) void sy_render_any(track_t *t, voice_t *v, int3
     SK_FAR(sy_render)(t, v, out, nn, m);
 }
 
+/* a note's level now, Q24 (audio.c's overload guard picks the quietest tail) */
+static int32_t sy_level(track_t *t, voice_t *v)
+{
+    sy_note_t *n = sy_note_of(t, v);
+    float a;
+    if (!n)
+        return 0;
+    a = n->kind ? ((gv_note_t *)(void *)n)->ae : n->ae;
+    a = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+    return (int32_t)(a * 16777216.0f);
+}
+
 static int sy_done(track_t *t, voice_t *v)
 {
     sy_note_t *n = sy_note_of(t, v);

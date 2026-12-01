@@ -265,9 +265,12 @@ static void drum_note_on(track_t *t, voice_t *v)
 static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 {
     const drum_lane_t *L = drum_lane_of(t, v);
-    (void)adsr;
     if (!v->active)                                      /* (taken for another part: env_tick ended it) */
         return 0;
+#if FM1SK_KILLFADE
+    if (v->stage == 4u)                                  /* (FM-1 SK: given up: env_tick's fade, core.h) */
+        return adsr;
+#endif
     if (!L || (!L->v.live && !L->v.trig)) {
         v->active = v->gate = 0;
         v->stage = 0;

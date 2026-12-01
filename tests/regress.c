@@ -501,8 +501,8 @@ static int chk_budget(char *msg, uint32_t n)
         blk();
         for (p = 0; p < NPART; p++)
             for (i = 0; i < NVOICE; i++) {
-                a += trk[p].v[i].active;
-                va += p == 2u && trk[p].v[i].active;
+                a += trk[p].v[i].active && (!FM1SK_KILLFADE || trk[p].v[i].stage != 4u);   /* (FM-1 SK: */
+                va += p == 2u && trk[p].v[i].active && (!FM1SK_KILLFADE || trk[p].v[i].stage != 4u);   /* fading out */
                 fading += trk[p].v[i].active && trk[p].v[i].stage == 4u;
             }
         worst = a > worst ? a : worst;
@@ -517,7 +517,7 @@ static int chk_budget(char *msg, uint32_t n)
     snprintf(msg, n, "4 POLY parts, random notes: at most %u voices active (budget %u), VOICE part at most %u (cap 4), "
              "%u voices taken, %u still fading after their block, all free %.2f s after the note-offs",
              worst, NVOICE, vworst, voice_kills - kills0, fading, R.free_s);
-    return worst <= NVOICE && vworst <= 4u && !fading && R.free_s >= 0 && voice_kills > kills0;
+    return worst <= NVOICE && vworst <= 4u && (FM1SK_KILLFADE || !fading) && R.free_s >= 0 && voice_kills > kills0;
 }
 
 /* MIDI packets in one audio block can reuse a voice before its stolen tail fades. */

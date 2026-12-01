@@ -58,23 +58,28 @@ static struct {
     uint32_t glo_t0;                     /* GLO: pressed at (| 1), 0 up */
     uint8_t glo, glo_pg, glo_combo;      /* GLO's page open, which (0..OW_GLO_N - 1); held: SELECT was the tempo */
     int8_t oct_free;                     /* the octave while no OCT is down (PRESETS with OCT held: no octave change) */
+    uint32_t ed_t0;                      /* EDIT: pressed at (| 1; | 2: held, a deep page opened), 0 up */
+    uint8_t deep;                        /* the deep page last used: 0 AMP, 1 FILTER ENV */
     /* the CPU readout: the peak of each half second */
     uint32_t cpu_t, cpu_pk, cpu_show, cut_n, cut_t;   /* (cpu_show + 1000: a voice cut by the guard lately; + 2000: */
     uint32_t late_n, late_t;             /* the audio late (a half rendered past its deadline: a click) */
     uint32_t sig_body, sig_bar, sig_cpu; /* what was drawn last */
 } ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100};
 
-enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_N };
+enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AMP, OP_FENV, OP_N };   /* (AMP, FENV: hold
+                                         * EDIT on SYNTH / SYNTH 2: offsets of the sound's own, core.h DP_*) */
 #define OP_DEST 0xFEu                    /* LFO: virtual knobs (one destination, one depth) */
 #define OP_DEPTH 0xFDu
 #define OP_CMIX 0xFCu                    /* HOME, FX SETUP: the circuit's MIX (127 - P_SLRATE, its dry share) */
-static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD"};
+static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV"};
 static const uint8_t OP_ID[OP_N][4] = {
     [OP_HOME] = {P_LEVEL, P_PAN, OP_CMIX, P_SPRD},
     [OP_FX] = {P_CHOR, P_DLY, P_REV, P_DIST},
     [OP_LFO] = {P_LWAVE, P_LSYNC, OP_DEST, OP_DEPTH},
     [OP_ARP] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE},
     [OP_CHORD] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC},
+    [OP_AMP] = {DP_ADEC, DP_ASUS, P_GLIDE, DP_SLOPE},
+    [OP_FENV] = {DP_FAMT, DP_FATK, DP_FDEC, DP_FSUS},
 };
 static const char *const OP_LBL[OP_N][4] = {
     [OP_HOME] = {"VOLUME", "PAN", "CIRCUIT", "WIDTH"},
@@ -82,6 +87,8 @@ static const char *const OP_LBL[OP_N][4] = {
     [OP_LFO] = {"SHAPE", "RATE", "DEST", "DEPTH"},
     [OP_ARP] = {"MODE", "RATE", "OCTAVES", "GATE"},
     [OP_CHORD] = {"KEY", "SCALE", "STYLE", "VOICING"},
+    [OP_AMP] = {"DECAY", "SUSTAIN", "GLIDE", "SLOPE"},
+    [OP_FENV] = {"AMOUNT", "ATTACK", "DECAY", "SUSTAIN"},
 };
 static const uint8_t OP_LD[3] = {P_LD_PIT, P_LD_FLT, P_LD_AMP};
 static const char *const OP_LD_NAME[3] = {"PITCH", "FILTER", "VOLUME"};
@@ -1493,7 +1500,8 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
 static int ow_sy_param(const track_t *t, uint32_t id)
 {
     return (ENGINES[t->eng_req % NENGINES] == &ENG_SYNTH || ENGINES[t->eng_req % NENGINES] == &ENG_GV) &&
-           (id == P_E1 || (id >= P_E2 && id <= P_E7) || id == P_ED_FX);
+           (id == P_E1 || (id >= P_E2 && id <= P_E7) || id == P_ED_FX || id == DP_ADEC || id == DP_ASUS || id == DP_SLOPE ||
+            id == DP_FAMT || id == DP_FATK || id == DP_FDEC || id == DP_FSUS);
 }
 static void ow_time(char *b, float sec)
 {
@@ -1515,13 +1523,13 @@ static void ow_pct(char *b, float v)
  * (four octaves up: heavy), the bank's x0.6 .. x1.4 = 25 .. 55. Stored as offsets from the sound's own (0 = its own) */
 #define OW_DRV0 .3f
 /* the sound's own values (the analog voice's or the general voice's, gv_voice.c): ENV and EDIT show them, offset */
-typedef struct { int gv; float cut, k, A, R, uni, det, sub, drive; } ow_own_t;
+typedef struct { int gv; float cut, k, A, R, uni, det, sub, drive, D, S, fA, fD, fS, fenv, f24; } ow_own_t;
 static void ow_own(const track_t *t, ow_own_t *o)
 {
     uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
     if (s < SY_NSOUND) {
         sy_patch_t pp, *p = &pp;
-        sy_patch_get(s, p);
+        sy_patch_get(s, p, 0);
         o->gv = 0;
         o->cut = p->cut;
         o->k = p->k;
@@ -1531,6 +1539,13 @@ static void ow_own(const track_t *t, ow_own_t *o)
         o->det = p->det;
         o->sub = p->sub;
         o->drive = p->drive;
+        o->D = gv_h(SY_HP[s].h[SH_D]);                     /* (AMP, FILTER ENV: the stored times and levels) */
+        o->S = gv_h(SY_HP[s].h[SH_SUS]);
+        o->fA = gv_h(SY_HP[s].h[SH_FA]);
+        o->fD = gv_h(SY_HP[s].h[SH_FD]);
+        o->fS = gv_h(SY_HP[s].h[SH_FSUS]);
+        o->fenv = gv_h(SY_HP[s].h[SH_FENV]);
+        o->f24 = 1.0f;                                     /* (the ladder: always 24 dB) */
     } else {
         const gv_patch_t *g = &GV_PATCH[s - SY_NSOUND];
         o->gv = 1;
@@ -1542,6 +1557,13 @@ static void ow_own(const track_t *t, ow_own_t *o)
         o->det = gv_h(g->us);
         o->sub = gv_h(g->sub);
         o->drive = gv_h(g->dist);
+        o->D = gv_h(g->D);
+        o->S = gv_h(g->S);
+        o->fA = gv_h(g->fA);
+        o->fD = gv_h(g->fD);
+        o->fS = gv_h(g->fS);
+        o->fenv = gv_h(g->fenv);
+        o->f24 = (float)g->f24;
     }
 }
 /* DETUNE: 0..100 = 0..50 cents across the stack; DRIVE: the analog voice's ladder x0.3 (0) .. x4.8 (100), the general
@@ -1579,6 +1601,30 @@ static void ow_sy_format(const track_t *t, uint32_t id, char *b)
     ow_own_t o;
     float v = (float)t->p[id], x;
     ow_own(t, &o);
+    if (id == DP_ADEC || id == DP_FATK || id == DP_FDEC) {   /* AMP / FILTER ENV: a time, from the sound's own */
+        ow_time(b, (id == DP_ADEC ? o.D : id == DP_FATK ? o.fA : o.fD) * sy_fexp2(v * (1.0f / 16.0f)));
+        return;
+    }
+    if (id == DP_ASUS || id == DP_FSUS) {                  /* .. a level */
+        x = (id == DP_ASUS ? o.S : o.fS) + v * (1.0f / 64.0f);
+        ow_pct(b, (x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x) * 100.0f);
+        return;
+    }
+    if (id == DP_SLOPE) {                                  /* .. the filter's slope (the analog voice: always 24) */
+        str_cpy(b, (!o.gv || (v ? v == 2.0f : o.f24 != 0.0f)) ? "24dB" : "12dB", 6);
+        return;
+    }
+    if (id == DP_FAMT) {                                   /* .. the envelope's sweep, Hz */
+        x = o.fenv * sy_fexp2(v * (1.0f / 16.0f));
+        if (x < 999.5f) {
+            fmt_int(b, (int32_t)(x + .5f));
+            str_cpy(b + str_len(b), "Hz", 3);
+        } else {
+            fmt_fix(b, (int32_t)(x / 100.0f + .5f), 1);
+            str_cpy(b + str_len(b), "kHz", 4);
+        }
+        return;
+    }
     if (id == P_E2) {                                      /* CUTOFF */
         x = o.cut * sy_fexp2(v * (1.0f / 16.0f));
         if (x < 999.5f) {
@@ -1653,8 +1699,15 @@ static void ow_pg_knob(uint32_t k, int32_t s)
         motion_capture(t, id, t->p[id]);
         return;
     }
+    if (ow_sy_param(t, id) && id == DP_SLOPE) {            /* SLOPE: its own, 12 dB, 24 dB (the analog voice: 24) */
+        ow_own_t o;
+        ow_own(t, &o);
+        t->p[id] = (int16_t)(o.gv ? clamp(t->p[id] + (s > 0 ? 1 : -1), 0, 2) : 0);
+        motion_capture(t, id, t->p[id]);
+        return;
+    }
     if (ow_sy_param(t, id))                                /* (a click: CUTOFF 1/8 octave, times x1.14, SUB 6 %) */
-        s *= id == P_ED_FX ? 4 : id == P_E2 || id == P_E3 ? 2 : 3;
+        s *= id == P_ED_FX || id == DP_ASUS || id == DP_FSUS ? 4 : id == P_E2 || id == P_E3 ? 2 : 3;
     d = track_desc(t, id);
     t->p[id] = (int16_t)param_turn(d, t->p[id], accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
     if (id == P_LSYNC && !t->p[id])                        /* (RATE: the tempo's note values; OFF is Felucca's LFO page) */
@@ -1860,7 +1913,7 @@ static void ow_pg_draw(void)
 
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
 {
-    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP};
+    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT};
     return B[op.pg % OP_N];
 }
 
@@ -2085,6 +2138,28 @@ static void ow_glo_btn(uint32_t pressed)
     int32_t s;
     if (!(fm1_in.buttons & (1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP])))
         ow.oct_free = song.octave;                         /* (ow_presets_turn) */
+    {   /* EDIT held 0.5 s (SYNTH / SYNTH 2): its deep page (AMP or FILTER ENV, the one last used); held + SELECT: the
+         * other; the release is no tap (EDIT tapped: the quick EDIT page) */
+        uint32_t eb = 1u << panel.btn[B_EDIT], edown = (fm1_in.buttons & eb) != 0u;
+        const engine_t *en = ENGINES[TSEL->eng_req % NENGINES];
+        if (edown && !ow.ed_t0)
+            ow.ed_t0 = fm1_ms | 1u;
+        if (edown && !(ow.ed_t0 & 2u) && fm1_ms - (ow.ed_t0 & ~3u) >= 500u && !ui.menu && !ui.confirm &&
+            (en == &ENG_SYNTH || en == &ENG_GV)) {
+            ow.ed_t0 |= 2u;
+            ow.glo = 0;
+            ow_close();
+            ow_pg_open(ow.deep ? OP_FENV : OP_AMP);
+        }
+        if (edown && (ow.ed_t0 & 2u) && (s = panel_enc(EN_SELECT)) != 0) {
+            ow.deep = s > 0;
+            ow_pg_open(ow.deep ? OP_FENV : OP_AMP);
+        }
+        if (ow.ed_t0 & 2u)
+            ui.pg_down &= (uint16_t)~eb;                   /* (a hold: no tap on release) */
+        if (!edown)
+            ow.ed_t0 = 0;
+    }
     if (ui.menu || ui.confirm || name_on()) {
         ow.glo_t0 = 0;
         return;

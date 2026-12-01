@@ -348,11 +348,11 @@ static void gv_note_start(track_t *t, voice_t *v, uint32_t s, int keep)
     /* impulses: the first after a gap */
     n->igap = GH(imprate) > 0.0f ? (sy_frnd() * .5f + .5f) * 44100.0f / GH(imprate) : 0.0f;
     /* the cutoff: a random offset (+-.06 octave x ana / 3), its envelope */
-    fe = GH(fenv) * n->vb;
+    fe = GH(fenv) * n->vb * sy_dtime(t, DP_FAMT);          /* (FILTER ENV's AMOUNT, SUSTAIN: hold EDIT) */
     n->cut0 = GH(cut) * sy_fexp2(sy_frnd() * .06f * (ana * (1.0f / 3.0f)));
     n->cut0 = n->cut0 < 18000.0f ? n->cut0 : 18000.0f;
     n->top = n->cut0 + fe < 18000.0f ? n->cut0 + fe : 18000.0f;
-    n->tv = n->cut0 + fe * GH(fS);
+    n->tv = n->cut0 + fe * sy_dlvl(t, DP_FSUS, GH(fS));
     n->fcs = keep ? n->fc : n->cut0;                       /* (kept: the cutoff's attack from where it is) */
     n->fc = n->fcs;
     /* the glide from the track's last note and a falling start (cents, back to 0 with tau glide / 3, pdrop[1] / 3) */
@@ -418,7 +418,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
     uint32_t i, j, k, nfm = n->nfm < GV_FM ? n->nfm : GV_FM, npart = p->npart < GV_PART ? p->npart : GV_PART;
     uint32_t nres = p->nreso < GV_RESO ? p->nreso : GV_RESO;
     float cofs, res, atk, dk, relk, dist_k, grow_k = 1.0f + GH(growl) * 24.0f, crq, sub, qdb2, fca, fdk;
-    float amp = GH(amp) * n->vg, S = GH(S), dist = GH(dist), growl = GH(growl), body = GH(body), nlvl = GH(nlvl);
+    float amp = GH(amp) * n->vg, S = sy_dlvl(t, DP_ASUS, GH(S)), dist = GH(dist), growl = GH(growl), body = GH(body), nlvl = GH(nlvl);
     float pdk[GV_PART], plv[GV_PART], pin = 1.0f / (.002f * 44100.0f), fdep[GV_FM], fdk2[GV_FM], ring = GH(ringmix);
     float bloom = GH(bloomlvl), bstep = GH(bloomsec) > 0.0f ? 1.0f / (GH(bloomsec) * 44100.0f) : 1.0f;
     float binc = n->f0 * sy_fexp2(GH(bloomsemi) * (1.0f / 12.0f)) * (1.0f / 44100.0f);
@@ -441,7 +441,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
     qdb2 = res < 1.2f ? res : 1.2f;
     atk = GH(A) * (!t->p[P_E4] ? 1.0f : sy_fexp2((float)t->p[P_E4] * (1.0f / 16.0f)));
     atk = atk > .0005f ? 1.0f / (atk * 44100.0f) : 1.0f;
-    dk = GH(D) * (1.0f / 3.0f);
+    dk = GH(D) * sy_dtime(t, DP_ADEC) * (1.0f / 3.0f);   /* (AMP's DECAY, FILTER ENV's ATTACK DECAY: hold EDIT) */
     dk = gv_omexp(1.0f / ((dk > .01f ? dk : .01f) * 44100.0f));
     relk = GH(R) * .25f;
     relk = (relk > .005f ? relk : .005f) * (!t->p[P_E5] ? 1.0f : sy_fexp2((float)t->p[P_E5] * (1.0f / 16.0f)));
@@ -452,8 +452,9 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
     dist = dist < 0.0f ? 0.0f : dist > 1.0f ? 1.0f : dist;
     dist_k = 1.0f + dist * 24.0f;
     crq = GH(crush) != 0.0f ? sy_fexp2(GH(crush) - 1.0f) : 0.0f;
-    fca = GH(fA) > .0005f ? (float)SY_CT / (GH(fA) * 44100.0f) : 1.0f;
-    fdk = GH(fD) * (1.0f / 3.0f);
+    fca = GH(fA) * sy_dtime(t, DP_FATK);
+    fca = fca > .0005f ? (float)SY_CT / (fca * 44100.0f) : 1.0f;
+    fdk = GH(fD) * sy_dtime(t, DP_FDEC) * (1.0f / 3.0f);
     fdk = gv_omexp((float)SY_CT / ((fdk > .01f ? fdk : .01f) * 44100.0f));
     for (k = 0; k < nfm; k++) {                            /* FM: the depth's fall to 8 % (tau dec / 3), a tick */
         float md = gv_h(x[6u * k + 3u]) * (1.0f / 3.0f);
@@ -574,7 +575,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
         fc = fc < 10.0f ? 10.0f : fc > 20000.0f ? 20000.0f : fc;
         if (!nfm) {
             gv_lp(n->b[0], fc, res);
-            if (p->f24)
+            if (t->p[DP_SLOPE] ? t->p[DP_SLOPE] == 2 : p->f24)   /* (AMP's SLOPE: 1 12 dB, 2 24 dB) */
                 gv_lp(n->b[1], fc, qdb2);
         }
         /* the tremolo / the gate (1 - d / 2 + d / 2 x its LFO; a square smoothed at ~60 Hz) */
@@ -737,7 +738,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
                     xs = (float)(int32_t)(q2 + (q2 >= 0.0f ? .5f : -.5f)) / crq;
                 }
                 y = gv_bq(n->b[0], n->z[0], xs);
-                if (p->f24)
+                if (t->p[DP_SLOPE] ? t->p[DP_SLOPE] == 2 : p->f24)   /* (AMP's SLOPE: 1 12 dB, 2 24 dB) */
                     y = gv_bq(n->b[1], n->z[1], y);
                 if (growl != 0.0f)
                     y = gv_shape(y, grow_k) * (1.0f / (1.0f + growl * .7f));

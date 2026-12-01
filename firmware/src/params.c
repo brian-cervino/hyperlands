@@ -265,6 +265,12 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
  * only; range and default are the same): what the editor protocol, user presets and projects use */
 static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
 {
+#if !FELUCCA_SLICE && !FELUCCA_FM4
+    static const param_desc_t DP_DESC = PD("DP", F_BIPCT, -64, 63, 0);   /* FM-1 SK: AMP / FILTER ENV (core.h DP_*) */
+    if ((e == 13u || e == ENGI_GV) && (id == DP_ADEC || id == DP_ASUS || id == DP_SLOPE || id == DP_FATK ||
+                                      id == DP_FDEC || id == DP_FSUS))
+        return &DP_DESC;
+#endif
     return id >= P_E0 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
 }
 

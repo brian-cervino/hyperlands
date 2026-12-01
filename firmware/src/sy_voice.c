@@ -212,29 +212,38 @@ static inline __attribute__((always_inline)) float sy_wave(int w, float p, float
     return sy_fsin(p);
 }
 
+/* AMP / FILTER ENV (hold EDIT, core.h DP_*): a time x2^(v / 16), a level + v / 64 (0..1) */
+static float sy_dtime(const track_t *t, uint32_t id) { return t ? sy_fexp2((float)t->p[id] * (1.0f / 16.0f)) : 1.0f; }
+static float sy_dlvl(const track_t *t, uint32_t id, float v)
+{
+    v += t ? (float)t->p[id] * (1.0f / 64.0f) : 0.0f;
+    return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
+}
 #include "gv_voice.c"                    /* the general voice (SYNTH 2, engine 14) */
 
 /* SYNTH's sound s as floats (SY_HP: half floats; the per-sample coefficients from their times, as
  * tools/gen_sy_tables.py patch() computed them) */
-static void sy_patch_get(uint32_t s, sy_patch_t *p)
+static void sy_patch_get(uint32_t s, sy_patch_t *p, const track_t *t)   /* (t: AMP / FILTER ENV's offsets, 0 none) */
 {
     const sy_hpatch_t *hp = &SY_HP[s % SY_NSOUND];
     const uint16_t *h = hp->h;
-    float A = gv_h(h[SH_A]), D = gv_h(h[SH_D]), fA = gv_h(h[SH_FA]), fD = gv_h(h[SH_FD]), R = gv_h(h[SH_R]);
+    float A = gv_h(h[SH_A]), D = gv_h(h[SH_D]) * sy_dtime(t, DP_ADEC), fA = gv_h(h[SH_FA]) * sy_dtime(t, DP_FATK);
+    float fD = gv_h(h[SH_FD]) * sy_dtime(t, DP_FDEC), R = gv_h(h[SH_R]);
     float st = gv_h(h[SH_SCOOPT]);
     const float SR = 44100.0f;
     p->uni = hp->uni; p->aw = hp->aw; p->bw = hp->bw; p->sync = hp->sync;
     p->ana = gv_h(h[SH_ANA]); p->apw = gv_h(h[SH_APW]); p->alvl = gv_h(h[SH_ALVL]);
     p->bpw = gv_h(h[SH_BPW]); p->blvl = gv_h(h[SH_BLVL]); p->bct = gv_h(h[SH_BCT]);
     p->pmenv = gv_h(h[SH_PMENV]); p->pmb = gv_h(h[SH_PMB]); p->sub = gv_h(h[SH_SUB]); p->nz = gv_h(h[SH_NZ]);
-    p->pwmhz = gv_h(h[SH_PWMHZ]); p->pwmd = gv_h(h[SH_PWMD]); p->cut = gv_h(h[SH_CUT]); p->fenv = gv_h(h[SH_FENV]);
+    p->pwmhz = gv_h(h[SH_PWMHZ]); p->pwmd = gv_h(h[SH_PWMD]); p->cut = gv_h(h[SH_CUT]);
+    p->fenv = gv_h(h[SH_FENV]) * sy_dtime(t, DP_FAMT);
     p->key = gv_h(h[SH_KEY]); p->k = gv_h(h[SH_K]); p->drive = gv_h(h[SH_DRIVE]); p->sc = .5f / p->drive;
     p->atk = 1.0f / (A * SR > 1.0f ? A * SR : 1.0f);
     p->dk = gv_omexp(4.0f / ((D > .002f ? D : .002f) * SR));
-    p->sus = gv_h(h[SH_SUS]);
+    p->sus = sy_dlvl(t, DP_ASUS, gv_h(h[SH_SUS]));
     p->fatk = 1.0f / (fA * SR > 1.0f ? fA * SR : 1.0f);
     p->fdk = gv_omexp(4.0f / ((fD > .002f ? fD : .002f) * SR));
-    p->fsus = gv_h(h[SH_FSUS]);
+    p->fsus = sy_dlvl(t, DP_FSUS, gv_h(h[SH_FSUS]));
     p->relk = gv_expn(5.0f / ((R > .005f ? R : .005f) * SR));
     p->vibhz = gv_h(h[SH_VIBHZ]); p->vibct = gv_h(h[SH_VIBCT]); p->vibdel = gv_h(h[SH_VIBDEL]) * SR;
     p->wob = gv_h(h[SH_WOB]); p->scoop = gv_h(h[SH_SCOOP]); p->scoopk = st > 0.0f ? gv_expn(3.0f / (st * SR)) : 0.0f;
@@ -346,7 +355,7 @@ static void sy_note_start(track_t *t, voice_t *v, sy_note_t *n, uint32_t s)
     uint32_t u, k;
     float fe;
     memset(n, 0, sizeof *n);
-    sy_patch_get(s, &n->P);
+    sy_patch_get(s, &n->P, t);
     p = &n->P;
     n->snd = (uint8_t)s;
     n->os = sy_os2 ? 2u : 1u;

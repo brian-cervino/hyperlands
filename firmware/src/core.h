@@ -16,7 +16,17 @@
 #define FM1SK_SONG 0             /* FM-1 SK: songs of 1..32 bars (ow_song.c), a track TSTEP steps; the song chain off (its
                                   * RAM pays for them). The firmware and ow_test build with 1, Felucca's tests with 0 */
 #endif
-#define TSTEP (FM1SK_SONG ? 512 : NSTEP)   /* a track's steps (FM-1 SK: 32 bars of 16) */
+#define TSTEP (FM1SK_SONG ? 512 : NSTEP)
+/* FM-1 SK: hold EDIT's AMP and FILTER ENV (ow_ui.c) on SYNTH / SYNTH 2, offsets from the sound's own (0): times x1/16 ..
+ * x16 (v / 16 octaves), levels +-1 (v / 64), SLOPE 0 own / 1 12 dB / 2 24 dB. They live in the retired DIGITAL's
+ * operator values (FELUCCA_FM4=0: no engine reads them; params.c param_desc_of: -64..63 on SYNTH) and ENV FLT */
+#define DP_ADEC P_FM1_DEC                /* (slots whose default is 0; param_desc_of: -64..63 on SYNTH / SYNTH 2) */
+#define DP_ASUS P_FM1_REL
+#define DP_SLOPE P_FM3_ATK
+#define DP_FAMT P_ED_FLT
+#define DP_FATK P_FM2_ATK
+#define DP_FDEC P_FM2_DEC
+#define DP_FSUS P_FM2_REL   /* a track's steps (FM-1 SK: 32 bars of 16) */
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FM1SK_MIX
 #define FM1SK_MIX 1              /* FM-1 SK (Nov 30, the user's choice "both, half each"): the mix 3 dB down before the

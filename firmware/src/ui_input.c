@@ -1861,7 +1861,9 @@ static void ui_input(void)
         case B_FX:                                      /* the layers' buttons: ui_layer.c */
         case B_GLO:
         case B_SCL:
+#if !FM1SK_UI                                           /* (FM-1 SK: no EDIT layer: EDIT tapped is a page button, below) */
         case B_EDIT:
+#endif
         case B_HOME:
             break;
         case B_OCTDN:
@@ -1920,6 +1922,13 @@ static void ui_input(void)
      * pass runs, so one landing after the layer's read went to the page as well: KNOB 1..4 edited the layer's control
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
     kq |= lay;
+#if FM1SK_UI
+    if (ow_glo_on()) {                                  /* FM-1 SK: GLO open: SELECT and KNOB 1..4 are its alone (a detent
+                                                         * counted after ow_glo_btn read them changed the track underneath) */
+        kq = 1;
+        (void)panel_enc(EN_SELECT);
+    }
+#endif
     if (!lay && (s = panel_enc(EN_PRESET)) != 0)
 #if FM1SK_UI && !FELUCCA_SLICE
         ow_presets_turn(s);                             /* FM-1 SK: KITS, the 14 categories, USER (ow_ui.c) */
@@ -1933,7 +1942,11 @@ static void ui_input(void)
 #else
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
 #endif
+#if FM1SK_UI
+    if ((s = glo ? sel : ow_glo_on() ? 0 : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo (GLO open: its) */
+#else
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
+#endif
         if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
             sel_play(sel_mode(), s);
         } else if (!glo && sel_mode() == SEL_PAGE) {   /* MENU > SELECT PAGE (1.5.5, #188): the pages, a detent

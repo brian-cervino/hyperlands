@@ -167,6 +167,21 @@ int main(void)
         ok &= song.octave == oct && TSEL->eng_req == OW_LIST[0][1];
         bad += check("PRESETS: KITS first, a sound a detent; OCT held: a category a detent, the octave as it was", ok);
     }
+    {   /* hold EDIT on SYNTH: AMP; + SELECT: FILTER ENV; KNOB 1 there: the sweep's offset; tap EDIT: the quick page */
+        set_engine_of(TSEL, 13u); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
+        btn_down(B_EDIT); frames(600);
+        ok = op.pg == OP_AMP;
+        turn(EN_SELECT, 1);
+        ok &= op.pg == OP_FENV;
+        btn_up(B_EDIT); frames(32);
+        ok &= op.pg == OP_FENV;
+        turn(EN_K1, 2);
+        ok &= TSEL->p[DP_FAMT] > 0;
+        press(B_EDIT);
+        ok &= op.pg == OP_EDIT;
+        TSEL->p[DP_FAMT] = 0;
+        bad += check("hold EDIT (SYNTH): AMP, + SELECT FILTER ENV (held: no tap); its knobs; EDIT tapped: the quick page", ok);
+    }
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
     ui_power_on();

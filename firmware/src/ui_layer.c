@@ -75,6 +75,7 @@ static const page_t LY_SEQ = {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P
  * open (layer_arm), so their code goes from the build */
 #define LY_SEQ_ON (!FM1SK_UI)
 #define LY_GLO_ON (!FM1SK_UI)
+#define LY_EDIT_ON (!FM1SK_UI)                  /* (EDIT held: our AMP / FILTER ENV, ow_ui.c; PRESETS picks sounds) */
 static const page_t *ly_page(uint32_t l) { return l == LAYER_SCL ? &LY_SCL : (LY_SEQ_ON && l == LAYER_SEQ) ? &LY_SEQ : 0; }
 #define LY_OPEN 2u                     /* ui.ly_t0: the map opened (no tap any more) */
 #define LY_COMBO 4u                    /* .. by a combo */
@@ -178,6 +179,7 @@ static void layer_arm(uint32_t pressed, uint32_t now)
             && l != LAYER_SEQ                           /* (SEQ held: our song view, from any page; ow_ui.c) */
             && l != LAYER_FX                            /* (FX held: our FX setup, ow_ui.c) */
             && l != LAYER_GLO                           /* (GLO: our settings pages, held MIDI LEARN, ow_ui.c) */
+            && l != LAYER_EDIT                          /* (EDIT held: our deep pages, ow_ui.c) */
 #endif
             ) {
             ui.ly = (uint8_t)l;
@@ -685,7 +687,7 @@ static void layer_key(uint32_t l, uint32_t k)
         }
     } else if (l == LAYER_SCL) {
         TSEL->p[P_ROOT] = (int16_t)((k + 5u) % 12u);    /* the key's note name (F3 = F) */
-    } else if (l == LAYER_EDIT && !key_black(k)) {
+    } else if ((LY_EDIT_ON && l == LAYER_EDIT) && !key_black(k)) {
         if (p < NENG_SHOWN && p < LY_INIT)
             edit_load(eng_vis(p), 0);
         else if (p == LY_INIT && chain_busy())
@@ -696,7 +698,7 @@ static void layer_key(uint32_t l, uint32_t k)
             ui_message("STOP TO EDIT");
         else if (p == LY_CLEAN)
             confirm_open(CF_CLEAN_SOUND, song.sel);
-    } else if (l == LAYER_EDIT) {
+    } else if ((LY_EDIT_ON && l == LAYER_EDIT)) {
         eqa_key(k, p);                                  /* (black keys: the engine's quick actions) */
     } else if (l == LAYER_REC) {
         if (!key_black(k) && p < 4u)
@@ -745,7 +747,7 @@ static void layer_knob(uint32_t k, int32_t s)
                              TP[P_LEVEL].max);
         motion_capture(&trk[k], P_LEVEL, *vp);
         ml_knob(&trk[k], P_LEVEL);                      /* (MIDI LEARN: Tk LEVEL picked) */
-    } else if (l == LAYER_EDIT) {                       /* ENG, No., FAV */
+    } else if ((LY_EDIT_ON && l == LAYER_EDIT)) {                       /* ENG, No., FAV */
         if (k == 0u)
             edit_load(eng_step(TSEL->eng_req, s), 0);
         else if (k == 1u)
@@ -813,7 +815,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
             perf_latched = 0;
             perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;
             ui_message("FX ALL OFF");
-        } else if (lys.l == LAYER_EDIT) {
+        } else if ((LY_EDIT_ON && lys.l == LAYER_EDIT)) {
             uint32_t ld = lys.loaded;
             if (ld)
                 undo_swap();                            /* (the copy from its first load) */
@@ -886,10 +888,10 @@ static uint32_t layer_leds(uint32_t *br)
             e = (k + 5u + 12u - root) % 12u;
             on = e == 0u;
             can = (mask >> e) & 1u;
-        } else if (l == LAYER_EDIT && !b) {             /* the engine lit, the others and INIT breathe */
+        } else if ((LY_EDIT_ON && l == LAYER_EDIT) && !b) {             /* the engine lit, the others and INIT breathe */
             on = p < NENG_SHOWN && p < LY_INIT && eng_vis(p) == TSEL->eng_req % NENGINES;
             can = p < NENG_SHOWN && p < LY_INIT ? 1u : (p == LY_INIT || p == LY_CLEAN) && !chain_busy();
-        } else if (l == LAYER_EDIT && (a = eqa_of(TSEL, p)) != 0) {   /* the quick actions: on lit (DRUM: sounding), */
+        } else if ((LY_EDIT_ON && l == LAYER_EDIT) && (a = eqa_of(TSEL, p)) != 0) {   /* the quick actions: on lit (DRUM: sounding), */
             on = a->on(TSEL, a->arg) != 0u;             /* a HOLD one off breathes, none dark */
             can = a->kind == LK_HOLD;
         } else if ((LY_SEQ_ON && l == LAYER_SEQ)) {                    /* the tools breathe (not while a song plays); DRUM: the lane */
@@ -1224,7 +1226,7 @@ static void layer_cards(uint32_t l)
             draw_column(c, "LEVEL", val, unit, glo_sounding(c) ? VAL(c) : T_DIM, RATIO(&TP[P_LEVEL], trk[c].p[P_LEVEL]),
                         trk_icon(c, 1));
         }
-    } else if (l == LAYER_EDIT) {
+    } else if ((LY_EDIT_ON && l == LAYER_EDIT)) {
         engine_columns();
     } else if ((LY_SEQ_ON && l == LAYER_SEQ) && eu.on) {               /* EUCLID: HITS STEPS ROT, the lane (DRUM) */
         fmt_int(val, eu.hits);

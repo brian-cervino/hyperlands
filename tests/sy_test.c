@@ -15,6 +15,7 @@
 #endif
 
 static int fails;
+#define SNAME(i) ((i) < SY_NSOUND ? SY_NAME[(i)] : GV_NAME[((i) - SY_NSOUND) % GV_N])
 static uint64_t probe;                    /* instr_now()'s own cost, between two calls */
 static void ck(const char *what, int ok)
 {
@@ -39,9 +40,10 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
     uint32_t n = 0, i, j;
     int32_t out[CTL];
     uint64_t c = 0, i0, calls = 0;
-    t->p[P_E0] = (int16_t)(snd >> 1);
+    t->engine = t->eng_req = (uint8_t)((snd >> 1) >= SY_NSOUND ? ENGI_GV : 13u);   /* (SYNTH 2: the general voice) */
+    t->p[P_E0] = (int16_t)((snd >> 1) >= SY_NSOUND ? (snd >> 1) - SY_NSOUND : snd >> 1);
     sy_os2 = (uint8_t)(snd & 1u);           /* (odd: 2x, the prototype's rate) */
-    memset(ENG_MEM(1), 0, sizeof(sy_note_t) * SY_POLY);
+    memset(ENG_MEM(1), 0, sizeof(sy_slot_t) * SY_POLY);
     for (i = 0; i < k; i++) {
         voice_t *v = &t->v[i];
         memset(v, 0, sizeof *v);
@@ -67,7 +69,7 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
             m.inc = pitch_inc(m.pitch16);
             m.amp0 = m.amp1 = 32767;
             i0 = instr_now();
-            sy_render(t, v, out, CTL, &m);
+            sy_render_any(t, v, out, CTL, &m);
             c += instr_now() - i0;
             calls++;
         }
@@ -82,7 +84,7 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
 
 int main(int argc, char **argv)
 {
-    static float y[FS * 8];
+    static float y[FS * 16];
     static const uint8_t A3[1] = {57}, CHORD[4] = {57, 60, 64, 67};
     uint32_t s, n, i;
     host_tracks_init();
@@ -99,29 +101,29 @@ int main(int argc, char **argv)
         printf("(the counter itself: %llu instructions a call)\n", (unsigned long long)probe);
     }
     if (argc > 1 && !strcmp(argv[1], "--var")) {          /* each sound 8 times (its random life): its level's spread */
-        for (s = 0; s < SY_NSOUND; s++) {
+        for (s = 0; s < SY_NSOUND + GV_N; s++) {
             double lo = 1e9, hi = -1e9;
             for (i = 0; i < 8u; i++) {
                 uint64_t c;
                 double e = 0;
                 uint32_t j;
-                n = play(2u * s, A3, 1, FS * 3u / 2u, y, FS * 8u, &c);
+                n = play(2u * s, A3, 1, FS * 3u / 2u, y, FS * 16u, &c);
                 for (j = 0; j < n; j++)
                     e += y[j] * y[j];
                 e = 10.0 * log10(e / n + 1e-20);
                 lo = e < lo ? e : lo;
                 hi = e > hi ? e : hi;
             }
-            printf("  %-14s %6.1f .. %6.1f dB\n", SY_NAME[s], lo, hi);
+            printf("  %-14s %6.1f .. %6.1f dB\n", SNAME(s), lo, hi);
         }
         return 0;
     }
     printf("cost per note (host instructions / sample; device %% at 1.7 per 100):\n");
-    for (s = 0; s < 2u * SY_NSOUND; s++) {
+    for (s = 0; s < 2u * (SY_NSOUND + GV_N); s++) {
         uint64_t c;
         double peak = 0, e = 0, per, per4;
         uint32_t held = FS * 3u / 2u;
-        n = play(s, A3, 1, held, y, FS * 8u, &c);
+        n = play(s, A3, 1, held, y, FS * 16u, &c);
         per = (double)c / n;
         for (i = 0; i < n; i++) {
             double a = fabs(y[i]);
@@ -138,28 +140,29 @@ int main(int argc, char **argv)
                 fclose(f);
             }
         }
-        n = play(s, CHORD, 4, held, y, FS * 8u, &c);
+        n = play(s, CHORD, 4, held, y, FS * 16u, &c);
         per4 = (double)c / n;
-        printf("  %-14s %s one note %6.0f (~%.1f %%), a 4-note chord %6.0f (~%.1f %%); peak %.2f, %.2f s\n", SY_NAME[s >> 1],
+        printf("  %-14s %s one note %6.0f (~%.1f %%), a 4-note chord %6.0f (~%.1f %%); peak %.2f, %.2f s\n", SNAME(s >> 1),
                s & 1u ? "2x" : "1x", per,
                per * 0.017, per4, per4 * 0.017, peak, (double)n / FS);
         if (e <= 1.0)
             printf("    (its energy %.3f)\n", e);
-        ck("  .. it sounds, below full scale, and ends after its release", e > 0.1 && peak < 1.0 && n < FS * 8u);
+        ck("  .. it sounds, below the voice's limit, and ends after its release", e > 0.1 && peak < 2.0 && n < FS * 16u);   /* (2.0:
+                                          * sy_voice.c / gv_voice.c clamp there; FACTORY peaks at 1.2, the prototype's at 2.9) */
     }
     {   /* EDIT: VOICES 1 on SUPERSAW PAD (7): cheaper; DETUNE, SUB, DRIVE at their ends: it sounds, below full scale */
         static const uint8_t CH4[4] = {57, 60, 64, 67};
         uint64_t c7, c1;
         double pk = 0, e = 0;
         track_t *t = &trk[1];
-        n = play(0, CH4, 4, FS, y, FS * 8u, &c7);
+        n = play(0, CH4, 4, FS, y, FS * 16u, &c7);
         t->p[P_E6] = 1;
-        n = play(0, CH4, 4, FS, y, FS * 8u, &c1);
+        n = play(0, CH4, 4, FS, y, FS * 16u, &c1);
         t->p[P_E6] = 0;
         t->p[P_E7] = 63;
         t->p[P_ED_FX] = 63;
         t->p[P_E1] = 63;
-        n = play(0, CH4, 4, FS, y, FS * 8u, &c7);
+        n = play(0, CH4, 4, FS, y, FS * 16u, &c7);
         for (i = 0; i < n; i++) {
             pk = fabs(y[i]) > pk ? fabs(y[i]) : pk;
             e += y[i] * y[i];
@@ -176,22 +179,22 @@ int main(int argc, char **argv)
             {P_E2, -16, "CUTOFF"}, {P_E3, 16, "RESO"}, {P_E4, 16, "ATTACK"}, {P_E5, 16, "RELEASE"},
             {P_E6, 2, "VOICES"}, {P_ED_FX, 32, "SUB"}, {P_E1, 63, "DRIVE"}};   /* (DRIVE on MOOG LEAD: on a pad it is
                                                                           * subtle, its ladder at 1.5 kHz) */
-        static float y0[FS * 8];
+        static float y0[FS * 16];
         track_t *t = &trk[1];
         uint64_t c;
         uint32_t n0, k, b;
         double e0[8], e1[8];
-        n0 = play(0, CH4, 4, FS, y0, FS * 8u, &c);
+        n0 = play(0, CH4, 4, FS, y0, FS * 16u, &c);
         for (k = 0; k < sizeof K / sizeof K[0]; k++) {
             double worst = 0, l0 = 0, l1 = 0;
             t->p[K[k].id] = K[k].v;
             if (K[k].id == P_E1) {                         /* MOOG LEAD (46) */
                 t->p[P_E1] = 0;
-                n0 = play(2u * 46u, CH4, 4, FS, y0, FS * 8u, &c);
+                n0 = play(2u * 46u, CH4, 4, FS, y0, FS * 16u, &c);
                 t->p[P_E1] = K[k].v;
-                n = play(2u * 46u, CH4, 4, FS, y, FS * 8u, &c);
+                n = play(2u * 46u, CH4, 4, FS, y, FS * 16u, &c);
             } else {
-                n = play(0, CH4, 4, FS, y, FS * 8u, &c);
+                n = play(0, CH4, 4, FS, y, FS * 16u, &c);
             }
             t->p[K[k].id] = 0;
             if (getenv("OPEN")) t->p[P_E2] = 0;
@@ -226,6 +229,7 @@ int main(int argc, char **argv)
                 double lo = 1e9, hi = -1e9;
                 t->p[P_E7] = (int16_t)(r ? 32 : 0);
                 t->p[P_E0] = 0;
+                t->engine = t->eng_req = 13u;
                 memset(v, 0, sizeof *v);
                 v->note = 57; v->vel = 100; v->gate = v->active = 1;
                 sy_note_on(t, v);

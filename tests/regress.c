@@ -1023,7 +1023,7 @@ int main(int argc, char **argv)
     double heavy[NENGINES] = {0}, heavy_ns[NENGINES] = {0}, idle_now, idle_base;
     uint32_t heavy_p[NENGINES] = {0};
     uint64_t t_start = now_ns();
-    char name[64], s[64];
+    char name[64], s[64], en[32];
     if (jobs_at_once < 1u || jobs_at_once > 64u)
         jobs_at_once = 8;
 
@@ -1033,7 +1033,8 @@ int main(int argc, char **argv)
         for (pi = 0; pi < ENGINES[e]->npresets; pi++) {
             job_t *j;
             slug(s, ENGINES[e]->presets[pi].name, sizeof s);
-            snprintf(name, sizeof name, "preset/%s/%02u_%s", ENGINES[e]->name, pi, s);
+            slug(en, ENGINES[e]->name, sizeof en);          /* (FM-1 SK: "SYNTH 2" -> SYNTH_2: the file splits at spaces) */
+            snprintf(name, sizeof name, "preset/%s/%02u_%s", en, pi, s);
             j = add(J_PRESET, name);
             j->e = (uint8_t)e;
             j->pi = (uint8_t)pi;

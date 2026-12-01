@@ -1399,7 +1399,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t id = 0xFFu;
-    if (op.pg == OP_EDIT && e == &ENG_SYNTH) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
+    if (op.pg == OP_EDIT && (e == &ENG_SYNTH || e == &ENG_GV)) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
         static const uint8_t ID[4] = {P_E6, P_E7, P_ED_FX, P_E1};
         static const char *const LB[4] = {"VOICES", "DETUNE", "SUB", "DRIVE"};
         *lb = LB[k & 3u];
@@ -1433,7 +1433,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
  * the sound's own, SUB its level), and a click moves it far enough to hear. Stored as before (0 = the sound's own) */
 static int ow_sy_param(const track_t *t, uint32_t id)
 {
-    return ENGINES[t->eng_req % NENGINES] == &ENG_SYNTH &&
+    return (ENGINES[t->eng_req % NENGINES] == &ENG_SYNTH || ENGINES[t->eng_req % NENGINES] == &ENG_GV) &&
            (id == P_E1 || (id >= P_E2 && id <= P_E7) || id == P_ED_FX);
 }
 static void ow_time(char *b, float sec)
@@ -1455,34 +1455,72 @@ static void ow_pct(char *b, float v)
  * 100 = 50 cents across the stack (the bank's sounds 0..44); DRIVE 0 = the ladder driven x0.3 (clean) .. 100 = x4.8
  * (four octaves up: heavy), the bank's x0.6 .. x1.4 = 25 .. 55. Stored as offsets from the sound's own (0 = its own) */
 #define OW_DRV0 .3f
+/* the sound's own values (the analog voice's or the general voice's, gv_voice.c): ENV and EDIT show them, offset */
+typedef struct { int gv; float cut, k, A, R, uni, det, sub, drive; } ow_own_t;
+static void ow_own(const track_t *t, ow_own_t *o)
+{
+    uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
+    if (s < SY_NSOUND) {
+        const sy_patch_t *p = &SY_PATCH[s];
+        o->gv = 0;
+        o->cut = p->cut;
+        o->k = p->k;
+        o->A = 1.0f / (p->atk * 44100.0f);
+        o->R = 5.0f / ((1.0f - p->relk) * 44100.0f);
+        o->uni = (float)p->uni;
+        o->det = p->det;
+        o->sub = p->sub;
+        o->drive = p->drive;
+    } else {
+        const gv_patch_t *g = &GV_PATCH[s - SY_NSOUND];
+        o->gv = 1;
+        o->cut = gv_h(g->cut);
+        o->k = gv_h(g->res);                               /* (Q in dB) */
+        o->A = gv_h(g->A);
+        o->R = gv_h(g->R) * 1.25f;                         /* (tau R / 4: to about -43 dB in 1.25 R, as the analog's) */
+        o->uni = (float)g->uni;
+        o->det = gv_h(g->us);
+        o->sub = gv_h(g->sub);
+        o->drive = gv_h(g->dist);
+    }
+}
+/* DETUNE: 0..100 = 0..50 cents across the stack; DRIVE: the analog voice's ladder x0.3 (0) .. x4.8 (100), the general
+ * voice's distortion 0..1 (0..100). Stored as offsets from the sound's own (0 = its own) */
 static int32_t ow_sy_amount(const track_t *t, uint32_t id)
 {
-    const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+    ow_own_t o;
     float u;
+    ow_own(t, &o);
     if (id == P_E7)
-        u = (p->det + (float)t->p[id] * .5f) * 2.0f;
+        u = (o.det + (float)t->p[id] * .5f) * 2.0f;
+    else if (o.gv)
+        u = (o.drive + (float)t->p[id] * (1.0f / 64.0f)) * 100.0f;
     else
-        u = sy_flog2(p->drive * sy_fexp2((float)t->p[id] * (3.0f / 64.0f)) / OW_DRV0) * 25.0f;
+        u = sy_flog2(o.drive * sy_fexp2((float)t->p[id] * (3.0f / 64.0f)) / OW_DRV0) * 25.0f;
     return clamp((int32_t)(u + (u < 0.0f ? -.5f : .5f)), 0, 100);
 }
 static void ow_sy_amount_set(track_t *t, uint32_t id, int32_t u)
 {
-    const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+    ow_own_t o;
     float e;
+    ow_own(t, &o);
     u = clamp(u, 0, 100);
     if (id == P_E7)
-        e = ((float)u * .5f - p->det) * 2.0f;
+        e = ((float)u * .5f - o.det) * 2.0f;
+    else if (o.gv)
+        e = ((float)u * .01f - o.drive) * 64.0f;
     else
-        e = sy_flog2(OW_DRV0 * sy_fexp2((float)u * (1.0f / 25.0f)) / p->drive) * (64.0f / 3.0f);
+        e = sy_flog2(OW_DRV0 * sy_fexp2((float)u * (1.0f / 25.0f)) / o.drive) * (64.0f / 3.0f);
     t->p[id] = (int16_t)clamp((int32_t)(e + (e < 0.0f ? -.5f : .5f)), -64, 63);
 }
 
 static void ow_sy_format(const track_t *t, uint32_t id, char *b)
 {
-    const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+    ow_own_t o;
     float v = (float)t->p[id], x;
+    ow_own(t, &o);
     if (id == P_E2) {                                      /* CUTOFF */
-        x = p->cut * sy_fexp2(v * (1.0f / 16.0f));
+        x = o.cut * sy_fexp2(v * (1.0f / 16.0f));
         if (x < 999.5f) {
             fmt_int(b, (int32_t)(x + .5f));
             str_cpy(b + str_len(b), "Hz", 3);
@@ -1490,19 +1528,24 @@ static void ow_sy_format(const track_t *t, uint32_t id, char *b)
             fmt_fix(b, (int32_t)(x / 100.0f + .5f), 1);
             str_cpy(b + str_len(b), "kHz", 4);
         }
-    } else if (id == P_E3) {                               /* RESO: the ladder's feedback, of its most */
-        x = p->k + v * (1.0f / 32.0f);
-        ow_pct(b, (x < 0.0f ? 0.0f : x > 3.9f ? 3.9f : x) * (100.0f / 3.9f));
+    } else if (id == P_E3) {                               /* RESO: the ladder's feedback of its most; the biquad's Q */
+        if (o.gv) {
+            x = o.k + v * .25f;
+            ow_pct(b, (x < 0.0f ? 0.0f : x > 24.0f ? 24.0f : x) * (100.0f / 24.0f));
+        } else {
+            x = o.k + v * (1.0f / 32.0f);
+            ow_pct(b, (x < 0.0f ? 0.0f : x > 3.9f ? 3.9f : x) * (100.0f / 3.9f));
+        }
     } else if (id == P_E4) {                               /* ATTACK */
-        ow_time(b, 1.0f / (p->atk * 44100.0f) * sy_fexp2(v * (1.0f / 16.0f)));
+        ow_time(b, o.A * sy_fexp2(v * (1.0f / 16.0f)));
     } else if (id == P_E5) {                               /* RELEASE (the time to about -43 dB) */
-        ow_time(b, 5.0f / ((1.0f - p->relk) * 44100.0f) * sy_fexp2(v * (1.0f / 16.0f)));
+        ow_time(b, o.R * sy_fexp2(v * (1.0f / 16.0f)));
     } else if (id == P_E6) {                               /* VOICES */
-        fmt_int(b, t->p[id] > 0 ? t->p[id] : p->uni);
+        fmt_int(b, t->p[id] > 0 ? t->p[id] : (int32_t)o.uni);
     } else if (id == P_E7) {                               /* DETUNE: 0..100 = 0..50 cents across the stack */
         fmt_int(b, ow_sy_amount(t, id));
     } else if (id == P_ED_FX) {                            /* SUB: its level, 0..100 */
-        x = p->sub + v * (1.0f / 64.0f);
+        x = o.sub + v * (1.0f / 64.0f);
         fmt_int(b, (int32_t)((x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x) * 100.0f + .5f));
     } else {                                               /* DRIVE: 0 clean .. 100 heavy */
         fmt_int(b, ow_sy_amount(t, id));
@@ -1536,8 +1579,9 @@ static void ow_pg_knob(uint32_t k, int32_t s)
         return;
     }
     if (ow_sy_param(t, id) && id == P_E6) {               /* VOICES: the count, from the sound's own */
-        const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
-        t->p[id] = (int16_t)clamp((t->p[id] > 0 ? t->p[id] : p->uni) + s, 1, SY_U);
+        ow_own_t o;
+        ow_own(t, &o);
+        t->p[id] = (int16_t)clamp((t->p[id] > 0 ? t->p[id] : (int32_t)o.uni) + s, 1, SY_U);
         motion_capture(t, id, t->p[id]);
         return;
     }
@@ -1664,9 +1708,11 @@ static void ow_pg_body(int32_t h)
             cv_rect(x, y0 + 6, 36, gh - 10, T_GRID);
             if (ow_sy_param(t, id) && (id == P_E7 || id == P_E1 || id == P_ED_FX || id == P_E6)) {   /* SYNTH's EDIT:
                                                                                                      * amounts, from 0 */
-                const sy_patch_t *sp = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
-                float f = id == P_E6 ? (float)(t->p[id] > 0 ? t->p[id] : sp->uni) / 7.0f
-                        : id == P_ED_FX ? sp->sub + (float)t->p[id] * (1.0f / 64.0f) : (float)ow_sy_amount(t, id) / 100.0f;
+                ow_own_t sp;
+                float f;
+                ow_own(t, &sp);
+                f = id == P_E6 ? (t->p[id] > 0 ? (float)t->p[id] : sp.uni) / 7.0f
+                  : id == P_ED_FX ? sp.sub + (float)t->p[id] * (1.0f / 64.0f) : (float)ow_sy_amount(t, id) / 100.0f;
                 f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
                 bh = (int32_t)(f * (float)(gh - 10));
                 cv_rect(x, y0 + 6 + gh - 10 - bh, 36, bh, T_THEME);
@@ -1675,8 +1721,7 @@ static void ow_pg_body(int32_t h)
                 cv_rect(x, hh > 0 ? mid - hh : mid, 36, hh > 0 ? hh : -hh, T_THEME);
                 cv_rect(x - 3, mid, 42, 1, T_TEXT);
             } else {
-                int32_t vv = id == P_E6 && ow_sy_param(t, id) && !t->p[id]
-                                 ? SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND].uni : t->p[id];
+                int32_t vv = t->p[id];
                 bh = (vv - d->min) * (gh - 10) / (d->max - d->min ? d->max - d->min : 1);
                 cv_rect(x, y0 + 6 + gh - 10 - bh, 36, bh, T_THEME);
             }

@@ -31,9 +31,25 @@ typedef struct {
     float gl[SY_U], gr[SY_U], xs[SY_U];  /* the stack's pans, its detune (cents) */
     float spread, det, asemi;            /* (EDIT's VOICES / DETUNE build them again: the pan spread, the detune, A's offset) */
 } sy_patch_t;
+/* the general voice's sounds (gv_voice.c; tools/gen_sy_tables.py gv_patch: units as v5_template.html voice()). Every
+ * number a half float (gv_h): the table stays small (Nov 30, the app slot) */
+#define GV_OSC 9
+#define GV_CP 16                         /* its copies (oscillators x the stack) at most */
+typedef uint16_t gv_h16;
+typedef struct {
+    uint8_t nosc, nfm, npart, nreso;     /* its oscillators, FM layers, partials, resonators (the last three in GV_X) */
+    uint16_t x;                          /* .. where its lists start in GV_X */
+    uint8_t uni, vibsq, ntrack, ncol, f24, tremsq, impburst, bloomw;
+    gv_h16 us, spread, ana, drift, vibhz, vibct, vibdel, wob, pdrop, pdtau, glide, sub, nlvl, nfreq, nq;
+    gv_h16 dist, crush, growl, cut, res, fenv, fA, fD, fS, flfohz, flfod, A, D, S, R, amp, body, tremhz, tremd;
+    gv_h16 gatebeats, gated, rmul, ring0, ringmix, imprate, implvl, bloomsemi, bloomlvl, bloomsec, ksdec, ksbr, tr;
+    uint8_t w[GV_OSC];                   /* saw square triangle sine pulse25 pulse12 pdreso pdhollow */
+    gv_h16 det[GV_OSC], semi[GV_OSC], lvl[GV_OSC];   /* cents, semitones, level */
+} gv_patch_t;
 #include "felucca_sy.h"                  /* tools/gen_sy_tables.py */
 
 typedef struct {
+    uint8_t kind;                        /* 0 the analog voice (sy_note_t), 1 the general voice (gv_note_t): first in both */
     float pa[SY_U], ra[SY_U], ga[SY_U], gb[SY_U];   /* A's phases (0..1), ratios, the stack's pans x A's level */
     float pb, rb, psub, ppw, pv, pg, pw1, pw2, pbody;
     float drift, dtgt, ae, fe, scp, a0;  /* drift (cents); the envelopes; the scoop now (cents); the level last tick */
@@ -43,7 +59,28 @@ typedef struct {
     uint32_t t, rs;
     uint8_t ast, fst, snd, dead, fast, os, uni;
 } sy_note_t;
-ENG_MEM_FITS("SYNTH", sizeof(sy_note_t) * SY_POLY);
+#define GV_FM 3
+#define GV_PART 6
+#define GV_RESO 4
+#define GV_KS 320                        /* a plucked string's line (int16): longer ones run at 1/2, 1/3 .. of the rate */
+typedef struct {                         /* a general-voice note (gv_voice.c) */
+    uint8_t kind, snd, dead, ast, fst, ncp, nfm, kst;
+    uint8_t w[GV_CP];
+    float ph[GV_CP], rt[GV_CP], g[GV_CP], inc[GV_CP], dph[GV_CP], dinc[GV_CP];
+    float psub, pbody, pdr, drinc, pv, pw1, pw2, w1inc, w2inc, ptr, pfl, incsub, incb, f0;
+    float ae, fe, fc, cut0, top, tv, pe, pek, vg, vb;
+    float b[2][5], z[2][2], nc[5], nz[2], nb0, nb1, nb2, nl, tl1, tl2;
+    float pp[GV_PART], pe2[GV_PART];     /* partials: phases, levels */
+    float rc[GV_RESO][5], rz[GV_RESO][2], rg[GV_RESO];   /* resonators */
+    float ileft, ia, ik, igap, bph, bg, rph;   /* impulses; bloom; ring */
+    union {
+        struct { float cph, mph, dep, cr, sg; } fm[GV_FM];   /* FM: phases, depth (Hz), carrier ratio, its level */
+        struct { int16_t line[GV_KS]; uint16_t n, idx, d, c; float g, br, norm, prev, cur, left; } ks;
+    } u;
+    uint32_t t, rs;
+} gv_note_t;
+typedef union { sy_note_t a; gv_note_t g; } sy_slot_t;   /* a voice's state: either */
+ENG_MEM_FITS("SYNTH", sizeof(sy_slot_t) * SY_POLY);
 static uint8_t sy_os2;                   /* (tests: the prototype's 2x rate; the FM-1 runs 1x: Nov 29, no difference heard) */
 static uint32_t sy_rs = 0x5EED1234u;     /* the analog life's random numbers (all parts: only feel) */
 static inline uint32_t sy_rnd(void) { return sy_rs = sy_rs * 1664525u + 1013904223u; }
@@ -55,7 +92,7 @@ static sy_note_t *sy_note_of(track_t *t, voice_t *v)
     if (t < &trk[0] || t >= &trk[NPART])
         return 0;
     i = (uint32_t)(v - t->v);
-    return i < SY_POLY ? (sy_note_t *)ENG_MEM(t - trk) + i : 0;
+    return i < SY_POLY ? &((sy_slot_t *)ENG_MEM(t - trk) + i)->a : 0;
 }
 
 /* integer helpers (the reverb's settings use them, ow_reverb.c); out of line: a 64-bit multiply in a helper of its
@@ -87,7 +124,7 @@ static int32_t sy_log2(uint32_t x)
 }
 
 /* float helpers (no libm): 2^x, log2, tanh, the sine table */
-static inline float sy_fexp2(float x)
+static inline __attribute__((always_inline)) float sy_fexp2(float x)
 {
     union { float f; uint32_t u; } e;
     int32_t i = (int32_t)(x >= 0.0f ? x : x - 1.0f);    /* floor */
@@ -97,7 +134,7 @@ static inline float sy_fexp2(float x)
     e.u = (uint32_t)(i + 127) << 23;
     return e.f * (1.0f + f * (0.693147182f + f * (0.240226507f + f * (0.0555041087f + f * (0.00961812911f + f * 0.00133335581f)))));
 }
-static inline float sy_flog2(float x)                    /* x > 0 */
+static inline __attribute__((always_inline)) float sy_flog2(float x)                    /* x > 0 */
 {
     union { float f; uint32_t u; } m;
     float e, y;
@@ -119,7 +156,7 @@ static float sy_fsqrt(float x)                            /* x >= 0 (note-on onl
     y = .5f * (y + x / y);
     return .5f * (y + x / y);
 }
-static inline float sy_ftanh(float x)                    /* Pade (7, 6), clamped past 4.97 */
+static inline __attribute__((always_inline)) float sy_ftanh(float x)                    /* Pade (7, 6), clamped past 4.97 */
 {
     float x2;
     if (x > 4.97f)
@@ -129,11 +166,11 @@ static inline float sy_ftanh(float x)                    /* Pade (7, 6), clamped
     x2 = x * x;
     return x * (135135.0f + x2 * (17325.0f + x2 * (378.0f + x2))) / (135135.0f + x2 * (62370.0f + x2 * (3150.0f + x2 * 28.0f)));
 }
-static inline float sy_fsin(float p)                     /* sin(2 pi p), p in 0 .. 1 */
+static inline __attribute__((always_inline)) float sy_fsin(float p)                     /* sin(2 pi p), p in 0 .. 1 */
 {
     return (float)sine_i((uint32_t)(p * 4294967040.0f)) * (1.0f / 32768.0f);
 }
-static inline float sy_blep(float t, float dt)
+static inline __attribute__((always_inline)) float sy_blep(float t, float dt)
 {
     if (t < dt) {
         t /= dt;
@@ -145,7 +182,7 @@ static inline float sy_blep(float t, float dt)
     }
     return 0.0f;
 }
-static inline float sy_wave(int w, float p, float dt, float pw)   /* the prototype's wave() */
+static inline __attribute__((always_inline)) float sy_wave(int w, float p, float dt, float pw)   /* the prototype's wave() */
 {
     if (w == 0)
         return 2.0f * p - 1.0f - sy_blep(p, dt);
@@ -162,14 +199,28 @@ static inline float sy_wave(int w, float p, float dt, float pw)   /* the prototy
     return sy_fsin(p);
 }
 
+#include "gv_voice.c"                    /* the general voice (SYNTH 2, engine 14) */
+
+/* the sound a part plays, in one numbering: SYNTH's (engine 13) 0 .. SY_NSOUND - 1, SYNTH 2's (engine 14, the general
+ * voice) after them */
+static uint32_t sy_snd(uint32_t engine, int32_t e0)
+{
+    return engine == ENGI_GV ? SY_NSOUND + (uint32_t)e0 % GV_N : (uint32_t)e0 % SY_NSOUND;
+}
+
 static void sy_note_on(track_t *t, voice_t *v)
 {
     sy_note_t *n = sy_note_of(t, v);
     const sy_patch_t *p;
-    uint32_t u, s = (uint32_t)t->p[P_E0] % SY_NSOUND, k;
+    uint32_t u, s = sy_snd(t->engine, t->p[P_E0]), k;
     float fe;
     if (!n)
         return;
+    if (s >= SY_NSOUND) {
+        gv_note_on(t, v, s - SY_NSOUND);
+        ((gv_note_t *)(void *)n)->kind = 1;
+        return;
+    }
     p = &SY_PATCH[s];
     memset(n, 0, sizeof *n);
     n->snd = (uint8_t)s;
@@ -418,10 +469,26 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
     }
 }
 
+/* the engine's render (from flash): an analog-voice note to sy_render (in RAM), a general-voice one to gv_render (from
+ * flash, as Felucca's engines run: the RAM for code is nearly full, Nov 30) */
+static __attribute__((noinline)) void sy_render_any(track_t *t, voice_t *v, int32_t *out, uint32_t nn, const vmod_t *m)
+{
+    sy_note_t *n = sy_note_of(t, v);
+    if (!n)
+        return;
+    if (n->kind) {
+        gv_note_t *g = (gv_note_t *)(void *)n;
+        if (!g->dead)
+            gv_render(t, v, g, out, nn, m);
+        return;
+    }
+    SK_FAR(sy_render)(t, v, out, nn, m);
+}
+
 static int sy_done(track_t *t, voice_t *v)
 {
     sy_note_t *n = sy_note_of(t, v);
-    return !n || n->dead;
+    return !n || (n->kind ? ((gv_note_t *)(void *)n)->dead : n->dead);
 }
 
 /* the sounds (the prototype's sends: ch / dl / rv x 127) */
@@ -444,9 +511,32 @@ static const engine_t ENG_SYNTH = {
     .presets = SY_PRESETS,
     .npresets = NELEM(SY_PRESETS),
     .note_on = sy_note_on,
-    .render = sy_render,
+    .render = sy_render_any,
     .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
     .ownenv = 1,
     .done = sy_done,
-    .mem = sizeof(sy_note_t) * SY_POLY,
+    .mem = sizeof(sy_slot_t) * SY_POLY,
+};
+/* SYNTH 2: the general voice's sounds (the same voice slots, knobs and EDIT as SYNTH) */
+static const engine_t ENG_GV = {
+    .name = "SYNTH 2",
+    .page_title = {"EDIT", "-"},
+    .edit = {
+        {"SND", F_INT, 0, GV_N - 1, 0, 0, 0},
+        {"DRIVE", F_BIPCT, -64, 63, 0, 0, 0},
+        {"CUTOFF", F_BIPCT, -64, 63, 0, 0, 0},
+        {"RESO", F_BIPCT, -64, 63, 0, 0, 0},
+        {"ATTACK", F_BIPCT, -64, 63, 0, 0, 0},
+        {"RELEASE", F_BIPCT, -64, 63, 0, 0, 0},
+        {"VOICES", F_ENUM, 0, 7, 0, SY_VOICE_NAMES, 0},
+        {"DETUNE", F_BIPCT, -64, 63, 0, 0, 0},
+    },
+    .presets = GV_PRESETS,
+    .npresets = NELEM(GV_PRESETS),
+    .note_on = sy_note_on,
+    .render = sy_render_any,
+    .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
+    .ownenv = 1,
+    .done = sy_done,
+    .mem = sizeof(sy_slot_t) * SY_POLY,
 };

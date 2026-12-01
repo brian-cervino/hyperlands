@@ -41,8 +41,12 @@ static const char *const PRESET_CAT[16] = {
 #else
     SY_CATS,                     /* 13 FM-1 SK SYNTH: the prototype's analog-voice sounds (tools/gen_sy_tables.py) */
 #endif
+#if FM1SK_GV
+    GV_CATS,                     /* 14 FM-1 SK SYNTH 2: the general voice's sounds */
+#else
     "LLBBKKPD",                  /* 14 ADPCM: SQUARE LEAD, PULSE LEAD, SAW BASS, SUB BASS, SOFT SINE, ORGAN, ECHO PAD,
                                   * NOISE HAT */
+#endif
 };
 static uint32_t preset_cat(uint32_t e, uint32_t k)    /* factory preset k of engine e */
 {

@@ -13,6 +13,7 @@ own data (a dump of PATCHES), batch by batch.
 """
 import json
 import math
+import struct
 import sys
 from pathlib import Path
 
@@ -31,8 +32,104 @@ SOUNDS = [next(p for p in BANK if p["name"] == n) for n in FIRST] + \
          [p for p in BANK if p.get("av") and p["name"] not in FIRST]
 # the prototype's categories as Felucca's PRESETS letters (category.c: B L P U K D F O) and the pattern each suggests
 # (engines.c PATTERNS: 4 LEAD, 5 PAD, 6 KEYS, 13 ARP)
+# the general voice (v5_template.html voice(): gv_voice.c): every sound that is neither the analog voice nor (batch 3:
+# later) a drone or a sung voice, in the bank's order. Batch 1 (Nov 30): oscillator lists, filters; batch 2: FM, struck
+# partials, plucked strings, resonators, impulses, bloom, ring modulation
+GV_SOUNDS = [p for p in BANK if not p.get("av") and not p.get("drone") and not p.get("fmt") and not p.get("vox")]
+GV_W = {"sawtooth": 0, "square": 1, "triangle": 2, "sine": 3, "pulse25": 4, "pulse12": 5, "pdreso": 6, "pdhollow": 7}
+GV_OSC = 9
 CAT = {"LEAD": ("L", 4), "HARD LEAD": ("L", 4), "ANTHEM": ("L", 4), "PAD": ("P", 5), "DREAM": ("P", 5),
-       "CHORD": ("K", 6), "ARP": ("U", 13)}
+       "CHORD": ("K", 6), "ARP": ("U", 13), "SUB": ("B", 2), "DRIVE": ("B", 2), "DIRTY": ("B", 2),
+       "MELODIC": ("K", 3), "HARSH": ("F", 0), "DRONE": ("P", 5), "CHOIR": ("P", 5)}   # (OTHER stays empty: Felucca's test)
+
+
+def h16(v):
+    """a half float (IEEE binary16) as its 16 bits: the general voice's settings (gv_voice.c gv_h)"""
+    return struct.unpack("<H", struct.pack("<e", float(v)))[0]
+
+
+def gv_patch(p, pool):
+    """voice()'s settings for one sound, as gv_voice.c reads them (its units: cents, Hz, seconds, Q in dB); the lists
+    (FM layers, partials, resonators) appended to pool, the patch keeps where they start"""
+    o = (p.get("osc") or [])[:GV_OSC]
+    vib = p.get("vib") or [0, 0, 0, 0]
+    trem = p.get("trem") or [0, 0]
+    gate = p.get("gate") or [0, 0]
+    flfo = p.get("flfo") or [0, 0]
+    nz = p.get("noise") or [0, 0, 1]
+    pd = p.get("pdrop") or [0, 0]
+    fm = p.get("fm") or []
+    parts = p.get("partials") or []
+    reso = p.get("reso") or []
+    ring = p.get("ring") or [0, 0]
+    imp = p.get("imp") or {}
+    bloom = p.get("bloom") or ["sine", 0, 0, 0]
+    ks = p.get("ks") or {}
+    x = len(pool)
+    # FM (voice(): carrier f x cr, its detune +-fdet by the count of nodes before it (an odd count: + on every layer),
+    # its pan +-.35 when there are layers; the modulator f x mr x FMRAT, its depth Hz x idx x brightness falling to 8 %
+    # over dec / 3 (x mdecM)
+    n0 = (1 if p.get("pdrop") or p.get("glide") else 0) + (1 if p.get("vib") else 0) + (2 if p.get("wob") else 0) + 1
+    rm = [1, .5, 2, 3, 4, 7][p.get("ratio") or 0]
+    for j, (cr, mr, idx, dec) in enumerate(fm):
+        sgn = 1 if ((n0 + 2 * j) / 2) % 2 else -1
+        pool += [cr, mr * rm, idx, dec * p.get("mdecM", 1), sgn * (p.get("fdet") or 0), sgn * .35 if len(fm) > 1 else 0]
+    for r, l, dc in parts:
+        pool += [r, l, dc]
+    for r, q, l in reso:
+        pool += [r, q, l]
+    return dict(
+        name=p["name"], nosc=len(o), nfm=len(fm), npart=len(parts), nreso=len(reso), x=x,
+        w=[GV_W[q[0]] for q in o] + [0] * (GV_OSC - len(o)),
+        det=[float(q[1]) * p.get("detM", 1) for q in o] + [0.0] * (GV_OSC - len(o)),
+        semi=[float(q[2]) for q in o] + [0.0] * (GV_OSC - len(o)),
+        lvl=[float(q[3]) for q in o] + [0.0] * (GV_OSC - len(o)),
+        uni=int(p["uni"][0]) if p.get("uni") else 1, us=(p["uni"][1] if p.get("uni") else 0) * p.get("detM", 1),
+        spread=.8 if p.get("spread") is None else p["spread"],
+        ana=p.get("ana") if p.get("ana") is not None else 3, drift=p.get("drift") or 0,
+        vibhz=vib[0], vibct=vib[1], vibdel=vib[2] if len(vib) > 2 else 0, vibsq=1 if len(vib) > 3 and vib[3] else 0,
+        wob=p.get("wob") or 0, pdrop=pd[0] * 100, pdtau=pd[1] / 3 if pd[1] else 0, glide=p.get("glide") or 0,
+        sub=p.get("sub") or 0, nlvl=nz[0], nfreq=nz[1], nq=nz[2], ntrack=1 if p.get("ntrack") else 0,
+        ncol={"pink": 1, "brown": 2}.get(p.get("ncol"), 0),
+        dist=p.get("dist") or 0, crush=p.get("crush") or 0, growl=p.get("growl") or 0,
+        cut=p.get("cut") or 0, res=p.get("res") or 0, fenv=(p.get("fenv") or 0) * p.get("fenvM", 1),
+        fA=p.get("fA") or 0, fD=p.get("fD") or 0, fS=p.get("fS") or 0,
+        f24=1 if p.get("f24") else 0, flfohz=flfo[0], flfod=flfo[1],
+        A=p["A"], D=p["D"], S=p["S"], R=p["R"], amp=.32 * p.get("gain", 1),
+        body=p.get("body") or 0, tremhz=trem[0], tremd=trem[1], tremsq=1 if len(trem) > 2 and trem[2] == "sq" else 0,
+        gatebeats=gate[0], gated=gate[1],
+        rmul=p.get("rmul") or 1, ring0=ring[0], ringmix=ring[1],
+        imprate=imp.get("rate", 0), implvl=imp.get("lvl", 0), impburst=1 if imp.get("burst") else 0,
+        bloomw=GV_W[bloom[0]], bloomsemi=bloom[1], bloomlvl=bloom[2], bloomsec=bloom[3],
+        ksdec=ks.get("dec", 0), ksbr=ks.get("br", 0), tr=p.get("tr") or 0)
+
+
+GV_FIELDS = ["nosc", "nfm", "npart", "nreso", "x", "uni", "us", "spread", "ana", "drift", "vibhz", "vibct", "vibdel",
+             "vibsq", "wob", "pdrop", "pdtau", "glide", "sub", "nlvl", "nfreq", "nq", "ntrack", "ncol", "dist", "crush",
+             "growl", "cut", "res", "fenv", "fA", "fD", "fS", "f24", "flfohz", "flfod", "A", "D", "S", "R", "amp", "body",
+             "tremhz", "tremd", "tremsq", "gatebeats", "gated", "rmul", "ring0", "ringmix", "imprate", "implvl",
+             "impburst", "bloomw", "bloomsemi", "bloomlvl", "bloomsec", "ksdec", "ksbr", "tr"]
+GV_INT = {"nosc", "nfm", "npart", "nreso", "x", "uni", "vibsq", "ntrack", "ncol", "f24", "tremsq", "impburst", "bloomw"}
+
+
+def pd_tables():
+    """pdreso / pdhollow (v5_template.html pwave: 63 harmonics, sine terms, Web Audio's normalisation to a peak of 1), as
+    256-point tables with 64, 32, 16, 8, 4 harmonics (gv_voice.c takes the fullest under 20 kHz at the note): int16 at half
+    scale (1.0 = 16384: the fewer harmonics, the higher a peak can be)"""
+    out = []
+    for name in ("pdreso", "pdhollow"):
+        im = [0.0] * 64
+        for n in range(1, 64):
+            im[n] = (.45 / n + .9 * math.exp(-((n - 7) / 2.2) ** 2)) if name == "pdreso" else \
+                    (1 / n ** 1.25 if n % 2 else .12 / n)
+        full = [sum(im[n] * math.sin(2 * math.pi * n * i / 2048) for n in range(1, 64)) for i in range(2048)]
+        pk = max(abs(v) for v in full)
+        lv = []
+        for cap in (63, 32, 16, 8, 4):
+            lv.append([round(16384 * sum(im[n] * math.sin(2 * math.pi * n * i / 256) for n in range(1, cap + 1)) / pk)
+                       for i in range(256)])
+        out.append(lv)
+    return out
 
 
 def q(v, bits=15):
@@ -131,16 +228,34 @@ def main():
         L.append(f"    {{{f},\n     .gl = {{{','.join(map(cf, p['gl']))}}}, .gr = {{{','.join(map(cf, p['gr']))}}},"
                  f" .xs = {{{','.join(map(cf, p['xs']))}}}}},   /* {p['name']} */")
     L.append("};")
+    # the general voice's sounds (gv_voice.c): engine 14 (SYNTH 2), SND 0 .. GV_N - 1
+    pool = []
+    G = [gv_patch(p, pool) for p in GV_SOUNDS]
+    L.append(f"#define GV_N {len(G)}")
+    L.append("static const char *const GV_NAME[GV_N] = {" + ",".join(f'"{g["name"]}"' for g in G) + "};")
+    L.append("static const gv_patch_t GV_PATCH[GV_N] = {")
+    for g in G:
+        f = ", ".join(f".{k} = {g[k] if k in GV_INT else h16(g[k])}" for k in GV_FIELDS)
+        L.append(f"    {{{f},\n     .w = {{{','.join(map(str, g['w']))}}}, .det = {{{','.join(str(h16(v)) for v in g['det'])}}},"
+                 f" .semi = {{{','.join(str(h16(v)) for v in g['semi'])}}}, .lvl = {{{','.join(str(h16(v)) for v in g['lvl'])}}}}},"
+                 f"   /* {g['name']} */")
+    L.append("};")
+    L.append(f"static const uint16_t GV_X[{max(1, len(pool))}] = {{" + ",".join(str(h16(v)) for v in pool or [0]) + "};")
+    T = pd_tables()
+    L.append("static const int16_t GV_PD[2][5][256] = {" + ",".join(
+        "{" + ",".join("{" + ",".join(map(str, lv)) + "}" for lv in t) + "}" for t in T) + "};")
     # the presets (the engine's PRESETS list): SND = the sound, the sends as the prototype's (FX: DIST, CHORUS, DELAY,
     # REVERB, 0..1 x 127), MONO, the suggested pattern; and their PRESETS categories
-    L.append("static const preset_t SY_PRESETS[SY_NSOUND] = {")
-    for i, (snd, p) in enumerate(zip(SOUNDS, P)):
-        ch, dl, rv = (round(127 * min(1, max(0, snd.get(k) or 0))) for k in ("ch", "dl", "rv"))
-        cat, pat = CAT.get(snd.get("cat"), ("O", 0))
-        L.append(f'    {{"{p["name"]}", {{{i}, 0, 0, 0, 0, 0, 0, 0}}, {{0, 0, 0, 0}}, 0, {1 if snd.get("mono") else 0}, '
-                 f'FX(0, {ch}, {dl}, {rv}), PAT({pat})}},')
-    L.append("};")
+    for tab, n, rows in (("SY_PRESETS", "SY_NSOUND", list(zip(SOUNDS, P))), ("GV_PRESETS", "GV_N", list(zip(GV_SOUNDS, G)))):
+        L.append(f"static const preset_t {tab}[{n}] = {{")
+        for i, (snd, p) in enumerate(rows):
+            ch, dl, rv = (round(127 * min(1, max(0, snd.get(k) or 0))) for k in ("ch", "dl", "rv"))
+            cat, pat = CAT.get(snd.get("cat"), ("O", 0))
+            L.append(f'    {{"{p["name"]}", {{{i}, 0, 0, 0, 0, 0, 0, 0}}, {{0, 0, 0, 0}}, 0, {1 if snd.get("mono") else 0}, '
+                     f'FX(0, {ch}, {dl}, {rv}), PAT({pat})}},')
+        L.append("};")
     L.append('#define SY_CATS "' + "".join(CAT.get(s.get("cat"), ("O", 0))[0] for s in SOUNDS) + '"')
+    L.append('#define GV_CATS "' + "".join(CAT.get(s.get("cat"), ("O", 0))[0] for s in GV_SOUNDS) + '"')
     out.write_text("\n".join(L) + "\n")
 
 

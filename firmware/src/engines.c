@@ -77,6 +77,9 @@ static const engine_t *const ENGINES[NENGINES] = {
 #if FELUCCA_ADPCM
     &ENG_ADPCM,                  /* 14 (ENGI_ADPCM; FELUCCA_ADPCM=0 builds without it) */
 #endif
+#if FM1SK_GV
+    &ENG_GV,                     /* 14 FM-1 SK: SYNTH 2, the general voice (sy_voice.c, gv_voice.c) */
+#endif
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -135,6 +138,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
     11,                          /* NOISE */
     13,                          /* SLICE (FM-1 SK: SYNTH when SLICE is not built) */
     10,                          /* DRUM */
+#if FM1SK_GV
+    14,                          /* SYNTH 2 (picked in PRESETS, as ADPCM: LY_ENG_KEYS) */
+#endif
 #if FELUCCA_ADPCM
     14,                          /* ADPCM (1.8): last, so the EDIT layer's white keys keep the 13 above (ui_layer.c LY_ENG_KEYS) */
 #endif

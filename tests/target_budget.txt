@@ -51,7 +51,8 @@ dv_metal_mix 16
 sk_run 420
 kv_run 6829
 bend_track 83370
-sy_render 32586
+sy_render 30768
+gv_render 23698
 ow_reverb 2512
 fm1_alnk0_irq 16644
 fm1_timer5_irq 39294

@@ -22,7 +22,7 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
          "dv_rim_run", "dv_bell_run", "dv_cym_run", "dv_out", "dv_metal_mix",
          "sk_run", "kv_run",                                # FM-1 SK: the SK-ONE kit's voices (sk_voice.c), the other kits' (kv_voice.c)
          "bend_track",                                      # FM-1 SK: the circuit bends (bend.c), per bent part
-         "sy_render", "ow_reverb",                          # FM-1 SK: SYNTH (sy_voice.c), the reverb (ow_reverb.c)
+         "sy_render", "gv_render", "ow_reverb",             # FM-1 SK: SYNTH (sy_voice.c; its general voice gv_voice.c), the reverb
          "slice_render", "slc_rev",                          # SLICE (eng_slice.c): the render, the reverse windows (FM-1 SK: not built: OPTIONAL)
          "fm1_alnk0_irq", "fm1_timer5_irq",               # the audio ISR; TIMER5: the key / LED scan (bsp/boards/fm1/fm1_input.h)
          "mix_part",                                        # a part's block (fx.c), on either core since the second

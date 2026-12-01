@@ -17,6 +17,19 @@ static uint8_t *fav_bit(uint32_t engine, uint32_t preset, uint8_t *mask)   /* th
         *mask = (uint8_t)(1u << (preset % 8u));
         return &favorites.factory[engine][preset / 8u];
     }
+#if FM1SK_GV && !FELUCCA_FM4
+    if (engine == ENGI_GV && preset < 248u) {         /* FM-1 SK: SYNTH 2 (engine 14) in DIGITAL's row (retired): its
+                                                       * bytes 1..31 (byte 0: DIGITAL's old stars, moved to FM6 on load) */
+        *mask = (uint8_t)(1u << (preset % 8u));
+        return &favorites.factory[ENGI_DIGITAL][1u + preset / 8u];
+    }
+#elif FM1SK_GV
+    if (engine == ENGI_GV && preset < 248u) {         /* (a FELUCCA_FM4 build: SAMPLE's row, its bytes 1..; SAMPLE has
+                                                       * up to 8 sounds) */
+        *mask = (uint8_t)(1u << (preset % 8u));
+        return &favorites.factory[ENGI_SAMPLE][1u + preset / 8u];
+    }
+#endif
 #if FELUCCA_ADPCM
     if (engine == ENGI_ADPCM && preset < 8u) {
         *mask = (uint8_t)(1u << preset);

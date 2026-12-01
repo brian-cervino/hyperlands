@@ -84,7 +84,11 @@ static int settings_import(persist_t *p, int n)
         for (k = 0; k < FM4_NPRESETS; k++)
             if ((favorites.factory[ENGI_DIGITAL][0] >> k) & 1u)
                 favorites.factory[ENGI_FM6][FM4_TO_FM6[k] / 8u] |= (uint8_t)(1u << (FM4_TO_FM6[k] % 8u));
+#if FM1SK_GV
+        favorites.factory[ENGI_DIGITAL][0] = 0;                        /* (FM-1 SK: bytes 1.. are SYNTH 2's, favorites.c) */
+#else
         memset(favorites.factory[ENGI_DIGITAL], 0, sizeof favorites.factory[ENGI_DIGITAL]);
+#endif
     }
 #endif
 #ifdef SMP_SET_PERC

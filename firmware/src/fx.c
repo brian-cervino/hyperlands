@@ -1021,6 +1021,9 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
                                              300,      /* FM-1 SK: SYNTH at 1x (tests/sy_test.c: ~370 for a 7-saw stack, less
                                                         * for the bank's lighter sounds) */
 #endif
+#if FM1SK_GV
+                                             300,      /* FM-1 SK: SYNTH 2 (the general voice) */
+#endif
 #if FELUCCA_ADPCM
                                              168,      /* ADPCM (ORGAN, 1693 instructions / sample at 8 notes) */
 #endif

@@ -225,6 +225,9 @@ static const uint8_t MIDI_CC_ENG[NENGINES] = {
 #if FELUCCA_SLICE
     0x80,                                             /* SLICE TONE */
 #endif
+#if FM1SK_GV
+    0x80,                                             /* SYNTH 2 - */
+#endif
 #if FELUCCA_ADPCM
     0x00,                                             /* ADPCM - (no filter) */
 #endif

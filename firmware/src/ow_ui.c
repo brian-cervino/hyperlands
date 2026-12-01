@@ -57,6 +57,7 @@ static struct {
     uint8_t fx_combo, fx_view, fx_sel;   /* .. its view, the effect KNOB 1 picked (chorus delay reverb drive) */
     uint32_t glo_t0;                     /* GLO: pressed at (| 1), 0 up */
     uint8_t glo, glo_pg, glo_combo;      /* GLO's page open, which (0..OW_GLO_N - 1); held: SELECT was the tempo */
+    int8_t oct_free;                     /* the octave while no OCT is down (PRESETS with OCT held: no octave change) */
     /* the CPU readout: the peak of each half second */
     uint32_t cpu_t, cpu_pk, cpu_show, cut_n, cut_t;   /* (cpu_show + 1000: a voice cut by the guard lately; + 2000: */
     uint32_t late_n, late_t;             /* the audio late (a half rendered past its deadline: a click) */
@@ -1439,6 +1440,18 @@ static uint32_t ow_lfo_dest(const track_t *t)
     return op.ldest[trk_index(t)] % 3u;
 }
 
+/* a drone (SYNTH 2's evolving sounds): EDIT's third knob is EVOLVE (gv_voice.c gv_evolve), 0..2 = 0..200 % */
+static int ow_drone(const track_t *t)
+{
+    uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
+    return t->eng_req % NENGINES == ENGI_GV && s >= SY_NSOUND && GV_PATCH[(s - SY_NSOUND) % GV_N].drone;
+}
+static float ow_evolve(const track_t *t)
+{
+    uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
+    float e = gv_h(GV_PATCH[(s - SY_NSOUND) % GV_N].evo) + (float)t->p[P_ED_FX] * (1.0f / 32.0f);
+    return e < 0.0f ? 0.0f : e > 2.0f ? 2.0f : e;
+}
 /* KNOB k's parameter on the page (0xFF none); *lb its label */
 static uint32_t ow_pg_id(uint32_t k, const char **lb)
 {
@@ -1448,7 +1461,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     if (op.pg == OP_EDIT && (e == &ENG_SYNTH || e == &ENG_GV)) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
         static const uint8_t ID[4] = {P_E6, P_E7, P_ED_FX, P_E1};
         static const char *const LB[4] = {"VOICES", "DETUNE", "SUB", "DRIVE"};
-        *lb = LB[k & 3u];
+        *lb = (k & 3u) == 2u && ow_drone(t) ? "EVOLVE" : LB[k & 3u];   /* (a drone: how much it wanders) */
         return ID[k & 3u];
     }
     if (op.pg == OP_ENV)
@@ -1591,6 +1604,9 @@ static void ow_sy_format(const track_t *t, uint32_t id, char *b)
         fmt_int(b, t->p[id] > 0 ? t->p[id] : (int32_t)o.uni);
     } else if (id == P_E7) {                               /* DETUNE: 0..100 = 0..50 cents across the stack */
         fmt_int(b, ow_sy_amount(t, id));
+    } else if (id == P_ED_FX && ow_drone(t)) {             /* EVOLVE: 0..200 % of the drone's own wandering */
+        fmt_int(b, (int32_t)(ow_evolve(t) * 100.0f + .5f));
+        str_cpy(b + str_len(b), "%", 2);
     } else if (id == P_ED_FX) {                            /* SUB: its level, 0..100 */
         x = o.sub + v * (1.0f / 64.0f);
         fmt_int(b, (int32_t)((x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x) * 100.0f + .5f));
@@ -1759,6 +1775,7 @@ static void ow_pg_body(int32_t h)
                 float f;
                 ow_own(t, &sp);
                 f = id == P_E6 ? (t->p[id] > 0 ? (float)t->p[id] : sp.uni) / 7.0f
+                  : id == P_ED_FX && ow_drone(t) ? ow_evolve(t) * .5f
                   : id == P_ED_FX ? sp.sub + (float)t->p[id] * (1.0f / 64.0f) : (float)ow_sy_amount(t, id) / 100.0f;
                 f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
                 bh = (int32_t)(f * (float)(gh - 10));
@@ -1847,6 +1864,99 @@ static uint32_t ow_pg_btn(void)                            /* the page's button 
     return B[op.pg % OP_N];
 }
 
+
+/* --------------------------------------------------------- PRESETS --- */
+/* (Control Map: PRESETS) one list: KITS (ours, the prototype's order), the prototype's 14 categories (their sounds in
+ * its order: gen_sy_tables.py OW_LIST), USER (the saved sounds). Turning steps a sound (it wraps), with OCT held a
+ * whole category (the octave stays as it was); the screen says "CATEGORY  NAME" */
+#if !FELUCCA_SLICE
+#define OW_KITS 10u
+static const uint8_t OW_KIT[OW_KITS] = {4, 5, 6, 7, 8, 10, 11, 13, 9, 12};   /* (eng_drum.c: SK-ONE, ANALOG 80 ..) */
+static uint32_t ow_nuser(void)
+{
+    uint32_t k, n = 0;
+    for (k = 0; k < UP_SLOTS; k++)
+        n += (uint32_t)up_used(k);
+    return n;
+}
+static uint32_t ow_list_n(void) { return OW_KITS + OW_NLIST + ow_nuser(); }
+/* entry n: its engine (NENGINES: a user sound, *k its slot), *k its preset, *c its category (0 KITS, 1..14, 15 USER) */
+static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
+{
+    uint32_t u;
+    if (n < OW_KITS) {
+        *k = OW_KIT[n];
+        *c = 0;
+        return ENGI_DRUM;
+    }
+    n -= OW_KITS;
+    if (n < OW_NLIST) {
+        *k = OW_LIST[n][2];
+        *c = 1u + OW_LIST[n][0];
+        return OW_LIST[n][1];
+    }
+    n -= OW_NLIST;
+    *c = 1u + OW_NCAT;
+    for (u = 0; u < UP_SLOTS; u++)
+        if (up_used(u) && !n--) {
+            *k = u;
+            return NENGINES;
+        }
+    *k = 0;
+    return NENGINES;
+}
+static uint32_t ow_cat_of(uint32_t n) { uint32_t k, c; (void)ow_list_at(n, &k, &c); return c; }
+static const char *ow_cat_name(uint32_t c) { return !c ? "KITS" : c <= OW_NCAT ? OW_CAT[c - 1u] : "USER"; }
+static uint32_t ow_list_pos(void)                          /* the selected track's sound in the list; ow_list_n: none */
+{
+    uint32_t n = ow_list_n(), i, k, c, u = user_of(TSEL);
+    for (i = 0; i < n; i++) {
+        uint32_t e = ow_list_at(i, &k, &c);
+        if (u < UP_SLOTS ? e == NENGINES && k == u : e == TSEL->eng_req && k == TSEL->preset)
+            return i;
+    }
+    return n;
+}
+static void ow_presets_turn(int32_t s)
+{
+    uint32_t n = ow_list_n(), cur = ow_list_pos(), k, c, e;
+    uint32_t octs = 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
+    char b[24];
+    if (fm1_in.buttons & octs) {                            /* OCT held: a category a detent (they wrap) */
+        uint32_t cc, first, j;
+        song.octave = ow.oct_free;                         /* (the press that is a hold: no octave) */
+        cur = cur >= n ? 0u : cur;
+        first = cur;                                       /* (a category's sounds are together in the list) */
+        while (first && ow_cat_of(first - 1u) == ow_cat_of(cur))
+            first--;
+        if (s > 0) {
+            for (j = first; j < n && ow_cat_of(j) == ow_cat_of(first); j++)
+                ;
+            cur = j < n ? j : 0u;
+        } else {
+            j = first ? first - 1u : n - 1u;
+            cc = ow_cat_of(j);
+            while (j && ow_cat_of(j - 1u) == cc)
+                j--;
+            cur = j;
+        }
+    } else {
+        cur = cur >= n ? (s > 0 ? 0u : n - 1u) : (cur + n + (s > 0 ? 1u : n - 1u)) % n;
+    }
+    e = ow_list_at(cur, &k, &c);
+    if (e == NENGINES) {
+        up_load(k);
+        up_name(k, b);
+    } else {
+        if (e != TSEL->eng_req)
+            select_engine(e);
+        apply_preset(k);
+        str_cpy(b, ENGINES[e]->presets[k].name, sizeof b);
+    }
+    ui_say(ow_cat_name(c), "  ");
+    str_cpy(ui.msg + str_len(ui.msg), b, sizeof ui.msg - str_len(ui.msg));
+}
+#endif
 
 /* ------------------------------------------------------------- GLO --- */
 /* (Control Map "GLO: device settings"): ten pages of up to four settings, a knob each; tap GLO (or turn SELECT) for the
@@ -1973,6 +2083,8 @@ static void ow_glo_btn(uint32_t pressed)
 {
     uint32_t gb = 1u << panel.btn[B_GLO], down = (fm1_in.buttons & gb) != 0u, k, dur;
     int32_t s;
+    if (!(fm1_in.buttons & (1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP])))
+        ow.oct_free = song.octave;                         /* (ow_presets_turn) */
     if (ui.menu || ui.confirm || name_on()) {
         ow.glo_t0 = 0;
         return;

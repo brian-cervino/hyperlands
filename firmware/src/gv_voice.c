@@ -182,9 +182,10 @@ static float gv_walk(gv_note_t *n, float v, float st, float lim, float evo)
     return v < -l ? -l : v > l ? l : v;
 }
 static float gv_clip(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
-static void gv_evolve(gv_note_t *n, const gv_patch_t *p)
+static void gv_evolve(gv_note_t *n, const gv_patch_t *p, const track_t *t)
 {
-    float evo = GH(evo), dr = GH(edrift), ts = (float)n->t * (1.0f / 44100.0f);
+    float evo = GH(evo) + (float)t->p[P_ED_FX] * (1.0f / 32.0f), dr = GH(edrift), ts = (float)n->t * (1.0f / 44100.0f);
+    evo = evo < 0.0f ? 0.0f : evo > 2.0f ? 2.0f : evo;  /* (EDIT's EVOLVE on a drone: 0 .. 200 %, ow_ui.c) */
     uint32_t k;
     for (k = 0; k < n->ncp; k++) {
         n->u.vx.wd[k] = gv_walk(n, n->u.vx.wd[k], dr * .35f, dr * 1.6f, evo);
@@ -445,7 +446,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
     relk = GH(R) * .25f;
     relk = (relk > .005f ? relk : .005f) * (!t->p[P_E5] ? 1.0f : sy_fexp2((float)t->p[P_E5] * (1.0f / 16.0f)));
     relk = gv_expn(1.0f / (relk * 44100.0f));
-    sub = GH(sub) + (float)t->p[P_ED_FX] * (1.0f / 64.0f);
+    sub = GH(sub) + (p->drone ? 0.0f : (float)t->p[P_ED_FX] * (1.0f / 64.0f));   /* (a drone: that knob is EVOLVE) */
     sub = sub < 0.0f ? 0.0f : sub > 1.0f ? 1.0f : sub;
     dist += (float)t->p[P_E1] * (1.0f / 64.0f);
     dist = dist < 0.0f ? 0.0f : dist > 1.0f ? 1.0f : dist;
@@ -493,7 +494,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
                 n->u.vx.evleft += GV_EV;
 #ifndef GV_NOEVO                                          /* (tests: a drone as the page renders it offline, unevolved) */
                 if (v->gate)
-                    gv_evolve(n, p);
+                    gv_evolve(n, p, t);
 #endif
             }
             if (n->u.vx.evon) {

@@ -146,6 +146,27 @@ int main(void)
         ok &= !ui.ml.on;
         bad += check("GLO: tapped again the next page, KNOB 1 a setting (CLICK), SELECT the pages; held: MIDI LEARN", ok);
     }
+    {   /* PRESETS: KITS, the 14 categories, USER; a detent a sound; OCT held: a category, the octave unchanged */
+        uint32_t k, c, e;
+        int8_t oct = song.octave;
+        press(B_HOME);
+        e = ow_list_at(0, &k, &c);
+        while (ow_list_pos() != 0u)
+            turn(EN_PRESET, 1);
+        ok = TSEL->eng_req == e && TSEL->preset == k && str_eq(ENGINES[ENGI_DRUM]->presets[TSEL->preset].name, "SK-ONE KIT");
+        turn(EN_PRESET, 1);
+        ok &= ow_list_pos() == 1u;
+        btn_down(B_OCTUP); frames(32);
+        turn(EN_PRESET, 1);
+        ok &= ow_list_pos() == OW_KITS && ow_cat_of(ow_list_pos()) == 1u;   /* DRIVE's first */
+        turn(EN_PRESET, 1);
+        ok &= ow_cat_of(ow_list_pos()) == 2u;
+        turn(EN_PRESET, -1);
+        ok &= ow_list_pos() == OW_KITS;
+        btn_up(B_OCTUP); frames(32);
+        ok &= song.octave == oct && TSEL->eng_req == OW_LIST[0][1];
+        bad += check("PRESETS: KITS first, a sound a detent; OCT held: a category a detent, the octave as it was", ok);
+    }
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
     ui_power_on();

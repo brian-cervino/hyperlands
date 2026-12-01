@@ -1921,7 +1921,11 @@ static void ui_input(void)
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0)
+#if FM1SK_UI && !FELUCCA_SLICE
+        ow_presets_turn(s);                             /* FM-1 SK: KITS, the 14 categories, USER (ow_ui.c) */
+#else
         presets_turn(s);
+#endif
     if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* FM-1 SK: ALGORITHM, the selected track's circuit bend, on every
                                                      * page (it wraps: past BLEED, CLEAN); its name and what it does */
 #if FM1SK_KNOBS

@@ -40,7 +40,6 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
     int32_t out[CTL];
     uint64_t c = 0, i0, calls = 0;
     t->p[P_E0] = (int16_t)(snd >> 1);
-    t->p[P_E1] = 0;
     sy_os2 = (uint8_t)(snd & 1u);           /* (odd: 2x, the prototype's rate) */
     memset(ENG_MEM(1), 0, sizeof(sy_note_t) * SY_POLY);
     for (i = 0; i < k; i++) {
@@ -170,6 +169,77 @@ int main(int argc, char **argv)
                c7 ? (double)c1 / (double)c7 : 0.0, pk);
         ck("EDIT: VOICES 1 cheaper than 7; DETUNE, SUB, DRIVE at the top: it sounds, below full scale",
            (probe == 0 || c1 < c7) && e > 1.0 && pk < 1.0);
+    }
+    {   /* each of SYNTH's knobs, turned a quarter of its way, changes the sound (its level or the balance of its bands) */
+        static const uint8_t CH4[4] = {57, 60, 64, 67};
+        static const struct { uint32_t id; int16_t v; const char *name; } K[] = {
+            {P_E2, -16, "CUTOFF"}, {P_E3, 16, "RESO"}, {P_E4, 16, "ATTACK"}, {P_E5, 16, "RELEASE"},
+            {P_E6, 2, "VOICES"}, {P_ED_FX, 32, "SUB"}, {P_E1, 63, "DRIVE"}};   /* (DRIVE on MOOG LEAD: on a pad it is
+                                                                          * subtle, its ladder at 1.5 kHz) */
+        static float y0[FS * 8];
+        track_t *t = &trk[1];
+        uint64_t c;
+        uint32_t n0, k, b;
+        double e0[8], e1[8];
+        n0 = play(0, CH4, 4, FS, y0, FS * 8u, &c);
+        for (k = 0; k < sizeof K / sizeof K[0]; k++) {
+            double worst = 0, l0 = 0, l1 = 0;
+            t->p[K[k].id] = K[k].v;
+            if (K[k].id == P_E1) {                         /* MOOG LEAD (46) */
+                t->p[P_E1] = 0;
+                n0 = play(2u * 46u, CH4, 4, FS, y0, FS * 8u, &c);
+                t->p[P_E1] = K[k].v;
+                n = play(2u * 46u, CH4, 4, FS, y, FS * 8u, &c);
+            } else {
+                n = play(0, CH4, 4, FS, y, FS * 8u, &c);
+            }
+            t->p[K[k].id] = 0;
+            if (getenv("OPEN")) t->p[P_E2] = 0;
+            for (b = 0; b < 8u; b++) {                     /* 8 bands: one-pole splits at 100 Hz .. 12.8 kHz */
+                double f = 100.0 * (1u << b), a = 1.0 - exp(-2.0 * M_PI * f / FS), s0 = 0, s1 = 0, d0 = 0, d1 = 0;
+                e0[b] = e1[b] = 0;
+                for (i = 0; i < n0 && i < n; i++) {
+                    s0 += (y0[i] - s0) * a;
+                    s1 += (y[i] - s1) * a;
+                    d0 = y0[i] - s0;
+                    d1 = y[i] - s1;
+                    e0[b] += d0 * d0;
+                    e1[b] += d1 * d1;
+                }
+            }
+            for (i = 0; i < n0; i++) l0 += y0[i] * y0[i];
+            for (i = 0; i < n; i++) l1 += y[i] * y[i];
+            for (b = 0; b < 8u; b++)
+                if (e0[b] > 1e-9 && e1[b] > 1e-9) {
+                    double g = fabs(10.0 * log10((e1[b] / l1) / (e0[b] / l0)));
+                    worst = g > worst ? g : worst;
+                }
+            printf("  %-8s turned: level %+.1f dB, bands up to %.1f dB\n", K[k].name, 10.0 * log10(l1 / l0), worst);
+            ck("  .. it changes the sound", fabs(10.0 * log10(l1 / l0)) > 1.0 || worst > 1.0);
+        }
+        {   /* DETUNE: the stack's spread of tunings (what it changes: the beating, not the level or the bands) */
+            voice_t *v = &t->v[0];
+            sy_note_t *nt = sy_note_of(t, v);
+            double sp[2];
+            uint32_t r;
+            for (r = 0; r < 2u; r++) {
+                double lo = 1e9, hi = -1e9;
+                t->p[P_E7] = (int16_t)(r ? 32 : 0);
+                t->p[P_E0] = 0;
+                memset(v, 0, sizeof *v);
+                v->note = 57; v->vel = 100; v->gate = v->active = 1;
+                sy_note_on(t, v);
+                for (b = 0; b < nt->uni; b++) {
+                    double c2 = 1200.0 * log2(nt->ra[b]);
+                    lo = c2 < lo ? c2 : lo;
+                    hi = c2 > hi ? c2 : hi;
+                }
+                sp[r] = hi - lo;
+            }
+            t->p[P_E7] = 0;
+            printf("  DETUNE   turned to 150 %%: the stack spans %.1f cents (its own %.1f)\n", sp[1], sp[0]);
+            ck("  .. it widens the stack", sp[1] > sp[0] * 1.3);
+        }
     }
     printf(fails ? "sy_test: %d FAILED\n" : "sy_test: all ok\n", fails);
     return fails ? 1 : 0;

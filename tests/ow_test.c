@@ -227,14 +227,28 @@ int main(void)
     trk[0].engine = trk[0].eng_req;
     press(B_ENV);
     turn(EN_K1, -8);
-    ok = trk[0].p[P_E2] == -8 && op.pg == OP_ENV;
+    ok = trk[0].p[P_E2] == -16 && op.pg == OP_ENV;       /* (a click: 1/8 octave) */
     {   /* the cutoff down an octave: the render quieter in the highs (a held chord), the same with 0 */
         const char *lb;
         ok &= ow_pg_id(0, &lb) == P_E2 && str_eq(lb, "CUTOFF");
     }
-    press(B_EDIT);                                        /* SYNTH's EDIT: VOICES DETUNE SUB DRIVE */
-    turn(EN_K1, 3); turn(EN_K2, -4); turn(EN_K3, 5); turn(EN_K4, 6);
-    ok &= op.pg == OP_EDIT && trk[0].p[P_E6] == 3 && trk[0].p[P_E7] == -4 && trk[0].p[P_ED_FX] == 5 && trk[0].p[P_E1] == 6;
+    press(B_EDIT);                                        /* SYNTH's EDIT: VOICES DETUNE SUB DRIVE, as what they are */
+    {
+        char b[16];
+        ow_sy_format(&trk[0], P_E6, b);
+        ok &= op.pg == OP_EDIT && str_eq(b, "7");         /* (SUPERSAW PAD's stack) */
+        ow_sy_format(&trk[0], P_E7, b);
+        ok &= str_eq(b, "100%");
+        turn(EN_K1, -3); turn(EN_K2, -4); turn(EN_K3, 5); turn(EN_K4, 6);
+        ok &= trk[0].p[P_E6] == 4 && trk[0].p[P_E7] == -16 && trk[0].p[P_ED_FX] == 20 && trk[0].p[P_E1] == 18;
+        ow_sy_format(&trk[0], P_E6, b);
+        ok &= str_eq(b, "4");
+        ow_sy_format(&trk[0], P_E7, b);
+        ok &= str_eq(b, "75%");
+        press(B_ENV);
+        ow_sy_format(&trk[0], P_E2, b);                   /* (CUTOFF turned 8 clicks down above: an octave) */
+        ok &= str_eq(b, "750Hz");
+    }
     bad += check("SYNTH: ENV is CUTOFF RESO ATTACK RELEASE, EDIT VOICES DETUNE SUB DRIVE (0 = the sound's own)", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
@@ -398,6 +412,9 @@ int main(void)
         press(B_ENV); screen_save(d, "ow_env");
         press(B_LFO); screen_save(d, "ow_lfo");
         press(B_FX); screen_save(d, "ow_fx");
+        set_engine_of(&trk[0], 13u); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        press(B_ENV); screen_save(d, "ow_sy_env");
+        press(B_EDIT); screen_save(d, "ow_sy_edit");
         btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
         btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_PLAY); transport_req = 0;
     }

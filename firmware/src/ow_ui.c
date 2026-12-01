@@ -1386,6 +1386,61 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     return id;
 }
 
+/* SYNTH's ENV and EDIT (the user, Nov 30: "0 %" and "OWN" said nothing, a click did nothing): each shows what it does
+ * for the sound it is on (CUTOFF in Hz, RESO in %, ATTACK and RELEASE as times, VOICES the count, DETUNE and DRIVE in % of
+ * the sound's own, SUB its level), and a click moves it far enough to hear. Stored as before (0 = the sound's own) */
+static int ow_sy_param(const track_t *t, uint32_t id)
+{
+    return ENGINES[t->eng_req % NENGINES] == &ENG_SYNTH &&
+           (id == P_E1 || (id >= P_E2 && id <= P_E7) || id == P_ED_FX);
+}
+static void ow_time(char *b, float sec)
+{
+    if (sec < .995f) {
+        fmt_int(b, (int32_t)(sec * 1000.0f + .5f));
+        str_cpy(b + str_len(b), "ms", 3);
+    } else {
+        fmt_fix(b, (int32_t)(sec * 10.0f + .5f), 1);
+        str_cpy(b + str_len(b), "s", 2);
+    }
+}
+static void ow_pct(char *b, float v)
+{
+    fmt_int(b, (int32_t)(v + .5f));
+    str_cpy(b + str_len(b), "%", 2);
+}
+static void ow_sy_format(const track_t *t, uint32_t id, char *b)
+{
+    const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+    float v = (float)t->p[id], x;
+    if (id == P_E2) {                                      /* CUTOFF */
+        x = p->cut * sy_fexp2(v * (1.0f / 16.0f));
+        if (x < 999.5f) {
+            fmt_int(b, (int32_t)(x + .5f));
+            str_cpy(b + str_len(b), "Hz", 3);
+        } else {
+            fmt_fix(b, (int32_t)(x / 100.0f + .5f), 1);
+            str_cpy(b + str_len(b), "kHz", 4);
+        }
+    } else if (id == P_E3) {                               /* RESO: the ladder's feedback, of its most */
+        x = p->k + v * (1.0f / 32.0f);
+        ow_pct(b, (x < 0.0f ? 0.0f : x > 3.9f ? 3.9f : x) * (100.0f / 3.9f));
+    } else if (id == P_E4) {                               /* ATTACK */
+        ow_time(b, 1.0f / (p->atk * 44100.0f) * sy_fexp2(v * (1.0f / 16.0f)));
+    } else if (id == P_E5) {                               /* RELEASE (the time to about -43 dB) */
+        ow_time(b, 5.0f / ((1.0f - p->relk) * 44100.0f) * sy_fexp2(v * (1.0f / 16.0f)));
+    } else if (id == P_E6) {                               /* VOICES */
+        fmt_int(b, t->p[id] > 0 ? t->p[id] : p->uni);
+    } else if (id == P_E7) {                               /* DETUNE, of the sound's own */
+        ow_pct(b, 100.0f + v * (100.0f / 64.0f));
+    } else if (id == P_ED_FX) {                            /* SUB: its level */
+        x = p->sub + v * (1.0f / 64.0f);
+        ow_pct(b, (x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x) * 100.0f);
+    } else {                                               /* DRIVE, of the sound's own */
+        ow_pct(b, 100.0f * sy_fexp2(v * (3.0f / 64.0f)));
+    }
+}
+
 static void ow_pg_knob(uint32_t k, int32_t s)
 {
     track_t *t = TSEL;
@@ -1412,6 +1467,14 @@ static void ow_pg_knob(uint32_t k, int32_t s)
         motion_capture(t, P_SLRATE, t->p[P_SLRATE]);
         return;
     }
+    if (ow_sy_param(t, id) && id == P_E6) {               /* VOICES: the count, from the sound's own */
+        const sy_patch_t *p = &SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND];
+        t->p[id] = (int16_t)clamp((t->p[id] > 0 ? t->p[id] : p->uni) + s, 1, SY_U);
+        motion_capture(t, id, t->p[id]);
+        return;
+    }
+    if (ow_sy_param(t, id))                                /* (a click: CUTOFF 1/8 octave, times x1.14, DETUNE / SUB 6 %) */
+        s *= id == P_E7 || id == P_ED_FX ? 4 : id == P_E2 || id == P_E3 ? 2 : 3;
     d = track_desc(t, id);
     t->p[id] = (int16_t)param_turn(d, t->p[id], accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
     if (id == P_LSYNC && !t->p[id])                        /* (RATE: the tempo's note values; OFF is Felucca's LFO page) */
@@ -1525,9 +1588,17 @@ static void ow_pg_body(int32_t h)
             if (id >= 0xF0u)
                 continue;
             d = track_desc(t, id);
-            bh = (t->p[id] - d->min) * (gh - 10) / (d->max - d->min ? d->max - d->min : 1);
             cv_rect(x, y0 + 6, 36, gh - 10, T_GRID);
-            cv_rect(x, y0 + 6 + gh - 10 - bh, 36, bh, T_THEME);
+            if (d->min < 0) {                              /* both ways (0 = the sound's own): from the middle */
+                int32_t mid = y0 + 6 + (gh - 10) / 2, hh = t->p[id] * ((gh - 10) / 2) / (t->p[id] < 0 ? -d->min : d->max);
+                cv_rect(x, hh > 0 ? mid - hh : mid, 36, hh > 0 ? hh : -hh, T_THEME);
+                cv_rect(x - 3, mid, 42, 1, T_TEXT);
+            } else {
+                int32_t vv = id == P_E6 && ow_sy_param(t, id) && !t->p[id]
+                                 ? SY_PATCH[(uint32_t)t->p[P_E0] % SY_NSOUND].uni : t->p[id];
+                bh = (vv - d->min) * (gh - 10) / (d->max - d->min ? d->max - d->min : 1);
+                cv_rect(x, y0 + 6 + gh - 10 - bh, 36, bh, T_THEME);
+            }
         }
         sound_name(t, b);
         ow_text_c(0, 240, h - 22, &AF_S, b, T_MID);
@@ -1555,7 +1626,12 @@ static void ow_pg_draw(void)
             str_cpy(v[k] + str_len(v[k]), "%", 2);
         } else {
             uint32_t rid = id == OP_DEPTH ? OP_LD[ow_lfo_dest(t)] : id;
-            param_format(track_desc(t, rid), t->p[rid], v[k], &unit);
+            if (ow_sy_param(t, rid)) {
+                ow_sy_format(t, rid, v[k]);
+                unit = "";
+            } else {
+                param_format(track_desc(t, rid), t->p[rid], v[k], &unit);
+            }
             if (unit && unit[0] && str_len(v[k]) + str_len(unit) < 13u)
                 str_cpy(v[k] + str_len(v[k]), unit, 14 - str_len(v[k]));
         }

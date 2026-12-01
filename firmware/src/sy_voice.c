@@ -297,7 +297,10 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
     drv = !t->p[P_E1] ? p->drive : p->drive * sy_fexp2((float)t->p[P_E1] * (3.0f / 64.0f));
     subv = !t->p[P_ED_FX] ? p->sub : p->sub + (float)t->p[P_ED_FX] * (1.0f / 64.0f);
     subv = subv < 0.0f ? 0.0f : subv > 1.0f ? 1.0f : subv;
-    sc = (!t->p[P_E1] ? p->sc : .5f / drv) * (1.0f + kk * .55f) * (2.0f / (float)os_n);
+    /* (DRIVE's level: x drive^-0.7, not ^-1: the ladder's tanh holds a driven sound back by itself, and ^-1 lost 5 dB at
+     * x8; measured on SUPERSAW PAD, tests/sy_test.c) */
+    sc = (!t->p[P_E1] ? p->sc : p->sc * sy_fexp2((float)t->p[P_E1] * (-0.7f * 3.0f / 64.0f))) * (1.0f + kk * .55f) *
+         (2.0f / (float)os_n);
     relk = !t->p[P_E5] ? p->relk : 1.0f - (1.0f - p->relk) * sy_fexp2((float)-t->p[P_E5] * (1.0f / 16.0f));
     for (i = 0; i < nn; i += SY_CT) {
         float a1;
@@ -425,7 +428,7 @@ static int sy_done(track_t *t, voice_t *v)
 static const char *const SY_VOICE_NAMES[8] = {"OWN", "1", "2", "3", "4", "5", "6", "7"};
 static const engine_t ENG_SYNTH = {
     .name = "SYNTH",
-    .page_title = {"SOUND", "-"},
+    .page_title = {"EDIT", "-"},
     .edit = {
         {"SND", F_INT, 0, SY_NSOUND - 1, 0, 0, 0},
         {"DRIVE", F_BIPCT, -64, 63, 0, 0, 0},

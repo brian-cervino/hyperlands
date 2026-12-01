@@ -116,14 +116,36 @@ int main(void)
     bad += check("drums: black keys pick the drum, a white key toggles it (held: selected), AC accents", ok);
 
     press(B_GLO);
-    ok = !ow.on && !op.pg && !ui.home;
+    ok = ow_glo_on() && ow.glo_pg == 0u && !ow_seq_on();
     press(B_SEQ);
-    ok &= ow.on;
+    ok &= ow.on && !ow_glo_on() && ow_seq_on();
     press(B_ENV);
     ok &= !ow.on && op.pg == OP_ENV;
     press(B_SEQ);
     ok &= ow.on && !op.pg;
-    bad += check("GLO leaves it (Felucca's page); ENV: our ENV page; SEQ comes back", ok);
+    bad += check("GLO: our settings page (another button closes it); ENV: our ENV page; SEQ comes back", ok);
+    {   /* GLO: tap = the next page, KNOB 1 on CLICK steps the metronome, SELECT the pages; held: MIDI LEARN */
+        uint32_t was;
+        press(B_GLO);
+        ok = ow_glo_on() && ow.glo_pg == 0u;
+        press(B_GLO);
+        ok &= ow.glo_pg == 1u;                                /* CLICK */
+        was = menu_get(MI_CLICK);
+        turn(EN_K1, 1);
+        ok &= menu_get(MI_CLICK) == (was + 1u < menu_n(MI_CLICK) ? was + 1u : was);
+        turn(EN_K1, -5);
+        ok &= menu_get(MI_CLICK) == 0u;
+        turn(EN_SELECT, 2);
+        ok &= ow.glo_pg == 3u && ow_glo_on();                 /* MIDI */
+        frames(2);
+        press(B_HOME);
+        ok &= !ow_glo_on();
+        btn_down(B_GLO); frames(700); btn_up(B_GLO); frame();
+        ok &= ui.ml.on && !ow_glo_on();
+        btn_down(B_GLO); frames(700); btn_up(B_GLO); frame();
+        ok &= !ui.ml.on;
+        bad += check("GLO: tapped again the next page, KNOB 1 a setting (CLICK), SELECT the pages; held: MIDI LEARN", ok);
+    }
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
     ui_power_on();
@@ -145,16 +167,14 @@ int main(void)
     bad += check("HOME held: 1-4 mute, 5-8 solo, KNOB 3 level; let go: stays open (its keys silent), a button closes it", ok);
 
     btn_down(B_HOME); frames(1600); btn_up(B_HOME); frames(32);
-    ok = ui.menu != 0 && !ow_mute_on();
-    if (!ok) printf("  (no menu)\n");
+    ok = !ui.menu && ow_mute_on();                       /* (no MENU: GLO's pages; the mute view latched) */
     press(B_HOME); frames(32);
-    ok &= !ui.menu;
-    if (ui.menu) printf("  (menu stays)\n");
+    ok &= !ui.menu && !ow_mute_on();
     press(B_SEQ);
     press(B_HOME);
     if (ow.on || !ui.home) printf("  (on %d home %d)\n", ow.on, ui.home);
     ok &= !ow.on && op.pg == OP_HOME;
-    bad += check("HOME held 1.5 s: the MENU; HOME tapped: our HOME page (the SEQ page goes)", ok);
+    bad += check("HOME held 1.5 s: the mute view stays (no MENU); HOME tapped: our HOME page (the SEQ page goes)", ok);
 
     press(B_SEQ);
     btn_down(B_SEQ); frames(400);
@@ -555,6 +575,12 @@ int main(void)
         press(B_EDIT); screen_save(d, "ow_sy_edit");
         btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
         btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_PLAY); transport_req = 0;
+        press(B_GLO); turn(EN_K1, 1); screen_save(d, "ow_glo");   /* (AUDIO, KNOB 1 turned) */
+        press(B_GLO); press(B_GLO); press(B_GLO); screen_save(d, "ow_glo_midi");
+        turn(EN_SELECT, 6); screen_save(d, "ow_glo_info");
+        press(B_HOME);
+        btn_down(B_SEQ); frames(400); turn(EN_K3, 12); screen_save(d, "ow_song_long"); turn(EN_K3, -12);
+        btn_up(B_SEQ); frame();
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

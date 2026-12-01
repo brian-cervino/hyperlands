@@ -1637,7 +1637,7 @@ static void ui_draw_page(uint32_t counting)
         draw_head();
         return;
     }
-    if (ui.menu) {
+    if (!FM1SK_UI && ui.menu) {                         /* (FM-1 SK: no MENU: its settings are GLO's, ow_ui.c) */
         draw_menu();
         ui.force = 0;
         return;
@@ -1660,10 +1660,12 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #if FM1SK_UI
-    if (ow_mute_on() || ow_fx_on() || ow_save_on()) {                   /* FM-1 SK: HOME held, mute / solo; FX held, FX setup (ow_ui.c) */
+    if (ow_mute_on() || ow_fx_on() || ow_save_on() || ow_glo_on()) {   /* FM-1 SK: HOME held, mute / solo; FX held, FX setup (ow_ui.c) */
         draw_head();
         if (ow_save_on())
             ow_save_draw();
+        else if (ow_glo_on())
+            ow_glo_draw();
         else if (ow_fx_on())
             ow_fx_draw();
         else

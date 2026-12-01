@@ -1193,6 +1193,9 @@ static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int perf;
+#if !FELUCCA_SLICE
+    sy_blk_now++;                                       /* (FM-1 SK: SYNTH's note starts a block, sy_voice.c) */
+#endif
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
 #if FM1SK_MIX
     mg = (mg * 2900) >> 12;                             /* FM-1 SK: -3 dB of headroom before master_out's limiter */

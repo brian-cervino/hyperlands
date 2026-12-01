@@ -55,8 +55,11 @@ static struct {
     uint8_t thr_e[27];
     uint32_t fx_t0;                      /* hold FX: pressed at (| 1), 0 up */
     uint8_t fx_combo, fx_view, fx_sel;   /* .. its view, the effect KNOB 1 picked (chorus delay reverb drive) */
+    uint32_t glo_t0;                     /* GLO: pressed at (| 1), 0 up */
+    uint8_t glo, glo_pg, glo_combo;      /* GLO's page open, which (0..OW_GLO_N - 1); held: SELECT was the tempo */
     /* the CPU readout: the peak of each half second */
-    uint32_t cpu_t, cpu_pk, cpu_show, cut_n, cut_t;   /* (cpu_show + 1000: a voice cut by the guard lately) */
+    uint32_t cpu_t, cpu_pk, cpu_show, cut_n, cut_t;   /* (cpu_show + 1000: a voice cut by the guard lately; + 2000: */
+    uint32_t late_n, late_t;             /* the audio late (a half rendered past its deadline: a click) */
     uint32_t sig_body, sig_bar, sig_cpu; /* what was drawn last */
 } ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100};
 
@@ -88,7 +91,7 @@ static struct {
     uint32_t sig_body, sig_bar;
 } op;
 
-static int ow_seq_on(void) { return ow.on && !ui.menu && !ui.confirm && !name_on(); }
+static int ow_seq_on(void) { return ow.on && !ow.glo && !ui.menu && !ui.confirm && !name_on(); }
 static uint32_t ow_cpu(void);
 static void ow_cpu_text(int32_t y, uint16_t bg);
 static void ow_cpu_fmt(char *b);
@@ -1256,13 +1259,7 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
             ui.force = 1;
         }
         ow_mute_input(lkeys);
-        if (!ow.home_combo && dur >= 1500u) {              /* held, nothing done: the MENU */
-            ow.home_t0 |= 2u;
-            ow.mute_view = 0;
-            ui.force = 1;
-            return BT_HOLD;
-        }
-        return BT_NONE;
+        return BT_NONE;                                    /* (no MENU: its settings are GLO's) */
     }
     if (ow.mute_view)
         ow_mute_input(lkeys);
@@ -1365,13 +1362,19 @@ static uint32_t ow_cpu(void)
         ow.cut_n = shed_count;
         ow.cut_t = fm1_ms | 1u;
     }
+    if (felucca_dbg.late != ow.late_n) {                    /* the audio missed its deadline (audio.c): LATE for 3 s */
+        ow.late_n = felucca_dbg.late;
+        ow.late_t = fm1_ms | 1u;
+    }
 #endif
+    if (ow.late_t && fm1_ms - ow.late_t >= 3000u)
+        ow.late_t = 0;
     if (ow.cut_t && fm1_ms - ow.cut_t >= 3000u)
         ow.cut_t = 0;
     if (c > ow.cpu_pk)
         ow.cpu_pk = c;
     if (fm1_ms - ow.cpu_t >= 500u) {
-        ow.cpu_show = ow.cpu_pk + (ow.cut_t ? 1000u : 0u);
+        ow.cpu_show = ow.cpu_pk + (ow.late_t ? 2000u : ow.cut_t ? 1000u : 0u);
         ow.cpu_pk = c;
         ow.cpu_t = fm1_ms;
     }
@@ -1380,8 +1383,8 @@ static uint32_t ow_cpu(void)
 /* "CPU 72%"; "CUT 72%" in red for 3 s after the overload guard cut a voice */
 static void ow_cpu_fmt(char *b)
 {
-    str_cpy(b, ow.cpu_show >= 1000u ? "CUT " : "CPU ", 12);
-    fmt_int(b + 4, (int32_t)(ow.cpu_show % 1000u));
+    str_cpy(b, ow.cpu_show >= 2000u ? "LATE " : ow.cpu_show >= 1000u ? "CUT " : "CPU ", 12);
+    fmt_int(b + str_len(b), (int32_t)(ow.cpu_show % 1000u));
     str_cpy(b + str_len(b), "%", 2);
 }
 static void ow_cpu_text(int32_t y, uint16_t bg)
@@ -1397,7 +1400,7 @@ static void ow_cpu_text(int32_t y, uint16_t bg)
  * its four main settings (engine_t knob: ANALOG CUTOFF RESO ATTACK RELEASE, SYNTH the same, DRUM its kit's), EDIT its
  * EDIT 1 / EDIT 2 (EDIT tapped again). HOME, ENV, FX, LFO, EDIT, ARP open them (HOME and FX tapped; FX and EDIT held are
  * Felucca's layers for now); SEQ, SEL, GLO, SAVE go to their pages. The keys play as on any page */
-static int ow_pg_on(void) { return op.pg && !ui.menu && !ui.confirm && !name_on(); }
+static int ow_pg_on(void) { return op.pg && !ow.glo && !ui.menu && !ui.confirm && !name_on(); }
 
 static void ow_pg_open(uint32_t pg)
 {
@@ -1844,6 +1847,252 @@ static uint32_t ow_pg_btn(void)                            /* the page's button 
     return B[op.pg % OP_N];
 }
 
+
+/* ------------------------------------------------------------- GLO --- */
+/* (Control Map "GLO: device settings"): ten pages of up to four settings, a knob each; tap GLO (or turn SELECT) for the
+ * next page; hold GLO: MIDI LEARN on / off (GLO held + SELECT: the tempo, as before). Felucca's MENU rows underneath
+ * (menu_items.c: their values, names, steps, what a change does; saved as MENU saves them), the song's CLOCK IN, and
+ * the actions (LEARN CLEAR, CLEAR ALL: Felucca's dialogs; CALIBRATION: its setup screen). INFO: what the device is
+ * doing. Not yet: CLOCK OUT, NOTES OUT, SYNC START (new work) */
+enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB };
+typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
+#define OW_GLO_N 10u
+static const char *const OW_GLO_PAGE[OW_GLO_N] = {"AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL", "DISPLAY",
+                                                  "SYSTEM", "RESET", "INFO"};
+static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
+    {{GK_MENU, MI_LOWCUT, "SPK EQ", "the speaker's tone: flat, less bass, more"},
+     {GK_MENU, MI_USB, "USB LVL", "USB audio: with MASTER, or fixed"},
+     {GK_MENU, MI_TUNE, "TUNE", "every track's tuning, in cents"}, {GK_NONE, 0, "", ""}},
+    {{GK_MENU, MI_CLICK, "CLICK", "the metronome: off, while recording, always"},
+     {GK_MENU, MI_CLKLVL, "LEVEL", "the click's volume"},
+     {GK_MENU, MI_COUNTIN, "COUNT-IN", "bars of click before recording"}, {GK_NONE, 0, "", ""}},
+    {{GK_G, G_CLOCK, "CLOCK IN", "follow another device's tempo: USB or TRS"}, {GK_NONE, 0, "", ""},
+     {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}},
+    {{GK_MENU, MI_MIDIIN, "MIDI IN", "which tracks MIDI plays"},
+     {GK_MENU, MI_MFOLLOW, "AUTO SEL", "a new MIDI channel selects its track"},
+     {GK_MENU, MI_SCRWAKE, "WAKE", "what wakes the screen"},
+     {GK_LEARN, 0, "LEARN", "turn a knob, then move a controller's"}},
+    {{GK_MENU, MI_TCH1, "T1 CH", "track 1's MIDI channel (MIDI IN: TRACK)"},
+     {GK_MENU, MI_TCH2, "T2 CH", "track 2's MIDI channel (MIDI IN: TRACK)"},
+     {GK_MENU, MI_TCH3, "T3 CH", "track 3's MIDI channel (MIDI IN: TRACK)"},
+     {GK_MENU, MI_TCH4, "T4 CH", "track 4's MIDI channel (MIDI IN: TRACK)"}},
+    {{GK_MENU, MI_HOLD, "HOLD", "how long a press is a hold"},
+     {GK_MENU, MI_ACCEL, "ACCEL", "fast turns go further"},
+     {GK_MENU, MI_LATCH, "FX LATCH", "effects stay on when let go"},
+     {GK_MENU, MI_PREVIEW, "PREVIEW", "a step sounds as you edit it"}},
+    {{GK_MENU, MI_LEDS, "LEDS", "how the keys light"},
+     {GK_MENU, MI_SCLLED, "SCL LEDS", "the scale shown on the keys"},
+     {GK_MENU, MI_SCROFF, "SCR OFF", "the screen sleeps after"},
+     {GK_MENU, MI_ANIM, "ANIM", "motion on the screen"}},
+    {{GK_MENU, MI_RESTORE, "RESTORE", "the last song back at power-on"},
+     {GK_MENU, MI_HELP, "HELP", "a hint the first time a page opens"},
+#if FELUCCA_CPU2
+     {GK_MENU, MI_CPU2, "2ND CORE", "the second core (at the next power-on)"},
+#else
+     {GK_NONE, 0, "", ""},
+#endif
+     {GK_MENU, MI_SERIAL, "SERIAL", "the USB serial port (developers)"}},
+    {{GK_LCLEAR, 0, "LEARN CLR", "forget every learned controller"},
+     {GK_CLRALL, 0, "CLEAR ALL", "a new empty song (saved songs stay)"},
+     {GK_CALIB, 0, "CALIBRATE", "the panel's knobs and keys"}, {GK_NONE, 0, "", ""}},
+    {{GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}},
+};
+static int ow_glo_on(void) { return ow.glo && !ui.menu && !ui.confirm && !name_on(); }
+/* knob k's value on page pg -> b (14) */
+static void ow_glo_value(uint32_t pg, uint32_t k, char *b)
+{
+    const ow_gi_t *g = &OW_GLO[pg % OW_GLO_N][k & 3u];
+    const char *unit = "";
+    b[0] = 0;
+    switch (g->kind) {
+    case GK_MENU:
+        str_cpy(b, menu_vname(g->id, menu_get(g->id)), 14);
+        if (g->id == MI_TUNE)
+            str_cpy(b + str_len(b), " ct", 4);
+        break;
+    case GK_G:
+        param_format(&GP[g->id], song.g[g->id], b, &unit);
+        break;
+    case GK_LEARN:
+        str_cpy(b, ui.ml.on ? "ON" : "OFF", 14);
+        break;
+    case GK_LCLEAR:
+        fmt_int(b, (int32_t)ml_count());
+        str_cpy(b + str_len(b), " CC", 4);
+        break;
+    case GK_CLRALL: case GK_CALIB:
+        str_cpy(b, "TURN", 14);
+        break;
+    default:
+        str_cpy(b, "-", 14);
+    }
+}
+static void ow_glo_knob(uint32_t k, int32_t s)
+{
+    const ow_gi_t *g = &OW_GLO[ow.glo_pg % OW_GLO_N][k & 3u];
+    switch (g->kind) {
+    case GK_MENU:
+        menu_put(g->id, menu_step(g->id, s));
+        settings_later();                                  /* (written once the page is left or idle: ui.c) */
+        break;
+    case GK_G: {
+        const param_desc_t *d = &GP[g->id];
+        song.g[g->id] = (int16_t)clamp(song.g[g->id] + (s > 0 ? 1 : -1), d->min, d->max);
+        break;
+    }
+    case GK_LEARN:
+        if ((s > 0) != (ui.ml.on != 0))
+            ml_toggle();
+        break;
+    case GK_LCLEAR:
+        if (ml_count())
+            confirm_open(CF_LEARN_CLEAR, 0);
+        else
+            ui_message("NOTHING LEARNED");
+        break;
+    case GK_CLRALL:
+        confirm_open(CF_CLEAR_ALL, 0);
+        break;
+    case GK_CALIB:
+        ow.glo = 0;
+        panel_setup();
+        scrn.idle = fm1_ms;
+        break;
+    }
+    ui.force = 1;
+}
+static void ow_glo_open(uint32_t pg)
+{
+    ow.glo = 1;
+    ow.glo_pg = (uint8_t)(pg % OW_GLO_N);
+    ui.force = 1;
+}
+/* GLO (every pass; ui_input.c): tapped, the page / the next one; held: MIDI LEARN; held + SELECT: the tempo. Open: KNOB
+ * 1..4 its settings, SELECT the pages; another button closes it (and does its job) */
+static void ow_glo_btn(uint32_t pressed)
+{
+    uint32_t gb = 1u << panel.btn[B_GLO], down = (fm1_in.buttons & gb) != 0u, k, dur;
+    int32_t s;
+    if (ui.menu || ui.confirm || name_on()) {
+        ow.glo_t0 = 0;
+        return;
+    }
+    if (ow.glo && (pressed & ~gb)) {                        /* another button: GLO closes */
+        ow.glo = 0;
+        settings_save();
+        ui.force = 1;
+    }
+    if (down && !ow.glo_t0) {
+        ow.glo_t0 = fm1_ms | 1u;
+        ow.glo_combo = 0;
+    }
+    if (down && (s = panel_enc(EN_SELECT)) != 0) {         /* held + SELECT: the tempo */
+        song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);
+        ui.bpm_t = 40;
+        ow.glo_combo = 1;
+    }
+    if (down && !(ow.glo_t0 & 2u) && !ow.glo_combo && fm1_ms - (ow.glo_t0 & ~3u) >= 600u) {
+        ow.glo_t0 |= 2u;                                   /* held: MIDI LEARN */
+        ml_toggle();
+        ui.force = 1;
+    }
+    if (ow.glo && !down) {
+        if ((s = panel_enc(EN_SELECT)) != 0) {
+            ow.glo_pg = (uint8_t)clamp((int32_t)ow.glo_pg + s, 0, (int32_t)OW_GLO_N - 1);   /* (a page a detent) */
+            ui.force = 1;
+        }
+        for (k = 0; k < 4u; k++)
+            if ((s = panel_enc(EN_K1 + k)) != 0) {
+                ow_glo_knob(k, s);
+                ui.hot_col = (uint8_t)k;
+                ui.hot_t = 60;
+            }
+    }
+    if (down || !ow.glo_t0)
+        return;
+    dur = ow.glo_t0 & 2u;
+    ow.glo_t0 = 0;
+    if (dur || ow.glo_combo)
+        return;
+    if (ow.glo)                                            /* tapped: the next page (round) */
+        ow.glo_pg = (uint8_t)((ow.glo_pg + 1u) % OW_GLO_N);
+    else
+        ow_glo_open(ow.glo_pg);
+    ui.force = 1;
+}
+static void ow_glo_draw(void)
+{
+    char v[4][14], b[32];
+    uint32_t k, sig = 2166136261u, pg = ow.glo_pg % OW_GLO_N;
+    int32_t y, ch = OW_BAR_Y - OW_TOP, hot = ui.hot_t ? (int32_t)ui.hot_col : -1;
+    for (k = 0; k < 4u; k++) {
+        uint32_t e;
+        ow_glo_value(pg, k, v[k]);
+        for (e = 0; v[k][e]; e++)
+            sig = ow_hash(sig, (uint8_t)v[k][e]);
+    }
+    sig = ow_hash(sig, pg | (uint32_t)(hot + 1) << 4 | (uint32_t)ui.ml.on << 8);
+    if (pg == OW_GLO_N - 1u)                               /* INFO: live */
+        sig = ow_hash(sig, ow.cpu_show + (uint32_t)song.playing * 7u + ml_count() * 131u);
+    if (!ui.force && sig == ow.sig_body)
+        return;
+    ow.sig_body = sig;
+    for (y = 0; y < ch; y += 96) {
+        int32_t hh = ch - y < 96 ? ch - y : 96;
+        cv_begin(240, (uint32_t)hh, T_BG);
+        cv_oy = -y;
+        cv_text(4, 1, &AF_S, "GLO", T_MID);
+        cv_text(36, 1, &AF_S, OW_GLO_PAGE[pg], T_TEXT);
+        fmt_int(b, (int32_t)pg + 1);
+        str_cpy(b + str_len(b), "/10", 4);
+        cv_text_r(236, 1, &AF_S, b, T_MID, T_BG);
+        if (pg == OW_GLO_N - 1u) {                         /* INFO */
+            static const char *const LB[6] = {"FIRMWARE", "CPU", "SONGS", "LEARNED", "CLOCK", "MIDI IN"};
+            uint32_t i, used = 0;
+            for (i = 0; i < OW_NSONG; i++)
+                used += (uint32_t)ow_song_used(i);
+            for (i = 0; i < 6u; i++) {
+                int32_t yy = 24 + (int32_t)i * 26;
+                cv_text(10, yy, &AF_S, LB[i], T_MID);
+                switch (i) {
+                case 0: str_cpy(b, "OFF WORLD " FELUCCA_VERSION, sizeof b); break;
+                case 1: fmt_int(b, (int32_t)(ow.cpu_show % 1000u)); str_cpy(b + str_len(b), "%", 2); break;
+                case 2: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
+                        fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;
+                case 3: fmt_int(b, (int32_t)ml_count()); str_cpy(b + str_len(b), " knobs", 7); break;
+                case 4: str_cpy(b, song.g[G_CLOCK] ? "FOLLOWING" : "INTERNAL", sizeof b); break;
+                default: str_cpy(b, menu_vname(MI_MIDIIN, menu_get(MI_MIDIIN)), sizeof b); break;
+                }
+                cv_text_r(230, yy, &AF_S, b, T_TEXT, T_BG);
+            }
+        } else {
+            for (k = 0; k < 4u; k++) {                     /* each knob's setting: name, value */
+                const ow_gi_t *g = &OW_GLO[pg][k];
+                int32_t yy = 22 + (int32_t)k * 31;
+                if ((int32_t)k == hot)
+                    cv_rect(0, yy, 240, 29, T_TINT);
+                cv_text(10, yy + 6, &AF_M, g->kind ? g->lb : "", (int32_t)k == hot ? T_TEXT : T_MID);
+                if (g->kind)
+                    cv_text_r(230, yy + 6, &AF_M, v[k], (int32_t)k == hot ? T_THEME : T_MID,
+                              (int32_t)k == hot ? T_TINT : T_BG);
+            }
+            ow_text_c(0, 240, 150, &AF_S, hot >= 0 && OW_GLO[pg][hot].kind ? OW_GLO[pg][hot].say :
+                      "GLO: next page    hold GLO: MIDI LEARN", T_MID);
+        }
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(OW_TOP + y));
+    }
+    cv_begin(240, 240 - OW_BAR_Y, T_SURF);
+    for (k = 0; k < 4u; k++) {
+        const ow_gi_t *g = &OW_GLO[pg][k];
+        ow_text_c((int32_t)k * 60, 60, 2, &AF_S, g->kind ? g->lb : "", T_MID);
+        ow_text_c((int32_t)k * 60, 60, 16, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, g->kind ? v[k] : "",
+                  (int32_t)k == hot ? T_ACCENT : T_THEME);
+    }
+    cv_blit(0, OW_BAR_Y);
+    ow.sig_bar = 0;
+    op.sig_bar = 0;
+}
 
 /* -------------------------------------------------- hold FX: FX setup --- */
 /* (Control Map "Effects"): FX held: KNOB 1 picks the effect (CHORUS DELAY REVERB: the song's, shared; DRIVE: the track's

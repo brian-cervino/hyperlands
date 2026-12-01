@@ -78,6 +78,9 @@ static int song_save_as(uint32_t s, const char *name);
 static void ow_fill_poll(void);
 static int ow_sel_led(void);
 static void ow_save_btn(uint32_t pressed);
+static void ow_glo_btn(uint32_t pressed);
+static int ow_glo_on(void);
+static void ow_glo_draw(void);
 static int ow_save_on(void);
 static void ow_save_draw(void);
 #endif

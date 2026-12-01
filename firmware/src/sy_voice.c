@@ -282,7 +282,39 @@ static void sy_carry_load(sy_note_t *n, const sy_carry_t *c)
 }
 static void sy_note_start(track_t *t, voice_t *v, sy_note_t *n, uint32_t s);
 
+/* At most SY_STARTS notes start in one block (a block: mix_block, sy_blk_now); the rest the next (a 5-note chord over
+ * ~2 ms): a note's start costs ~10-20 blocks' worth of its playing, and a chord's starts in one block passed the
+ * audio's deadline on the FM-1 (the user, Dec 1: clicks on chords and fast playing, none in SEQ where one note starts).
+ * A note waiting (sy_pend) lets the voice's old note play on meanwhile (no cut) */
+#define SY_STARTS 2u
+static volatile uint32_t sy_blk_now;                     /* (fx.c mix_block: +1 a block) */
+static uint32_t sy_blk_seen, sy_starts;
+static uint8_t sy_pend[NPART][SY_POLY];
+static int sy_may_start(void)
+{
+    if (sy_blk_seen != sy_blk_now) {
+        sy_blk_seen = sy_blk_now;
+        sy_starts = 0;
+    }
+    if (sy_starts >= SY_STARTS)
+        return 0;
+    sy_starts++;
+    return 1;
+}
+static void sy_note_now(track_t *t, voice_t *v);
 static void sy_note_on(track_t *t, voice_t *v)
+{
+    uint32_t i = (uint32_t)(v - t->v), k = (uint32_t)(t - trk);
+    if (k >= NPART || i >= SY_POLY)
+        return;
+    if (sy_may_start()) {
+        sy_pend[k][i] = 0;
+        sy_note_now(t, v);
+    } else {
+        sy_pend[k][i] = 1;                              /* (sy_render_any starts it when there is room) */
+    }
+}
+static void sy_note_now(track_t *t, voice_t *v)
 {
     sy_note_t *n = sy_note_of(t, v);
     uint32_t s = sy_snd(t->engine, t->p[P_E0]);
@@ -567,8 +599,13 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
 static __attribute__((noinline)) void sy_render_any(track_t *t, voice_t *v, int32_t *out, uint32_t nn, const vmod_t *m)
 {
     sy_note_t *n = sy_note_of(t, v);
+    uint32_t k = (uint32_t)(t - trk), i = (uint32_t)(v - t->v);
     if (!n)
         return;
+    if (k < NPART && i < SY_POLY && sy_pend[k][i] && sy_may_start()) {   /* a note waiting: it starts now */
+        sy_pend[k][i] = 0;
+        sy_note_now(t, v);
+    }
     if (n->kind) {
         gv_note_t *g = (gv_note_t *)(void *)n;
         if (!g->dead)
@@ -593,6 +630,9 @@ static int32_t sy_level(track_t *t, voice_t *v)
 static int sy_done(track_t *t, voice_t *v)
 {
     sy_note_t *n = sy_note_of(t, v);
+    uint32_t k = (uint32_t)(t - trk), i = (uint32_t)(v - t->v);
+    if (n && k < NPART && i < SY_POLY && sy_pend[k][i])   /* (a note waiting to start: not done) */
+        return 0;
     return !n || (n->kind ? ((gv_note_t *)(void *)n)->dead : n->dead);
 }
 

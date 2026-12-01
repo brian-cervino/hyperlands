@@ -441,6 +441,8 @@ static void ui_leds(void)
     led_put(nl, panel.btn[B_SCL], ow_sel_led());       /* (HOLD on, a fill coming) */
     if (ow_save_on())
         led_put(nl, panel.btn[B_SAVE], 1);
+    if (ow_glo_on() || ui.ml.on)
+        led_put(nl, panel.btn[B_GLO], 1);
     if (ow_pg_on()) {                                   /* our track pages: their button lit */
         led_clear(nl, panel.btn[FAM_BTN[fam]]);
         led_put(nl, panel.btn[ow_pg_btn()], 1);
@@ -1673,6 +1675,7 @@ static void ui_input(void)
     home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
     ow_fx_btn(pressed);
     ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */
+    ow_glo_btn(pressed);                                /* .. GLO: our settings pages, held MIDI LEARN, + SELECT tempo */
     ow_fill_poll();                                     /* .. a drum fill in time, its steps put back */                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
@@ -1735,7 +1738,8 @@ static void ui_input(void)
         transport_req = 2;                              /* PLAY stops a transport from the menu, a dialog, NAME (1.8;
                                                          * NAME: one started meanwhile, MIDI Start, the editor, so the
                                                          * name can be saved); here it never starts one */
-    if (ui.menu) {                                      /* SAVE / REC taps do nothing here (HOME: above) */
+    if (!FM1SK_UI && ui.menu) {                         /* SAVE / REC taps do nothing here (HOME: above; FM-1 SK: no
+                                                         * MENU, GLO's pages instead) */
         if (ui.save_t0)
             ui.save_t0 |= 2u;
         ui.pg_down = 0;
@@ -1823,6 +1827,9 @@ static void ui_input(void)
         return;
     }
 #if FM1SK_UI
+    if (((pressed >> panel.btn[B_SEQ]) & 1u) && !ow_seq_on() && !lay)   /* SEQ from any page: ours at once, so a hold
+                                                         * is its song view (Felucca's SEQ TOOLS layer is not ours) */
+        ow_open();
     if (ow_seq_on())                                    /* our SEQ page: the keys, KNOB 1..4, SEQ held, REC (ow_ui.c) */
         ow_seq_input(pressed, &notes, lkeys, &lytap, lay);
     else if (ow_pg_on())                                /* our track pages: KNOB 1..4 */

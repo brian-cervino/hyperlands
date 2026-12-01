@@ -71,7 +71,11 @@ static const uint8_t LY_KC[LAYER_N] = {0, KC_FX, KC_GLO, KC_SCL, KC_EDIT, KC_SEQ
 static const page_t LY_SCL = {"SCL", FAM_SCL, SC_TRACK, GR_SCALE, {P_ROOT, P_SCALE, P_CHRD, P_VOIC}};
 /* SEQ TOOLS' knobs: LEN DIV SWING GATE (the length the tools work in; up to 1.1.5 the PATTERN page's) */
 static const page_t LY_SEQ = {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SSWING, P_SGATE}};
-static const page_t *ly_page(uint32_t l) { return l == LAYER_SCL ? &LY_SCL : l == LAYER_SEQ ? &LY_SEQ : 0; }
+/* FM-1 SK: SEQ held is our song view and GLO our settings pages (ow_ui.c): Felucca's SEQ TOOLS and GLO layers never
+ * open (layer_arm), so their code goes from the build */
+#define LY_SEQ_ON (!FM1SK_UI)
+#define LY_GLO_ON (!FM1SK_UI)
+static const page_t *ly_page(uint32_t l) { return l == LAYER_SCL ? &LY_SCL : (LY_SEQ_ON && l == LAYER_SEQ) ? &LY_SEQ : 0; }
 #define LY_OPEN 2u                     /* ui.ly_t0: the map opened (no tap any more) */
 #define LY_COMBO 4u                    /* .. by a combo */
 #define LY_DEAD 8u                     /* .. pressed where there is no layer: does nothing */
@@ -171,8 +175,9 @@ static void layer_arm(uint32_t pressed, uint32_t now)
     for (l = LAYER_FX; l < LAYER_N; l++)
         if ((pressed & ly_bit(l))
 #if FM1SK_UI
-            && !(l == LAYER_SEQ && ow_seq_on())         /* (our SEQ page: SEQ held is its song view) */
+            && l != LAYER_SEQ                           /* (SEQ held: our song view, from any page; ow_ui.c) */
             && l != LAYER_FX                            /* (FX held: our FX setup, ow_ui.c) */
+            && l != LAYER_GLO                           /* (GLO: our settings pages, held MIDI LEARN, ow_ui.c) */
 #endif
             ) {
             ui.ly = (uint8_t)l;
@@ -266,14 +271,14 @@ static void layer_opened(uint32_t l)
     lys.trk = song.sel;
     lys.loaded = 0;
     lys.cook = 0;
-    if (l == LAYER_SEQ || l == LAYER_REC) {             /* the track as it is now (OCT-) */
+    if ((LY_SEQ_ON && l == LAYER_SEQ) || l == LAYER_REC) {             /* the track as it is now (OCT-) */
         memcpy(tl_open.step, TSEL->step, sizeof tl_open.step);
         motion_snapshot_track(TSEL, &tl_open.mo);
     }
     for (k = 0; k < 4u; k++)
-        if (l == LAYER_SEQ) {
+        if ((LY_SEQ_ON && l == LAYER_SEQ)) {
             lys.v[k] = TSEL->p[P_SLEN + k];
-        } else if (l == LAYER_GLO) {
+        } else if ((LY_GLO_ON && l == LAYER_GLO)) {
             lys.v[k] = trk[k].p[P_MUTE];
             lys.v[4u + k] = trk[k].p[P_LEVEL];
         } else {
@@ -662,7 +667,7 @@ static void layer_key(uint32_t l, uint32_t k)
     if (l == LAYER_FX) {
         if (!key_black(k) && p < PF_KEYS)
             lys.fxk = (uint8_t)(k + 1u);                /* (PRESETS assigns it while held) */
-    } else if (l == LAYER_GLO) {
+    } else if ((LY_GLO_ON && l == LAYER_GLO)) {
         if (key_black(k)) {
             if (p < NTRK)
                 trk[p].p[P_MUTE] = (int16_t)!trk[p].p[P_MUTE];
@@ -696,7 +701,7 @@ static void layer_key(uint32_t l, uint32_t k)
     } else if (l == LAYER_REC) {
         if (!key_black(k) && p < 4u)
             rec_key(p);
-    } else if (l == LAYER_SEQ) {
+    } else if ((LY_SEQ_ON && l == LAYER_SEQ)) {
         if (!key_black(k))
             tools_key(p);
         else if (p < NLANE && drum_track(TSEL)) {
@@ -734,7 +739,7 @@ static void layer_knob(uint32_t k, int32_t s)
         if (k == 3u && !perf_harm_on())
             s = -s;                                     /* DEPTH (100 - perf_k[3]) rises to the right (#40: it fell) */
         perf_k[k] = (int8_t)clamp(perf_k[k] + accel(EN_K1 + k, s, k ? 100 : 200), k ? 0 : -100, 100);   /* (#126) */
-    } else if (l == LAYER_GLO) {                        /* T1..T4 LEVEL, recorded as on MIXER */
+    } else if ((LY_GLO_ON && l == LAYER_GLO)) {                        /* T1..T4 LEVEL, recorded as on MIXER */
         int16_t *vp = &trk[k].p[P_LEVEL];
         *vp = (int16_t)clamp(*vp + accel(EN_K1 + k, s, TP[P_LEVEL].max - TP[P_LEVEL].min), TP[P_LEVEL].min,
                              TP[P_LEVEL].max);
@@ -750,7 +755,7 @@ static void layer_knob(uint32_t k, int32_t s)
     } else if (l == LAYER_REC) {                        /* CLICK, COUNT-IN, LEVEL (KNOB 4: none) */
         if (k < 3u)
             rec_set(k, (uint32_t)clamp((int32_t)rp_get(RL_F[k]) + s, 0, 2));
-    } else if (l == LAYER_SEQ && eu.on) {               /* EUCLID: HITS STEPS ROT (KNOB 4: none) */
+    } else if ((LY_SEQ_ON && l == LAYER_SEQ) && eu.on) {               /* EUCLID: HITS STEPS ROT (KNOB 4: none) */
         eu_knob(TSEL, k, s);
     } else if (l) {                                     /* the page's knobs, wherever the page is */
         uint8_t h = ui.home, pg = ui.page;
@@ -768,7 +773,7 @@ static void layer_knob(uint32_t k, int32_t s)
  * held: PLAY starts and stops there as in every layer (#183: locked, PLAY restarted and never stopped) */
 static int layer_play(void)
 {
-    if (layer_open() != LAYER_GLO || !(fm1_in.buttons & ly_bit(LAYER_GLO)) || chain_busy())
+    if (!LY_GLO_ON || layer_open() != LAYER_GLO || !(fm1_in.buttons & ly_bit(LAYER_GLO)) || chain_busy())
         return 0;
     if (song.g[G_CLOCK] && song.playing) {
         ui_message("RESTART: CLK IS EXT");
@@ -797,7 +802,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
     if (layer_set_open())
         lys.oct |= (uint8_t)(((pressed >> dn) & 1u) | ((pressed >> up) & 1u) << 1);
     mine = oct & lys.oct;
-    if ((mine & 3u) && eu.on && lys.l == LAYER_SEQ) {   /* EUCLID open: OCT+ applies, OCT- cancels (only that) */
+    if ((mine & 3u) && eu.on && (LY_SEQ_ON && lys.l == LAYER_SEQ)) {   /* EUCLID open: OCT+ applies, OCT- cancels (only that) */
         eu_close(&trk[lys.trk % NTRK], mine & 2u);
         ui_message(mine & 2u ? "EUCLID APPLIED" : "EUCLID CANCELLED");
         ui.force = 1;
@@ -815,7 +820,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
             lys.loaded = 0;
             if (eqa_put_back() && !ld)                  /* (the quick actions: the lanes' mutes) */
                 ui_message("MUTES PUT BACK");
-        } else if (lys.l == LAYER_SEQ || lys.l == LAYER_REC) {
+        } else if ((LY_SEQ_ON && lys.l == LAYER_SEQ) || lys.l == LAYER_REC) {
             track_t *t = &trk[lys.trk % NTRK];
             if (lys.loaded && chain_busy()) {
                 ui_message("STOP TO EDIT");
@@ -838,7 +843,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
                 lys.cook = 0;
                 ui_message(lys.l == LAYER_REC ? "REC PUT BACK" : "SEQUENCE PUT BACK");
             }
-        } else if (lys.l == LAYER_GLO) {
+        } else if ((LY_GLO_ON && lys.l == LAYER_GLO)) {
             for (k = 0; k < NTRK; k++) {
                 trk[k].p[P_MUTE] = lys.v[k];
                 trk[k].p[P_LEVEL] = lys.v[4u + k];
@@ -873,7 +878,7 @@ static uint32_t layer_leds(uint32_t *br)
             e = perf_key(k);
             can = e < PF_N && ((ok >> e) & 1u);
             on = can && ((held >> e) & 1u);
-        } else if (l == LAYER_GLO) {                    /* sounding lit; SOLO held lit, the others, C4, F4 breathe */
+        } else if ((LY_GLO_ON && l == LAYER_GLO)) {                    /* sounding lit; SOLO held lit, the others, C4, F4 breathe */
             on = b ? p < NTRK && glo_sounding(p) : (p < NTRK && ((lys.solo >> k) & 1u)) || (p == 5u && ui.ml.on) ||
                  (p == 6u && seq_fill);
             can = !b && (p < NTRK || p == 4u || p == 5u || p == 6u || (p == 7u && !song.g[G_CLOCK]));
@@ -887,7 +892,7 @@ static uint32_t layer_leds(uint32_t *br)
         } else if (l == LAYER_EDIT && (a = eqa_of(TSEL, p)) != 0) {   /* the quick actions: on lit (DRUM: sounding), */
             on = a->on(TSEL, a->arg) != 0u;             /* a HOLD one off breathes, none dark */
             can = a->kind == LK_HOLD;
-        } else if (l == LAYER_SEQ) {                    /* the tools breathe (not while a song plays); DRUM: the lane */
+        } else if ((LY_SEQ_ON && l == LAYER_SEQ)) {                    /* the tools breathe (not while a song plays); DRUM: the lane */
             on = (b && p < NLANE && drum_track(TSEL) && p == ui.lane) || (!b && p == TL_EUCLID && eu.on);   /* lit, the */
             can = b ? p < NLANE && drum_track(TSEL) : tl_cell(TSEL, p) && !chain_busy();
         } else if (l == LAYER_REC && !b && p < 4u) {    /* a setting on (LEVEL: the click on) lit, the rest breathe; */
@@ -1213,7 +1218,7 @@ static void layer_cards(uint32_t l)
             fmt_int(val, 100 - perf_k[3]);
             draw_column(3, "DEPTH", val, "%", VAL(3u), (100 - perf_k[3]) * 10, ICON_MIX);
         }
-    } else if (l == LAYER_GLO) {                        /* T1..T4 LEVEL (the track's icon; muted: dim) */
+    } else if ((LY_GLO_ON && l == LAYER_GLO)) {                        /* T1..T4 LEVEL (the track's icon; muted: dim) */
         for (c = 0; c < NTRK; c++) {
             param_format(&TP[P_LEVEL], trk[c].p[P_LEVEL], val, &unit);
             draw_column(c, "LEVEL", val, unit, glo_sounding(c) ? VAL(c) : T_DIM, RATIO(&TP[P_LEVEL], trk[c].p[P_LEVEL]),
@@ -1221,7 +1226,7 @@ static void layer_cards(uint32_t l)
         }
     } else if (l == LAYER_EDIT) {
         engine_columns();
-    } else if (l == LAYER_SEQ && eu.on) {               /* EUCLID: HITS STEPS ROT, the lane (DRUM) */
+    } else if ((LY_SEQ_ON && l == LAYER_SEQ) && eu.on) {               /* EUCLID: HITS STEPS ROT, the lane (DRUM) */
         fmt_int(val, eu.hits);
         draw_column(0, "HITS", val, "", VAL(0u), eu.steps ? eu.hits * 1000 / eu.steps : 0, ICON_PULSE);
         fmt_int(val, eu.steps);
@@ -1268,14 +1273,14 @@ static void draw_layer(void)
         for (p = 0; p < PF_KEYS; p++)                   /* (the key map) */
             sig = sig * 33u + perf_map[p];
     }
-    else if (l == LAYER_GLO)
+    else if ((LY_GLO_ON && l == LAYER_GLO))
         sig += perf_solo * 31u + (uint32_t)song.g[G_CLOCK] * 5u + ui.ml.on * 7u + seq_fill * 1009u +
                (uint32_t)(trk[0].p[P_MUTE] | trk[1].p[P_MUTE] << 1 | trk[2].p[P_MUTE] << 2 | trk[3].p[P_MUTE] << 3) * 131u;
     else if (l == LAYER_SCL)
         sig += (uint32_t)TSEL->p[P_SCALE] * 31u;
     else if (l == LAYER_REC)
         sig += (uint32_t)ui_rec_prefs * 31u + (uint32_t)chain_busy() * 3u + (uint32_t)rec_clearable() * 5u + song.sel * 977u;
-    else if (l == LAYER_SEQ)
+    else if ((LY_SEQ_ON && l == LAYER_SEQ))
         sig += (uint32_t)drum_track(TSEL) * 31u + ui.lane * 5u + (uint32_t)chain_busy() * 3u + (uint32_t)TSEL->p[P_E0] * 131u + song.sel * 977u +
                (eu.on ? 7u + eu.hits * 13u + eu.steps * 1031u + eu.rot * 65537u + (uint32_t)TSEL->p[P_SLEN] * 257u : 0u);
     else
@@ -1288,11 +1293,11 @@ static void draw_layer(void)
         cv_bg = T_SURF;
         if (l == LAYER_FX)
             layer_fx();
-        else if (l == LAYER_GLO)
+        else if ((LY_GLO_ON && l == LAYER_GLO))
             layer_glo();
         else if (l == LAYER_SCL)
             layer_scl();
-        else if (l == LAYER_SEQ)
+        else if ((LY_SEQ_ON && l == LAYER_SEQ))
             layer_seq();
         else if (l == LAYER_REC)
             layer_rec();
@@ -1303,9 +1308,9 @@ static void draw_layer(void)
     if (ui.force) {                                     /* the footer: what the keys, knobs and buttons do */
         cv_begin(240, H_FOOT, T_BG);
         const khint_t *ft = l == LAYER_FX && fx_key_held() ? FX_KEY_FOOT : l == LAYER_FX && perf_latch_on ? FX_LATCH_FOOT :
-                            l == LAYER_GLO && ui.lock == LAYER_GLO ? GLO_LOCK_FOOT : l == LAYER_SEQ && eu.on ? EU_FOOT :
+                            (LY_GLO_ON && l == LAYER_GLO) && ui.lock == LAYER_GLO ? GLO_LOCK_FOOT : (LY_SEQ_ON && l == LAYER_SEQ) && eu.on ? EU_FOOT :
                             LAYERS[l].foot;
-        int h = help_on() && help_row(l == LAYER_SEQ && eu.on ? H_EUCLID : HELP_LAYER[l], 21);   /* 1.5, HELP ON: a
+        int h = help_on() && help_row((LY_SEQ_ON && l == LAYER_SEQ) && eu.on ? H_EUCLID : HELP_LAYER[l], 21);   /* 1.5, HELP ON: a
                                                          * second row, what this one does not say */
         cv_key_row(8, 232, h ? 2 : 9, ft, ft[2].act ? 3u : 2u, 7u, T_BG);
         cv_blit(0, Y_FOOT);

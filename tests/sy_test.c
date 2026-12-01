@@ -52,7 +52,7 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
         v->vel = 100;
         v->gate = v->active = 1;
         i0 = instr_now();
-        sy_note_on(t, v);
+        sy_note_now(t, v);
         i0 = instr_now() - i0 - probe;
         if (snd < 2u * 160u && (i == 0 || i0 > on_cost[snd]))
             on_cost[snd] = i0;
@@ -190,7 +190,7 @@ int main(int argc, char **argv)
                 memset(v, 0, sizeof *v);
                 v->note = 57; v->vel = 100; v->gate = v->active = pass;
                 if (pass)
-                    sy_note_on(t, v);
+                    sy_note_now(t, v);
                 memset(z, 0, sizeof z);
                 while (m < r0 + FS / 20u) {                /* 0.5 s held, 0.1 s let go, then C4 */
                     int32_t o[CTL];
@@ -199,7 +199,7 @@ int main(int argc, char **argv)
                         v->gate = 0;
                     if (m == r0) {
                         v->note = 60; v->gate = v->active = 1;
-                        sy_note_on(t, v);
+                        sy_note_now(t, v);
                     }
                     memset(o, 0, sizeof o);
                     memset(&mm, 0, sizeof mm);
@@ -242,6 +242,39 @@ int main(int argc, char **argv)
                nj, SNAME(worst), wr, bad);
         ck("a voice started again while it sounds: no click (no jump over 3 x the sound's own)", !bad);
         sy_rs = rs0;
+    }
+    {   /* note starts spread (sy_note_on): 4 keys in one block: 2 start, 2 wait (not done meanwhile); the next block
+         * the other 2 */
+        track_t *t = &trk[1];
+        int32_t o[CTL];
+        vmod_t mm;
+        uint32_t k, started = 0, ok = 1;
+        t->engine = t->eng_req = 13u;
+        t->p[P_E0] = 0;
+        memset(ENG_MEM(1), 0, sizeof(sy_slot_t) * SY_POLY);
+        memset(sy_pend, 0, sizeof sy_pend);
+        sy_blk_now++;
+        for (k = 0; k < 4u; k++) {
+            voice_t *v = &t->v[k];
+            memset(v, 0, sizeof *v);
+            v->note = (uint8_t)(57u + 4u * k); v->vel = 100; v->gate = v->active = 1;
+            sy_note_on(t, v);
+        }
+        for (k = 0; k < 4u; k++)
+            started += !sy_pend[1][k];
+        ok = started == SY_STARTS && !sy_done(t, &t->v[3]);
+        sy_blk_now++;
+        memset(&mm, 0, sizeof mm);
+        mm.amp0 = mm.amp1 = 32767;
+        for (k = 0; k < 4u; k++) {
+            mm.pitch16 = (int32_t)t->v[k].note * 16;
+            mm.inc = pitch_inc(mm.pitch16);
+            memset(o, 0, sizeof o);
+            sy_render_any(t, &t->v[k], o, CTL, &mm);
+        }
+        for (k = 0; k < 4u; k++)
+            ok &= !sy_pend[1][k];
+        ck("note starts spread: 2 a block, the rest the next block (a chord's starts in one block missed the deadline)", ok);
     }
     {   /* EDIT: VOICES 1 on SUPERSAW PAD (7): cheaper; DETUNE, SUB, DRIVE at their ends: it sounds, below full scale */
         static const uint8_t CH4[4] = {57, 60, 64, 67};
@@ -325,7 +358,7 @@ int main(int argc, char **argv)
                 t->engine = t->eng_req = 13u;
                 memset(v, 0, sizeof *v);
                 v->note = 57; v->vel = 100; v->gate = v->active = 1;
-                sy_note_on(t, v);
+                sy_note_now(t, v);
                 for (b = 0; b < nt->uni; b++) {
                     double c2 = 1200.0 * log2(nt->ra[b]);
                     lo = c2 < lo ? c2 : lo;

@@ -208,7 +208,46 @@ static void gv_evolve(gv_note_t *n, const gv_patch_t *p)
     n->u.vx.evon = 1;
 }
 
+/* a general-voice note started again while it sounds (sy_note_on's note): the same sound goes on in place, its
+ * phases, filters, partials, tremolo, bloom, a drone's walks all kept, only the envelopes (from where they are) and the
+ * pitch start again (keep, gv_note_start); another sound keeps the level, the oscillators' phases and the filter */
+typedef struct { float ae, ph[GV_CP], z[2][2], psub, pbody, rph; uint32_t ncp; } gv_carry_t;
+static void gv_note_start(track_t *t, voice_t *v, uint32_t s, int keep);
 static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
+{
+    gv_note_t *n = gv_note_of(t, v);
+    gv_carry_t c;
+    uint32_t k;
+    if (!n)
+        return;
+#ifndef SY_NOCARRY
+    if (n->kind == 1u && !n->dead && n->ae > 0.0f) {
+        if (n->snd == SY_NSOUND + s % GV_N) {
+            gv_note_start(t, v, s, 1);
+            return;
+        }
+        c.ae = n->ae;
+        memcpy(c.ph, n->ph, sizeof c.ph);
+        memcpy(c.z, n->z, sizeof c.z);
+        c.psub = n->psub;
+        c.pbody = n->pbody;
+        c.rph = n->rph;
+        c.ncp = n->ncp;
+        gv_note_start(t, v, s, 0);
+        n->ae = c.ae;
+        for (k = 0; k < n->ncp && k < c.ncp; k++)
+            n->ph[k] = c.ph[k];
+        memcpy(n->z, c.z, sizeof c.z);
+        n->psub = c.psub;
+        n->pbody = c.pbody;
+        n->rph = c.rph;
+        return;
+    }
+#endif
+    gv_note_start(t, v, s, 0);
+}
+
+static void gv_note_start(track_t *t, voice_t *v, uint32_t s, int keep)
 {
     gv_note_t *n = gv_note_of(t, v);
     const gv_patch_t *p = &GV_PATCH[s % GV_N];
@@ -217,7 +256,14 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
     float us, sp, fe, f0, ana;
     if (!n)
         return;
-    memset(n, 0, sizeof *n);
+    if (keep) {                                           /* the same sound, sounding: its envelopes and pitch again */
+        n->ast = n->fst = 0;
+        n->fe = n->pe = n->pek = 0.0f;
+        n->t = 0;
+        n->u.vx.step = 0;
+    } else {
+        memset(n, 0, sizeof *n);
+    }
     n->snd = (uint8_t)(SY_NSOUND + s % GV_N);
     n->rs = sy_rnd() | 1u;
     x = &GV_X[p->x];
@@ -240,11 +286,12 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
                                                            * pdhollow), cents, semitones, level */
             uint32_t w = (uint32_t)gv_h(os[0]);
             c = gv_h(os[1]) + xx * us + gv_h(os[2]) * 100.0f + (p->drone ? 0.0f : an);
-            if (p->drone)
+            if (p->drone && !keep)
                 n->dph[k] = an;                           /* (a drone: its random tuning walks away from here) */
             n->w[k] = (uint8_t)w;
             n->rt[k] = sy_fexp2(c * (1.0f / 1200.0f));
-            n->ph[k] = gv_start(w);
+            if (!keep || k >= n->ncp)
+                n->ph[k] = gv_start(w);
             n->g[k] = gv_h(os[3]) / sy_fsqrt((float)U);
             if (U > 1u) {                                 /* StereoPanner, mono in: L cos, R sin of (pan + 1) pi / 4 */
                 th = (xx * sp + 1.0f) * .125f;
@@ -265,11 +312,14 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
     for (o = 0; o < p->nfm && o < GV_FM; o++, x += 6) {
         float th = (gv_h(x[5]) + 1.0f) * .125f;
         n->u.fm[o].cr = gv_h(x[0]) * sy_fexp2((gv_h(x[4]) + sy_frnd() * ana) * (1.0f / 1200.0f));
-        n->u.fm[o].dep = f0 * gv_h(x[1]) * gv_h(x[2]) * n->vb;
+        if (!keep || GH(A) < .05f)                        /* (kept, a slow attack: the brightness as it is; a
+                                                           * fresh bright start at its level jumped: FROST PAD) */
+            n->u.fm[o].dep = f0 * gv_h(x[1]) * gv_h(x[2]) * n->vb;
         n->u.fm[o].sg = (gv_h(x[5]) != 0.0f ? (sy_fsin(th) + sy_fsin(th + .25f)) * .5f : 1.0f) / (float)p->nfm;
     }
     for (o = 0; o < p->npart && o < GV_PART; o++, x += 3)  /* partials: their phases at 0, levels from 0 */
-        n->pp[o] = 0.0f;
+        if (!keep)
+            n->pp[o] = 0.0f;
     for (o = 0; o < p->nreso && o < GV_RESO; o++, x += 3) {   /* resonators: at the note (x rmul), Q, level x sqrt(Q) / 2 */
         float fr = f0 * gv_h(x[0]) * GH(rmul);
         gv_bp(n->rc[o], fr < 16000.0f ? fr : 16000.0f, gv_h(x[1]));
@@ -302,7 +352,8 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
     n->cut0 = n->cut0 < 18000.0f ? n->cut0 : 18000.0f;
     n->top = n->cut0 + fe < 18000.0f ? n->cut0 + fe : 18000.0f;
     n->tv = n->cut0 + fe * GH(fS);
-    n->fc = n->cut0;
+    n->fcs = keep ? n->fc : n->cut0;                       /* (kept: the cutoff's attack from where it is) */
+    n->fc = n->fcs;
     /* the glide from the track's last note and a falling start (cents, back to 0 with tau glide / 3, pdrop[1] / 3) */
     if (GH(glide) != 0.0f && gv_last[tr] && gv_last[tr] != v->note) {
         n->pe = ((float)gv_last[tr] - (float)v->note) * 100.0f;
@@ -317,7 +368,8 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
         float nf = GH(nfreq) * (p->ntrack ? sy_fexp2(((float)v->note - 60.0f) * (1.0f / 12.0f)) : 1.0f);
         gv_bp(n->nc, nf < 16000.0f ? nf : 16000.0f, GH(nq));
     }
-    n->bph = gv_start(p->bloomw);
+    if (!keep)
+        n->bph = gv_start(p->bloomw);
     /* the sung voices: the note's vowel, the shift (fshift, at the note: ftrack), the gains; the body (a low-pass of the
      * sum under the vowels); the breath (white noise high-passed at 400 Hz, a sung voice's low-passed at 3.2 kHz) */
     if (p->nfb) {
@@ -341,11 +393,18 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
     if (p->drone) {                                       /* the walks from where the note starts */
         for (o = 0; o < n->ncp; o++) {
             n->u.vx.g0[o] = n->g[o];
-            n->u.vx.lv[o] = n->u.vx.lt[o] = 1.0f;
+            if (keep)
+                n->g[o] *= n->u.vx.lv[o];                 /* (kept: its walks go on) */
+            else
+                n->u.vx.lv[o] = n->u.vx.lt[o] = 1.0f;
         }
-        n->u.vx.evleft = (sy_frnd() * .5f + .5f) * GV_EV;
-        n->u.vx.nl = n->u.vx.nlc = n->u.vx.bl = n->u.vx.wa = 1.0f;
-        n->u.vx.nf0 = n->u.vx.nfc = GH(nfreq) * (p->ntrack ? sy_fexp2(((float)v->note - 60.0f) * (1.0f / 12.0f)) : 1.0f);
+        if (!keep) {
+            n->u.vx.evleft = (sy_frnd() * .5f + .5f) * GV_EV;
+            n->u.vx.nl = n->u.vx.nlc = n->u.vx.bl = n->u.vx.wa = 1.0f;
+        }
+        n->u.vx.nf0 = GH(nfreq) * (p->ntrack ? sy_fexp2(((float)v->note - 60.0f) * (1.0f / 12.0f)) : 1.0f);
+        if (!keep)
+            n->u.vx.nfc = n->u.vx.nf0;
     }
 }
 
@@ -500,7 +559,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
                 n->fe = 1.0f;
                 n->fst = 1;
             }
-            n->fc = n->cut0 + (n->top - n->cut0) * n->fe;
+            n->fc = n->fcs + (n->top - n->fcs) * n->fe;
         } else {
             n->fc += (n->tv - n->fc) * fdk;
         }

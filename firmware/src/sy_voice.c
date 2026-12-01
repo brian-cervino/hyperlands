@@ -74,7 +74,7 @@ typedef struct {                         /* a general-voice note (gv_voice.c) */
     uint8_t w[GV_CP];
     float ph[GV_CP], rt[GV_CP], g[GV_CP], inc[GV_CP], dph[GV_CP], dinc[GV_CP];
     float psub, pbody, pdr, drinc, pv, pw1, pw2, w1inc, w2inc, ptr, pfl, incsub, incb, f0;
-    float ae, fe, fc, cut0, top, tv, pe, pek, vg, vb;
+    float ae, fe, fc, fcs, cut0, top, tv, pe, pek, vg, vb;   /* (fcs: where the cutoff's attack starts) */
     float b[2][5], z[2][2], nc[5], nz[2], nb0, nb1, nb2, nl, tl1, tl2;
     float pp[GV_PART], pe2[GV_PART];     /* partials: phases, levels */
     float rc[GV_RESO][5], rz[GV_RESO][2], rg[GV_RESO];   /* resonators */
@@ -249,12 +249,43 @@ static uint32_t sy_snd(uint32_t engine, int32_t e0)
     return engine == ENGI_GV ? SY_NSOUND + (uint32_t)e0 % GV_N : (uint32_t)e0 % SY_NSOUND;
 }
 
+/* what a restarted analog-voice note keeps (sy_note_on) */
+typedef struct { float ae, a0, pa[SY_U], pb, psub, pbody, sL[4], sR[4], yL, yR; uint32_t uni; } sy_carry_t;
+static void sy_carry_save(const sy_note_t *n, sy_carry_t *c)
+{
+    c->ae = n->ae;
+    c->a0 = n->a0;
+    memcpy(c->pa, n->pa, sizeof c->pa);
+    c->pb = n->pb;
+    c->psub = n->psub;
+    c->pbody = n->pbody;
+    memcpy(c->sL, n->sL, sizeof c->sL);
+    memcpy(c->sR, n->sR, sizeof c->sR);
+    c->yL = n->yL;
+    c->yR = n->yR;
+    c->uni = n->uni;
+}
+static void sy_carry_load(sy_note_t *n, const sy_carry_t *c)
+{
+    uint32_t u;
+    n->ae = c->ae;
+    n->a0 = c->a0;
+    for (u = 0; u < n->uni && u < c->uni; u++)
+        n->pa[u] = c->pa[u];
+    n->pb = c->pb;
+    n->psub = c->psub;
+    n->pbody = c->pbody;
+    memcpy(n->sL, c->sL, sizeof c->sL);
+    memcpy(n->sR, c->sR, sizeof c->sR);
+    n->yL = c->yL;
+    n->yR = c->yR;
+}
+static void sy_note_start(track_t *t, voice_t *v, sy_note_t *n, uint32_t s);
+
 static void sy_note_on(track_t *t, voice_t *v)
 {
     sy_note_t *n = sy_note_of(t, v);
-    const sy_patch_t *p;
-    uint32_t u, s = sy_snd(t->engine, t->p[P_E0]), k;
-    float fe;
+    uint32_t s = sy_snd(t->engine, t->p[P_E0]);
     if (!n)
         return;
     if (s >= SY_NSOUND) {
@@ -262,6 +293,26 @@ static void sy_note_on(track_t *t, voice_t *v)
         ((gv_note_t *)(void *)n)->kind = 1;
         return;
     }
+    /* a voice still sounding, started again (a key pressed during its release, the part's oldest voice taken for a new
+     * note: voice.c restarts it in place): the new note goes on from its level, phases and filters (Felucca's engines
+     * do: resetting them clicked, the user Dec 1); the attack rises from there */
+#ifndef SY_NOCARRY                                       /* (tests: the old way, for comparison) */
+    if (!n->kind && !n->dead && n->ae > 0.0f) {
+        sy_carry_t c;
+        sy_carry_save(n, &c);
+        sy_note_start(t, v, n, s);
+        sy_carry_load(n, &c);
+        return;
+    }
+#endif
+    sy_note_start(t, v, n, s);
+}
+
+static void sy_note_start(track_t *t, voice_t *v, sy_note_t *n, uint32_t s)
+{
+    const sy_patch_t *p;
+    uint32_t u, k;
+    float fe;
     memset(n, 0, sizeof *n);
     sy_patch_get(s, &n->P);
     p = &n->P;
@@ -556,6 +607,8 @@ static const engine_t ENG_SYNTH = {
     .render = sy_render_any,
     .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
     .ownenv = 1,
+    .poly = 4,                           /* four voices a part, as the prototype (voice(): a fifth note lets the oldest go):
+                                          * release tails under a new chord doubled the cost (the user, Dec 1) */
     .done = sy_done,
     .mem = sizeof(sy_slot_t) * SY_POLY,
 };
@@ -579,6 +632,8 @@ static const engine_t ENG_GV = {
     .render = sy_render_any,
     .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
     .ownenv = 1,
+    .poly = 4,                           /* four voices a part, as the prototype (voice(): a fifth note lets the oldest go):
+                                          * release tails under a new chord doubled the cost (the user, Dec 1) */
     .done = sy_done,
     .mem = sizeof(sy_slot_t) * SY_POLY,
 };

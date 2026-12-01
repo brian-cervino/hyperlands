@@ -34,6 +34,7 @@ static uint64_t instr_now(void)
 
 /* notes nn[0..k-1] on track 1's voices, held `hold` samples, then released; up to max samples into y (mono sum),
  * returns the samples rendered; *cost the instructions in sy_render */
+static uint64_t on_cost[2u * 160u];       /* each sound's note on (instructions, the last play's most) */
 static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold, float *y, uint32_t max, uint64_t *cost)
 {
     track_t *t = &trk[1];
@@ -50,7 +51,11 @@ static uint32_t play(uint32_t snd, const uint8_t *nn, uint32_t k, uint32_t hold,
         v->note = nn[i];
         v->vel = 100;
         v->gate = v->active = 1;
+        i0 = instr_now();
         sy_note_on(t, v);
+        i0 = instr_now() - i0 - probe;
+        if (snd < 2u * 160u && (i == 0 || i0 > on_cost[snd]))
+            on_cost[snd] = i0;
     }
     while (n < max) {
         int live = 0;
@@ -149,6 +154,94 @@ int main(int argc, char **argv)
             printf("    (its energy %.3f)\n", e);
         ck("  .. it sounds, below the voice's limit, and ends after its release", e > 0.1 && peak < 2.0 && n < FS * 16u);   /* (2.0:
                                           * sy_voice.c / gv_voice.c clamp there; FACTORY peaks at 1.2, the prototype's at 2.9) */
+    }
+    if (probe) {   /* a note on runs in the audio interrupt: the dearest (instructions; a 4-note chord is 4 of them) */
+        uint32_t r, best[5] = {0, 0, 0, 0, 0}, nb = 2u * (SY_NSOUND + GV_N);
+        for (s = 0; s < nb; s += 2u)
+            for (r = 0; r < 5u; r++)
+                if (on_cost[s] > on_cost[best[r]]) {
+                    memmove(&best[r + 1u], &best[r], (4u - r) * sizeof best[0]);
+                    best[r] = s;
+                    break;
+                }
+        printf("note on, the dearest (instructions):");
+        for (r = 0; r < 5u; r++)
+            printf(" %s %llu", SNAME(best[r] >> 1), (unsigned long long)on_cost[best[r]]);
+        printf("\n");
+    }
+    {   /* a voice started again while it sounds (a key during its release; the part's oldest taken: voice.c restarts it
+         * in place): no click. The jump (second difference) in the 3 ms after the restart against the larger of the
+         * sound's own in the 50 ms before and the same note's start from silence (the user, Dec 1: drones and choirs
+         * clicked on every key) */
+        uint32_t worst = 0, bad = 0, nj = 0, pass;
+        double wr = 0;
+        uint32_t rs0 = sy_rs;                              /* (the tests after it: the same random numbers as before) */
+        for (s = 0; s < SY_NSOUND + GV_N; s++) {
+            double lv[2] = {0, 0}, before = 0, fresh = 0, after = 0, ratio;
+            for (pass = 0; pass < 2u; pass++) {            /* 0: C4 from silence; 1: A3, let go, C4 in its release */
+                track_t *t = &trk[1];
+                voice_t *v = &t->v[0];
+                static float z[FS];
+                uint32_t m = 0, r0 = (FS * 6u / 10u) / CTL * CTL, j;
+                t->engine = t->eng_req = (uint8_t)(s >= SY_NSOUND ? ENGI_GV : 13u);
+                t->p[P_E0] = (int16_t)(s >= SY_NSOUND ? s - SY_NSOUND : s);
+                sy_os2 = 0;
+                memset(ENG_MEM(1), 0, sizeof(sy_slot_t) * SY_POLY);
+                memset(v, 0, sizeof *v);
+                v->note = 57; v->vel = 100; v->gate = v->active = pass;
+                if (pass)
+                    sy_note_on(t, v);
+                memset(z, 0, sizeof z);
+                while (m < r0 + FS / 20u) {                /* 0.5 s held, 0.1 s let go, then C4 */
+                    int32_t o[CTL];
+                    vmod_t mm;
+                    if (m == FS / 2u / CTL * CTL)
+                        v->gate = 0;
+                    if (m == r0) {
+                        v->note = 60; v->gate = v->active = 1;
+                        sy_note_on(t, v);
+                    }
+                    memset(o, 0, sizeof o);
+                    memset(&mm, 0, sizeof mm);
+                    mm.pitch16 = (int32_t)v->note * 16;
+                    mm.inc = pitch_inc(mm.pitch16);
+                    mm.amp0 = mm.amp1 = 32767;
+                    if (v->active && !sy_done(t, v))
+                        sy_render_any(t, v, o, CTL, &mm);
+                    for (j = 0; j < CTL; j++)
+                        z[m++] = (float)o[j] / 32768.0f;
+                }
+                for (j = r0 - FS / 20u; j < r0 + FS * 3u / 1000u; j++) {
+                    double d = fabs(z[j] - 2.0f * z[j - 1u] + z[j - 2u]);
+                    if (j < r0) {
+                        before = pass && d > before ? d : before;
+                        lv[pass] = fabs(z[j]) > lv[pass] ? fabs(z[j]) : lv[pass];
+                    } else if (pass) {
+                        after = d > after ? d : after;
+                    } else {
+                        fresh = d > fresh ? d : fresh;
+                    }
+                }
+            }
+            if (lv[1] < .003)                              /* (its release over by then: nothing to cut) */
+                continue;
+            if (s >= SY_NSOUND && GV_PATCH[s - SY_NSOUND].crush)   /* (a bit-crushed sound: steps are its sound) */
+                continue;
+            nj++;
+            ratio = after / (before > fresh ? before : fresh);
+            if (ratio > wr) {
+                wr = ratio;
+                worst = s;
+            }
+            if (ratio > 3.0) {
+                bad++;
+                printf("    %-14s %.1f x\n", SNAME(s), ratio);
+            }
+        }
+        printf("restart while sounding (%u sounds still sounding): the worst jump %s, %.1f x its own (%u over 3 x)\n",
+               nj, SNAME(worst), wr, bad);
+        ck("a voice started again while it sounds: no click (no jump over 3 x the sound's own)", !bad);
+        sy_rs = rs0;
     }
     {   /* EDIT: VOICES 1 on SUPERSAW PAD (7): cheaper; DETUNE, SUB, DRIVE at their ends: it sounds, below full scale */
         static const uint8_t CH4[4] = {57, 60, 64, 67};

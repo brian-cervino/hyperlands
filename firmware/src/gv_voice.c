@@ -43,14 +43,26 @@ static inline __attribute__((always_inline)) float gv_shape(float x, float k)   
     return x >= 1.0f ? 1.0f : x <= -1.0f ? -1.0f : sy_ftanh(k * x) / sy_ftanh(k);
 }
 
+/* sin(2 pi p) for p in 0 .. .5, to ~1e-7 (a series): the filters' coefficients. sy_fsin (a 16-bit table, ~3e-5) moved a
+ * narrow band-pass off its note (BOWED METAL's resonators, Q 150 at 220 Hz: 1.5 Hz wide), Dec 1 */
+static float gv_sin2p(float p)
+{
+    float a, a2;
+    p = p > .25f ? .5f - p : p;
+    a = p * 6.28318531f;
+    a2 = a * a;
+    return a * (1.0f - a2 * (1.0f / 6.0f) * (1.0f - a2 * (1.0f / 20.0f) * (1.0f - a2 * (1.0f / 42.0f) *
+                (1.0f - a2 * (1.0f / 72.0f) * (1.0f - a2 * (1.0f / 110.0f))))));
+}
 /* Web Audio's biquads (the Audio EQ Cookbook) at fc Hz: b0 b1 b2 a1 a2 (a0 = 1). The low-pass's Q in dB; the band-pass's
  * (constant 0 dB peak) linear */
 static inline __attribute__((always_inline)) void gv_lp(float *c, float fc, float qdb)
 {
     float w = fc * (1.0f / 44100.0f), s, co, al, a0;
     w = w < .0002f ? .0002f : w > .49f ? .49f : w;
-    s = sy_fsin(w);
-    co = sy_fsin(w + .25f);
+    s = gv_sin2p(w);
+    co = gv_sin2p(w * .5f);
+    co = 1.0f - 2.0f * co * co;                           /* (cos w, exact near 0) */
     al = s * .5f * sy_fexp2(qdb * (-1.0f / 6.0206f));     /* sin w / (2 x 10^(Q / 20)) */
     a0 = 1.0f / (1.0f + al);
     c[0] = (1.0f - co) * .5f * a0;
@@ -59,12 +71,27 @@ static inline __attribute__((always_inline)) void gv_lp(float *c, float fc, floa
     c[3] = -2.0f * co * a0;
     c[4] = (1.0f - al) * a0;
 }
+static void gv_hp(float *c, float fc, float qdb)          /* (the breath's) */
+{
+    float w = fc * (1.0f / 44100.0f), sn, co, al, a0;
+    sn = gv_sin2p(w);
+    co = gv_sin2p(w * .5f);
+    co = 1.0f - 2.0f * co * co;
+    al = sn * .5f * sy_fexp2(qdb * (-1.0f / 6.0206f));
+    a0 = 1.0f / (1.0f + al);
+    c[0] = (1.0f + co) * .5f * a0;
+    c[1] = -(1.0f + co) * a0;
+    c[2] = c[0];
+    c[3] = -2.0f * co * a0;
+    c[4] = (1.0f - al) * a0;
+}
 static void gv_bp(float *c, float fc, float q)
 {
     float w = fc * (1.0f / 44100.0f), s, co, al, a0;
     w = w < .0002f ? .0002f : w > .49f ? .49f : w;
-    s = sy_fsin(w);
-    co = sy_fsin(w + .25f);
+    s = gv_sin2p(w);
+    co = gv_sin2p(w * .5f);
+    co = 1.0f - 2.0f * co * co;                           /* (cos w, exact near 0) */
     al = s / (2.0f * (q > .01f ? q : .01f));
     a0 = 1.0f / (1.0f + al);
     c[0] = al * a0;
@@ -122,6 +149,64 @@ static gv_note_t *gv_note_of(track_t *t, voice_t *v)
     return i < SY_POLY ? &((sy_slot_t *)ENG_MEM(t - trk) + i)->g : 0;
 }
 static uint8_t gv_last[NPART];                            /* each track's last note (the glide's start), 0 = none */
+static uint8_t gv_vcount[NPART];                          /* each track's notes (a sung sound's vowels go round per note) */
+#define GV_EV 26460.0f                                    /* the drones' evolution: every 600 ms (the page's timer) */
+
+/* the formants' band-passes (voice(): the note's vowel; ROBOT VOX's vowel steps; a morph from another vowel, tau mtau
+ * from 30 ms; a drone's slow shift of the vowel), their Q the note's vowel's */
+static void gv_fmt_coef(gv_note_t *n, const gv_patch_t *p)
+{
+    const uint16_t *fx = &GV_X[n->u.vx.fx];
+    uint32_t nb = p->nfb < GV_FB ? p->nfb : GV_FB, ns = p->nseq ? p->nseq : 1u, k;
+    uint32_t v0 = n->u.vx.k0 % ns, vf = GH(vstep) != 0.0f ? (n->u.vx.k0 + n->u.vx.step) % ns : v0;
+    float ts = (float)n->t * (1.0f / 44100.0f), mk = 0.0f;
+    if (p->morphed)
+        mk = ts < .03f ? 1.0f : gv_expn((ts - .03f) / (GH(mtau) > .001f ? GH(mtau) : .001f));
+    for (k = 0; k < nb; k++) {
+        float f = gv_h(fx[3u * (vf * p->nfb + k)]);
+        if (p->morphed)
+            f += (gv_h(fx[3u * ns * p->nfb + k]) - f) * mk;
+        f *= n->u.vx.sh;
+        if (p->drone)
+            f *= sy_fexp2(n->u.vx.fvc * (k ? 1.0f : .5f));
+        gv_bp(n->u.vx.fc[k], f < 20000.0f ? f : 20000.0f, gv_h(fx[3u * (v0 * p->nfb + k) + 1u]));
+    }
+}
+
+/* a drone's evolution (voice(): vo.ev every 600 ms while held): random walks of each copy's tuning and level, the
+ * cutoff, the noise's band and level, the bloom's level, the ring's ratio, the vowel, the level */
+static float gv_walk(gv_note_t *n, float v, float st, float lim, float evo)
+{
+    float l = lim * (evo > .3f ? evo : .3f);
+    v += gv_rnd(n) * st * evo;
+    return v < -l ? -l : v > l ? l : v;
+}
+static float gv_clip(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+static void gv_evolve(gv_note_t *n, const gv_patch_t *p)
+{
+    float evo = GH(evo), dr = GH(edrift), ts = (float)n->t * (1.0f / 44100.0f);
+    uint32_t k;
+    for (k = 0; k < n->ncp; k++) {
+        n->u.vx.wd[k] = gv_walk(n, n->u.vx.wd[k], dr * .35f, dr * 1.6f, evo);
+        n->u.vx.lt[k] = gv_clip(n->u.vx.lt[k] + gv_rnd(n) * .08f, .35f, 1.3f);
+    }
+    n->u.vx.ct = gv_walk(n, n->u.vx.ct, .12f, 1.3f, evo);
+    if (GH(nlvl) != 0.0f) {
+        n->u.vx.nb = gv_walk(n, n->u.vx.nb, .1f, .8f, evo);
+        n->u.vx.nl = gv_clip(n->u.vx.nl + gv_rnd(n) * .1f, .3f, 1.6f);
+    }
+    if (GH(bloomlvl) != 0.0f && ts > GH(bloomsec))
+        n->u.vx.bl = gv_clip(n->u.vx.bl + gv_rnd(n) * .12f, .2f, 1.5f);
+    if (GH(ringmix) != 0.0f)
+        n->u.vx.rr = gv_walk(n, n->u.vx.rr, .004f, .03f, evo);
+    if (p->nfb)
+        n->u.vx.fv = gv_walk(n, n->u.vx.fv, .06f, .25f, evo);
+    if (ts > GH(A)) {
+        n->u.vx.wa = gv_clip(n->u.vx.wa + gv_rnd(n) * .04f, .75f, 1.1f);
+        n->u.vx.evamp = 1;
+    }
+    n->u.vx.evon = 1;
+}
 
 static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
 {
@@ -150,12 +235,17 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
     sp = GH(spread);
     for (o = 0; o < (uint32_t)p->nosc; o++)
         for (u = 0; u < U; u++, k++) {
-            float xx = U > 1u ? (float)u / (float)(U - 1u) * 2.0f - 1.0f : 0.0f, th, c;
-            c = gv_h(p->det[o]) + xx * us + gv_h(p->semi[o]) * 100.0f + sy_frnd() * ana;
-            n->w[k] = p->w[o];
+            float xx = U > 1u ? (float)u / (float)(U - 1u) * 2.0f - 1.0f : 0.0f, th, c, an = sy_frnd() * ana;
+            const uint16_t *os = &GV_X[p->xo + 4u * o];   /* wave (saw square triangle sine pulse25 pulse12 pdreso
+                                                           * pdhollow), cents, semitones, level */
+            uint32_t w = (uint32_t)gv_h(os[0]);
+            c = gv_h(os[1]) + xx * us + gv_h(os[2]) * 100.0f + (p->drone ? 0.0f : an);
+            if (p->drone)
+                n->dph[k] = an;                           /* (a drone: its random tuning walks away from here) */
+            n->w[k] = (uint8_t)w;
             n->rt[k] = sy_fexp2(c * (1.0f / 1200.0f));
-            n->ph[k] = gv_start(p->w[o]);
-            n->g[k] = gv_h(p->lvl[o]) / sy_fsqrt((float)U);
+            n->ph[k] = gv_start(w);
+            n->g[k] = gv_h(os[3]) / sy_fsqrt((float)U);
             if (U > 1u) {                                 /* StereoPanner, mono in: L cos, R sin of (pan + 1) pi / 4 */
                 th = (xx * sp + 1.0f) * .125f;
                 n->g[k] *= (sy_fsin(th) + sy_fsin(th + .25f)) * .5f;
@@ -228,6 +318,35 @@ static void gv_note_on(track_t *t, voice_t *v, uint32_t s)
         gv_bp(n->nc, nf < 16000.0f ? nf : 16000.0f, GH(nq));
     }
     n->bph = gv_start(p->bloomw);
+    /* the sung voices: the note's vowel, the shift (fshift, at the note: ftrack), the gains; the body (a low-pass of the
+     * sum under the vowels); the breath (white noise high-passed at 400 Hz, a sung voice's low-passed at 3.2 kHz) */
+    if (p->nfb) {
+        const uint16_t *fx = x;
+        uint32_t nb = p->nfb < GV_FB ? p->nfb : GV_FB, ns = p->nseq ? p->nseq : 1u, v0;
+        n->u.vx.fx = (uint16_t)(x - GV_X);
+        n->u.vx.k0 = gv_vcount[tr]++;
+        v0 = n->u.vx.k0 % ns;
+        n->u.vx.sh = GH(fsh) * (p->ftrack ? sy_fexp2(((float)v->note + GH(tr) - 60.0f) * (1.0f / 24.0f)) : 1.0f);
+        for (o = 0; o < nb; o++)
+            n->u.vx.fg[o] = gv_h(fx[3u * (v0 * p->nfb + o) + 2u]);
+        gv_fmt_coef(n, p);
+        if (GH(fbody) != 0.0f)
+            gv_lp(n->u.vx.bc, f0 * 2.4f < 900.0f ? f0 * 2.4f : 900.0f, .5f);
+    }
+    if (GH(breath) != 0.0f) {
+        gv_hp(n->u.vx.hc, 400.0f, 1.0f);
+        if (p->fvox)
+            gv_lp(n->u.vx.lc, 3200.0f, 1.0f);
+    }
+    if (p->drone) {                                       /* the walks from where the note starts */
+        for (o = 0; o < n->ncp; o++) {
+            n->u.vx.g0[o] = n->g[o];
+            n->u.vx.lv[o] = n->u.vx.lt[o] = 1.0f;
+        }
+        n->u.vx.evleft = (sy_frnd() * .5f + .5f) * GV_EV;
+        n->u.vx.nl = n->u.vx.nlc = n->u.vx.bl = n->u.vx.wa = 1.0f;
+        n->u.vx.nf0 = n->u.vx.nfc = GH(nfreq) * (p->ntrack ? sy_fexp2(((float)v->note - 60.0f) * (1.0f / 12.0f)) : 1.0f);
+    }
 }
 
 /* a general-voice note's block into out (the part's mono sum, as sy_render's) */
@@ -244,6 +363,16 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
     float bloom = GH(bloomlvl), bstep = GH(bloomsec) > 0.0f ? 1.0f / (GH(bloomsec) * 44100.0f) : 1.0f;
     float binc = n->f0 * sy_fexp2(GH(bloomsemi) * (1.0f / 12.0f)) * (1.0f / 44100.0f);
     float rinc = n->f0 * GH(ring0) * (1.0f / 44100.0f), irate = GH(imprate), ilvl = GH(implvl);
+    float breath = GH(breath), fbody = GH(fbody), nlv0 = nlvl, rincx = rinc, k15 = 0.0f, k2 = 0.0f, k25 = 0.0f, k3 = 0.0f;
+    float k3s = 0.0f, bsec = GH(bloomsec) * 44100.0f;
+    uint32_t nfb = p->nfb < GV_FB ? p->nfb : GV_FB;
+    if (p->drone) {                                       /* the evolution's glides (setTargetAtTime: tau 1.5 .. 3 s) */
+        k15 = gv_omexp((float)SY_CT / (1.5f * 44100.0f));
+        k2 = gv_omexp((float)SY_CT / (2.0f * 44100.0f));
+        k25 = gv_omexp((float)SY_CT / (2.5f * 44100.0f));
+        k3 = gv_omexp((float)SY_CT / (3.0f * 44100.0f));
+        k3s = gv_omexp(1.0f / (3.0f * 44100.0f));
+    }
     /* ENV and EDIT, read every block: CUTOFF (P_E2 +-4 octaves), RESO (P_E3: +-16 dB), ATTACK / RELEASE (P_E4 / P_E5:
      * x1/16 .. x16), SUB (P_ED_FX: +-1), DRIVE (P_E1: the dist's amount +-1) */
     cofs = !t->p[P_E2] ? 1.0f : sy_fexp2((float)t->p[P_E2] * (1.0f / 16.0f));
@@ -299,8 +428,57 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
         c += n->pe;
         n->pe *= n->pek;
         fB = (float)m->inc * (1.0f / 4294967296.0f) * sy_fexp2(c * (1.0f / 1200.0f) + GH(tr) * (1.0f / 12.0f));
+        if (p->drone) {                                   /* the evolution: its step every 600 ms while held, its glides */
+            n->u.vx.evleft -= (float)SY_CT;
+            if (n->u.vx.evleft <= 0.0f) {
+                n->u.vx.evleft += GV_EV;
+#ifndef GV_NOEVO                                          /* (tests: a drone as the page renders it offline, unevolved) */
+                if (v->gate)
+                    gv_evolve(n, p);
+#endif
+            }
+            if (n->u.vx.evon) {
+                for (k = 0; k < n->ncp; k++) {
+                    n->dph[k] += (n->u.vx.wd[k] - n->dph[k]) * k15;
+                    n->u.vx.lv[k] += (n->u.vx.lt[k] - n->u.vx.lv[k]) * k25;
+                    n->g[k] = n->u.vx.g0[k] * n->u.vx.lv[k];
+                }
+                if (nlv0 != 0.0f) {
+                    float nt = n->u.vx.nf0 * sy_fexp2(n->u.vx.nb);
+                    n->u.vx.nlc += (n->u.vx.nl - n->u.vx.nlc) * k25;
+                    n->u.vx.nfc += ((nt < 16000.0f ? nt : 16000.0f) - n->u.vx.nfc) * k2;
+                    if (!((n->t >> 3) & 3u))
+                        gv_bp(n->nc, n->u.vx.nfc, GH(nq));
+                    nlvl = nlv0 * n->u.vx.nlc;
+                }
+                if (bloom != 0.0f && (float)n->t > bsec)
+                    n->bg += (bloom * n->u.vx.bl - n->bg) * k3;
+                n->u.vx.rrc += (n->u.vx.rr - n->u.vx.rrc) * k3;
+                rincx = rinc * (1.0f + n->u.vx.rrc);
+                n->u.vx.fvc += (n->u.vx.fv - n->u.vx.fvc) * k2;
+            }
+        }
+        if (nfb) {                                        /* the formants move: a morph, ROBOT's steps, a drone's vowel */
+            int upd = 0;
+            if (GH(vstep) != 0.0f) {
+                uint32_t nst = (uint32_t)(6.0f * GH(vstep) + .999f), st = (uint32_t)((float)n->t * GH(vstep) * (1.0f / 44100.0f));
+                nst = nst > 64u ? 64u : nst;
+                st = st + 1u > nst ? nst - 1u : st;
+                if (st != n->u.vx.step) {
+                    n->u.vx.step = (uint8_t)st;
+                    upd = 1;
+                }
+            }
+            if (((p->morphed && (float)n->t < (.03f + 6.0f * GH(mtau)) * 44100.0f) || (p->drone && n->u.vx.evon)) &&
+                !((n->t >> 3) & 3u))
+                upd = 1;
+            if (upd)
+                gv_fmt_coef(n, p);
+        }
         for (k = 0; k < n->ncp; k++) {
             float r = n->rt[k];
+            if (p->drone)
+                r *= sy_fexp2(n->dph[k] * (1.0f / 1200.0f));
             if (GH(drift) != 0.0f) {
                 n->dph[k] += n->dinc[k] * (float)SY_CT;
                 n->dph[k] -= (float)(int32_t)n->dph[k];
@@ -313,7 +491,10 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
         for (k = 0; k < nfm; k++)                          /* FM: the depth falls */
             n->u.fm[k].dep += (fdep[k] - n->u.fm[k].dep) * fdk2[k];
         /* the cutoff's envelope (not released: the amp ends the note), its LFO, ENV's CUTOFF */
-        if (!n->fst) {
+        if (p->drone && n->u.vx.evon && n->fst) {        /* (a drone, evolving: the cutoff glides to cut x 2^walk) */
+            float ct = GH(cut) * sy_fexp2(n->u.vx.ct);
+            n->fc += ((ct < 16000.0f ? ct : 16000.0f) - n->fc) * k2;
+        } else if (!n->fst) {
             n->fe += fca;
             if (n->fe >= 1.0f) {
                 n->fe = 1.0f;
@@ -367,6 +548,8 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
                     n->ae = 1.0f;
                     n->ast = 1;
                 }
+            } else if (p->drone && n->u.vx.evamp) {
+                n->ae += (S * n->u.vx.wa - n->ae) * k3s;
             } else {
                 n->ae += (S - n->ae) * dk;
             }
@@ -463,12 +646,27 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
                     xs += gv_osc(p->bloomw, n->bph, binc) * n->bg;
                     n->bph += binc;
                     n->bph -= (float)(int32_t)n->bph;
-                    n->bg = n->bg + bloom * bstep < bloom ? n->bg + bloom * bstep : bloom;
+                    if (!p->drone || (float)n->t <= bsec)
+                        n->bg = n->bg + bloom * bstep < bloom ? n->bg + bloom * bstep : bloom;
+                }
+                if (breath != 0.0f) {                      /* breath: air under the voice */
+                    float w = gv_bq(n->u.vx.hc, n->u.vx.hz, gv_rnd(n));
+                    if (p->fvox)
+                        w = gv_bq(n->u.vx.lc, n->u.vx.lz, w);
+                    xs += w * breath;
                 }
                 if (nres) {                                /* resonators: the sum through band-passes */
                     float r = 0.0f;
                     for (k = 0; k < nres; k++)
                         r += gv_bq(n->rc[k], n->rz[k], xs) * n->rg[k];
+                    xs = r;
+                }
+                if (nfb) {                                 /* formants: the sum through the vowel's bands, and the body */
+                    float r = 0.0f;
+                    for (k = 0; k < nfb; k++)
+                        r += gv_bq(n->u.vx.fc[k], n->u.vx.fz[k], xs) * n->u.vx.fg[k];
+                    if (fbody != 0.0f)
+                        r += gv_bq(n->u.vx.bc, n->u.vx.bz, xs) * fbody;
                     xs = r;
                 }
                 if (dist != 0.0f)                          /* dist, its level made up; crush */
@@ -485,7 +683,7 @@ static __attribute__((noinline)) void gv_render(track_t *t, voice_t *v, gv_note_
                     y = gv_shape(y, grow_k) * (1.0f / (1.0f + growl * .7f));
                 if (ring != 0.0f) {                        /* ring modulation: dry (1 - .6 mix) + mix x a sine at f x r */
                     y *= 1.0f - ring * .6f + ring * sy_fsin(n->rph);
-                    n->rph += rinc;
+                    n->rph += rincx;
                     n->rph -= (float)(int32_t)n->rph;
                 }
             }

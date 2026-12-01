@@ -36,6 +36,13 @@ SOUNDS = [next(p for p in BANK if p["name"] == n) for n in FIRST] + \
 # later) a drone or a sung voice, in the bank's order. Batch 1 (Nov 30): oscillator lists, filters; batch 2: FM, struck
 # partials, plucked strings, resonators, impulses, bloom, ring modulation
 GV_SOUNDS = [p for p in BANK if not p.get("av") and not p.get("drone") and not p.get("fmt") and not p.get("vox")]
+# batch 3 (Dec 1): the sung voices (formants) and the drones (their slow evolution), after the others (a saved sound
+# keeps its number)
+GV_SOUNDS += [p for p in BANK if not p.get("av") and (p.get("drone") or p.get("fmt") or p.get("vox"))]
+# the prototype's vowels (v5_template.html): FMT5 (VOICE v2, per voice type: 5 formants [Hz, dB, bandwidth]) and VOW
+# (the first VOICE: 3 formants [Hz, gain, bandwidth])
+FMT5 = {"sop": {"a": [[800, 0, 80], [1150, -6, 90], [2900, -32, 120], [3900, -20, 130], [4950, -50, 140]], "e": [[350, 0, 60], [2000, -20, 100], [2800, -15, 120], [3600, -40, 150], [4950, -56, 200]], "i": [[270, 0, 60], [2140, -12, 90], [2950, -26, 100], [3900, -26, 120], [4950, -44, 120]], "o": [[450, 0, 70], [800, -11, 80], [2830, -22, 100], [3800, -22, 130], [4950, -50, 135]], "u": [[325, 0, 50], [700, -16, 60], [2700, -35, 170], [3800, -40, 180], [4950, -60, 200]]}, "alto": {"a": [[800, 0, 80], [1150, -4, 90], [2800, -20, 120], [3500, -36, 130], [4950, -60, 140]], "e": [[400, 0, 60], [1600, -24, 80], [2700, -30, 120], [3300, -35, 150], [4950, -60, 200]], "i": [[350, 0, 50], [1700, -20, 100], [2700, -30, 120], [3700, -36, 150], [4950, -60, 200]], "o": [[450, 0, 70], [800, -9, 80], [2830, -16, 100], [3500, -28, 130], [4950, -55, 135]], "u": [[325, 0, 50], [700, -12, 60], [2530, -30, 170], [3500, -40, 180], [4950, -64, 200]]}, "tenor": {"a": [[650, 0, 80], [1080, -6, 90], [2650, -7, 120], [2900, -8, 130], [3250, -22, 140]], "e": [[400, 0, 70], [1700, -14, 80], [2600, -12, 100], [3200, -14, 120], [3580, -20, 120]], "i": [[290, 0, 40], [1870, -15, 90], [2800, -18, 100], [3250, -20, 120], [3540, -30, 120]], "o": [[400, 0, 40], [800, -10, 80], [2600, -12, 100], [2800, -12, 120], [3000, -26, 120]], "u": [[350, 0, 40], [600, -20, 60], [2700, -17, 100], [2900, -14, 120], [3300, -26, 120]]}, "bass": {"a": [[600, 0, 60], [1040, -7, 70], [2250, -9, 110], [2450, -9, 120], [2750, -20, 130]], "e": [[400, 0, 40], [1620, -12, 80], [2400, -9, 100], [2800, -12, 120], [3100, -18, 120]], "i": [[250, 0, 60], [1750, -30, 90], [2600, -16, 100], [3050, -22, 120], [3340, -28, 120]], "o": [[400, 0, 40], [750, -11, 80], [2400, -21, 100], [2600, -20, 120], [2900, -40, 120]], "u": [[350, 0, 40], [600, -20, 80], [2400, -32, 100], [2675, -28, 120], [2950, -36, 120]]}}
+VOW = {"a": [[800, 1, 80], [1150, 0.5, 90], [2900, 0.25, 120]], "e": [[400, 1, 70], [1600, 0.35, 80], [2700, 0.25, 100]], "i": [[270, 1, 60], [2140, 0.3, 90], [2950, 0.2, 100]], "o": [[450, 1, 70], [800, 0.5, 80], [2830, 0.15, 100]], "u": [[325, 1, 50], [700, 0.25, 60], [2530, 0.1, 100]]}
 GV_W = {"sawtooth": 0, "square": 1, "triangle": 2, "sine": 3, "pulse25": 4, "pulse12": 5, "pdreso": 6, "pdhollow": 7}
 GV_OSC = 9
 CAT = {"LEAD": ("L", 4), "HARD LEAD": ("L", 4), "ANTHEM": ("L", 4), "PAD": ("P", 5), "DREAM": ("P", 5),
@@ -65,6 +72,12 @@ def gv_patch(p, pool):
     imp = p.get("imp") or {}
     bloom = p.get("bloom") or ["sine", 0, 0, 0]
     ks = p.get("ks") or {}
+    drone = 1 if p.get("drone") else 0
+    # the oscillators [wave, detune (cents), octave (semitones), level] in the pool too (Dec 1: a fixed 9 in the patch
+    # was most of its size), then the lists below
+    xo = len(pool)
+    for q4 in o:
+        pool += [GV_W[q4[0]], float(q4[1]) * p.get("detM", 1), float(q4[2]), float(q4[3])]
     x = len(pool)
     # FM (voice(): carrier f x cr, its detune +-fdet by the count of nodes before it (an odd count: + on every layer),
     # its pan +-.35 when there are layers; the modulator f x mr x FMRAT, its depth Hz x idx x brightness falling to 8 %
@@ -78,15 +91,39 @@ def gv_patch(p, pool):
         pool += [r, l, dc]
     for r, q, l in reso:
         pool += [r, q, l]
+    # formants (voice(): the vowel sequence, each vowel its bands [Hz (x the layer's detune), Q, gain]; then, with a
+    # morph, the bands' starting Hz); the note's shift (fshift, ftrack) and the per-note vowel are gv_voice.c's
+    fmt = p.get("fmt")
+    seq = (fmt if isinstance(fmt, list) else [fmt]) if fmt else []
+    nfb = 0
+    if seq and p.get("vox"):
+        L = len(p["vox"])
+
+        def bands(v):
+            out = []
+            for li, ty in enumerate(p["vox"]):
+                det = 1 + (li - (L - 1) / 2) * .03
+                for ff, db, bw in (FMT5.get(ty) or FMT5["alto"])[v]:
+                    out.append([ff * det, ff / bw, 10 ** (db / 20) * 2.4 / math.sqrt(L)])
+            return out
+        for v in seq:
+            b = bands(v)
+            nfb = len(b)
+            for q3 in b:
+                pool += q3
+        if p.get("morph"):
+            pool += [f for f, _, _ in bands(p["morph"][0])]
+    elif seq:
+        for v in seq:
+            nfb = len(VOW[v])
+            for ff, gg, bw in VOW[v]:
+                pool += [ff, ff / bw, gg * 2.2]
+    morph = p.get("morph") or [0, 0]
     return dict(
-        name=p["name"], nosc=len(o), nfm=len(fm), npart=len(parts), nreso=len(reso), x=x,
-        w=[GV_W[q[0]] for q in o] + [0] * (GV_OSC - len(o)),
-        det=[float(q[1]) * p.get("detM", 1) for q in o] + [0.0] * (GV_OSC - len(o)),
-        semi=[float(q[2]) for q in o] + [0.0] * (GV_OSC - len(o)),
-        lvl=[float(q[3]) for q in o] + [0.0] * (GV_OSC - len(o)),
+        name=p["name"], nosc=len(o), nfm=len(fm), npart=len(parts), nreso=len(reso), x=x, xo=xo,
         uni=int(p["uni"][0]) if p.get("uni") else 1, us=(p["uni"][1] if p.get("uni") else 0) * p.get("detM", 1),
         spread=.8 if p.get("spread") is None else p["spread"],
-        ana=p.get("ana") if p.get("ana") is not None else 3, drift=p.get("drift") or 0,
+        ana=p.get("ana") if p.get("ana") is not None else 3, drift=0 if drone else p.get("drift") or 0,
         vibhz=vib[0], vibct=vib[1], vibdel=vib[2] if len(vib) > 2 else 0, vibsq=1 if len(vib) > 3 and vib[3] else 0,
         wob=p.get("wob") or 0, pdrop=pd[0] * 100, pdtau=pd[1] / 3 if pd[1] else 0, glide=p.get("glide") or 0,
         sub=p.get("sub") or 0, nlvl=nz[0], nfreq=nz[1], nq=nz[2], ntrack=1 if p.get("ntrack") else 0,
@@ -94,22 +131,29 @@ def gv_patch(p, pool):
         dist=p.get("dist") or 0, crush=p.get("crush") or 0, growl=p.get("growl") or 0,
         cut=p.get("cut") or 0, res=p.get("res") or 0, fenv=(p.get("fenv") or 0) * p.get("fenvM", 1),
         fA=p.get("fA") or 0, fD=p.get("fD") or 0, fS=p.get("fS") or 0,
-        f24=1 if p.get("f24") else 0, flfohz=flfo[0], flfod=flfo[1],
+        f24=1 if p.get("f24") else 0, flfohz=0 if drone else flfo[0], flfod=0 if drone else flfo[1],
         A=p["A"], D=p["D"], S=p["S"], R=p["R"], amp=.32 * p.get("gain", 1),
         body=p.get("body") or 0, tremhz=trem[0], tremd=trem[1], tremsq=1 if len(trem) > 2 and trem[2] == "sq" else 0,
         gatebeats=gate[0], gated=gate[1],
         rmul=p.get("rmul") or 1, ring0=ring[0], ringmix=ring[1],
         imprate=imp.get("rate", 0), implvl=imp.get("lvl", 0), impburst=1 if imp.get("burst") else 0,
         bloomw=GV_W[bloom[0]], bloomsemi=bloom[1], bloomlvl=bloom[2], bloomsec=bloom[3],
-        ksdec=ks.get("dec", 0), ksbr=ks.get("br", 0), tr=p.get("tr") or 0)
+        ksdec=ks.get("dec", 0), ksbr=ks.get("br", 0), tr=p.get("tr") or 0,
+        nfb=nfb, nseq=len(seq), fvox=1 if p.get("vox") else 0, ftrack=1 if p.get("ftrack") else 0,
+        morphed=1 if p.get("morph") and p.get("vox") else 0, drone=drone,
+        fsh=p.get("fshift") or 1, mtau=(morph[1] or .3) / 3 if p.get("morph") else 0, vstep=p.get("vstep") or 0,
+        fbody=(p.get("body") or 0) if p.get("vox") else 0, breath=p.get("breath") or 0,
+        evo=p.get("evo") if p.get("evo") is not None else 1, edrift=p.get("drift") or 6)
 
 
-GV_FIELDS = ["nosc", "nfm", "npart", "nreso", "x", "uni", "us", "spread", "ana", "drift", "vibhz", "vibct", "vibdel",
+GV_FIELDS = ["nosc", "nfm", "npart", "nreso", "x", "xo", "uni", "us", "spread", "ana", "drift", "vibhz", "vibct", "vibdel",
              "vibsq", "wob", "pdrop", "pdtau", "glide", "sub", "nlvl", "nfreq", "nq", "ntrack", "ncol", "dist", "crush",
              "growl", "cut", "res", "fenv", "fA", "fD", "fS", "f24", "flfohz", "flfod", "A", "D", "S", "R", "amp", "body",
              "tremhz", "tremd", "tremsq", "gatebeats", "gated", "rmul", "ring0", "ringmix", "imprate", "implvl",
-             "impburst", "bloomw", "bloomsemi", "bloomlvl", "bloomsec", "ksdec", "ksbr", "tr"]
-GV_INT = {"nosc", "nfm", "npart", "nreso", "x", "uni", "vibsq", "ntrack", "ncol", "f24", "tremsq", "impburst", "bloomw"}
+             "impburst", "bloomw", "bloomsemi", "bloomlvl", "bloomsec", "ksdec", "ksbr", "tr",
+             "nfb", "nseq", "fvox", "ftrack", "morphed", "drone", "fsh", "mtau", "vstep", "fbody", "breath", "evo", "edrift"]
+GV_INT = {"nosc", "nfm", "npart", "nreso", "x", "xo", "uni", "vibsq", "ntrack", "ncol", "f24", "tremsq", "impburst", "bloomw",
+          "nfb", "nseq", "fvox", "ftrack", "morphed", "drone"}
 
 
 def pd_tables():
@@ -182,12 +226,21 @@ def patch(p):
         gate_beats=gate[0], gated=gate[1], body=p.get("body") or 0, amp=.32 * p.get("gain", 1),
         glide=p.get("glide") or 0,
         spread=spread, det=det, asemi=(A.get("semi") or 0) * 100,
+        # the times the coefficients come from (SY_HP: sy_patch_get builds atk dk .. again in C)
+        At=p["A"], Dt=p["D"], fAt=p["fA"], fDt=p["fD"], Rt=p["R"], vibdel_s=vib[2], scoop_t=scoop[1] if scoop else 0,
     )
 
 
 FIELDS = ["uni", "ana", "aw", "apw", "alvl", "bw", "bpw", "blvl", "bct", "sync", "pmenv", "pmb", "sub", "nz", "pwmhz",
           "pwmd", "cut", "fenv", "key", "k", "drive", "sc", "atk", "dk", "sus", "fatk", "fdk", "fsus", "relk", "vibhz",
           "vibct", "vibdel", "wob", "scoop", "scoopk", "gate_beats", "gated", "body", "amp", "spread", "det", "asemi"]
+
+
+# SY_HP: every sound as half floats (sy_voice.c sy_hpatch_t, in this order), the per-sample coefficients built again
+# from their times at note on (sy_patch_get): half the flash of the floats (Dec 1)
+SY_HF = ["ana", "apw", "alvl", "bpw", "blvl", "bct", "pmenv", "pmb", "sub", "nz", "pwmhz", "pwmd", "cut", "fenv", "key",
+         "k", "drive", "At", "Dt", "sus", "fAt", "fDt", "fsus", "Rt", "vibhz", "vibct", "vibdel_s", "wob", "scoop",
+         "scoop_t", "gate_beats", "gated", "body", "amp", "spread", "det", "asemi"]
 
 
 def cf(v):
@@ -222,11 +275,10 @@ def main():
     P = [patch(s) for s in SOUNDS]
     L.append(f"#define SY_NSOUND {len(P)}")
     L.append("static const char *const SY_NAME[SY_NSOUND] = {" + ",".join(f'"{p["name"]}"' for p in P) + "};")
-    L.append("static const sy_patch_t SY_PATCH[SY_NSOUND] = {")
+    L.append("static const sy_hpatch_t SY_HP[SY_NSOUND] = {")
     for p in P:
-        f = ", ".join(f".{k} = {cf(p[k])}" for k in FIELDS)
-        L.append(f"    {{{f},\n     .gl = {{{','.join(map(cf, p['gl']))}}}, .gr = {{{','.join(map(cf, p['gr']))}}},"
-                 f" .xs = {{{','.join(map(cf, p['xs']))}}}}},   /* {p['name']} */")
+        L.append(f"    {{{p['uni']}, {p['aw']}, {p['bw']}, {p['sync']}, {{{','.join(str(h16(p[k])) for k in SY_HF)}}}}},"
+                 f"   /* {p['name']} */")
     L.append("};")
     # the general voice's sounds (gv_voice.c): engine 14 (SYNTH 2), SND 0 .. GV_N - 1
     pool = []
@@ -236,9 +288,7 @@ def main():
     L.append("static const gv_patch_t GV_PATCH[GV_N] = {")
     for g in G:
         f = ", ".join(f".{k} = {g[k] if k in GV_INT else h16(g[k])}" for k in GV_FIELDS)
-        L.append(f"    {{{f},\n     .w = {{{','.join(map(str, g['w']))}}}, .det = {{{','.join(str(h16(v)) for v in g['det'])}}},"
-                 f" .semi = {{{','.join(str(h16(v)) for v in g['semi'])}}}, .lvl = {{{','.join(str(h16(v)) for v in g['lvl'])}}}}},"
-                 f"   /* {g['name']} */")
+        L.append(f"    {{{f}}},   /* {g['name']} */")
     L.append("};")
     L.append(f"static const uint16_t GV_X[{max(1, len(pool))}] = {{" + ",".join(str(h16(v)) for v in pool or [0]) + "};")
     T = pd_tables()

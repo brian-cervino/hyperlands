@@ -28,9 +28,13 @@ typedef struct {
     float cut, fenv, key, k, drive, sc; /* Hz, Hz; key follow; ladder feedback; drive; 1 / (2 drive) */
     float atk, dk, sus, fatk, fdk, fsus, relk;   /* per sample: attack step, decay and release coefficients */
     float vibhz, vibct, vibdel, wob, scoop, scoopk, gate_beats, gated, body, amp;
-    float gl[SY_U], gr[SY_U], xs[SY_U];  /* the stack's pans, its detune (cents) */
-    float spread, det, asemi;            /* (EDIT's VOICES / DETUNE build them again: the pan spread, the detune, A's offset) */
+    float spread, det, asemi;            /* the stack: its pan spread, detune (cents), A's offset (cents); sy_note_on builds it */
 } sy_patch_t;
+/* .. as stored (tools/gen_sy_tables.py SY_HF, Dec 1): half floats, times in seconds; sy_patch_get makes the floats */
+enum { SH_ANA, SH_APW, SH_ALVL, SH_BPW, SH_BLVL, SH_BCT, SH_PMENV, SH_PMB, SH_SUB, SH_NZ, SH_PWMHZ, SH_PWMD, SH_CUT,
+       SH_FENV, SH_KEY, SH_K, SH_DRIVE, SH_A, SH_D, SH_SUS, SH_FA, SH_FD, SH_FSUS, SH_R, SH_VIBHZ, SH_VIBCT, SH_VIBDEL,
+       SH_WOB, SH_SCOOP, SH_SCOOPT, SH_GATEB, SH_GATED, SH_BODY, SH_AMP, SH_SPREAD, SH_DET, SH_ASEMI, SH_N };
+typedef struct { uint8_t uni, aw, bw, sync; uint16_t h[SH_N]; } sy_hpatch_t;
 /* the general voice's sounds (gv_voice.c; tools/gen_sy_tables.py gv_patch: units as v5_template.html voice()). Every
  * number a half float (gv_h): the table stays small (Nov 30, the app slot) */
 #define GV_OSC 9
@@ -38,13 +42,13 @@ typedef struct {
 typedef uint16_t gv_h16;
 typedef struct {
     uint8_t nosc, nfm, npart, nreso;     /* its oscillators, FM layers, partials, resonators (the last three in GV_X) */
-    uint16_t x;                          /* .. where its lists start in GV_X */
+    uint16_t x, xo;                      /* .. where its lists start in GV_X; its oscillators (wave, cents, semitones, level) */
     uint8_t uni, vibsq, ntrack, ncol, f24, tremsq, impburst, bloomw;
     gv_h16 us, spread, ana, drift, vibhz, vibct, vibdel, wob, pdrop, pdtau, glide, sub, nlvl, nfreq, nq;
     gv_h16 dist, crush, growl, cut, res, fenv, fA, fD, fS, flfohz, flfod, A, D, S, R, amp, body, tremhz, tremd;
     gv_h16 gatebeats, gated, rmul, ring0, ringmix, imprate, implvl, bloomsemi, bloomlvl, bloomsec, ksdec, ksbr, tr;
-    uint8_t w[GV_OSC];                   /* saw square triangle sine pulse25 pulse12 pdreso pdhollow */
-    gv_h16 det[GV_OSC], semi[GV_OSC], lvl[GV_OSC];   /* cents, semitones, level */
+    uint8_t nfb, nseq, fvox, ftrack, morphed, drone;   /* formants: bands a vowel, vowels; sung (FMT5); .. ; a drone */
+    gv_h16 fsh, mtau, vstep, fbody, breath, evo, edrift;   /* the shift, the morph's tau, vowels / s; body; breath; evolve */
 } gv_patch_t;
 #include "felucca_sy.h"                  /* tools/gen_sy_tables.py */
 
@@ -58,10 +62,12 @@ typedef struct {
     float inc[SY_U], incb, incsub, incbody, G, pwa, pwb, gate;   /* this tick's */
     uint32_t t, rs;
     uint8_t ast, fst, snd, dead, fast, os, uni;
+    sy_patch_t P;                        /* its sound (sy_patch_get; the note slot has the room: gv_note_t is larger) */
 } sy_note_t;
 #define GV_FM 3
 #define GV_PART 6
 #define GV_RESO 4
+#define GV_FB 10                         /* formant bands (2 singers x 5) */
 #define GV_KS 320                        /* a plucked string's line (int16): longer ones run at 1/2, 1/3 .. of the rate */
 typedef struct {                         /* a general-voice note (gv_voice.c) */
     uint8_t kind, snd, dead, ast, fst, ncp, nfm, kst;
@@ -76,6 +82,13 @@ typedef struct {                         /* a general-voice note (gv_voice.c) */
     union {
         struct { float cph, mph, dep, cr, sg; } fm[GV_FM];   /* FM: phases, depth (Hz), carrier ratio, its level */
         struct { int16_t line[GV_KS]; uint16_t n, idx, d, c; float g, br, norm, prev, cur, left; } ks;
+        struct {                         /* batch 3: the sung voices' formants and breath, the drones' evolution */
+            float fc[GV_FB][5], fz[GV_FB][2], fg[GV_FB], bc[5], bz[2], hc[5], hz[2], lc[5], lz[2], sh;
+            float wd[GV_CP], lv[GV_CP], lt[GV_CP], g0[GV_CP];   /* the walks: detune (cents), level (now, target) */
+            float evleft, ct, nb, nl, nlc, nfc, nf0, bl, rr, rrc, fv, fvc, wa;
+            uint16_t fx;                 /* the formant data in GV_X */
+            uint8_t k0, step, evon, evamp;
+        } vx;
     } u;
     uint32_t t, rs;
 } gv_note_t;
@@ -201,6 +214,34 @@ static inline __attribute__((always_inline)) float sy_wave(int w, float p, float
 
 #include "gv_voice.c"                    /* the general voice (SYNTH 2, engine 14) */
 
+/* SYNTH's sound s as floats (SY_HP: half floats; the per-sample coefficients from their times, as
+ * tools/gen_sy_tables.py patch() computed them) */
+static void sy_patch_get(uint32_t s, sy_patch_t *p)
+{
+    const sy_hpatch_t *hp = &SY_HP[s % SY_NSOUND];
+    const uint16_t *h = hp->h;
+    float A = gv_h(h[SH_A]), D = gv_h(h[SH_D]), fA = gv_h(h[SH_FA]), fD = gv_h(h[SH_FD]), R = gv_h(h[SH_R]);
+    float st = gv_h(h[SH_SCOOPT]);
+    const float SR = 44100.0f;
+    p->uni = hp->uni; p->aw = hp->aw; p->bw = hp->bw; p->sync = hp->sync;
+    p->ana = gv_h(h[SH_ANA]); p->apw = gv_h(h[SH_APW]); p->alvl = gv_h(h[SH_ALVL]);
+    p->bpw = gv_h(h[SH_BPW]); p->blvl = gv_h(h[SH_BLVL]); p->bct = gv_h(h[SH_BCT]);
+    p->pmenv = gv_h(h[SH_PMENV]); p->pmb = gv_h(h[SH_PMB]); p->sub = gv_h(h[SH_SUB]); p->nz = gv_h(h[SH_NZ]);
+    p->pwmhz = gv_h(h[SH_PWMHZ]); p->pwmd = gv_h(h[SH_PWMD]); p->cut = gv_h(h[SH_CUT]); p->fenv = gv_h(h[SH_FENV]);
+    p->key = gv_h(h[SH_KEY]); p->k = gv_h(h[SH_K]); p->drive = gv_h(h[SH_DRIVE]); p->sc = .5f / p->drive;
+    p->atk = 1.0f / (A * SR > 1.0f ? A * SR : 1.0f);
+    p->dk = gv_omexp(4.0f / ((D > .002f ? D : .002f) * SR));
+    p->sus = gv_h(h[SH_SUS]);
+    p->fatk = 1.0f / (fA * SR > 1.0f ? fA * SR : 1.0f);
+    p->fdk = gv_omexp(4.0f / ((fD > .002f ? fD : .002f) * SR));
+    p->fsus = gv_h(h[SH_FSUS]);
+    p->relk = gv_expn(5.0f / ((R > .005f ? R : .005f) * SR));
+    p->vibhz = gv_h(h[SH_VIBHZ]); p->vibct = gv_h(h[SH_VIBCT]); p->vibdel = gv_h(h[SH_VIBDEL]) * SR;
+    p->wob = gv_h(h[SH_WOB]); p->scoop = gv_h(h[SH_SCOOP]); p->scoopk = st > 0.0f ? gv_expn(3.0f / (st * SR)) : 0.0f;
+    p->gate_beats = gv_h(h[SH_GATEB]); p->gated = gv_h(h[SH_GATED]); p->body = gv_h(h[SH_BODY]);
+    p->amp = gv_h(h[SH_AMP]); p->spread = gv_h(h[SH_SPREAD]); p->det = gv_h(h[SH_DET]); p->asemi = gv_h(h[SH_ASEMI]);
+}
+
 /* the sound a part plays, in one numbering: SYNTH's (engine 13) 0 .. SY_NSOUND - 1, SYNTH 2's (engine 14, the general
  * voice) after them */
 static uint32_t sy_snd(uint32_t engine, int32_t e0)
@@ -221,8 +262,9 @@ static void sy_note_on(track_t *t, voice_t *v)
         ((gv_note_t *)(void *)n)->kind = 1;
         return;
     }
-    p = &SY_PATCH[s];
     memset(n, 0, sizeof *n);
+    sy_patch_get(s, &n->P);
+    p = &n->P;
     n->snd = (uint8_t)s;
     n->os = sy_os2 ? 2u : 1u;
     /* EDIT's VOICES (P_E6: 0 = the sound's own, 1..7) and DETUNE (P_E7: 0 = its own, +-1/2 cent a step; ow_ui.c shows
@@ -230,8 +272,8 @@ static void sy_note_on(track_t *t, voice_t *v)
      * built again as the prototype builds it (avVoice: x across -1..1, pan x spread, levels sqrt(2 / U)) */
     n->uni = (uint8_t)(t->p[P_E6] > 0 && t->p[P_E6] <= SY_U ? t->p[P_E6] : p->uni);
     for (u = 0; u < n->uni; u++) {
-        float x, gl = p->gl[u], gr = p->gr[u], xs = p->xs[u];
-        if (n->uni != p->uni || t->p[P_E7]) {
+        float x, gl, gr, xs;
+        {
             float pan, nu = (float)n->uni;
             x = n->uni > 1u ? (float)u / (nu - 1.0f) * 2.0f - 1.0f : 0.0f;
             pan = x * p->spread;
@@ -333,7 +375,7 @@ static SK_HOT void sy_render(track_t *t, voice_t *v, int32_t *out, uint32_t nn, 
     float cofs, kk, atk, relk, sc, os_n, drv, subv;
     if (!n || n->dead)
         return;
-    p = &SY_PATCH[n->snd % SY_NSOUND];
+    p = &n->P;
     /* ENV's CUTOFF RESO ATTACK RELEASE (P_E2..P_E5): 0 = the sound's own; read every block, so CUTOFF and RESO move
      * notes already sounding. CUTOFF +-4 octaves, RESO +-2 of the ladder's feedback, ATTACK and RELEASE times x1/16 .. x16 */
     os_n = (float)n->os;

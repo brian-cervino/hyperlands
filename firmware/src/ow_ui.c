@@ -1461,7 +1461,8 @@ static void ow_own(const track_t *t, ow_own_t *o)
 {
     uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
     if (s < SY_NSOUND) {
-        const sy_patch_t *p = &SY_PATCH[s];
+        sy_patch_t pp, *p = &pp;
+        sy_patch_get(s, p);
         o->gv = 0;
         o->cut = p->cut;
         o->k = p->k;

@@ -337,7 +337,8 @@ static void scope(void)
     printf("click: scope peaks: OUT %d, OUT at MASTER 1/4 %d; MIX %d, MIX at MASTER 1/4 %d\n", pk_out, pk_out4, pk_mix, pk_mix4);
     check("SCOPE OUT follows MASTER (1/4: -12 dB +-1.5); MIX the same at any MASTER (bit for bit), as OUT at its top (+-1.5 dB)",
           fabs(20.0 * log10((double)pk_out / pk_out4) - 12.04) < 1.5 && !memcmp(mix_full, scope_buf, sizeof mix_full) &&
-          fabs(20.0 * log10((double)pk_out / pk_mix)) < 1.5);
+          fabs(20.0 * log10((double)pk_out / pk_mix) + (FM1SK_MIX ? 3.0 : 0.0)) < 1.5);   /* (FM-1 SK: OUT 3 dB under MIX,
+                                                                                           * the headroom before the limiter) */
     (void)scope_run(0, 4096, 1);
     for (i = 0; i < nb * CTL; i++)
         dac_click |= dac[i] != dac_off[i];

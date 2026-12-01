@@ -53,6 +53,8 @@ static const char *const N_MIDI_INPUT[] = {"USB", "TRS"};
 static const char *const N_ROUTE[] = {"CH1-4", "SEL", "CH5-8", "CH9-12", "CH13-16", "TRACK"};
 static const char *const N_NOTE[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const N_DASH[] = {"--"};
+static const char *const N_DTYPE[] = {"MONO", "PING-PONG", "TAPE", "DUB"};   /* FM-1 SK: G_DRLVL, the delay's TYPE */
+static const char *const N_CTYPE[] = {"CHORUS", "WIDE", "FLANGE"};         /* FM-1 SK: G_DRREV, the chorus's TYPE */
 #if FM1SK_REVERB
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "CLOUD"};   /* G_RTYPE (FM-1 SK: the prototype's four, ow_reverb.c) */
 #else
@@ -238,8 +240,8 @@ static const param_desc_t GP[G_COUNT] = {
     /* inert: they set the GM drum part (level, reverb send), which is gone (drums are the DRUM engine
      * on any part). On no page; kept so the ids and G_COUNT, which the project format and the
      * editor protocol depend on, do not move */
-    [G_DRLVL] = PD("-", F_INT, 0, 0, 0),
-    [G_DRREV] = PD("-", F_INT, 0, 0, 0),
+    [G_DRLVL] = PE("DTYP", N_DTYPE, 0),         /* FM-1 SK: the DELAY's TYPE (fx.c G_DTYPE; inert before, always 0) */
+    [G_DRREV] = PE("CTYP", N_CTYPE, 0),         /* FM-1 SK: the CHORUS's TYPE (fx.c G_CTYPE) */
 };
 
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)

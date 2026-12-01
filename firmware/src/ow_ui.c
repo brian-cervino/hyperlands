@@ -1116,7 +1116,7 @@ static void ow_seq_draw(void)
  * click-free fade on the mix; nothing saved). HOME tapped: HOME (it leaves our SEQ page); held 0.7 s and let go with
  * nothing pressed or turned: the MENU, as before */
 /* hold HOME, white keys 9..16 (Control Map "PERFORM, revised"), all at set amounts while held: LP (a low-pass at ~520 Hz)
- * and HP (a high-pass at ~900 Hz: PERFORM's FILTER macro at -70 / +70, perform.c: 30 Hz x 2^(i / 7)), ECHO (the delay
+ * and HP (a high-pass at ~1.8 kHz, Nov 30; ~900 Hz in the Control Map: PERFORM's FILTER macro at -70 / +70, perform.c: 30 Hz x 2^(i / 7)), ECHO (the delay
  * thrown), WASH (the reverb thrown), SWEEP (a high-pass rising over a bar), REPEAT (the 1/16), REVERSE (in HALF's place
  * until half time is built), STOP (tape stop) */
 #define OW_LP 0xF0u
@@ -1126,7 +1126,7 @@ static const char *const OW_THR_NAME[8] = {"LP", "HP", "ECHO", "WASH", "SWEEP", 
 static void ow_thr(uint32_t e, int down)
 {
     if (e == OW_LP || e == OW_HP)                          /* (the last filter pressed wins; let go: open) */
-        perf_k[0] = (int8_t)(down ? (e == OW_LP ? -70 : 70) : 0);
+        perf_k[0] = (int8_t)(down ? (e == OW_LP ? -70 : 84) : 0);   /* (HP ~1.8 kHz: ~900 was not enough, Nov 30) */
     else
         perf_press(e, down);
 }
@@ -1761,7 +1761,7 @@ static uint32_t ow_pg_btn(void)                            /* the page's button 
  * INSERT), KNOB 2 its type (REVERB ROOM SPRING HALL CLOUD; DRIVE SOFT HARD FOLD FUZZ CRUSH; CHORUS and DELAY: one),
  * KNOB 3 / 4 its two settings. FX tapped: the FX page */
 static const char *const OW_FX_NAME[5] = {"CHORUS", "DELAY", "REVERB", "DRIVE", "CIRCUIT"};
-static const uint8_t OW_FX_G[3][3] = {{0xFF, G_CRATE, G_CDEPTH}, {0xFF, G_DTIME, G_DFDBK}, {G_RTYPE, G_RSIZE, G_RDAMP}};
+static const uint8_t OW_FX_G[3][3] = {{G_CTYPE, G_CRATE, G_CDEPTH}, {G_DTYPE, G_DTIME, G_DFDBK}, {G_RTYPE, G_RSIZE, G_RDAMP}};
 static const char *const OW_FX_LBL[5][2] = {{"RATE", "DEPTH"}, {"TIME", "FEEDBACK"}, {"SIZE", "TONE"}, {"", "MIX"}, {"AMOUNT", "MIX"}};
 #define OW_ITYPE_MAX 5                     /* (N_ITYPE: OFF SOFT HARD FOLD FUZZ CRUSH; PHASR FLANG CHOR are effects) */
 

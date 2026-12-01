@@ -26,7 +26,17 @@ static struct {
     int32_t sp_lp, sp_hp, sp_he, sp_size;   /* .. its loop low-pass, low cut (and its remainder), the loop
                                              * length (Q8, glides) */
     uint32_t sp_ph;                      /* .. the output tap's wobble */
+    int32_t dly_lp2, dub_lp;             /* FM-1 SK: PING-PONG's second line's low-pass, DUB's thinning */
+    uint32_t tp_ph, tp_ph2;              /* .. TAPE's wow and flutter */
 } fx;
+/* FM-1 SK (Nov 30): the delay's and the chorus's TYPE (the Control Map's effects; FX SETUP, ow_ui.c), in the two inert
+ * globals (G_DRLVL: DELAY TYPE MONO PING-PONG TAPE DUB; G_DRREV: CHORUS TYPE CHORUS WIDE FLANGE; 0 = as before). The
+ * stereo ones leave their left - right in fx_side, which mix_block adds to the left and takes from the right */
+#define G_DTYPE G_DRLVL
+#define G_CTYPE G_DRREV
+#define DLY_HALF (DLY_LEN / 2u)          /* PING-PONG: the line split in two (0.74 s each) */
+static int32_t fx_side[CTL];
+static uint8_t fx_side_on;
 
 #if !FM1SK_REVERB
 /* SPRING (G_RTYPE 1): one spring of a spring tank, mono like the other buses, in the ROOM's own buffers (no
@@ -213,6 +223,11 @@ static inline void master_out(int32_t *l, int32_t *r)
         lim_env -= ((lim_env - LIM_T) >> 12) + 1;
     if (lim_env > LIM_T) {
         int32_t g = (int32_t)(((uint32_t)LIM_T << 15) / (uint32_t)lim_env);   /* < 32768 */
+#if FM1SK_MIX
+        g = (32768 + 2 * g) / 3;                        /* FM-1 SK: about 3:1 above the threshold (the clamp's gain to the
+                                                         * 2/3, to first order): gentler, the soft clip after it takes the
+                                                         * rare peak (2:1 let loud presets reach full scale) */
+#endif
         *l = ((*l >> 4) * g) >> 11;                      /* >> 4 first: |l| may be far above Q15 */
         *r = ((*r >> 4) * g) >> 11;
     }
@@ -581,6 +596,94 @@ static void __attribute__((unused)) rev_test_reset(void)
 #endif
 }
 
+/* FM-1 SK: the buses with a TYPE other than the first (fx_buses' own loop is MONO and CHORUS, as before) */
+static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int32_t *dly_in, int32_t *wet, uint32_t n,
+                                               uint32_t dl, int32_t fb, int32_t col, int32_t dmix, int32_t cdepth,
+                                               uint32_t cinc, uint32_t dt, uint32_t ct)
+{
+    uint32_t i;
+    fx_side_on = dt == 1u || ct == 1u;
+    if (dt == 1u && dl > DLY_HALF - 1u)
+        dl = DLY_HALF - 1u;                             /* (PING-PONG: half the line each) */
+    if (dt == 2u)
+        col = col * 3 / 5;                              /* TAPE: darker */
+    if (dt == 3u) {
+        col >>= 1;                                      /* DUB: dark, */
+        fb = fb + 6000 < 27000 ? fb + 6000 : 27000;     /* .. longer (0.82 at most) */
+    }
+    for (i = 0; i < n; i++) {
+        int32_t y = 0, side = 0, x, r, c0, c1, f;
+        uint32_t ri;
+        /* the chorus: CHORUS (5..15 ms), WIDE (a second tap half a cycle apart: left and right), FLANGE (0.7..5 ms, fed back) */
+        if (ct == 2u) {
+            fx.cho_ph += cinc;
+            r = (30 << 8) + ((osc_sine(fx.cho_ph) + 32768) * cdepth >> 10);
+            ri = (uint32_t)r >> 8;
+            f = r & 255;
+            c0 = cho_buf[(fx.cho_w - ri) & (CHO_LEN - 1u)];
+            c1 = cho_buf[(fx.cho_w - ri - 1u) & (CHO_LEN - 1u)];
+            x = c0 + (((c1 - c0) * f) >> 8);
+            cho_buf[fx.cho_w & (CHO_LEN - 1u)] = (int16_t)clamp((cho_in[i] >> 1) + mulq15(x, 18000), -32768, 32767);
+            y += x << 1;
+        } else {
+            cho_buf[fx.cho_w & (CHO_LEN - 1u)] = (int16_t)clamp(cho_in[i] >> 1, -32768, 32767);
+            fx.cho_ph += cinc;
+            r = (400 << 8) + ((osc_sine(fx.cho_ph) + 32768) * cdepth >> 8);
+            ri = (uint32_t)r >> 8;
+            f = r & 255;
+            c0 = cho_buf[(fx.cho_w - ri) & (CHO_LEN - 1u)];
+            c1 = cho_buf[(fx.cho_w - ri - 1u) & (CHO_LEN - 1u)];
+            x = c0 + (((c1 - c0) * f) >> 8);
+            if (ct == 1u) {
+                int32_t r2 = (400 << 8) + ((osc_sine(fx.cho_ph + 0x80000000u) + 32768) * cdepth >> 8), x2;
+                uint32_t r2i = (uint32_t)r2 >> 8;
+                int32_t g = r2 & 255, d0 = cho_buf[(fx.cho_w - r2i) & (CHO_LEN - 1u)];
+                x2 = d0 + (((cho_buf[(fx.cho_w - r2i - 1u) & (CHO_LEN - 1u)] - d0) * g) >> 8);
+                y += x + x2;
+                side += x - x2;
+            } else {
+                y += x << 1;
+            }
+        }
+        fx.cho_w++;
+        /* the delay */
+        if (dt == 1u) {                                 /* PING-PONG: in to the left line, each line feeds the other */
+            uint32_t w = fx.dly_w & (DLY_HALF - 1u), rd = (fx.dly_w - dl) & (DLY_HALF - 1u);
+            int32_t a = dly_buf[rd], b = dly_buf[DLY_HALF + rd];
+            fx.dly_lp += mulq15(a - fx.dly_lp, col);
+            fx.dly_lp2 += mulq15(b - fx.dly_lp2, col);
+            dly_buf[w] = (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp2, fb), -32768, 32767);
+            dly_buf[DLY_HALF + w] = (int16_t)clamp(mulq15(fx.dly_lp, fb), -32768, 32767);
+            y += mulq15(a + b, dmix);
+            side += mulq15(a - b, dmix);
+        } else {
+            if (dt == 2u) {                             /* TAPE: the read point wanders (wow ~0.6 Hz, flutter ~7 Hz) */
+                int32_t q;
+                fx.tp_ph += 58436u;
+                fx.tp_ph2 += 681000u;
+                q = (int32_t)(dl << 8) + ((osc_sine(fx.tp_ph) * 40 + osc_sine(fx.tp_ph2) * 5) >> 7);
+                ri = (uint32_t)q >> 8;
+                f = q & 255;
+                c0 = dly_buf[(fx.dly_w - ri) & (DLY_LEN - 1u)];
+                x = c0 + (((dly_buf[(fx.dly_w - ri - 1u) & (DLY_LEN - 1u)] - c0) * f) >> 8);
+            } else {
+                x = dly_buf[(fx.dly_w - dl) & (DLY_LEN - 1u)];
+            }
+            fx.dly_lp += mulq15(x - fx.dly_lp, col);
+            r = fx.dly_lp;
+            if (dt == 3u) {                             /* DUB: the repeats thinned (a low cut ~300 Hz) */
+                fx.dub_lp += mulq15(r - fx.dub_lp, 1370);
+                r -= fx.dub_lp;
+            }
+            dly_buf[fx.dly_w & (DLY_LEN - 1u)] = (int16_t)clamp((dly_in[i] >> 1) + mulq15(r, fb), -32768, 32767);
+            y += mulq15(x << 1, dmix);
+        }
+        fx.dly_w++;
+        wet[i] = y;
+        fx_side[i] = side;
+    }
+}
+
 /* process the three buses for one block; sends in, wet stereo-equal out */
 static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet,
                      uint32_t n)
@@ -593,6 +696,16 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     if (pf.ew1 && fb < THR_FB)
         fb += mulq16(THR_FB - fb, (uint32_t)pf.ew1 << 1);   /* ECHO THROW (perform.c): more feedback while held, 0.7
                                                              * at most (the loop's gain below 1: it never runs away) */
+    {
+        uint32_t dt = (uint32_t)song.g[G_DTYPE], ct = (uint32_t)song.g[G_CTYPE];
+        dt = dt < 4u ? dt : 0u;                         /* (an old project's drum level / send there: MONO, CHORUS) */
+        ct = ct < 3u ? ct : 0u;
+        if (dt || ct) {
+            fx_types(cho_in, dly_in, wet, n, dl, fb, col, dmix, cdepth, cinc, dt, ct);
+            goto reverb;
+        }
+        fx_side_on = 0;
+    }
     for (i = 0; i < n; i++) {
         int32_t y = 0, x, r;
         /* chorus: modulated short delay, 5..15 ms */
@@ -615,6 +728,7 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         y += mulq15(x << 1, dmix);
         wet[i] = y;
     }
+reverb:
 #if FM1SK_REVERB
     (void)rt;
     or_setup();                                         /* FM-1 SK: the reverb's settings (when they changed) */
@@ -1000,6 +1114,9 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
+#if FM1SK_MIX
+    mg = (mg * 2900) >> 12;                             /* FM-1 SK: -3 dB of headroom before master_out's limiter */
+#endif
     for (i = 0; i < n; i++) {
         mix_l[i] = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
         mix_r[i] = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
@@ -1074,6 +1191,9 @@ static void mix_block(int32_t *out, uint32_t n)
     uint32_t i;
     int perf;
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
+#if FM1SK_MIX
+    mg = (mg * 2900) >> 12;                             /* FM-1 SK: -3 dB of headroom before master_out's limiter */
+#endif
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
     events_block(n);
@@ -1110,6 +1230,11 @@ static void mix_block(int32_t *out, uint32_t n)
     fx_buses(send_c, send_d, send_r, wet, n);
     if (REV_SIDE_ON)
         rev_side_mix(mix_l, mix_r, n);                  /* HALL: stereo */
+    if (fx_side_on)                                     /* FM-1 SK: PING-PONG, WIDE: stereo */
+        for (i = 0; i < n; i++) {
+            mix_l[i] += fx_side[i];
+            mix_r[i] -= fx_side[i];
+        }
     if (scope_mix)
         scope_take_mix(n);
     if (perf) {

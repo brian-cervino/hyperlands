@@ -284,11 +284,72 @@ int main(void)
     ok &= !ow_fx_on() && op.pg == OP_FX;
     bad += check("FX held: FX SETUP (effect, type, settings; DRIVE, CIRCUIT the track's), stays open; FX: the FX page", ok);
 
+    {   /* the delay's and the chorus's TYPE, on FX SETUP's KNOB 2; PING-PONG and WIDE are stereo, MONO and CHORUS as before */
+        static int32_t in[CTL], w[CTL];
+        uint32_t b, j;
+        int32_t sl = 0, mx = 0;
+        btn_down(B_FX); frames(350);
+        turn(EN_K1, -4);                                  /* CHORUS */
+        turn(EN_K2, 1);
+        ok = song.g[G_CTYPE] == 1;
+        turn(EN_K1, 1);                                   /* DELAY */
+        turn(EN_K2, 1);
+        ok &= song.g[G_DTYPE] == 1;
+        btn_up(B_FX); frames(32);
+        press(B_FX);
+        for (j = 0; j < CTL; j++) in[j] = j == 0 ? 20000 : 0;
+        song.g[G_DTIME] = 3; song.g[G_DMIX] = 127;
+        for (b = 0; b < 400u; b++) {                      /* an impulse into the delay: left and right take turns */
+            fx_buses(in, in, w, w, CTL);
+            for (j = 0; j < CTL; j++) { sl += fx_side[j] > 0 ? 1 : 0; mx += fx_side[j] < 0 ? 1 : 0; }
+            for (j = 0; j < CTL; j++) in[j] = 0;
+        }
+        ok &= fx_side_on && sl > 0 && mx > 0;
+        song.g[G_DTYPE] = 2; fx_buses(in, in, w, w, CTL);
+        ok &= !fx_side_on || song.g[G_CTYPE] == 1;
+        song.g[G_DTYPE] = 0; song.g[G_CTYPE] = 0; fx_buses(in, in, w, w, CTL);
+        ok &= !fx_side_on;
+    }
+    bad += check("FX SETUP: CHORUS / DELAY TYPE; PING-PONG left and right in turn, MONO and CHORUS mono", ok);
+
+    {   /* every TYPE at the most feedback: a burst dies away (the last second far below the first), never runs away */
+        static int32_t in[CTL], w[CTL];
+        uint32_t dt, ct, b, j, rs = 1;
+        ok = 1;
+        for (dt = 0; dt < 4u; dt++)
+            for (ct = 0; ct < 3u; ct++) {
+                double e0 = 0, e1 = 0;
+                int32_t pk = 0;
+                song.g[G_DTYPE] = (int16_t)dt; song.g[G_CTYPE] = (int16_t)ct;
+                song.g[G_DFDBK] = 120; song.g[G_DTIME] = 2; song.g[G_CDEPTH] = 127;
+                for (b = 0; b < 12u * FS / CTL; b++) {
+                    for (j = 0; j < CTL; j++) {
+                        rs = rs * 1664525u + 1013904223u;
+                        in[j] = b < FS / 4u / CTL ? (int32_t)(rs >> 17) - 16384 : 0;
+                    }
+                    fx_buses(in, in, w, w, CTL);
+                    for (j = 0; j < CTL; j++) {
+                        int32_t v = w[j] + (fx_side_on ? fx_side[j] : 0);
+                        pk = abs(v) > pk ? abs(v) : pk;
+                        if (b < FS / CTL) e0 += (double)v * v;
+                        if (b >= 11u * FS / CTL) e1 += (double)v * v;
+                    }
+                }
+                if (!(e1 < e0 * 1e-3) || pk > 200000) {
+                    printf("  (delay %u chorus %u: tail %.2g of the first second, peak %d)\n", dt, ct, e1 / (e0 + 1), pk);
+                    ok = 0;
+                }
+            }
+        song.g[G_DTYPE] = song.g[G_CTYPE] = 0;
+        song.g[G_DFDBK] = GP[G_DFDBK].def; song.g[G_DTIME] = GP[G_DTIME].def; song.g[G_CDEPTH] = GP[G_CDEPTH].def;
+    }
+    bad += check("every delay / chorus TYPE at the most feedback: a burst dies away, never runs away", ok);
+
     btn_down(B_HOME); frames(300);
     key_down(white(8)); frame();                          /* LP: the FILTER macro at -70 (~520 Hz) */
     ok = perf_k[0] == -70 && gates() == 0;
     key_down(white(9)); frame();                          /* HP too: the last pressed */
-    ok &= perf_k[0] == 70;
+    ok &= perf_k[0] == 84;
     key_up(white(9)); frame();                            /* HP let go: LP again */
     ok &= perf_k[0] == -70;
     key_up(white(8)); frame();

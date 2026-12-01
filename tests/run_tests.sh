@@ -382,6 +382,9 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "metronome and count-in: beats sample for sample (internal and external clock), accent, level, MASTER, not in USB, count-in timing, notes onto step 1" "$OUT/click_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/persistence_test" tests/persistence_test.c -lm
     run "persistence: deferred settings, retry and failed-save rollback" "$OUT/persistence_test"
+    # FM-1 SK: songs of 1..32 bars in 16 slots (src/ow_song.c): flash, power-on, a cut, Felucca's projects, the autosave
+    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/song_store_test" tests/song_store_test.c -lm
+    run "songs (FM-1 SK): 32 bars back after a power-on, 16 slots, a power cut, old projects, the autosave" "$OUT/song_store_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/backup_test" tests/backup_test.c -lm
     run "full backup: CRC before writes, stale runtime, USB reset / timeout, malformed objects, older projects" "$OUT/backup_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/fm6bank_test" tests/fm6bank_test.c -lm

@@ -228,6 +228,8 @@ static int motion_capture(track_t *t, uint32_t id, int16_t value)
         motion_unguard(f);
         return 0;
     }
+    if (t->seq_idx >= NSTEP)                             /* (FM-1 SK: past the first 4 bars, nothing recorded) */
+        return 1;
     len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
     period = div_samples((uint32_t)t->p[P_SDIV]);
     f = motion_guard();
@@ -267,7 +269,7 @@ static __attribute__((noinline)) void motion_unlock(track_t *t, uint32_t step, c
 static __attribute__((noinline)) void motion_step(track_t *t, uint32_t step, const motion_store_t *m, uint32_t play)
 {
     uint32_t k = trk_index(t), i, w, any = 0;
-    if (!((m->on >> k) & 1u)) return;
+    if (!((m->on >> k) & 1u) || step >= NSTEP) return;   /* (FM-1 SK: automation names steps 0..63, the first 4 bars) */
     if (!((motion_base_valid >> k) & 1u)) {
         memcpy(motion_base[k], t->p, sizeof t->p);
         motion_base_valid |= (uint8_t)(1u << k);

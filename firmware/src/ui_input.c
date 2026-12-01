@@ -1790,7 +1790,11 @@ static void ui_input(void)
             } else if (kind == CF_LEARN_CLEAR) {
                 ui_message(ml_clear_all() ? "LEARN CLEARED" : "NOTHING LEARNED");
             } else if (kind == CF_LOAD_PROJ) {
+#if FM1SK_SONG
+                song_load(ui.confirm_trk);              /* (FM-1 SK: a song, U01..U16) */
+#else
                 project_load(ui.confirm_trk & 3u);
+#endif
             } else if (kind == CF_CLEAR_ALL) {
                 (void)project_new();
             } else if (kind == CF_CLEAN_SOUND) {

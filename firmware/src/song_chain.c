@@ -14,15 +14,16 @@
  * A silent track ("-", CHAIN_SILENT) plays nothing in that section: at its start the track's sequenced notes are
  * released (seq_release, as at every section) and its automation goes back to the sound's own values (motion_restore);
  * no step, automation or lock of any slot plays there. Live keys and the arp still play it (the sound stays). */
+#define CHAIN_NSRC (FM1SK_SONG ? 1u : 4u)   /* FM-1 SK: no song chain (its RAM holds the 32-bar tracks); one source */
 typedef struct {
-    step_t step[NTRK][NSTEP];
+    step_t step[NTRK][FM1SK_SONG ? 1 : NSTEP];  /* (FM-1 SK: no chain plays: no steps held) */
     int16_t timing[NTRK][4];
     uint8_t qnt[NTRK];                       /* each track's QUANTIZE (P_SQNT) as saved */
     motion_store_t motion;
 } chain_pattern_t;
 static chain_config_t chain_config;
 static struct {
-    chain_pattern_t source[4];
+    chain_pattern_t source[CHAIN_NSRC];
     chain_config_t config;
     int16_t timing[NTRK][4];                 /* the editable LEN DIV SWING GATE and QUANTIZE, back on STOP */
     uint8_t qnt[NTRK];
@@ -34,8 +35,8 @@ static struct {
 } chain;
 /* a silent lane: its steps (empty: nothing plays) and its timing (a 4/4 bar of 1/16: the section's length when every
  * track is silent) */
-static const step_t chain_silent[NSTEP] = {{{0}}};
 #define CHAIN_SIL_LEN 16
+static const step_t chain_silent[FM1SK_SONG ? CHAIN_SIL_LEN : NSTEP] = {{{0}}};   /* (FM-1 SK: no chain plays) */
 #define CHAIN_SIL_DIV 2                      /* 1/16 */
 
 #define ND_NONE 0u                      /* track_t nd_late / nd_early: nothing latched (seq_tick; else its seq_pos + 1) */
@@ -105,7 +106,7 @@ static const step_t *seq_steps(const track_t *t)
     if (!chain.running)
         return t->step;
     s = chain.lane[k];
-    return s < 4u ? chain.source[s].step[k] : chain_silent;
+    return s < CHAIN_NSRC ? chain.source[s].step[k] : chain_silent;
 }
 static void motion_restore(track_t *t);
 /* a section starts (chain_start, chain_tick: once a section, not per block; not inlined: off the audio ISR's loop) */
@@ -117,10 +118,10 @@ static __attribute__((noinline)) void chain_apply(void)
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         uint32_t s = r->slot[i];
-        chain.lane[i] = (uint8_t)(s < 4u ? s : CHAIN_SILENT);
+        chain.lane[i] = (uint8_t)(s < CHAIN_NSRC ? s : CHAIN_SILENT);
         seq_release(t);
         motion_restore(t);
-        if (s < 4u) {
+        if (s < CHAIN_NSRC) {
             memcpy(&t->p[P_SLEN], chain.source[s].timing[i], sizeof chain.timing[i]);
             t->p[P_SQNT] = chain.source[s].qnt[i];
         } else {
@@ -142,7 +143,7 @@ static __attribute__((noinline)) void chain_apply(void)
 static void chain_start(void)
 {
     uint32_t i;
-    if (!chain.armed)
+    if (!chain.armed || FM1SK_SONG)
         return;
     chain.rec = song.rec;
     song.rec = 0;

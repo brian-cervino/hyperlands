@@ -16,7 +16,12 @@ enum { TL_CLEAR, TL_REV, TL_LEFT, TL_RIGHT, TL_RANDOM, TL_COOK, TL_BEAT, TL_EUCL
        TL_DOUBLE, TL_HALF, TL_N };
 
 /* the track as the layer opened (OCT-): in the pool (RAM's .bss is tight), taken by layer_opened */
-static struct { step_t step[NSTEP]; motion_store_t mo; } tl_open __attribute__((section(".pool")));
+#if FM1SK_SONG
+#define TL_POOL                          /* FM-1 SK: .bss (the pool holds the 32-bar undo, ui.c; the chain's steps left .bss) */
+#else
+#define TL_POOL __attribute__((section(".pool")))
+#endif
+static struct { step_t step[NSTEP]; motion_store_t mo; } tl_open TL_POOL;
 
 static uint32_t tl_len(const track_t *t) { return (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP); }
 static uint32_t tl_rnd(uint32_t n) { return n ? rng() % n : 0u; }
@@ -40,6 +45,7 @@ static void tl_undo_take(track_t *t)
     undo.user = t->user;
     memcpy(undo.p, t->p, sizeof undo.p);
     memcpy(undo.step, t->step, sizeof undo.step);
+    undo_tail_take(t);
     memcpy(undo.fm6, fm6_patch[i], FP_SIZE);
     undo.fm6_slot = fm6_slot[i];
     undo.pat = pat_sig[i];
@@ -348,7 +354,7 @@ static void tl_cook_notes(track_t *t, uint32_t len, uint32_t g)
  * as it opened are its own copy (eu_from; the undo copy is the next load's, a MIDI Program Change or the editor's on
  * another track meanwhile), and it stays on the track it opened on */
 static struct { uint8_t on, hits, steps, rot, trk; } eu;
-static step_t eu_from[NSTEP] __attribute__((section(".pool")));   /* the steps as EUCLID opened (the pool: .bss is tight) */
+static step_t eu_from[NSTEP] TL_POOL;   /* the steps as EUCLID opened (the pool: .bss is tight) */
 static track_t *eu_track(void) { return &trk[eu.trk % NTRK]; }
 static int eu_hit(uint32_t i)                           /* step i (0..) of the cycle repeated, turned by rot */
 {
@@ -367,7 +373,7 @@ static void eu_render(track_t *t)                       /* (t: ignored, EUCLID's
 {
     t = eu_track();
     uint32_t len = tl_len(t), i, l = ui.lane % NLANE;
-    memcpy(t->step, eu_from, sizeof t->step);
+    memcpy(t->step, eu_from, sizeof eu_from);          /* (FM-1 SK: its first 4 bars) */
     if (drum_track(t)) {
         for (i = 0; i < len; i++)
             grid_hit(t, i, l, eu_hit(i));
@@ -465,7 +471,7 @@ static void eu_close(track_t *t, int apply)
         tl_unlock(t, tl_used_of(eu_from, len), len);
         return;
     }
-    memcpy(t->step, eu_from, sizeof t->step);
+    memcpy(t->step, eu_from, sizeof eu_from);          /* (FM-1 SK: its first 4 bars) */
 }
 
 /* ------------------------------------------------------- DOUBLE, HALF --- */

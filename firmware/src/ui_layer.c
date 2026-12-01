@@ -822,7 +822,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
             } else {
                 if (lys.loaded) {                       /* (SAVE held then: the tools / the clear again) */
                     tl_undo_take(t);
-                    memcpy(t->step, tl_open.step, sizeof t->step);
+                    memcpy(t->step, tl_open.step, sizeof tl_open.step);   /* (FM-1 SK: its first 4 bars) */
                     if (motion_replace_track(t, &tl_open.mo))
                         motion_full = 1;
                 }

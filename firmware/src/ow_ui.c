@@ -93,7 +93,33 @@ static uint32_t ow_cpu(void);
 static void ow_cpu_text(int32_t y, uint16_t bg);
 static void ow_cpu_fmt(char *b);
 
-static uint32_t ow_len(void) { return (uint32_t)clamp(TSEL->p[P_SLEN], 1, NSTEP); }
+/* the saved songs: FM-1 SK's 16 (ow_song.c, U01..U16), or Felucca's 4 projects (A..D) */
+#if FM1SK_SONG
+#define OW_NSONG 16u
+#define ow_song_used(s) song_used(s)
+#define ow_song_name(s, b) song_name((s), (b))
+#define ow_song_load(s) song_load(s)
+#define ow_song_save_as(s, n) song_save_as((s), (n))
+#else
+#define OW_NSONG 4u
+#define ow_song_used(s) project_used((s) & 3u)
+#define ow_song_name(s, b) project_name((s) & 3u, (b))
+#define ow_song_load(s) project_load((s) & 3u)
+#define ow_song_save_as(s, n) project_save_as((s) & 3u, (n))
+#endif
+static void ow_slot_label(char *b, uint32_t s)             /* "U05" (b: 4 bytes), or "A" */
+{
+#if FM1SK_SONG
+    b[0] = 'U';
+    b[1] = (char)('0' + (s % OW_NSONG + 1u) / 10u);
+    b[2] = (char)('0' + (s % OW_NSONG + 1u) % 10u);
+    b[3] = 0;
+#else
+    b[0] = (char)('A' + (s & 3u));
+    b[1] = 0;
+#endif
+}
+static uint32_t ow_len(void) { return (uint32_t)clamp(TSEL->p[P_SLEN], 1, TSTEP); }
 static uint32_t ow_nbars(void) { return (ow_len() + 15u) / 16u; }
 
 /* the key of white place p (0..15) / black place p (0..10) */
@@ -468,8 +494,8 @@ static void ow_lengthen(uint32_t bars)
     uint32_t i, k, old = ow_len();
     for (k = 0; k < NTRK; k++) {
         track_t *t = &trk[k];
-        uint32_t o = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP);
-        for (i = o; i < bars * 16u && i < NSTEP; i++)      /* longer: copies what is there */
+        uint32_t o = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP);
+        for (i = o; i < bars * 16u && i < TSTEP; i++)      /* longer: copies what is there */
             t->step[i] = t->step[i % o];
         t->p[P_SLEN] = (int16_t)(bars * 16u);
     }
@@ -545,12 +571,12 @@ static void ow_song_keys(uint32_t keys)
 static void ow_song_knob(uint32_t k, int32_t s)
 {
     if (k == 0u) {                                         /* -, the rhythms, then the saved songs A..D */
-        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)NGRIDS + 4);
+        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)(NGRIDS + OW_NSONG));
     } else if (k == 1u) {
         song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + s, GP[G_BPM].min, GP[G_BPM].max);
         ui.bpm_t = 40;
     } else if (k == 2u && !chain_busy()) {
-        ow_lengthen((uint32_t)clamp((int32_t)ow_nbars() + s, 1, NSTEP / 16));
+        ow_lengthen((uint32_t)clamp((int32_t)ow_nbars() + s, 1, TSTEP / 16));
     }
 }
 
@@ -647,12 +673,12 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     if (ow.seq_view && !ow.seq_t0 && pressed) {
         if (ow.pick > NGRIDS && !chain_busy()) {           /* a saved song: loaded (unsaved changes: asked first) */
             uint32_t sl = ow.pick - NGRIDS - 1u;
-            if (!project_used(sl))
+            if (!ow_song_used(sl))
                 ui_message("EMPTY SLOT");
             else if (proj_changed())
                 confirm_open(CF_LOAD_PROJ, sl);
             else
-                project_load(sl);
+                ow_song_load(sl);
         } else if (ow.pick && !chain_busy())
             ow_load_rhythm(ow.pick - 1u);
         ow.pick = 0;
@@ -968,9 +994,13 @@ static void ow_draw_song(int32_t y0, int32_t h)
     ow_text_c(0, 120, y0 + 20, &AF_S, "TEMPO", T_MID);
     ow_text_c(0, 120, y0 + 40, &AF_L, b, T_THEME);
     ow_text_c(120, 120, y0 + 20, &AF_S, "LENGTH", T_MID);
-    for (i = 0; i < n; i++) {
-        int32_t x = 120 + (120 - (int32_t)n * 24 + 4) / 2 + (int32_t)i * 24;
-        cv_rect(x, y0 + 48, 20, 20, song.playing && TSEL->seq_idx / 16u == i ? T_ACCENT : T_THEME);
+    for (i = 0; i < n; i++) {                              /* a block a bar: up to 4 of 20 px in a row; more,
+                                                           * rows of 8 of 11 px (32 bars: 4 rows) */
+        int32_t big = n <= 4u, w = big ? 24 : 14, per = big ? 4 : 8, row = (int32_t)i / per, col = (int32_t)i % per;
+        int32_t cols = (int32_t)n < per ? (int32_t)n : per;
+        int32_t x = 120 + (120 - cols * w + (w - (big ? 20 : 11))) / 2 + col * w;
+        cv_rect(x, y0 + (big ? 48 : 40) + row * w, big ? 20 : 11, big ? 20 : 11,
+                song.playing && TSEL->seq_idx / 16u == i ? T_ACCENT : T_THEME);
     }
 }
 
@@ -985,15 +1015,17 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
     }
     if (ow.seq_view) {
         lb[0] = "SEQ"; lb[1] = "TEMPO"; lb[2] = "LENGTH"; lb[3] = "WORLD";
-        if (ow.pick > NGRIDS) {                            /* a saved song: its letter and name */
+        if (ow.pick > NGRIDS) {                            /* a saved song: its slot and name */
             char b[24];
-            v[0][0] = (char)('A' + ow.pick - NGRIDS - 1u);
-            v[0][1] = ' ';
-            v[0][2] = 0;
-            if (project_name(ow.pick - NGRIDS - 1u, b))
-                str_cpy(v[0] + 2, b[0] ? b : "SONG", 12);
+            uint32_t l;
+            ow_slot_label(v[0], ow.pick - NGRIDS - 1u);
+            l = str_len(v[0]);
+            v[0][l] = ' ';
+            v[0][l + 1u] = 0;
+            if (ow_song_name(ow.pick - NGRIDS - 1u, b))
+                str_cpy(v[0] + l + 1u, b[0] ? b : "SONG", 13 - l);
             else
-                str_cpy(v[0] + 2, "EMPTY", 12);
+                str_cpy(v[0] + l + 1u, "EMPTY", 13 - l);
         } else if (ow.pick)
             str_cpy(v[0], GRIDS[ow.pick - 1u].name, 14);
         else {
@@ -2016,7 +2048,7 @@ static struct {
 
 static void ow_fill_write(track_t *t)
 {
-    uint32_t i, len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), sk = drum_kit_plays(t->p[P_E0]) == DK_SK1;
+    uint32_t i, len = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP), sk = drum_kit_plays(t->p[P_E0]) == DK_SK1;
     uint32_t hi = sk ? 2u : 6u, lo = 5u;                   /* (the kits' high and low toms: eng_drum.c lanes) */
     uint8_t lanes[8];
     for (i = 0; i < 8u; i++) {
@@ -2071,7 +2103,7 @@ static void ow_fill_restore(void)
 static void ow_fill_poll(void)
 {
     track_t *t = &trk[fl.trk % NTRK];
-    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), cur = t->seq_idx % len, bar;
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP), cur = t->seq_idx % len, bar;
     if (fl.st && (!song.playing || !drum_track(t))) {      /* stopped: back at once */
         ow_fill_restore();
         fl.req = 0;
@@ -2142,7 +2174,7 @@ static void ow_sv_name(void)                               /* the slot's name, o
     char b[24];
     b[0] = 0;
     if (sv.what == SV_SONG) {
-        if (!project_name(sv.slot & 3u, b) || !b[0])
+        if (!ow_song_name(sv.slot, b) || !b[0])
             project_cur_name(b);
     } else if (sv.what == SV_SOUND) {
         if (up_used(sv.slot))
@@ -2159,7 +2191,7 @@ static void ow_sv_name(void)                               /* the slot's name, o
 static void ow_sv_open(void)
 {
     sv.view = 1;
-    if (sv.what == SV_SONG && proj_cur_slot() < 4u)
+    if (sv.what == SV_SONG && proj_cur_slot() < OW_NSONG)
         sv.slot = (uint8_t)proj_cur_slot();
     ow_sv_name();
     ui.force = 1;
@@ -2187,10 +2219,12 @@ static void ow_sv_do(void)
         up_ui_named(2u, sv.slot % UP_SLOTS, b, cat_of_engine(TSEL->eng_req));
     } else if (song.playing || chain_busy()) {
         ui_message("STOP TO SAVE");
-    } else if (project_save_as(sv.slot & 3u, b)) {
-        ui_message("SAVE ERROR");
+    } else if (ow_song_save_as(sv.slot, b)) {
+        ;                                                  /* (its own message: FULL, TOO BIG, ERROR) */
     } else {
-        char l[3] = {(char)('A' + (sv.slot & 3u)), ' ', 0};
+        char l[6];
+        ow_slot_label(l, sv.slot);
+        str_cpy(l + str_len(l), " ", 2);
         ui_say("SAVED ", l);
         str_cpy(ui.msg + str_len(ui.msg), b, sizeof ui.msg - str_len(ui.msg));
     }
@@ -2200,10 +2234,10 @@ static void ow_sv_knob(uint32_t k, int32_t s)
 {
     if (k == 0u) {
         sv.what = (uint8_t)clamp((int32_t)sv.what + s, SV_SONG, SV_UNDO);
-        sv.slot = sv.what == SV_SONG && proj_cur_slot() < 4u ? (uint8_t)proj_cur_slot() : 0u;
+        sv.slot = sv.what == SV_SONG && proj_cur_slot() < OW_NSONG ? (uint8_t)proj_cur_slot() : 0u;
         ow_sv_name();
     } else if (k == 1u && sv.what != SV_UNDO) {
-        sv.slot = (uint8_t)clamp((int32_t)sv.slot + s, 0, sv.what == SV_SONG ? 3 : (int32_t)UP_SLOTS - 1);
+        sv.slot = (uint8_t)clamp((int32_t)sv.slot + s, 0, sv.what == SV_SONG ? (int32_t)OW_NSONG - 1 : (int32_t)UP_SLOTS - 1);
         ow_sv_name();
     } else if (k == 2u && sv.what != SV_UNDO) {
         sv.cur = (uint8_t)clamp((int32_t)sv.cur + s, 0, OW_NAME - 1);
@@ -2254,22 +2288,24 @@ static void ow_save_btn(uint32_t pressed)
     sv.t0 = 0;
     if (k)
         return;
-    if (proj_cur_slot() < 4u && !song.playing && !chain_busy()) {   /* tapped: where it is */
+    if (proj_cur_slot() < OW_NSONG && !song.playing && !chain_busy()) {   /* tapped: where it is */
         sv.what = SV_SONG;
         sv.slot = (uint8_t)proj_cur_slot();
         project_cur_name(sv.name);
         {
             char b[OW_NAME + 1u];
             str_cpy(b, sv.name, sizeof b);
-            if (project_save_as(sv.slot & 3u, 0))
-                ui_message("SAVE ERROR");
+            if (ow_song_save_as(sv.slot, 0))
+                ;                                          /* (its own message) */
             else {
-                char l[3] = {(char)('A' + (sv.slot & 3u)), ' ', 0};
+                char l[6];
+                ow_slot_label(l, sv.slot);
+                str_cpy(l + str_len(l), " ", 2);
                 ui_say("SAVED ", l);
                 str_cpy(ui.msg + str_len(ui.msg), b, sizeof ui.msg - str_len(ui.msg));
             }
         }
-    } else if (proj_cur_slot() < 4u) {
+    } else if (proj_cur_slot() < OW_NSONG) {
         ui_message("STOP TO SAVE");
     } else {
         sv.what = SV_SONG;
@@ -2286,8 +2322,7 @@ static void ow_save_draw(void)
     int32_t y, ch = OW_BAR_Y - OW_TOP, x;
     str_cpy(v[0], WHAT[sv.what % 3u], 14);
     if (sv.what == SV_SONG) {
-        v[1][0] = (char)('A' + (sv.slot & 3u));
-        v[1][1] = 0;
+        ow_slot_label(v[1], sv.slot);
     } else if (sv.what == SV_SOUND) {
         fmt_int(v[1], sv.slot + 1);
     } else {
@@ -2296,7 +2331,7 @@ static void ow_save_draw(void)
     fmt_int(v[2], sv.cur + 1);
     v[3][0] = sv.name[sv.cur] == ' ' ? '_' : sv.name[sv.cur];
     v[3][1] = 0;
-    used = sv.what == SV_SONG ? (uint32_t)project_name(sv.slot & 3u, b) : sv.what == SV_SOUND ? (uint32_t)up_used(sv.slot) : 0u;
+    used = sv.what == SV_SONG ? (uint32_t)ow_song_name(sv.slot, b) : sv.what == SV_SOUND ? (uint32_t)up_used(sv.slot) : 0u;
     if (sv.what == SV_SOUND && used)
         up_name(sv.slot, b);
     for (k = 0; k < OW_NAME; k++)

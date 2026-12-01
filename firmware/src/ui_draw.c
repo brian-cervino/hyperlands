@@ -1518,8 +1518,14 @@ static void confirm_text(char *a, char *b)
         str_cpy(b + str_len(b), " CC GO", 8);
         break;
     case CF_LOAD_PROJ:                               /* 1.8: over changes not saved */
+#if FM1SK_SONG
+        str_cpy(a, "LOAD SONG U01?", 24);              /* (FM-1 SK: U01..U16) */
+        a[11] = (char)('0' + (k % 16u + 1u) / 10u);
+        a[12] = (char)('0' + (k % 16u + 1u) % 10u);
+#else
         str_cpy(a, "LOAD PROJECT A?", 24);
         a[13] = (char)('A' + (k & 3u));
+#endif
         str_cpy(b, "CHANGES NOT SAVED GO", 24);
         break;
     case CF_CLEAR_ALL:                               /* 1.8 (#266): MENU > SYSTEM */

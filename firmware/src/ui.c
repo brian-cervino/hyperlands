@@ -41,6 +41,11 @@ static uint32_t user_of(const track_t *t)    /* user preset slot its sound came 
 static uint32_t up_gen;                      /* bumped on every user bank change (redraws) */
 #include "favorites.c"
 #include "category.c"                   /* sound categories (Discussion #90): PRESETS > LIST */
+#if FM1SK_SONG                                          /* FM-1 SK: the songs' step code (ow_song.c), the main loop's scratch */
+static uint32_t ows_steps_put(uint8_t *b, uint32_t max, const step_t *s, uint32_t n);
+static uint32_t ows_steps_get(const uint8_t *b, uint32_t len, step_t *s, uint32_t n, uint32_t from, uint32_t to);
+static uint8_t *ows_scratch(void);
+#endif
 #if FM1SK_UI                            /* FM-1 SK: our pages (ow_ui.c, after ui_layer.c) */
 static int ow_seq_on(void);
 static void ow_open(void);
@@ -64,6 +69,12 @@ static int ow_fx_on(void);
 static void ow_fx_draw(void);
 static int ow_sel_tap(void);
 static uint32_t proj_cur_slot(void);
+#if FM1SK_SONG                                          /* FM-1 SK: the songs (ow_song.c, in project.c) */
+static int song_used(uint32_t s);
+static int song_name(uint32_t s, char *b);
+static void song_load(uint32_t s);
+static int song_save_as(uint32_t s, const char *name);
+#endif
 static void ow_fill_poll(void);
 static int ow_sel_led(void);
 static void ow_save_btn(uint32_t pressed);
@@ -600,14 +611,14 @@ static void step_clear(step_t *st)
  * shorter: its last TIEs become RESTs (step_clear). The steps' locks stay. Returns the length it got */
 static uint32_t note_len(const track_t *t, uint32_t i)
 {
-    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), n = 1;
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP), n = 1;
     while (i + n < len && t->step[i + n].time == ST_TIE)
         n++;
     return n;
 }
 static uint32_t note_set_len(track_t *t, uint32_t i, uint32_t want)
 {
-    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), n = note_len(t, i);
+    uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP), n = note_len(t, i);
     for (; n > want && n > 1u; n--)
         step_clear(&t->step[i + n - 1u]);
     for (; n < want && i + n < len && !t->step[i + n].n && !t->step[i + n].hit; n++) {
@@ -665,7 +676,7 @@ static void grid_own(step_t *s, uint32_t l)
 /* lane l of step i: on 1, off 0, toggled 2 */
 static void grid_hit(track_t *t, uint32_t i, uint32_t l, uint32_t on)
 {
-    step_t *s = &t->step[i % NSTEP];
+    step_t *s = &t->step[i % TSTEP];
     uint32_t b = 1u << (l % NLANE);
     if (on == 2u)
         on = !(step_lanes(s) & b);
@@ -689,7 +700,7 @@ static void grid_hit(track_t *t, uint32_t i, uint32_t l, uint32_t on)
 /* the accent of lane l at step i (on 1, off 0, toggled 2); an accent on an empty lane adds the hit */
 static void grid_acc(track_t *t, uint32_t i, uint32_t l, uint32_t on)
 {
-    step_t *s = &t->step[i % NSTEP];
+    step_t *s = &t->step[i % TSTEP];
     uint32_t b = 1u << (l % NLANE);
     if (on == 2u)
         on = !(step_accents(s) & b);
@@ -876,7 +887,7 @@ static void page_turn(int32_t dir)
 static int seq_is_empty(const track_t *t)
 {
     uint32_t i;
-    for (i = 0; i < NSTEP; i++)
+    for (i = 0; i < TSTEP; i++)
         if (t->step[i].n || t->step[i].hit)
             return 0;
     return 1;
@@ -904,6 +915,11 @@ static struct {
     uint8_t fm6[FP_SIZE + 1u];   /* patch is the track's own, not a factory one */
     int16_t p[P_COUNT];
     step_t step[NSTEP];
+#if FM1SK_SONG
+    uint8_t tail[2048];          /* FM-1 SK: bars 5..32, compact (ow_song.c ows_steps_put); tail_n 0 none, 0xFFFF too
+                                  * many steps to keep (the undo leaves those bars as they are) */
+    uint16_t tail_n;
+#endif
     motion_store_t motion_backup; /* one track only, swaps with the shared event pool on undo */
     uint32_t after;              /* track_sig right after the last load */
     uint32_t pat;                /* pat_sig[] of the copy */
@@ -911,6 +927,33 @@ static struct {
     uint8_t from;
     uint32_t t_ms;               /* time of the last load (the editor's SETs after it belong to it) */
 } undo __attribute__((section(".pool")));   /* (main loop only: off the audio code's .bss) */
+/* FM-1 SK: an undo copy keeps bars 5..32 compact (a 32-bar track whole would not fit the RAM): taken with the copy;
+ * swapped as the steps are (the track's own bars 5.. into the copy, the copy's into the track) */
+#if FM1SK_SONG
+static void undo_tail_take(const track_t *t)
+{
+    uint32_t n = ows_steps_put(undo.tail, sizeof undo.tail, &t->step[NSTEP], TSTEP - NSTEP);
+    undo.tail_n = (uint16_t)(n ? n : 0xFFFFu);
+}
+static void undo_tail_swap(track_t *t)                  /* (main loop; the sequencer reads steps meanwhile: a block) */
+{
+    uint8_t *tmp = ows_scratch();
+    uint32_t n = ows_steps_put(tmp, sizeof undo.tail, &t->step[NSTEP], TSTEP - NSTEP);
+    if (undo.tail_n && undo.tail_n != 0xFFFFu) {
+        fm1_irq_off();
+        (void)ows_steps_get(undo.tail, undo.tail_n, &t->step[NSTEP], TSTEP - NSTEP, 0, TSTEP - NSTEP);
+        fm1_irq_on();
+    } else if (undo.tail_n == 0xFFFFu) {
+        ui_message("BARS 5-32 NOT UNDONE");
+    }
+    if (n)
+        memcpy(undo.tail, tmp, n);
+    undo.tail_n = (uint16_t)(n ? n : 0xFFFFu);
+}
+#else
+static void undo_tail_take(const track_t *t) { (void)t; }
+static void undo_tail_swap(track_t *t) { (void)t; }
+#endif
 static uint8_t undo_depth;       /* loads nest (an engine jump loads its first preset): the outer one counts;
                                   * felucca_init / project_load raise it to take no copy at all */
 static uint32_t pat_sig[NTRK];   /* steps_sig of the pattern the last pattern load put into each track: such
@@ -1027,6 +1070,7 @@ static void load_begin(track_t *t, uint32_t what)
     undo.user = t->user;
     memcpy(undo.p, t->p, sizeof undo.p);
     memcpy(undo.step, t->step, sizeof undo.step);
+    undo_tail_take(t);
     memcpy(undo.fm6, fm6_patch[i], FP_SIZE);
     undo.fm6_slot = fm6_slot[i];
     undo.pat = pat_sig[i];
@@ -1085,6 +1129,7 @@ static void edit_undo_take(track_t *t, uint32_t tag, uint32_t what)
     undo.user = t->user;
     memcpy(undo.p, t->p, sizeof undo.p);
     memcpy(undo.step, t->step, sizeof undo.step);
+    undo_tail_take(t);
     memcpy(undo.fm6, fm6_patch[i], FP_SIZE);
     undo.fm6_slot = fm6_slot[i];
     undo.pat = pat_sig[i];
@@ -1170,6 +1215,8 @@ static void undo_swap(void)
         }
     }
     fm1_irq_on();
+    if (undo.what & UNDO_PAT)
+        undo_tail_swap(t);
     if (undo.what & UNDO_SOUND) {                 /* FM6: the track's patch as it was (edited, a project's, a
                                                    * converted DIGITAL sound), not a factory one */
         uint32_t tr = trk_index(t);
@@ -1195,7 +1242,7 @@ static void undo_swap(void)
 static void load_pat16(track_t *t, const uint8_t *note, const uint8_t *flags)
 {
     uint32_t i;
-    for (i = 0; i < NSTEP; i++) {
+    for (i = 0; i < TSTEP; i++) {
         step_t *s = &t->step[i];
         uint8_t n = i < 16u ? note[i] : 0, fl = i < 16u ? flags[i] : 0;
         s->note[0] = n;
@@ -1216,7 +1263,7 @@ static void load_pat16(track_t *t, const uint8_t *note, const uint8_t *flags)
 static void load_grid16(track_t *t, const uint8_t *hit, const uint8_t *acc)
 {
     uint32_t i;
-    for (i = 0; i < NSTEP; i++) {
+    for (i = 0; i < TSTEP; i++) {
         step_t *s = &t->step[i];
         step_clear(s);
         if (i < 16u && hit[i]) {
@@ -1232,7 +1279,7 @@ static void track_defaults_steps(track_t *t)
 {
     uint32_t i;
     motion_reset(t);
-    for (i = 0; i < NSTEP; i++)
+    for (i = 0; i < TSTEP; i++)
         step_clear(&t->step[i]);
 }
 

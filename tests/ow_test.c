@@ -3,6 +3,7 @@
  * (as knobs_test.c), built with FM1SK_UI 1 and FM1SK_KNOBS 1 as the firmware is. Keys, knobs and buttons as the panel
  * gives them; what the steps hold afterwards (seq.c's format: a NOTE step + its TIEs), the LEDs, the screen drawn */
 #define FM1SK_UI 1
+#define FM1SK_SONG 1
 #define FM1SK_KNOBS 1
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
@@ -419,11 +420,11 @@ int main(void)
     press(B_SAVE);                                        /* SAVE again: saved in A */
     {
         char b[24];
-        ok &= !ow_save_on() && project_name(0, b) && b[0] == 'B' && proj_cur_slot() == 0u;
+        ok &= !ow_save_on() && ow_song_name(0, b) && b[0] == 'B' && proj_cur_slot() == 0u;
     }
     trk[0].p[P_LEVEL] = 50;
     press(B_SAVE);                                        /* now tapped: saved where it is, no menu */
-    ok &= !ow_save_on() && msg_is("SAVED A B") ;
+    ok &= !ow_save_on() && msg_is(FM1SK_SONG ? "SAVED U01 B" : "SAVED A B");
     btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
     ok &= ow_save_on();
     turn(EN_K1, 1);                                       /* SOUND, slot 1 */
@@ -441,6 +442,64 @@ int main(void)
     press(B_OCTUP);                                       /* yes */
     ok &= !ui.confirm && trk[0].p[P_LEVEL] == 50;
     bad += check("the song view lists the saved songs after the rhythms; unsaved changes: asked first, then loaded", ok);
+#if FM1SK_SONG
+    {   /* FM-1 SK: a 32-bar song saved and loaded: every bar comes back; 16 slots; a long song where it fits */
+        uint32_t k, i;
+        char b[24];
+        ui_power_on();
+        for (k = 0; k < NTRK; k++) {
+            trk[k].p[P_SLEN] = TSTEP;
+            for (i = 0; i < TSTEP; i++) {
+                step_clear(&trk[k].step[i]);
+                if (i % 7u == k) {
+                    trk[k].step[i].note[0] = (uint8_t)(40u + i % 50u);
+                    trk[k].step[i].n = 1;
+                    trk[k].step[i].vel = (uint8_t)(60u + i % 60u);
+                }
+                if (k == 3u && i % 4u == 0u)
+                    trk[k].step[i].hit = (uint8_t)(1u << (i % 8u));
+            }
+        }
+        ok = !song_save_as(15u, "LONG") && song_used(15u) && song_name(15u, b) && str_eq(b, "LONG");
+        {
+            static step_t keep[NTRK][TSTEP];
+            for (k = 0; k < NTRK; k++)
+                memcpy(keep[k], trk[k].step, sizeof keep[k]);
+            for (k = 0; k < NTRK; k++)
+                for (i = 0; i < TSTEP; i++)
+                    step_clear(&trk[k].step[i]);
+            trk[0].p[P_SLEN] = 16;
+            song_load(15u);
+            for (k = 0; k < NTRK; k++)
+                ok &= trk[k].p[P_SLEN] == TSTEP && !memcmp(keep[k], trk[k].step, sizeof keep[k]);
+        }
+        ok &= proj_cur_slot() == 15u && !song_used(7u);
+        for (k = 0; k < 8u; k++) {                          /* more songs: each in some pack, or SONGS FULL */
+            trk[0].p[P_SLEN] = 16;
+            (void)song_save_as(k, "S");
+        }
+        ok &= song_used(15u) && song_used(0u);
+        bad += check("SONGS (FM-1 SK): 32 bars saved and loaded, every step; 16 slots; U16 kept as others are saved", ok);
+        {   /* UNDO over a 32-bar track: a clear of every bar, then UNDO: every bar back; UNDO again (redo): cleared */
+            static step_t was[TSTEP];
+            track_t *t = &trk[1];
+            t->p[P_SLEN] = TSTEP;
+            for (i = 0; i < TSTEP; i++) {
+                step_clear(&t->step[i]);
+                memset(t->step[i].note, 0, 4);
+                if (i % 5u == 0u) { t->step[i].note[0] = (uint8_t)(48u + i % 30u); t->step[i].n = 1; t->step[i].vel = 90; t->step[i].time = ST_NOTE; }
+            }
+            memcpy(was, t->step, sizeof was);
+            edit_undo_take(t, 0, UNDO_PAT);
+            for (i = 0; i < TSTEP; i++) { step_clear(&t->step[i]); memset(t->step[i].note, 0, 4); }
+            undo_swap();
+            ok = !memcmp(was, t->step, sizeof was);
+            undo_swap();
+            ok &= !t->step[5].n && !t->step[400].n && !t->step[0].n;
+            bad += check("UNDO (FM-1 SK): a 32-bar track cleared, UNDO brings back every bar; again: cleared", ok);
+        }
+    }
+#endif
 
     if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
         const char *d = getenv("OW_SHOTS");

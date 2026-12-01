@@ -872,7 +872,7 @@ static void project_capture(project_t *p)
         for (uint32_t j = 0; j < P_COUNT; j++) p->t[i].p[j] = motion_base_value(&trk[i], j);
         p->t[i].engine = trk[i].eng_req;
         p->t[i].preset = trk[i].preset;
-        memcpy(p->t[i].step, trk[i].step, sizeof trk[i].step);
+        memcpy(p->t[i].step, trk[i].step, sizeof p->t[i].step);   /* (FM-1 SK: a project keeps the first 4 bars) */
         fm6_pack(fm6_patch[i], p->fm6[i]);
     }
     p->motion = motion;
@@ -1093,7 +1093,9 @@ static int project_restore_runtime(const project_t *input)
             t->p[i] = (int16_t)param_fit(d, s->p[i]);
         }
         t->preset = (uint8_t)(ENGINES[e]->npresets ? (s->preset >= PROJ_DEF_KEEP ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
-        memcpy(t->step, s->step, sizeof t->step);
+        memcpy(t->step, s->step, sizeof s->step);
+        if (sizeof t->step > sizeof s->step)            /* (FM-1 SK: the bars past a project's 4: empty) */
+            memset((uint8_t *)t->step + sizeof s->step, 0, sizeof t->step - sizeof s->step);
         proj_steps(t->step);
         {   /* the project's own FM6 patch, never reloaded from SLOT: F n if it is that factory patch, else OWN */
             uint8_t v[FP_SIZE + 1u];
@@ -1176,6 +1178,8 @@ static void project_load(uint32_t slot)
     }
 }
 
+#include "ow_song.c"                              /* FM-1 SK: songs of 1..32 bars, 16 slots (FM1SK_SONG) */
+
 /* settings + learned panel table: one flash object. The flash copy wins at
  * boot (the .noinit copies are garbage after a power-off). */
 #include "settings_persist.c"
@@ -1216,8 +1220,12 @@ static void persist_boot(void)                    /* before settings_init / pane
     {   /* projects: fill empty RAM slots from flash, so the slot list is right after power-on */
         uint32_t i;
         for (i = 0; i < 4u; i++)
+#if FM1SK_SONG
+            ows_boot_pack(i);                          /* (FM-1 SK: packs of songs; a project there: a song) */
+#else
             if (!proj_import(&proj_scratch, &proj_slot[i], sizeof(project_store_t)))
                 proj_fetch(i);
+#endif
     }
     up_boot();                                     /* user presets */
 #endif
@@ -1231,7 +1239,7 @@ static uint32_t chain_prepare(void)
     uint32_t i, k, j, used = 0;
     if (transport_busy())
         return 2;
-    if (!chain_valid(&chain_config) || !chain_config.count)
+    if (!chain_valid(&chain_config) || !chain_config.count || FM1SK_SONG)   /* (FM-1 SK: no song chain) */
         return 1;
     for (i = 0; i < chain_config.count; i++)            /* the slots the lanes play (not the silent ones) */
         for (k = 0; k < NTRK; k++) {
@@ -1260,7 +1268,7 @@ static uint32_t chain_prepare(void)
                 m->count = (uint8_t)n;
             }
             for (k = 0; k < NTRK; k++) {
-                memcpy(chain.source[i].step[k], p->t[k].step, sizeof p->t[k].step);
+                memcpy(chain.source[i].step[k], p->t[k].step, sizeof chain.source[i].step[k]);
                 proj_steps(chain.source[i].step[k]);
                 chain.source[i].qnt[k] = p->t[k].p[P_SQNT] != 0;
                 for (j = 0; j < 4u; j++)
@@ -1408,9 +1416,16 @@ static void autosave_poll(void)
         return;
     as.last = fm1_ms;
     as.wrote = 1;
-    project_capture(&proj_scratch);
     proj_wire_gen++;
+#if FM1SK_SONG
+    {   /* (FM-1 SK: an OWS1 record, every bar; a song too big for one object: none this time) */
+        uint32_t n = ows_capture(proj_wire_u.raw, PROJ_STORE_SIZE);
+        as.err = !n || st_save(OBJ_AUTOSAVE, proj_wire_u.raw, n) != 0;
+    }
+#else
+    project_capture(&proj_scratch);
     as.err = !proj_pack(&proj_wire, &proj_scratch) || st_save(OBJ_AUTOSAVE, &proj_wire, sizeof proj_wire) != 0;
+#endif
     if (!as.err) {
         as.saved = sig;
         as.writes++;
@@ -1429,6 +1444,12 @@ static int autosave_boot(int allowed)
         int n;
         proj_wire_gen++;
         n = st_load(OBJ_AUTOSAVE, &proj_wire, sizeof proj_wire);
+#if FM1SK_SONG
+        if (n > 0 && !ows_restore(proj_wire_u.raw, (uint32_t)n)) {   /* (FM-1 SK: an OWS1 record) */
+            ui_message("RESTORED");
+            rc = 1;
+        } else
+#endif
         if (n > 0 && proj_import(&proj_scratch, &proj_wire, n)) {
             proj_bound(&proj_scratch);
             if (!project_restore_runtime(&proj_scratch)) {

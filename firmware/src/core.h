@@ -11,7 +11,12 @@
 #define NVOICE 8                 /* voices per part, and the budget shared by all parts */
 #define NPART 4                  /* synth parts: tracks 1..4 */
 #define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
-#define NSTEP 64
+#define NSTEP 64                 /* Felucca's pattern: its formats (projects, the song chain, automation, the editor) */
+#ifndef FM1SK_SONG
+#define FM1SK_SONG 0             /* FM-1 SK: songs of 1..32 bars (ow_song.c), a track TSTEP steps; the song chain off (its
+                                  * RAM pays for them). The firmware and ow_test build with 1, Felucca's tests with 0 */
+#endif
+#define TSTEP (FM1SK_SONG ? 512 : NSTEP)   /* a track's steps (FM-1 SK: 32 bars of 16) */
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FM1SK_MIX
 #define FM1SK_MIX 1              /* FM-1 SK (Nov 30, the user's choice "both, half each"): the mix 3 dB down before the
@@ -316,7 +321,7 @@ typedef struct track {
     uint8_t arp_ch[3];           /* CHORD: the other notes sounding with arp_note, 0 = none */
     uint32_t arp_off;            /* q8 sample time of its note-off */
     /* sequencer */
-    step_t step[NSTEP];
+    step_t step[TSTEP];
     uint32_t seq_pos;            /* q8 samples into the current step */
     uint16_t seq_idx;
     uint8_t seq_notes[4 + NLANE];   /* sounding seq notes (the step's notes, then its hits) */

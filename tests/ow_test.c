@@ -13,6 +13,18 @@ static void tap(uint32_t k) { key_down(k); frame(); key_up(k); frame(); }
 static void held(uint32_t k, uint32_t ms) { key_down(k); frames(ms); key_up(k); frame(); }
 static uint32_t lit_keys(void) { uint32_t br; return ow_key_leds(&br); }
 
+static void aframes(uint32_t ms)                  /* frames with the audio running (HOME's world listens to it) */
+{
+    static int32_t o[2u * CTL];
+    uint32_t i, b, nb = 16u * FS / 1000u / CTL;
+    for (i = 0; i < ms / 16u; i++) {
+        for (b = 0; b < nb; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+        }
+        frame();
+    }
+}
 int main(void)
 {
     int bad = 0, ok;
@@ -627,12 +639,17 @@ int main(void)
                 (void)ENG;
             }
             press(B_HOME);
-            for (q = 0; q < 6u; q++) {
-                trk_note_on(&trk[0], 36u + (q & 1u) * 2u, 110); frames(120);
-                trk_note_on(&trk[3], 33u + q * 2u, 100); frames(150); trk_note_off(&trk[3], 33u + q * 2u);
-            }
+            song.master_q12 = 4096;
+            aframes(320);                                 /* (the engines' switch fades done) */
             trk_note_on(&trk[1], 60, 100); trk_note_on(&trk[1], 64, 100); trk_note_on(&trk[1], 67, 100);
-            trk_note_on(&trk[2], 76, 100); frames(500);
+            for (q = 0; q < 6u; q++) {
+                trk_note_on(&trk[0], 36u + (q & 1u) * 2u, 110); aframes(120);
+                trk_note_on(&trk[2], 72u + (q % 3u) * 2u, 100);
+                trk_note_on(&trk[3], 33u + q * 2u, 100); aframes(150); trk_note_off(&trk[3], 33u + q * 2u);
+                trk_note_off(&trk[2], 72u + (q % 3u) * 2u);
+            }
+            trk_note_on(&trk[3], 40, 100); trk_note_on(&trk[2], 76, 100); aframes(200);
+            trk_note_on(&trk[0], 36, 120); aframes(48);
             screen_save(d, "ow_home_play");
         }
         press(B_GLO); turn(EN_K1, 1); screen_save(d, "ow_glo");   /* (AUDIO, KNOB 1 turned) */

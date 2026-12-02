@@ -1038,6 +1038,34 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
 
 /* one synth part into the dry mix and the sends of sm (mx[0]; mx[1] on the second core); a part with no voice sounding costs
  * the LFO tick and a cleared buffer only (after the DIST tail has run out) */
+#if FM1SK_UI
+/* FM-1 SK: what HOME's world listens to (ow_ui.c hw_world, the prototype's scopeOf): each track's output after its
+ * LEVEL, every 8th sample (int8, 1/256 of full scale) in a ring, and its energy since HOME last read it */
+#define OW_SCN 256u
+static struct {
+    int8_t w[NTRK][OW_SCN];
+    uint16_t at[NTRK];
+    uint8_t d[NTRK];
+    uint32_t e[NTRK], c[NTRK];
+} ow_sc;
+static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
+{
+    uint32_t i, at = ow_sc.at[k], e = 0, c = 0;
+    for (i = ow_sc.d[k]; i < n; i += 8u, c++) {
+        int32_t x = ((b[i] >> 2) * lvl) >> 10, s = x >> 7;
+        ow_sc.w[k][at] = (int8_t)(s > 127 ? 127 : s < -127 ? -127 : s);
+        at = (at + 1u) % OW_SCN;
+        x >>= 6;
+        e += (uint32_t)(x * x);
+    }
+    ow_sc.d[k] = (uint8_t)(i - n);
+    ow_sc.at[k] = (uint16_t)at;
+    if (ow_sc.e[k] < 0x40000000u) {
+        ow_sc.e[k] += e;
+        ow_sc.c[k] += c;
+    }
+}
+#endif
 static void mix_part(track_t *t, uint32_t n SM_DECL)
 {
     int32_t *b = SM(b);
@@ -1074,6 +1102,9 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         if ((pf.mute >> (t - trk)) & 1u)
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
     }
+#if FM1SK_UI
+    ow_scope((uint32_t)(t - trk) % NTRK, b, n, LEVEL_Q12[t->p[P_LEVEL] & 127]);
+#endif
     if (!T_SPREAD(t)) {                                /* (the mix's values read after the calls: none is held over
                                                          * them, no spill in the loop: the ISR's cost as before 1.5) */
         int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];

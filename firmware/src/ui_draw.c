@@ -1695,7 +1695,8 @@ static void ui_draw_page(uint32_t counting)
     }
 #if FM1SK_UI
     if (ow_seq_on() || ow_pg_on()) {                    /* FM-1 SK: our SEQ and track pages under the top bar (ow_ui.c) */
-        draw_head();
+        if (!ow_head_own())                             /* (HOME draws the prototype's own) */
+            draw_head();
         if (ow_seq_on())
             ow_seq_draw();
         else
@@ -1716,7 +1717,8 @@ static void ui_draw_page(uint32_t counting)
 #if FM1SK_UI
     ow_home_open();                                     /* FM-1 SK: nothing else open: our HOME (Felucca's pages are not
                                                          * in this build) */
-    draw_head();
+    if (!ow_head_own())
+        draw_head();
     ow_pg_draw();
     ui.force = 0;
 }

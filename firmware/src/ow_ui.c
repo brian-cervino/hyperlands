@@ -18,8 +18,10 @@
  *   SEQ held: the song: KNOB 2 TEMPO, KNOB 3 LENGTH (1..4 bars, every track; longer copies what is there).
  * Not yet (later installs): 32 bars, per-hit drum length / pitch / velocity, the drum fill, the rhythms list. */
 
+#include "ow_gfx.c"                     /* the vector drawing (h1's, MIT): HOME's world */
+typedef char ow_frame_fits[sizeof cv_px >= FB_W * FB_H ? 1 : -1];
 #define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
-#define OW_BAR_Y 206                     /* .. down to the knob bar (34 px) */
+#define OW_BAR_Y 210                     /* .. down to the knob bar (30 px, the prototype's) */
 #define OW_INFO_H 18                     /* the info line at the content's top */
 #define OW_HOLD_MS 500u                  /* CPY / CLR held */
 #define OW_DHOLD_MS 400u                 /* a drum hit held: selected, not removed */
@@ -1810,29 +1812,14 @@ static uint32_t ow_layer(uint32_t c)
 static void ow_theme(void)                                 /* our pages: the selected track's colour */
 {
     uint32_t l = ow_layer(ow_trk_cat(TSEL));
+    if (ux.mono) {                                         /* (Felucca's MONO palette greys text: our screens set
+                                                            * their own colours) */
+        ux.mono = 0;
+        ux.gen++;
+    }
     ux.theme = LY_COL[l];
     ux.accent = LY_LIGHT[l];
     ux.tint = ux_mix(ux.bg, LY_COL[l], 16);
-}
-static struct {
-    uint32_t age[NTRK][NVOICE];                            /* the voices' starts seen */
-    uint32_t hit[NTRK][12];                                /* a pitch class's last start (ms) */
-    uint8_t oct[NTRK][12];
-    uint32_t ring[8], ring_k;                              /* the kits' burn rings: their start (ms), the track */
-    uint8_t ring_t[8];
-    int8_t edge[NTRK][40];                                 /* the bass edge's history (pitch, -1 none) */
-    uint32_t edge_t;
-} wm;
-static uint32_t ow_sounding(const track_t *t, uint32_t *note)  /* its voices held, *note the highest */
-{
-    uint32_t i, n = 0;
-    *note = 0;
-    for (i = 0; i < NVOICE; i++)
-        if (t->v[i].active && t->v[i].gate) {
-            n++;
-            *note = t->v[i].note > *note ? t->v[i].note : *note;
-        }
-    return n;
 }
 static void ow_disk(int32_t cx, int32_t cy, int32_t r, uint16_t c)
 {
@@ -1844,150 +1831,879 @@ static void ow_disk(int32_t cx, int32_t cy, int32_t r, uint16_t c)
         cv_rect(cx - w, cy + y, 2 * w + 1, 1, c);
     }
 }
-static void ow_ring(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c)
-{
-    int32_t a;
-    for (a = 0; a < 64; a++) {                             /* (a sine table: sine_i, Q15 of 0..2^32) */
-        int32_t sx = (int32_t)sine_i((uint32_t)a << 26), cx2 = (int32_t)sine_i(((uint32_t)a << 26) + 0x40000000u);
-        cv_pset(cx + cx2 * rx / 32768, cy + sx * ry / 32768, c);
-    }
-}
-/* the world into the content's rows 18 .. 18 + wh (the canvas strip: cv_oy) */
-static void ow_world(int32_t wh)
+/* ------------------------------------------------- HOME: the prototype's world --- */
+/* The prototype's drawHome (v5_template.html: DESERT), its top bar and its track strip, element by element, on ow_gfx
+ * (h1's renderer, MIT). The world is drawn into an 8-bit frame in cv_px's memory (a pixel: its layer << 5 | its level
+ * 0..31), screen rows 18 .. 188; hw_present turns it into the screen's colours: each layer's ramp (its colour, its
+ * light, white) over the sky's and the plain's gradients (a colour a row), a bloom (a quarter-size copy, blurred,
+ * added), grain and the vignette. The prototype's coordinates are kept: Y0 18, Y1 188, H the horizon. What it listens
+ * to: each voice's start (hw_poll: the prototype's WEV) and each track's output (fx.c ow_sc: its scopeOf) */
+#define HW_Y0 18
+#define HW_Y1 188
+#define HW_ROWS (HW_Y1 - HW_Y0)
+typedef char hw_rows_fit[HW_ROWS == FB_H ? 1 : -1];
+enum { HL_N, HL_UNDER, HL_GROUND, HL_ATMO, HL_SKY, HL_STORM, HL_DAWN, HL_OCC };   /* the frame's layers: LY_x + 1 */
+#define HLY(l) ((int)(l) + 1)
+#define AC(a) ((a) * 0.774f)                               /* a layer's colour at alpha a (level 24 of 31) */
+#define AL(a) ((a) * 0.903f)                               /* .. its light (level 28) */
+enum { HK_DRUM, HK_DRONE, HK_PAD, HK_STAR, HK_LEAD, HK_UNDER, HK_GROUND, HK_STORM };
+#define HW_NEV 48u
+#define HW_NST 120
+/* the rest of cv_px past the frame: the palette, the vignette, the rows' colours, the bloom, two chunks to send */
+#define HW_TAIL ((uint8_t *)(void *)cv_px + FB_W * FB_H)
+#define HW_PAL(i) (HW_TAIL + (uint32_t)(i) * 3u)
+#define HW_VIG (HW_TAIL + 768u)
+#define HW_BG (HW_TAIL + 1128u)
+#define HW_BL (HW_TAIL + 1640u)
+#define HW_BW 60
+#define HW_BH 43
+#define HW_CR 9u
+#define HW_CH ((uint16_t *)(void *)(HW_TAIL + 9380u))
+typedef char hw_tail_fits[FB_W * FB_H + 9380u + 2u * HW_CR * 480u <= sizeof cv_px && HW_BW * HW_BH * 3 <= 9380 - 1640 ? 1 : -1];
+typedef struct {
+    uint32_t w;
+    uint8_t k, m, g, lane;
+} hw_ev_t;
+static struct {
+    float H, arc, e, flash;
+    uint32_t lt, frame, snap;
+    hw_ev_t ev[HW_NEV];
+    uint32_t evn;
+    uint32_t age[NTRK][NVOICE], act[NTRK];
+    int8_t st[5][HW_NST];                                  /* the bass's last shapes: the strata */
+    uint8_t stn, st_k;
+    uint32_t sig_top, sig_strip;
+} hw;
+typedef struct {
+    uint8_t cat, ly, kind, nth, arp;
+    float a, x0, lv;
+} hw_t;
+static const uint8_t HW_LANE[8] = {0, 1, 7, 2, 3, 5, 6, 4};   /* Felucca's drum lanes -> the prototype's (K S CH OH CY
+                                                                * LT HT CB) */
+static void hw_poll(void)                                  /* the voices started since the last look */
 {
     uint32_t k, i, now = fm1_ms;
-    int32_t top = 18, hz = top + wh * 62 / 100;            /* (the horizon) */
-    for (k = 0; k < NTRK; k++) {                           /* the starts since the last frame */
+    for (k = 0; k < NTRK; k++) {
         const track_t *t = &trk[k];
         for (i = 0; i < NVOICE; i++)
-            if (t->v[i].active && t->v[i].age != wm.age[k][i]) {
-                uint32_t pc = t->v[i].note % 12u;
-                wm.age[k][i] = t->v[i].age;
-                wm.hit[k][pc] = now | 1u;
-                wm.oct[k][pc] = (uint8_t)(t->v[i].note / 12u);
-                if (ow_layer(ow_trk_cat(t)) == LY_GROUND && ow_trk_cat(t) == 0u) {
-                    wm.ring[wm.ring_k & 7u] = now | 1u;
-                    wm.ring_t[wm.ring_k & 7u] = (uint8_t)k;
-                    wm.ring_k++;
-                }
+            if (t->v[i].active && t->v[i].age != hw.age[k][i]) {
+                uint32_t j = hw.evn++ % HW_NEV;
+                hw.age[k][i] = t->v[i].age;
+                hw.ev[j].w = now;
+                hw.ev[j].k = (uint8_t)k;
+                hw.ev[j].m = t->v[i].note;
+                hw.ev[j].g = t->v[i].vel;
+                hw.ev[j].lane = HW_LANE[drum_lane(t->v[i].note) & 7u];
+                hw.act[k] = now | 1u;
             }
-    }
-    if (now - wm.edge_t >= 66u) {                          /* the bass edges scroll */
-        wm.edge_t = now;
-        for (k = 0; k < NTRK; k++) {
-            uint32_t note;
-            for (i = 0; i < 39u; i++)                      /* (no memmove in this libc) */
-                wm.edge[k][i] = wm.edge[k][i + 1u];
-            wm.edge[k][39] = (int8_t)(ow_sounding(&trk[k], &note) ? (int32_t)note : -1);
-        }
-    }
-    cv_rect(0, hz, 240, 1, ux_mix(T_BG, T_MID, 35));       /* the horizon */
-    for (k = 0; k < NTRK; k++) {
-        const track_t *t = &trk[k];
-        uint32_t c = ow_trk_cat(t), l = ow_layer(c), note, n = ow_sounding(t, &note), pc;
-        int32_t dim = (ow_quiet >> k) & 1u ? 20 : 100;
-        uint16_t col = ux_mix(T_BG, LY_COL[l], dim), lit = ux_mix(T_BG, LY_LIGHT[l], dim);
-        if (l == LY_SKY && c != 10u && c >= 5u && c <= 7u) {   /* a lead: a comet over two bars at its note's height */
-            if (n) {
-                int32_t x = (int32_t)(now % 4000u) * 240 / 4000, y = top + 4 + (int32_t)(96u - clamp((int32_t)note, 36, 96)) * (hz - top - 12) / 60;
-                for (i = 0; i < 24u; i++)
-                    cv_rect(x - (int32_t)i * 3, y, 3, 1, ux_mix(T_BG, col, (int32_t)(100u - i * 4u)));
-                ow_disk(x, y, 2, lit);
-            }
-        } else if (l == LY_SKY || (l == LY_ATMO && c == 0u)) {   /* stars: a note a star, fading over 4 s */
-            for (pc = 0; pc < 12u; pc++) {
-                uint32_t a = now - (wm.hit[k][pc] & ~1u);
-                int32_t x, y, b;
-                if (!wm.hit[k][pc] || a > 4000u)
-                    continue;
-                b = (int32_t)(100u - a / 40u) * dim / 100;
-                x = 14 + (int32_t)pc * 19 + (int32_t)k * 3;
-                y = top + 4 + (9 - (int32_t)clamp(wm.oct[k][pc], 2, 9)) * (hz - top - 14) / 8;
-                cv_rect(x - 1, y, 3, 1, ux_mix(T_BG, LY_LIGHT[l], b));
-                cv_rect(x, y - 1, 1, 3, ux_mix(T_BG, LY_LIGHT[l], b));
-                if (a < 300u)
-                    cv_rect(x - 3, y, 7, 1, ux_mix(T_BG, LY_COL[l], b / 2));
-            }
-        } else if (l == LY_ATMO && c == 14u) {             /* a drone: an eclipse, brighter while it sounds */
-            int32_t cx = k & 1u ? 52 : 190, cy = top + 22;
-            ow_disk(cx, cy, 15, ux_mix(T_BG, col, n ? 70 : 25));
-            ow_disk(cx, cy, 12, T_BG);
-        } else if (l == LY_ATMO) {                         /* pads, choirs, dream: curtains of light */
-            int32_t x;
-            if (n)
-                for (x = 4 + (int32_t)k * 2; x < 240; x += 8) {
-                    int32_t hh = (hz - top - 8) * (40 + (int32_t)(sine_i((uint32_t)(x * 40000000 + (int32_t)now * 600000)) + 32768) / 1100) / 100;
-                    cv_rect(x, hz - hh, 1, hh, ux_mix(T_BG, col, 35));
-                    cv_rect(x, hz - hh, 1, 2, lit);
-                }
-        } else if (l == LY_GROUND && c == 9u) {            /* chords: pillars at their notes */
-            for (pc = 0; pc < 12u; pc++) {
-                uint32_t a = now - (wm.hit[k][pc] & ~1u);
-                if (wm.hit[k][pc] && a < 2000u)
-                    cv_rect(14 + (int32_t)pc * 19, hz - (int32_t)(2000u - a) / 90, 4, (int32_t)(2000u - a) / 90,
-                            ux_mix(T_BG, col, (int32_t)(2000u - a) / 20));
-            }
-        } else if (l == LY_UNDER) {                        /* the bass: its edge, the notes it played */
-            int32_t px = -1, py = 0;
-            for (i = 0; i < 40u; i++) {
-                int32_t x = (int32_t)i * 6, y;
-                if (wm.edge[k][i] < 0) {
-                    px = -1;
-                    continue;
-                }
-                y = hz + 6 + (60 - clamp(wm.edge[k][i], 24, 60)) * (top + wh - hz - 8) / 36;
-                if (px >= 0)
-                    cv_line(px, py, x, y, i == 39u ? lit : col);
-                cv_rect(x, y + 1, 6, top + wh - y - 1, ux_mix(T_BG, col, 18));
-                px = x;
-                py = y;
-            }
-        } else if (l == LY_STORM) {                        /* HARSH: a bolt on each hit, 200 ms */
-            for (pc = 0; pc < 12u; pc++) {
-                uint32_t a = now - (wm.hit[k][pc] & ~1u);
-                if (wm.hit[k][pc] && a < 200u) {
-                    int32_t x = 20 + (int32_t)pc * 18, y;
-                    for (y = top + 6; y < hz; y += 6)
-                        cv_line(x + ((y / 6) & 1 ? 3 : -3), y, x + ((y / 6) & 1 ? -3 : 3), y + 6, lit);
-                }
-            }
-        }
-    }
-    for (i = 0; i < 8u; i++) {                             /* the kits' burn rings, receding */
-        uint32_t a = now - (wm.ring[i] & ~1u);
-        if (wm.ring[i] && a < 1200u) {
-            uint32_t k2 = wm.ring_t[i] % NTRK;
-            int32_t dim = (ow_quiet >> k2) & 1u ? 20 : 100;
-            ow_ring(120, hz + 10, 10 + (int32_t)a / 12, 3 + (int32_t)a / 60,
-                    ux_mix(T_BG, LY_COL[LY_GROUND], (int32_t)(1200u - a) / 12 * dim / 100));
-        }
     }
 }
-/* the four track tiles: number, mark, play light, badges (HOLD ARP CHD, the circuit), muted dark with M */
-static void ow_tiles(int32_t y)
+/* the events of track k in the last ms (oldest first) */
+#define HW_EACH(e, k_, ms_)                                                                                         \
+    for (uint32_t q_ = hw.evn > HW_NEV ? hw.evn - HW_NEV : 0u; q_ < hw.evn; q_++)                                     \
+        if (((e) = &hw.ev[q_ % HW_NEV])->k == (k_) && now - (e)->w < (uint32_t)(ms_))
+static float hw_rnd(float x)                                /* the prototype's rnd1: 0..1 from x */
 {
-    uint32_t k;
-    for (k = 0; k < NTRK; k++) {
-        const track_t *t = &trk[k];
-        uint32_t c = ow_trk_cat(t), l = ow_layer(c), note, n = ow_sounding(t, &note), muted = (ow_quiet >> k) & 1u;
-        int32_t x = 4 + (int32_t)k * 59, w = 55, h = 58;
-        uint16_t col = muted ? ux_mix(T_BG, LY_COL[l], 25) : LY_COL[l];
-        char b[4] = {(char)('1' + k), 0};
-        cv_rect(x, y, w, h, ux_mix(T_BG, col, 10));
-        if (k == song.sel)
-            cv_frame(x, y, w, h, col);
-        cv_text(x + 4, y + 2, &AF_S, b, col);
-        ow_disk(x + w / 2, y + h / 2, 6, n && !muted ? LY_LIGHT[l] : ux_mix(T_BG, col, 60));
-        if (n)
-            ow_disk(x + w - 7, y + h - 7, 2, OW_GREEN);
-        if (muted)
-            cv_text(x + w - 12, y + 2, &AF_S, "M", OW_MUTE);
-        else if (t->p[P_SLCR])
-            cv_text(x + w - 14, y + 2, &AF_S, "B", OW_YELLOW);
-        cv_text(x + 4, y + h - 16, &AF_S, (ow_hold >> k) & 1u ? "HLD" : t->p[P_AMODE] ? "ARP" : t->p[P_CHRD] ? "CHD" : "",
-                ux_mix(T_BG, col, 80));
+    uint32_t h = (uint32_t)(int32_t)(x * 1000.0f) * 2654435761u;
+    h ^= h >> 16;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    return (float)(h >> 8) * (1.0f / 16777216.0f);
+}
+static float hw_sin(uint32_t now, float T, float ph)        /* sin(now / T + ph), now in ms */
+{
+    uint32_t p = (uint32_t)(6.2831853f * T);
+    return sin_turns((float)(now % p) / (6.2831853f * T) + ph * 0.15915494f);
+}
+static float hw_rms(uint32_t k)                            /* the track's level since the last frame (0..1) */
+{
+    float r = ow_sc.c[k] ? sqrtfx((float)ow_sc.e[k] / (float)ow_sc.c[k]) * (128.0f / 32768.0f) : 0.0f;
+    ow_sc.e[k] = 0;
+    ow_sc.c[k] = 0;
+    return r;
+}
+/* the prototype's wavePts: n points of the track's waveform from a rising zero crossing, span captured points, -1..1 */
+static void hw_wave(uint32_t k, float *out, int n, int span)
+{
+    int8_t b[OW_SCN];
+    int i, st = 0, pk = 1;
+    uint32_t at = ow_sc.at[k];
+    for (i = 0; i < (int)OW_SCN; i++)
+        b[i] = ow_sc.w[k][(at + (uint32_t)i) % OW_SCN];
+    for (i = 1; i < (int)OW_SCN - span; i++)
+        if (b[i - 1] < 0 && b[i] >= 0) {
+            st = i;
+            break;
+        }
+    for (i = 0; i < span; i++)
+        pk = b[st + i] > pk ? b[st + i] : -b[st + i] > pk ? -b[st + i] : pk;
+    for (i = 0; i < n; i++) {
+        int j = st + i * span / n, j2 = j + 1 < (int)OW_SCN ? j + 1 : j;
+        out[i] = (float)(b[j] + b[j2]) * 0.5f / (float)pk;
     }
 }
+static float hw_hem(uint32_t now, float x, float H, float sc)   /* the curtains' lower edge */
+{
+    return H - 14.0f * sc - hw_sin(now, 2600.0f, x / 38.0f) * 7.0f + hw_sin(now, 1700.0f, -x / 17.0f) * 3.0f;
+}
+static void hw_occ(void) { g_layer(HL_OCC); g_mode(G_PAINT); }   /* what follows hides what is behind it */
+
+static void hw_world(void)
+{
+    uint32_t now = fm1_ms, k, q;
+    const float Y0 = HW_Y0, Y1 = HW_Y1;
+    float beat = 60000.0f / (float)(song.g[G_BPM] > 20 ? song.g[G_BPM] : 120), barMs = beat * 4.0f, dt, e, H, sc, camx,
+          camy, dep;
+    hw_t T[NTRK];
+    int low = 0;
+    lcd_sync();                                            /* (the last strip sent may still read cv_px) */
+    dt = (float)(now - hw.lt);
+    dt = dt > 100.0f ? 100.0f : dt;
+    hw.lt = now;
+    if (song.playing)                                      /* one full cycle every 20 bars */
+        hw.arc += dt / (barMs * 20.0f);
+    if (hw.arc > 1000.0f)
+        hw.arc -= 1000.0f;
+    camx = hw_sin(now, 9000.0f, 0) * 4.5f + hw_sin(now, 23000.0f, 0) * 2.0f;
+    camy = hw_sin(now, 13000.0f, 0) * 2.2f;
+    e = hw.e = (1.0f - cos_turns(hw.arc)) * 0.5f;          /* the prototype's EV(): night toward a cold dawn and back */
+    for (k = 0; k < NTRK; k++) {
+        const track_t *t = &trk[k];
+        hw_t *r = &T[k];
+        r->cat = (uint8_t)ow_trk_cat(t);
+        r->ly = (uint8_t)ow_layer(r->cat);
+        r->arp = t->p[P_AMODE] != 0;
+        r->kind = r->cat == 0u ? HK_DRUM
+                : r->ly == LY_ATMO ? (r->cat == 14u ? HK_DRONE : HK_PAD)
+                : r->ly == LY_SKY ? (r->cat == 10u || r->arp ? HK_STAR : HK_LEAD)
+                : r->ly == LY_STORM ? (r->arp ? HK_STAR : HK_STORM)
+                : r->ly == LY_UNDER ? HK_UNDER : HK_GROUND;
+        r->a = (ow_quiet >> k) & 1u ? 0.18f : 1.0f;
+        r->x0 = t->p[P_SLCR] ? (float)((int32_t)(((now / 110u) * 7919u + k * 31u) % 13u) - 6) *
+                                   ((float)t->p[P_SLDEPTH] / 127.0f) * 1.4f
+                             : 0.0f;
+        r->lv = hw_rms(k);
+        r->nth = 0;
+        for (q = 0; q < k; q++)
+            r->nth += T[q].kind == r->kind;
+    }
+    for (k = 0; k < NTRK; k++)                             /* framing: no bass or drums, the horizon drops */
+        if ((T[k].ly == LY_UNDER || T[k].ly == LY_GROUND) && T[k].a > 0.5f) {
+            const hw_ev_t *ev;
+            int any = T[k].lv > 0.01f;
+            HW_EACH(ev, k, barMs * 2.0f) any = 1;
+            low |= any;
+        }
+    if (hw.H < 100.0f)
+        hw.H = 110.0f;
+    hw.H += ((low ? 110.0f : 150.0f) - hw.H) * sat(0.04f * dt / 16.7f);
+    H = hw.H;
+    sc = (H - Y0) / 92.0f;
+    dep = Y1 - H;
+    hw.flash = 0.0f;
+    g_clear();
+    g_dim(1.0f);
+    g_origin(camx, camy - Y0);
+    /* far stars: they barely move with the camera */
+    g_layer(HL_SKY);
+    g_mode(G_MAX);
+    {
+        float op = 0.6f * (1.0f - 0.55f * e), drift = hw.arc * 30.0f, cx = -camx * 0.85f, cy = -camy * 0.85f;
+        for (k = 0; k < 90u; k++) {
+            float x = hw_rnd((float)k * 2.3f + 1.0f) * 260.0f - 10.0f, v = hw_rnd((float)k * 5.1f + 3.0f),
+                  b = 0.25f + 0.75f * hw_rnd((float)k * 7.7f + 5.0f), sz = b > 0.85f ? 1.1f : 0.7f;
+            float px = x + drift * (0.3f + b * 0.2f), py = Y0 + v * (H - 10.0f - Y0) + cy;
+            px = px - 260.0f * (float)ifloor(px / 260.0f) - 10.0f + cx;
+            g_rect(px, py, sz, sz, AC(op * b * (0.75f + 0.25f * hw_sin(now, 700.0f, (float)k))));
+        }
+    }
+    if (e > 0.15f) {                                       /* zodiacal light: a faint cone before the dawn */
+        float zx = 60.0f - camx * 0.5f, za = 0.08f * (e - 0.15f) / 0.85f;
+        float c4[8] = {zx - 34.0f, H, zx + 52.0f, Y0 + 14.0f, zx + 66.0f, Y0 + 18.0f, zx + 40.0f, H};
+        g_layer(HL_DAWN);
+        g_mode(G_ADD);
+        g_fillv(c4, 4, H, AC(za), Y0 + 10.0f, 0.0f);
+        g_mode(G_MAX);
+    }
+    {                                                      /* far dunes, black against the coming light */
+        float dx = -camx * 0.5f, dy = -camy * 0.5f, pts[2 * 53];
+        int x, n = 0;
+        hw_occ();
+        for (x = -12; x < 252; x++) {
+            float X = (float)x - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
+                                         2.5f * hw_sin(0, 1, X / 9.0f);
+            g_rect((float)x, r + dy, 1.0f, H + 1.0f - r - dy + 1.0f, 0.0f);
+        }
+        for (x = -10; x <= 250 && n < 53; x += 5, n++) {
+            float X = (float)x;
+            pts[2 * n] = X + dx;
+            pts[2 * n + 1] = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
+                             2.5f * hw_sin(0, 1, X / 9.0f) + dy;
+        }
+        g_layer(HL_DAWN);
+        g_mode(G_MAX);
+        g_poly(pts, n, 0, 0.6f, AC(0.05f + 0.3f * e));
+    }
+    /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        const hw_ev_t *ev;
+        float lv, flash, x0;
+        if (r->kind != HK_STORM)
+            continue;
+        lv = sat(r->lv * 6.0f);
+        flash = lv * 0.45f;
+        x0 = r->x0 + (float)r->nth * 47.0f;
+        HW_EACH(ev, k, 900) {
+            float f = 1.0f - (float)(now - ev->w) / 150.0f * 0.69f;   /* (exp(-age / 150), near enough) */
+            flash = f > flash ? f : flash;
+        }
+        hw.flash = flash * r->a > hw.flash ? flash * r->a : hw.flash;
+        for (q = 0; q < 12u; q++) {
+            float rr = 5.0f + hw_rnd((float)q + 3.0f) * 6.0f, t1 = (float)(now % 1600000u) / 1600.0f * (float)(1u + q % 3u),
+                  cx = (float)q * 23.0f + hw_rnd((float)q) * 16.0f + t1, cy = H - 1.0f - rr * 0.2f,
+                  fl = 0.35f + 0.65f * hw_rnd((float)q + (float)(now / 80u % 1000u));
+            cx = cx - 280.0f * (float)ifloor(cx / 280.0f) - 20.0f + x0;
+            hw_occ();
+            g_ellipse(cx, cy, rr * 1.8f, rr * 0.42f, 0.0f, 0.0f);
+            g_layer(HLY(LY_STORM));
+            g_mode(G_MAX);
+            g_ellipse(cx, cy - rr * 0.05f, rr * 1.4f, rr * 0.3f, 0.0f, AL(0.5f * flash * fl * r->a));
+            {
+                float pts[18];
+                int i;
+                for (i = 0; i <= 8; i++) {
+                    float an = 0.5f + (float)i / 16.0f;
+                    pts[2 * i] = cx + rr * 1.8f * cos_turns(an);
+                    pts[2 * i + 1] = cy - rr * 0.42f * absf(sin_turns(an));
+                }
+                g_poly(pts, 9, 0, 0.5f, AC(0.6f * (0.15f + 0.45f * lv) * r->a));
+            }
+        }
+    }
+    /* atmosphere: a drone is an eclipse that breathes with its level; pads etc. aurora curtains as high as their level */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 7.0f), a = r->a;
+        if (r->kind == HK_DRONE) {
+            static const float DX[4] = {186, 54, 120, 150};
+            float rad = (15.0f + lv * 6.0f) * (sc < 1.5f ? sc : 1.5f) * (r->nth ? 0.75f : 1.0f),
+                  cx = DX[r->nth & 3u] + r->x0 - camx * 0.5f, cy = Y0 + (28.0f + (float)r->nth * 6.0f) * sc - camy * 0.5f + 6.0f * e,
+                  ga = a * (0.3f + 0.7f * lv);
+            g_layer(HLY(LY_ATMO));
+            g_mode(G_MAX);
+            g_disc(cx, cy, rad + 9.0f, AC(0.16f * ga));
+            g_glow(cx, cy, rad * 1.9f, AC(0.25f * ga));
+            g_ring(cx, cy, rad, 2.2f + lv * 1.5f, AL(ga));
+            hw_occ();
+            g_disc(cx, cy, rad - 2.4f, 0.0f);
+            continue;
+        }
+        if (r->kind != HK_PAD)
+            continue;
+        g_layer(HLY(LY_ATMO));
+        g_mode(G_MAX);
+        {
+            float np = (float)r->nth, hem[2 * 61];
+            int i;
+            for (q = 0; q < 44u; q++) {
+                float rr = hw_rnd((float)q + np * 61.0f),
+                      x = 1.0f + (float)q * 5.5f + np * 2.75f + hw_sin(now, 2300.0f, (float)q * 0.7f + np * 2.0f) * 2.0f + r->x0,
+                      bot = hw_hem(now, x, H, sc),
+                      len = (8.0f + lv * 80.0f) * sc * (0.35f + 0.65f * rr) * (0.85f + 0.15f * hw_sin(now, 700.0f, (float)q)),
+                      al = a * (0.08f + 0.6f * lv) * (0.45f + 0.55f * rr);
+                g_beam(x, bot, x + hw_sin(now, 1500.0f, (float)q) * 2.0f, bot - len, q % 4u == 0u ? 1.5f : 0.8f,
+                       q % 4u == 0u ? 1.5f : 0.8f, AC(0.85f * al), 0.0f, 1.0f);
+            }
+            for (i = 0; i <= 60; i++) {
+                float x = (float)i * 4.0f, X = x - r->x0;
+                hem[2 * i] = x;
+                hem[2 * i + 1] = hw_hem(now, X, H, sc);
+            }
+            g_poly(hem, 61, 0, 0.8f, AL(a * (0.12f + 0.55f * lv)));
+        }
+    }
+    /* sky: plucks and arps light a star per note (a melody draws a constellation); a lead is a comet whose tail
+     * draws the melody (ANTHEM a wide double tail, HARD LEAD sparks shaped by its waveform) */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        const hw_ev_t *ev;
+        float lv = sat(r->lv * 6.0f), a = r->a;
+        int L = HLY(r->ly);
+        if (r->kind == HK_STAR) {
+            float top = Y0 + 8.0f, bot = H - 24.0f * sc, mem = barMs * 2.0f,
+                  dec = r->arp ? (beat * 0.9f < 520.0f ? beat * 0.9f : 520.0f) : 700.0f, ns = (float)r->nth;
+            g_layer(L);
+            g_mode(G_MAX);
+            HW_EACH(ev, k, mem) {
+                const hw_ev_t *e2;
+                int later = 0;
+                uint32_t m = ev->m;
+                float kk, h, x, y, age, f, mf;
+                HW_EACH(e2, k, mem) later |= e2->m == m && e2->w > ev->w;   /* (the latest of each note) */
+                if (later)
+                    continue;
+                kk = sat(((float)m - 48.0f) / 36.0f);
+                h = hw_rnd((float)m * 13.0f + 7.0f + ns * 101.0f);
+                x = 14.0f + (float)((m * 7u + (uint32_t)r->nth * 5u) % 12u) / 11.0f * 206.0f + ((float)(m / 12u) - 4.0f) * 5.0f + ns * 8.0f + r->x0;
+                y = bot - (0.12f + 0.55f * kk + 0.33f * h) * (bot - top);
+                age = (float)(now - ev->w);
+                f = 1.0f / (1.0f + age / dec + 0.5f * (age / dec) * (age / dec));   /* (exp(-age / dec)) */
+                mf = 1.0f - age / mem;
+                g_layer(L);
+                g_disc(x, y, 0.7f + f * 1.6f, AL(0.9f * a * (0.25f * mf + 0.75f * f)));
+                if (f > 0.08f) {
+                    float rr = 2.0f + f * (6.0f + lv * 4.0f), ga = a * (0.25f * mf + 0.75f * f);
+                    g_disc(x, y, rr * 0.8f, AC(0.18f * f * ga));
+                    g_glow(x, y, rr * 1.6f, AC(0.3f * f * ga));
+                    if (age < 90.0f)
+                        g_layer(HL_N);
+                    g_line(x - rr, y, x + rr, y, 0.6f, age < 90.0f ? ga : AL(ga));
+                    g_line(x, y - rr, x, y + rr, 0.6f, age < 90.0f ? ga : AL(ga));
+                }
+            }
+            continue;
+        }
+        if (r->kind != HK_LEAD)
+            continue;
+        {
+            float span = barMs * 2.0f, top = Y0 + 14.0f, bot = H - 30.0f * sc, tail = span * 0.4f < 1600.0f ? span * 0.4f : 1600.0f,
+                  pts[3 * 45], ys = -1.0f, hit, env, wv[45];
+            uint32_t sp = (uint32_t)span, last = 0, has = 0, np = 0;
+            int kind = r->cat == 6u ? 2 : r->cat == 7u ? 1 : 0, n;
+            static const float OFF[4] = {0.0f, 0.5f, 0.25f, 0.75f};
+            HW_EACH(ev, k, span * 1.2f) {
+                last = ev->w;
+                has = 1;
+            }
+            if (!has && r->lv < 0.003f)
+                continue;
+            hit = has ? 1.0f / (1.0f + (float)(now - last) / 260.0f) : 0.0f;
+            env = lv * 1.4f + hit * 0.6f;
+            env = env > 1.0f ? 1.0f : env;
+            for (n = 0; n <= 44; n++) {
+                uint32_t t = now - (uint32_t)tail + (uint32_t)(tail * (float)n / 44.0f);
+                int m = -1;
+                float x, y;
+                HW_EACH(ev, k, span * 1.2f) if (ev->w <= t) m = ev->m;
+                if (m < 0)
+                    continue;
+                y = bot - sat(((float)m - 48.0f) / 36.0f) * (bot - top);
+                ys = ys < 0.0f ? y : ys + (y - ys) * 0.3f;
+                x = 18.0f + (float)((t + (uint32_t)(OFF[r->nth & 3u] * span)) % (sp ? sp : 1u)) / span * 204.0f + r->x0;
+                if (np && x < pts[3 * (np - 1u)])
+                    np = 0;
+                pts[3 * np] = x;
+                pts[3 * np + 1] = ys;
+                pts[3 * np + 2] = (float)n / 44.0f;
+                np++;
+            }
+            if (np < 2u)
+                continue;
+            if (kind == 1)
+                hw_wave(k, wv, (int)np, 88);
+            for (q = 1; q < np; q++) {
+                float x1 = pts[3 * q - 3], y1 = pts[3 * q - 2], x2 = pts[3 * q], y2 = pts[3 * q + 1], f = pts[3 * q + 2],
+                      w = (0.3f + 2.4f * f * f) * (kind == 2 ? 1.6f : 1.0f);
+                g_layer(L);
+                if (kind == 2)
+                    g_line(x1, y1 + (1.0f - f) * 7.0f, x2, y2 + (1.0f - f) * 7.0f, w * 2.2f, AC(0.6f * a * f * 0.35f * env));
+                g_line(x1, y1, x2, y2, w, (f > 0.85f ? AL(1.0f) : AC(1.0f)) * a * f * sqrtfx(f) * (0.3f + 0.7f * env));
+                if (kind == 1 && q % 3u == 0u) {
+                    float off = wv[q] * (4.0f + lv * 10.0f) * (1.0f - f * 0.5f), fl = hw_rnd((float)q + (float)(now / 70u % 1000u));
+                    g_layer(HL_N);
+                    g_rect(x2 - 0.5f, y2 + off - 0.5f, 1.0f, 1.0f, a * f * env * fl);
+                }
+            }
+            {
+                float hx = pts[3 * np - 3], hy = pts[3 * np - 2], rr = (3.0f + lv * 5.0f) * (kind == 2 ? 1.4f : 1.0f);
+                g_layer(L);
+                g_disc(hx, hy, rr * 1.8f, AC(0.22f * a * env));
+                g_glow(hx, hy, rr * 3.0f, AC(0.3f * a * env));
+                g_layer(HL_N);
+                g_disc(hx, hy, 1.1f + lv * 1.4f, a * env);
+                if (now - last < 120u) {
+                    float gr = 4.0f + lv * 6.0f;
+                    g_line(hx - gr, hy, hx + gr, hy, 0.6f, a * env);
+                    g_line(hx, hy - gr, hx, hy + gr, 0.6f, a * env);
+                }
+            }
+        }
+    }
+    /* the horizon and the dark plain in perspective (its haze and gradient: hw_bg) */
+    g_layer(HLY(LY_ATMO));
+    g_mode(G_MAX);
+    g_rect(-10.0f, H, 260.0f, 0.5f, AC(0.3f));
+    for (q = 0; q <= 12u; q++)
+        g_line(120.0f, H, 120.0f + ((float)q - 6.0f) * 44.0f, Y1, 0.6f, AC(0.07f));
+    for (q = 1; q < 7u; q++) {
+        float t = (float)q / 7.0f, yy = H + t * t * sqrtfx(sqrtfx(t)) * (Y1 - H);   /* (pow(k / 7, 2.2), near enough) */
+        g_line(-10.0f, yy, 250.0f, yy, 0.6f, AC(0.07f));
+    }
+    /* storm, near: each hit forks a bolt from the horizon down to the plain; loud passages drive dust across it */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        const hw_ev_t *ev;
+        float lv = sat(r->lv * 6.0f), a = r->a, cb = H - 2.0f;
+        if (r->kind != HK_STORM)
+            continue;
+        HW_EACH(ev, k, 900) {
+            float age = (float)(now - ev->w), f, sd, x, gy, px, py, bp[14];
+            int i;
+            if (age > 240.0f)
+                continue;
+            f = 1.0f - age / 240.0f;
+            sd = (float)(ev->w % 9973u);
+            x = 24.0f + hw_rnd(sd) * 192.0f + r->x0;
+            gy = H + 5.0f + hw_rnd(sd + 1.0f) * dep * 0.35f;
+            bp[0] = x;
+            bp[1] = cb;
+            px = x;
+            py = cb;
+            for (i = 1; i <= 6; i++) {
+                px = x + (hw_rnd(sd + (float)i * 7.0f) - 0.5f) * 14.0f * ((float)i / 6.0f);
+                py = cb + (gy - cb) * (float)i / 6.0f;
+                bp[2 * i] = px;
+                bp[2 * i + 1] = py;
+            }
+            g_layer(age < 60.0f ? HL_N : HLY(LY_STORM));
+            g_poly(bp, 7, 0, age < 60.0f ? 1.3f : 0.8f, (age < 60.0f ? 1.0f : AL(1.0f)) * a * f);
+            g_line(bp[4], bp[5], bp[4] + (hw_rnd(sd + 50.0f) - 0.5f) * 22.0f, bp[5] + 7.0f, 0.8f, AL(a * f));
+            g_layer(HLY(LY_STORM));
+            g_ellipse(px, py, 10.0f * f + 3.0f, 2.0f * f + 0.6f, 0.0f, AC(0.35f * f * a));
+            g_glow(x, cb, 14.0f, AC(0.4f * f * a));
+        }
+        if (lv > 0.08f) {
+            g_layer(HLY(LY_STORM));
+            for (q = 0; q < 14u; q++) {
+                float t = (float)q / 14.0f, yy = H + 3.0f + t * sqrtfx(t) * dep * 0.8f, len = 8.0f + lv * 28.0f,
+                      x = (float)(now % 100000u) * 0.04f * (float)(1u + q % 3u) + (float)q * 41.0f + (float)r->nth * 17.0f;
+                x = x - (260.0f + len) * (float)ifloor(x / (260.0f + len)) - len + r->x0;
+                g_line(x, yy, x + len, yy, 0.6f, AC(0.6f * a * lv * 0.35f * (1.0f - (float)q / 18.0f)));
+            }
+        }
+    }
+    /* ground: every drum leaves its own mark, sized by how hard it was hit; chords throw up shards of light */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        const hw_ev_t *ev;
+        float a = r->a;
+        if (r->kind == HK_DRUM) {
+            float shimmer = 0.0f;
+            static const float SPAN[5] = {0, 0, 160, 420, 1200};
+            g_layer(HLY(LY_GROUND));
+            HW_EACH(ev, k, 1400) {
+                uint32_t lane = ev->lane;
+                float g = (float)ev->g / 100.0f, t = (float)(now - ev->w), span, p, cx, size, y, rx;
+                g = g > 1.6f ? 1.6f : g < 0.2f ? 0.2f : g;
+                if (lane >= 2u && lane <= 4u) {
+                    if (t < SPAN[lane]) {
+                        float s = (1.0f - t / SPAN[lane]) * (lane == 4u ? 1.0f : 0.5f) * g;
+                        shimmer = s > shimmer ? s : shimmer;
+                    }
+                    continue;
+                }
+                span = lane == 0u ? 900.0f : 700.0f;
+                if (t > span)
+                    continue;
+                p = 1.0f - t / span;
+                p *= sqrtfx(p);
+                cx = (lane == 5u ? 84.0f : lane == 6u ? 156.0f : 120.0f) + r->x0 + (r->nth == 1u ? -34.0f : r->nth == 2u ? 34.0f : 0.0f);
+                size = lane == 0u ? 22.0f : lane == 7u ? 9.0f : lane == 1u ? 12.0f : 10.0f;
+                y = H + 5.0f + p * dep * (lane == 0u ? 0.55f : 0.45f);
+                rx = (3.0f + size * p) * g;
+                g_layer(t < 45.0f ? HL_N : HLY(LY_GROUND));
+                g_ellipse(cx, y, rx, rx * 0.2f > 0.4f ? rx * 0.2f : 0.4f, t < 45.0f ? 1.5f : 0.5f + p * 0.7f,
+                          (t < 45.0f ? 1.0f : AC(1.0f)) * a * p * (lane == 0u ? 0.9f : 0.75f));
+                if (t < 80.0f)
+                    g_glow(cx, y, rx * 1.1f, AC(0.15f * a * p));
+            }
+            if (shimmer > 0.0f) {
+                g_layer(HLY(LY_GROUND));
+                g_rect(-10.0f, H - 6.0f, 260.0f, 8.0f, AC(0.08f * shimmer * a));
+                g_rect(-10.0f, H - 0.5f, 260.0f, 1.2f, AL(0.5f * shimmer * a));
+            }
+            continue;
+        }
+        if (r->kind != HK_GROUND)
+            continue;
+        HW_EACH(ev, k, 1000) {
+            float age = (float)(now - ev->w) / 1000.0f, f = (1.0f - age) * sqrtfx(1.0f - age),
+                  x = 16.0f + sat(((float)ev->m - 36.0f) / 48.0f) * 208.0f + r->x0, top = Y0 + 8.0f + (1.0f - f) * 30.0f,
+                  w = 2.0f + 3.0f * f, c4[8] = {x - w / 2.0f, H, x - 0.4f, top, x + 0.4f, top, x + w / 2.0f, H};
+            g_layer(HLY(LY_GROUND));
+            g_fillv(c4, 4, top, 0.0f, H, AL(f * a));
+            g_layer(HL_N);
+            g_rect(x - 8.0f * f, H - 0.5f, 16.0f * f, 1.4f, 0.5f * f * a);
+        }
+    }
+    /* underground: the bass's real waveform is the cliff edge; its last shapes sink below it as strata */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 5.0f), a = r->a, y0 = Y1 - 22.0f, amp, pts[HW_NST], line[2 * HW_NST];
+        int j, live = r->lv > 0.002f;
+        if (r->kind != HK_UNDER)
+            continue;
+        if (live)
+            hw_wave(k, pts, HW_NST, 187);
+        if (!r->nth) {
+            if (hw.st_k != k + 1u) {
+                hw.st_k = (uint8_t)(k + 1u);
+                hw.stn = 0;
+            }
+            if (live && now - hw.snap > 90u) {             /* a snapshot: the newest stratum */
+                for (j = 4; j > 0; j--)
+                    memcpy(hw.st[j], hw.st[j - 1], HW_NST);
+                for (j = 0; j < HW_NST; j++)
+                    hw.st[0][j] = (int8_t)(pts[j] * 100.0f);
+                hw.stn = (uint8_t)(hw.stn < 5u ? hw.stn + 1u : 5u);
+                hw.snap = now;
+            }
+            if (!live)                                     /* between notes the edge keeps its last shape, low */
+                for (j = 0; j < HW_NST; j++)
+                    pts[j] = hw.stn ? (float)hw.st[0][j] / 100.0f : 0.0f;
+        } else if (!live) {
+            for (j = 0; j < HW_NST; j++)
+                pts[j] = 0.0f;
+        }
+        amp = 3.0f + lv * 14.0f;
+        for (j = 0; j < HW_NST; j++)
+            line[2 * j] = (float)j * (240.0f / 119.0f) + r->x0;
+        g_layer(HLY(LY_UNDER));
+        if (r->nth) {                                      /* a second bass: a ridge line above the first cliff */
+            float yr = y0 - 14.0f * (float)r->nth;
+            for (j = 0; j < HW_NST; j++)
+                line[2 * j + 1] = yr - pts[j] * amp * 0.7f;
+            g_mode(G_MAX);
+            g_poly(line, HW_NST, 0, 0.8f + lv * 1.2f, (lv > 0.55f ? AL(1.0f) : AC(1.0f)) * a);
+            continue;
+        }
+        g_mode(G_PAINT);                                   /* the cliff: dark rock (#4a2208 .. #030100), opaque */
+        for (j = 1; j < HW_NST; j++) {
+            float xa = line[2 * j - 2], xb = line[2 * j], ya = y0 - pts[j - 1] * amp, yb = y0 - pts[j] * amp,
+                  c4[8] = {xa, ya, xb, yb, xb, Y1 + 1.0f, xa, Y1 + 1.0f};
+            g_fillv(c4, 4, y0 - amp, AC(0.29f * a), Y1, AC(0.012f * a));
+        }
+        g_mode(G_MAX);
+        for (q = 0; q < hw.stn; q++) {
+            for (j = 0; j < HW_NST; j++)
+                line[2 * j + 1] = y0 + 4.0f + (float)q * 3.6f - (float)hw.st[q][j] / 100.0f * amp * 0.55f;
+            g_poly(line, HW_NST, 0, 0.6f, AC(0.32f * (1.0f - (float)q / 5.0f) * a));
+        }
+        for (j = 0; j < HW_NST; j++)
+            line[2 * j + 1] = y0 - pts[j] * amp;
+        g_poly(line, HW_NST, 0, 1.2f + lv * 1.6f, (lv > 0.55f ? 1.0f : AL(1.0f)) * a);
+    }
+    g_origin(0, 0);
+}
+
+/* the rows' own colour: the sky's gradient (night .. the cold dawn), the warm horizon, the storm's wash, the plain's
+ * gradient, the horizon's haze */
+static void hw_bg(void)
+{
+    uint32_t y;
+    float H = hw.H, e = hw.e, fl = hw.flash;
+    for (y = 0; y < HW_ROWS; y++) {
+        float Y = (float)y + HW_Y0 + 0.5f, r, g, b, t, u, a;
+        if (Y < H) {
+            t = (Y - HW_Y0) / (H - HW_Y0);
+            if (t < 0.6f) {
+                u = t / 0.6f;
+                r = (2.0f + 4.0f * e) * u;
+                g = 2.0f * e + (8.0f + 4.0f * e) * u;
+                b = 6.0f * e + (6.0f + 6.0f * e) * u;
+            } else {
+                u = (t - 0.6f) / 0.4f;
+                r = 2.0f + 4.0f * e + 26.0f * e * u;
+                g = 8.0f + 6.0f * e + 10.0f * e * u;
+                b = 6.0f + 12.0f * e - 2.0f * e * u;
+            }
+            if (Y > H - 70.0f) {
+                u = (Y - (H - 70.0f)) / 70.0f;
+                a = u < 0.6f ? 0.07f * e * u / 0.6f : 0.07f * e + 0.15f * e * (u - 0.6f) / 0.4f;
+                r += (255.0f - r) * a;
+                g += (165.0f - g) * a;
+                b += (100.0f - b) * a;
+            }
+            a = 0.12f * fl * t;
+            r += (201.0f - r) * a;
+            g += (160.0f - g) * a;
+            b += (255.0f - b) * a;
+        } else {
+            t = 1.0f - (Y - H) / (HW_Y1 - H);
+            r = 3.0f * t;
+            g = 10.0f * t;
+            b = 7.0f * t;
+        }
+        if (Y > H - 22.0f && Y < H + 16.0f) {
+            u = (Y - (H - 22.0f)) / 38.0f;
+            a = u < 0.6f ? 0.09f * u / 0.6f : 0.09f * (1.0f - u) / 0.4f;
+            r += (125.0f - r) * a;
+            g += (255.0f - g) * a;
+            b += (176.0f - b) * a;
+        }
+        HW_BG[y * 3u] = (uint8_t)(r > 255.0f ? 255.0f : r);
+        HW_BG[y * 3u + 1u] = (uint8_t)(g > 255.0f ? 255.0f : g);
+        HW_BG[y * 3u + 2u] = (uint8_t)(b > 255.0f ? 255.0f : b);
+    }
+}
+
+/* the frame to the screen: palette, the rows' colours, bloom, grain, vignette; chunks of HW_CR rows, two in turn */
+static void hw_present(void)
+{
+    static const uint8_t LC8[8][6] = {
+        {232, 236, 242, 255, 255, 255}, {255, 176, 96, 255, 215, 160}, {232, 224, 204, 255, 244, 220},
+        {125, 255, 176, 184, 255, 214}, {191, 233, 255, 230, 247, 255}, {201, 160, 255, 236, 220, 255},
+        {255, 200, 140, 255, 226, 180}, {0, 0, 0, 0, 0, 0}};
+    const uint8_t *fb = (const uint8_t *)(const void *)cv_px;
+    uint8_t *bl = HW_BL;
+    uint32_t c, i, x, y, r0, rs = 0x9E3779B9u ^ fm1_ms;
+    for (c = 0; c < 256u; c++) {                           /* each layer: black, its colour (24), its light (28), white */
+        const uint8_t *L = LC8[c >> 5];
+        int32_t v = (int32_t)(c & 31u);
+        for (i = 0; i < 3u; i++)
+            HW_PAL(c)[i] = (uint8_t)(v <= 24 ? L[i] * v / 24
+                                   : v <= 28 ? L[i] + (L[i + 3u] - L[i]) * (v - 24) / 4
+                                             : L[i + 3u] + (255 - L[i + 3u]) * (v - 28) / 3);
+    }
+    for (i = 0; i < 360u; i++) {                           /* the vignette by distance squared / 64 from (120, 96) */
+        float d = sqrtfx((float)(i * 64u + 32u));
+        HW_VIG[i] = (uint8_t)(255.0f * (1.0f - 0.85f * sat((d - 50.0f) / 110.0f)));
+    }
+    hw_bg();
+    for (y = 0; y < (uint32_t)HW_BH; y++)                  /* the bloom: a quarter-size copy .. */
+        for (x = 0; x < (uint32_t)HW_BW; x++) {
+            uint32_t s[3] = {0, 0, 0}, yy, xx;
+            for (yy = y * 4u; yy < y * 4u + 4u && yy < HW_ROWS; yy++)
+                for (xx = x * 4u; xx < x * 4u + 4u; xx++) {
+                    const uint8_t *p = HW_PAL(fb[yy * FB_W + xx]);
+                    s[0] += p[0];
+                    s[1] += p[1];
+                    s[2] += p[2];
+                }
+            for (i = 0; i < 3u; i++)
+                bl[(y * HW_BW + x) * 3u + i] = (uint8_t)(s[i] >> 4);
+        }
+    for (c = 0; c < 3u; c++) {                             /* .. blurred three times ([1 2 1] across, then down) */
+        for (y = 0; y < (uint32_t)HW_BH; y++)
+            for (i = 0; i < 3u; i++) {
+                uint8_t *p = bl + y * HW_BW * 3u + i;
+                uint32_t prev = p[0], cur;
+                for (x = 0; x < (uint32_t)HW_BW; x++) {
+                    uint32_t nx = x + 1u < (uint32_t)HW_BW ? p[(x + 1u) * 3u] : p[x * 3u];
+                    cur = p[x * 3u];
+                    p[x * 3u] = (uint8_t)((prev + 2u * cur + nx) >> 2);
+                    prev = cur;
+                }
+            }
+        for (x = 0; x < (uint32_t)HW_BW; x++)
+            for (i = 0; i < 3u; i++) {
+                uint8_t *p = bl + x * 3u + i;
+                uint32_t prev = p[0], cur, st = HW_BW * 3u;
+                for (y = 0; y < (uint32_t)HW_BH; y++) {
+                    uint32_t nx = y + 1u < (uint32_t)HW_BH ? p[(y + 1u) * st] : p[y * st];
+                    cur = p[y * st];
+                    p[y * st] = (uint8_t)((prev + 2u * cur + nx) >> 2);
+                    prev = cur;
+                }
+            }
+    }
+    for (r0 = 0; r0 < HW_ROWS; r0 += HW_CR) {
+        uint16_t *o = HW_CH + ((r0 / HW_CR) & 1u) * HW_CR * FB_W;
+        uint32_t rows = HW_ROWS - r0 < HW_CR ? HW_ROWS - r0 : HW_CR;
+        for (y = r0; y < r0 + rows; y++) {
+            const uint8_t *bg = HW_BG + y * 3u, *row = fb + y * FB_W;
+            int32_t dy = (int32_t)(y + HW_Y0) - 96, gy = (int32_t)y * 4 - 6, cy0, cy1, wy;
+            uint16_t *out = o + (y - r0) * FB_W;
+            gy = gy < 0 ? 0 : gy;
+            cy0 = gy >> 4;
+            wy = gy & 15;
+            cy0 = cy0 > HW_BH - 1 ? HW_BH - 1 : cy0;
+            cy1 = cy0 + 1 < HW_BH ? cy0 + 1 : cy0;
+            for (x = 0; x < FB_W; x++) {
+                uint32_t pv = row[x];
+                const uint8_t *p = HW_PAL(pv);
+                int32_t gx = (int32_t)x * 4 - 6, cx0, cx1, wx, ch[3], d2, f;
+                const uint8_t *b00, *b01, *b10, *b11;
+                gx = gx < 0 ? 0 : gx;
+                cx0 = gx >> 4;
+                wx = gx & 15;
+                cx0 = cx0 > HW_BW - 1 ? HW_BW - 1 : cx0;
+                cx1 = cx0 + 1 < HW_BW ? cx0 + 1 : cx0;
+                b00 = bl + (cy0 * HW_BW + cx0) * 3;
+                b01 = bl + (cy0 * HW_BW + cx1) * 3;
+                b10 = bl + (cy1 * HW_BW + cx0) * 3;
+                b11 = bl + (cy1 * HW_BW + cx1) * 3;
+                rs = rs * 1664525u + 1013904223u;
+                d2 = ((int32_t)x - 120) * ((int32_t)x - 120) + dy * dy;
+                f = HW_VIG[(d2 >> 6) < 359 ? d2 >> 6 : 359];
+                for (i = 0; i < 3u; i++) {
+                    int32_t bm = ((b00[i] * (16 - wx) + b01[i] * wx) * (16 - wy) + (b10[i] * (16 - wx) + b11[i] * wx) * wy) * 5 >> 10,
+                            v = (pv >> 5 == HL_OCC ? 0 : bg[i]) + p[i] + bm + (int32_t)(rs >> 28);
+                    v = v > 255 ? 255 : v;
+                    ch[i] = (v * f) >> 8;
+                }
+                out[x] = swap16((uint16_t)((ch[0] >> 3) << 11 | (ch[1] >> 2) << 5 | (ch[2] >> 3)));
+            }
+        }
+        lcd_blit(0, HW_Y0 + r0, FB_W, rows, o);
+    }
+}
+
+/* the layers' darker and background colours (the prototype's LC .d / .bg) */
+static const uint16_t LY_DIM[LY_N] = {OW_RGB(0xb0, 0x7a, 0x40), OW_RGB(0xa3, 0x9b, 0x86), OW_RGB(0x3f, 0x9a, 0x68),
+                                      OW_RGB(0x6d, 0x93, 0xa8), OW_RGB(0x8a, 0x6f, 0xb0)};
+static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12, 0x0d), OW_RGB(0x03, 0x11, 0x0a),
+                                     OW_RGB(0x08, 0x12, 0x1a), OW_RGB(0x10, 0x0a, 0x18)};
+#define HW_BAR OW_RGB(0x05, 0x07, 0x0a)
+#define HW_PHOS OW_RGB(0x7d, 0xff, 0xb0)
+#define HW_WHITE OW_RGB(0xe8, 0xec, 0xf2)
+#define HW_DIMT OW_RGB(0x6b, 0x76, 0x85)
+
+/* the top bar (the prototype's topBar on HOME): the song's title, the tempo and bar, the play state */
+static void hw_top(void)
+{
+    char tb[24], ti[40], nm[24];
+    uint32_t bar = song.playing ? TSEL->seq_idx / 16u % 32u + 1u : 1u, rec = song.rec != 0u || ow.srec, sig, sl;
+    int32_t sw, tw, x;
+    fmt_int(tb, song.g[G_BPM]);
+    str_cpy(tb + str_len(tb), " \xb7 ", 4);
+    fmt_int(tb + str_len(tb), (int32_t)bar);
+    str_cpy(tb + str_len(tb), "/", 2);
+    fmt_int(tb + str_len(tb), (int32_t)ow_nbars());
+    if (ui.msg_t)
+        str_cpy(ti, ui.msg, sizeof ti);
+    else {
+        sl = proj_cur_slot();
+        ti[0] = 0;
+        if (sl < OW_NSONG) {
+            ow_slot_label(ti, sl);
+            str_cpy(ti + str_len(ti), " ", 2);
+        }
+        project_cur_name(nm);
+        str_cpy(ti + str_len(ti), nm[0] ? nm : "NEW SONG", sizeof ti - str_len(ti));
+    }
+    sig = str_hash(str_hash(7u, tb), ti) ^ (song.playing * 3u + rec * 5u + (uint32_t)ow.srec * 7u) * 2654435761u;
+    if (!ui.force && sig == hw.sig_top)
+        return;
+    hw.sig_top = sig;
+    cv_begin(240, HW_Y0, HW_BAR);
+    sw = ow.srec ? 18 : 8;
+    tw = text_w(&AF_S, tb);
+    if (ow.srec) {                                         /* step recording: the dot and S */
+        ow_disk(226, 9, 4, T_REC);
+        cv_text(230, 2, &AF_S, "S", T_REC);
+    } else if (rec)
+        ow_disk(231, 9, 4, T_REC);
+    else if (song.playing) {
+        int32_t i;
+        for (i = 0; i < 9; i++)                            /* play: a triangle */
+            cv_rect(228, 5 + i, 1 + (i < 5 ? i : 8 - i) * 7 / 4, 1, OW_GREEN);
+    } else
+        cv_rect(228, 6, 7, 7, HW_DIMT);
+    x = 231 - sw;
+    cv_text_r(x, 2, &AF_S, tb, HW_PHOS, HW_BAR);
+    if (x - tw - 6 - 6 >= 44)
+        cv_free_text(6, 2, &AF_S, ti, ui.msg_t ? T_ACCENT : HW_WHITE, HW_BAR, x - tw - 6 - 6);
+    cv_blit(0, 0);
+}
+
+/* the track strip above the knobs: the four tracks (dim when muted, M / S), the selected sound's name, its badges */
+static void hw_strip(void)
+{
+    const track_t *t = TSEL;
+    uint32_t i, now = fm1_ms, sig = 5381u, n = 0, l = ow_layer(ow_trk_cat(t)), shrt;
+    char nm[24];
+    struct { const char *lb; char sh[5]; uint16_t col; uint8_t fill; } bs[4];
+    int32_t bx = 238, pos[4], w[4], sum = 0, nx = 58, right;
+    sound_name(t, nm);
+    if (t->p[P_SLCR]) {
+        bs[n].lb = N_SLCR[t->p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])];
+        str_cpy(bs[n].sh, bs[n].lb, 5);
+        bs[n].col = OW_YELLOW;
+        bs[n++].fill = 1;
+    }
+    if ((ow_hold >> song.sel) & 1u) {
+        bs[n].lb = "HOLD";
+        str_cpy(bs[n].sh, "HLD", 5);
+        bs[n].col = OW_GREEN;
+        bs[n++].fill = 0;
+    }
+    if (t->p[P_AMODE]) {
+        bs[n].lb = "ARP";
+        str_cpy(bs[n].sh, "ARP", 5);
+        bs[n].col = LY_COL[LY_SKY];
+        bs[n++].fill = 0;
+    }
+    if (t->p[P_CHRD]) {
+        bs[n].lb = "CHORD";
+        str_cpy(bs[n].sh, "CHD", 5);
+        bs[n].col = OW_RGB(0xc9, 0xd1, 0xdb);
+        bs[n++].fill = 0;
+    }
+    for (i = 0; i < n; i++)
+        sum += text_w(&AF_S, bs[i].lb) + 8 + 3;
+    shrt = sum > 110;
+    for (i = 0; i < n; i++) {
+        w[i] = text_w(&AF_S, shrt ? bs[i].sh : bs[i].lb) + 8;
+        bx -= w[i];
+        pos[i] = bx;
+        bx -= 3;
+        sig = str_hash(sig, shrt ? bs[i].sh : bs[i].lb);
+    }
+    for (i = 0; i < NTRK; i++) {
+        uint32_t on = hw.act[i] && now - (hw.act[i] & ~1u) < 110u;
+        sig = sig * 33u + (on | ((ow_quiet >> i) & 1u) << 1 | (i == song.sel) << 2 | ow_layer(ow_trk_cat(&trk[i])) << 3);
+    }
+    sig = str_hash(sig, nm) ^ (uint32_t)ow.solo * 977u;
+    if (!ui.force && sig == hw.sig_strip)
+        return;
+    hw.sig_strip = sig;
+    cv_begin(240, 22, HW_BAR);
+    for (i = 0; i < NTRK; i++) {
+        uint32_t li = ow_layer(ow_trk_cat(&trk[i])), a = !((ow_quiet >> i) & 1u), sel = i == song.sel,
+                 on = hw.act[i] && now - (hw.act[i] & ~1u) < 110u;
+        int32_t x = 3 + (int32_t)i * 13;
+        char b[2] = {(char)('1' + i), 0};
+        if (sel) {
+            cv_rect(x, 3, 12, 16, LY_BG[li]);
+            cv_frame(x, 3, 12, 16, LY_COL[li]);
+        }
+        ow_text_c(x, 12, 4, &AF_S, b, !a ? OW_RGB(0x2a, 0x33, 0x3d) : on ? 0xFFFFu : sel ? LY_LIGHT[li] : LY_DIM[li]);
+        if (ow.solo == i + 1u || (!a && !ow.solo))
+            cv_rect(x + 2, 19, 8, 2, ow.solo == i + 1u ? OW_GREEN : OW_MUTE);
+    }
+    right = 240;
+    for (i = 0; i < n; i++) {
+        const char *s = shrt ? bs[i].sh : bs[i].lb;
+        if (pos[i] < nx + 40)
+            continue;
+        if (bs[i].fill) {
+            cv_rect(pos[i], 3, w[i], 15, bs[i].col);
+            ow_text_c(pos[i], w[i], 4, &AF_S, s, HW_BAR);
+        } else {
+            cv_frame(pos[i], 4, w[i], 14, bs[i].col);
+            ow_text_c(pos[i], w[i], 4, &AF_S, s, bs[i].col);
+        }
+        right = pos[i];
+    }
+    cv_free_text(nx, 4, &AF_S, nm, LY_LIGHT[l], HW_BAR, right - nx - 6 > 40 ? right - nx - 6 : 40);
+    cv_blit(0, HW_Y1);
+}
+
+static void hw_home(void)                                  /* HOME: the world (~15 frames a second), top bar, strip */
+{
+    hw_poll();
+    if (ui.force || fm1_ms / 66u != hw.frame) {
+        hw.frame = fm1_ms / 66u;
+        hw_world();
+        hw_present();
+    }
+    hw_top();
+    hw_strip();
+    ui.head_sig = 0;                                       /* (Felucca's header: drawn again when another view shows it) */
+}
+
 static void ow_pg_body(int32_t h)
 {
     const track_t *t = TSEL;
@@ -1996,13 +2712,6 @@ static void ow_pg_body(int32_t h)
     int32_t i, x0 = 12, w = 216, y0 = 34, gh = h - 70;
     cv_text(4, 1, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], T_TEXT);
     ow_cpu_text(1, T_BG);
-    if (op.pg == OP_HOME) {                                /* the world, the four tracks (Design Language) */
-        sound_name(t, b);
-        cv_text(48, 1, &AF_S, b, T_THEME);
-        ow_world(h - 18 - 64);
-        ow_tiles(h - 62);
-        return;
-    }
     if (op.pg == OP_LFO) {                                  /* two cycles of the shape */
         uint32_t wv = (uint32_t)t->p[P_LWAVE];
         int32_t py = -1, mid = y0 + gh / 2, a = gh / 2 - 4;
@@ -2090,6 +2799,14 @@ static void ow_pg_draw(void)
         } else if (id == OP_CMIX) {
             fmt_int(v[k], (127 - t->p[P_SLRATE]) * 100 / 127);
             str_cpy(v[k] + str_len(v[k]), "%", 2);
+        } else if (id == P_PAN) {                          /* the prototype's: C, L1 .. L50, R1 .. R50 */
+            int32_t pn = t->p[P_PAN];
+            if (!pn)
+                str_cpy(v[k], "C", 14);
+            else {
+                v[k][0] = pn < 0 ? 'L' : 'R';
+                fmt_int(v[k] + 1, pn < 0 ? (-pn * 50 + 32) / 64 : (pn * 50 + 31) / 63);
+            }
         } else {
             uint32_t rid = id == OP_DEPTH ? OP_LD[ow_lfo_dest(t)] : id;
             if (ow_sy_param(t, rid)) {
@@ -2110,9 +2827,9 @@ static void ow_pg_draw(void)
     sb = ow_hash(sb, op.pg | (uint32_t)op.edit2 << 4 | (uint32_t)song.sel << 5 | (uint32_t)t->eng_req << 8 |
                      (uint32_t)t->preset << 16 | (uint32_t)ow_quiet << 24 | (uint32_t)ow.solo << 28);
     sb = ow_hash(sb, ow.cpu_show);
-    if (op.pg == OP_HOME)                                  /* (the world moves: ~15 frames a second) */
-        sb = ow_hash(sb, fm1_ms / 66u);
-    if (ui.force || sb != op.sig_body) {
+    if (op.pg == OP_HOME)                                  /* the prototype's HOME: its world, top bar, track strip */
+        hw_home();
+    else if (ui.force || sb != op.sig_body) {
         op.sig_body = sb;
         for (y = 0; y < ch; y += 96) {
             int32_t hh = ch - y < 96 ? ch - y : 96;
@@ -2125,18 +2842,20 @@ static void ow_pg_draw(void)
     }
     if (ui.force || sk != op.sig_bar) {
         op.sig_bar = sk;
-        cv_begin(240, 240 - OW_BAR_Y, T_SURF);
+        uint32_t l = ow_layer(ow_trk_cat(t));
+        cv_begin(240, 240 - OW_BAR_Y, LY_BG[l]);         /* the prototype's knob bar: 12 px labels, 15 px values */
         for (k = 0; k < 4u; k++) {
             int32_t x = (int32_t)k * 60;
-            uint16_t vc = !lb[k][0] ? T_DIM : (ui.hot_t && ui.hot_col == k) ? T_ACCENT : T_THEME;
-            ow_text_c(x, 60, 2, text_w(&AF_S, lb[k]) > 58 ? &AF_S : &AF_S, lb[k], T_MID);
-            ow_text_c(x, 60, 16, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
+            uint16_t vc = !lb[k][0] ? LY_DIM[l] : (ui.hot_t && ui.hot_col == k) ? 0xFFFFu : LY_LIGHT[l];
+            ow_text_c(x, 60, 0, &AF_S, lb[k], LY_DIM[l]);
+            ow_text_c(x, 60, 11, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
         }
         cv_blit(0, OW_BAR_Y);
     }
 }
 
-static void ow_home_open(void) { ow_pg_open(OP_HOME); }   /* (ui_draw.c: nothing else open) */
+static void ow_home_open(void) { ow_pg_open(OP_HOME); }
+static int ow_head_own(void) { return op.pg == OP_HOME && !ow_seq_on(); }   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
 {
     static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT};

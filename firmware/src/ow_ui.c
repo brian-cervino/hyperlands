@@ -1858,8 +1858,6 @@ enum { HK_DRUM, HK_DRONE, HK_PAD, HK_STAR, HK_LEAD, HK_UNDER, HK_GROUND, HK_STOR
 #define HW_BW 60
 #define HW_BH 43
 #define HW_CR 9u
-#define HW_POP_Y 88                                        /* the message popup's rows (the prototype's) */
-#define HW_POP_H 52
 #define HW_CH ((uint16_t *)(void *)(HW_TAIL + 9380u))
 typedef char hw_tail_fits[FB_W * FB_H + 9380u + 2u * HW_CR * 480u <= sizeof cv_px && HW_BW * HW_BH * 3 <= 9380 - 1640 ? 1 : -1];
 typedef struct {
@@ -1867,7 +1865,7 @@ typedef struct {
     uint8_t k, m, g, lane;
 } hw_ev_t;
 static struct {
-    float H, arc, e, flash;
+    float H, arc, e, flash, lvs[NTRK];
     uint32_t lt, frame, snap;
     hw_ev_t ev[HW_NEV];
     uint32_t evn;
@@ -1946,7 +1944,7 @@ static void hw_wave(uint32_t k, float *out, int n, int span)
 }
 static float hw_hem(uint32_t now, float x, float H, float sc)   /* the curtains' lower edge */
 {
-    return H - 14.0f * sc - hw_sin(now, 2600.0f, x / 38.0f) * 7.0f + hw_sin(now, 1700.0f, -x / 17.0f) * 3.0f;
+    return H - 20.0f * sc - hw_sin(now, 2600.0f, x / 38.0f) * 7.0f + hw_sin(now, 1700.0f, -x / 17.0f) * 3.0f;
 }
 static void hw_occ(void) { g_layer(HL_OCC); g_mode(G_PAINT); }   /* what follows hides what is behind it */
 
@@ -1984,7 +1982,11 @@ static void hw_world(void)
         r->x0 = t->p[P_SLCR] ? (float)((int32_t)(((now / 110u) * 7919u + k * 31u) % 13u) - 6) *
                                    ((float)t->p[P_SLDEPTH] / 127.0f) * 1.4f
                              : 0.0f;
-        r->lv = hw_rms(k);
+        {                                                  /* the level eased: light swells and fades, no jumps */
+            float v = hw_rms(k);
+            hw.lvs[k] += (v - hw.lvs[k]) * (v > hw.lvs[k] ? 0.6f : 0.22f);
+            r->lv = hw.lvs[k];
+        }
         r->nth = 0;
         for (q = 0; q < k; q++)
             r->nth += T[q].kind == r->kind;
@@ -2026,25 +2028,6 @@ static void hw_world(void)
         g_mode(G_ADD);
         g_fillv(c4, 4, H, AC(za), Y0 + 10.0f, 0.0f);
         g_mode(G_MAX);
-    }
-    {                                                      /* far dunes, black against the coming light */
-        float dx = -camx * 0.5f, dy = -camy * 0.5f;
-        int x;
-        for (x = 0; x < (int)FB_W; x++) {                  /* (screen columns: the camera's shift taken out) */
-            float X = (float)x - camx - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
-                                                2.5f * hw_sin(0, 1, X / 9.0f) + dy + camy - Y0;
-            int y = ifloor(r), yb = ifloor(H + 2.0f + camy - Y0);
-            if (y >= 0 && y < (int)FB_H)                   /* the edge: the sky's share of the pixel */
-                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5 | (int)((r - (float)y) * 31.0f));
-            if (y >= 1 && y <= (int)FB_H) {               /* the rim of light along it (the dawn's) */
-                int lv = (int)((0.05f + 0.3f * e) * 24.0f * (1.0f - (r - (float)y)) + 0.5f);
-                uint8_t *q = &g_fb[(y - 1) * FB_W + x];
-                if (lv > (*q & 31))
-                    *q = (uint8_t)(HL_DAWN << 5 | lv);
-            }
-            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)
-                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5);
-        }
     }
     /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
     for (k = 0; k < NTRK; k++) {
@@ -2208,9 +2191,12 @@ static void hw_world(void)
                 float x1 = pts[3 * q - 3], y1 = pts[3 * q - 2], x2 = pts[3 * q], y2 = pts[3 * q + 1], f = pts[3 * q + 2],
                       w = (0.3f + 2.4f * f * f) * (kind == 2 ? 1.6f : 1.0f);
                 g_layer(L);
-                if (kind == 2)
-                    g_line(x1, y1 + (1.0f - f) * 7.0f, x2, y2 + (1.0f - f) * 7.0f, w * 2.2f, AC(0.6f * a * f * 0.35f * env));
-                g_line(x1, y1, x2, y2, w, (f > 0.85f ? AL(1.0f) : AC(1.0f)) * a * f * sqrtfx(f) * (0.3f + 0.7f * env));
+                float fp = pts[3 * q - 1], wp = (0.3f + 2.4f * fp * fp) * (kind == 2 ? 1.6f : 1.0f),
+                      ap = AL(1.0f) * a * fp * sqrtfx(fp) * (0.3f + 0.7f * env), an = AL(1.0f) * a * f * sqrtfx(f) * (0.3f + 0.7f * env);
+                if (kind == 2)                             /* (one smooth stroke, tapering: width and light run on) */
+                    g_beam(x1, y1 + (1.0f - fp) * 7.0f, x2, y2 + (1.0f - f) * 7.0f, wp * 2.2f, w * 2.2f,
+                           AC(0.6f * a * fp * 0.35f * env), AC(0.6f * a * f * 0.35f * env), 1.0f);
+                g_beam(x1, y1, x2, y2, wp + 0.6f, w + 0.6f, ap, an, 0.6f);
                 if (kind == 1 && q % 3u == 0u) {
                     float off = wv[q] * (4.0f + lv * 10.0f) * (1.0f - f * 0.5f), fl = hw_rnd((float)q + (float)(now / 70u % 1000u));
                     g_layer(HL_N);
@@ -2230,6 +2216,27 @@ static void hw_world(void)
                     g_line(hx, hy - gr, hx, hy + gr, 0.6f, a * env);
                 }
             }
+        }
+    }
+    {                                                      /* far dunes, black against the coming light (in front of
+                                                            * the curtains: they stay seen) */
+        float dx = -camx * 0.5f, dy = -camy * 0.5f;
+        int x;
+        for (x = 0; x < (int)FB_W; x++) {                  /* (screen columns: the camera's shift taken out) */
+            float X = (float)x - camx - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
+                                                2.5f * hw_sin(0, 1, X / 9.0f) + dy + camy - Y0;
+            int y = ifloor(r), yb = ifloor(H + 2.0f + camy - Y0);
+            if (y >= 0 && y < (int)FB_H)                   /* the edge: the sky's share of the pixel */
+                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5 | (int)((r - (float)y) * 31.0f));
+            if (y >= 1 && y <= (int)FB_H) {               /* the rim of light along it (the dawn's) */
+                int lv = (int)((0.3f + 0.3f * e) * 24.0f * (1.0f - (r - (float)y)) + 0.5f);
+                uint8_t *q = &g_fb[(y - 1) * FB_W + x];
+                if (lv > (*q & 31))
+                    *q = (uint8_t)(HL_DAWN << 5 | lv);
+            }
+            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)   /* (a faint warm body: they read
+                                                                          * against the night) */
+                g_fb[y * FB_W + x] = (uint8_t)(HL_DAWN << 5 | 1);
         }
     }
     /* the horizon and the dark plain in perspective (its haze and gradient: hw_bg) */
@@ -2517,12 +2524,6 @@ static void hw_present(void)
     for (r0 = 0, c = 0; r0 < HW_ROWS; r0 += rows, c++) {
         uint16_t *o = HW_CH + (c & 1u) * HW_CR * FB_W;
         rows = HW_ROWS - r0 < HW_CR ? HW_ROWS - r0 : HW_CR;
-        if (ui.msg_t && r0 + HW_Y0 >= HW_POP_Y && r0 + HW_Y0 < HW_POP_Y + HW_POP_H) {   /* the popup's rows: kept */
-            rows = HW_POP_Y + HW_POP_H - HW_Y0 - r0;
-            continue;
-        }
-        if (ui.msg_t && r0 + HW_Y0 < HW_POP_Y && r0 + HW_Y0 + rows > HW_POP_Y)
-            rows = HW_POP_Y - HW_Y0 - r0;
         for (y = r0; y < r0 + rows; y++) {
             const uint8_t *bg = HW_BG + y * 3u, *row = fb + y * FB_W;
             int32_t dy = (int32_t)(y + HW_Y0) - 96, gy = (int32_t)y * 4 - 6, cy0, cy1, wy;
@@ -2567,29 +2568,6 @@ static void hw_present(void)
         }
         lcd_blit(0, HW_Y0 + r0, FB_W, rows, o);
     }
-}
-
-/* a message (a sound scrolled to, SAVED ..): the prototype's popup in the middle of the world */
-static void hw_popup(void)
-{
-    static uint32_t sig;
-    uint32_t s = str_hash(13u, ui.msg);
-    if (!ui.msg_t) {
-        sig = 0;
-        return;
-    }
-    if (!ui.force && s == sig)
-        return;
-    sig = s;
-    cv_begin(240, HW_POP_H, OW_RGB(0x05, 0x07, 0x0a));
-    cv_rect(0, 0, 14, HW_POP_H, OW_RGB(0x01, 0x03, 0x02));
-    cv_rect(226, 0, 14, HW_POP_H, OW_RGB(0x01, 0x03, 0x02));
-    {
-        char b[48];
-        text_fit(b, sizeof b, ui.msg, &AF_M, 204);
-        ow_text_c(14, 212, (HW_POP_H - 19) / 2, &AF_M, b, OW_RGB(0xe8, 0xec, 0xf2));
-    }
-    cv_blit(0, HW_POP_Y);
 }
 
 /* the layers' darker and background colours (the prototype's LC .d / .bg) */
@@ -2740,7 +2718,6 @@ static void hw_home(void)                                  /* HOME: the world (~
         hw_world();
         hw_present();
     }
-    hw_popup();
     hw_top();
     hw_strip();
     ui.head_sig = 0;                                       /* (Felucca's header: drawn again when another view shows it) */

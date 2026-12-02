@@ -3279,9 +3279,9 @@ static void ow_chord_body(int32_t h)
     }
     if (hc.has && hc.t) {
         uint32_t age = now - (hc.t & ~1u), f = age < 2500u ? 100u - age / 25u : 0u, n = chord_last[k].n;
-        if (age < 200u)                                    /* the flare when it lands */
-            cv_rect(0, 52, 240, 70, ux_mix(OW_BLACK, 0xFFFFu, (int32_t)(40u * (200u - age) / 200u)));
-        ow_chord_big(66, hc.cur, ux_mix(OW_BLACK, amb, 35 + (int32_t)f * 65 / 100));
+        ow_chord_big(66, hc.cur, age < 250u ? 0xFFFFu   /* (it lands white: the prototype's flare, Dec 2; a flash over
+                                                         * it read as a grey box at this screen's frame rate) */
+                                              : ux_mix(OW_BLACK, amb, 35 + (int32_t)f * 65 / 100));
         b[0] = 0;                                          /* its notes, low to high */
         for (i = 0; i < n && i < CHORD_MAX; i++) {
             if (i)

@@ -1858,6 +1858,8 @@ enum { HK_DRUM, HK_DRONE, HK_PAD, HK_STAR, HK_LEAD, HK_UNDER, HK_GROUND, HK_STOR
 #define HW_BW 60
 #define HW_BH 43
 #define HW_CR 9u
+#define HW_POP_Y 88                                        /* the message popup's rows (the prototype's) */
+#define HW_POP_H 52
 #define HW_CH ((uint16_t *)(void *)(HW_TAIL + 9380u))
 typedef char hw_tail_fits[FB_W * FB_H + 9380u + 2u * HW_CR * 480u <= sizeof cv_px && HW_BW * HW_BH * 3 <= 9380 - 1640 ? 1 : -1];
 typedef struct {
@@ -2026,23 +2028,23 @@ static void hw_world(void)
         g_mode(G_MAX);
     }
     {                                                      /* far dunes, black against the coming light */
-        float dx = -camx * 0.5f, dy = -camy * 0.5f, pts[2 * 53];
-        int x, n = 0;
-        hw_occ();
-        for (x = -12; x < 252; x++) {
-            float X = (float)x - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
-                                         2.5f * hw_sin(0, 1, X / 9.0f);
-            g_rect((float)x, r + dy, 1.0f, H + 1.0f - r - dy + 1.0f, 0.0f);
+        float dx = -camx * 0.5f, dy = -camy * 0.5f;
+        int x;
+        for (x = 0; x < (int)FB_W; x++) {                  /* (screen columns: the camera's shift taken out) */
+            float X = (float)x - camx - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
+                                                2.5f * hw_sin(0, 1, X / 9.0f) + dy + camy - Y0;
+            int y = ifloor(r), yb = ifloor(H + 2.0f + camy - Y0);
+            if (y >= 0 && y < (int)FB_H)                   /* the edge: the sky's share of the pixel */
+                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5 | (int)((r - (float)y) * 31.0f));
+            if (y >= 1 && y <= (int)FB_H) {               /* the rim of light along it (the dawn's) */
+                int lv = (int)((0.05f + 0.3f * e) * 24.0f * (1.0f - (r - (float)y)) + 0.5f);
+                uint8_t *q = &g_fb[(y - 1) * FB_W + x];
+                if (lv > (*q & 31))
+                    *q = (uint8_t)(HL_DAWN << 5 | lv);
+            }
+            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)
+                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5);
         }
-        for (x = -10; x <= 250 && n < 53; x += 5, n++) {
-            float X = (float)x;
-            pts[2 * n] = X + dx;
-            pts[2 * n + 1] = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
-                             2.5f * hw_sin(0, 1, X / 9.0f) + dy;
-        }
-        g_layer(HL_DAWN);
-        g_mode(G_MAX);
-        g_poly(pts, n, 0, 0.6f, AC(0.05f + 0.3f * e));
     }
     /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
     for (k = 0; k < NTRK; k++) {
@@ -2457,13 +2459,14 @@ static void hw_present(void)
         {255, 200, 140, 255, 226, 180}, {0, 0, 0, 0, 0, 0}};
     const uint8_t *fb = (const uint8_t *)(const void *)cv_px;
     uint8_t *bl = HW_BL;
-    uint32_t c, i, x, y, r0;
+    uint32_t c, i, x, y, r0, rows;
     int16_t brow[HW_BW * 3];
     for (c = 0; c < 256u; c++) {                           /* each layer: black, its colour (24), its light (28), white */
         const uint8_t *L = LC8[c >> 5];
         int32_t v = (int32_t)(c & 31u);
         for (i = 0; i < 3u; i++)
-            HW_PAL(c)[i] = (uint8_t)(v <= 18 ? L[i] * v / 18     /* (brighter than the prototype's alpha: the
+            HW_PAL(c)[i] = (uint8_t)(c >> 5 == HL_OCC ? 0          /* (the dark: none of its own) */
+                                   : v <= 18 ? L[i] * v / 18     /* (brighter than the prototype's alpha: the
                                                                  * LCD shows dark colours grey) */
                                    : v <= 24 ? L[i]
                                    : v <= 28 ? L[i] + (L[i + 3u] - L[i]) * (v - 24) / 4
@@ -2511,9 +2514,15 @@ static void hw_present(void)
                 }
             }
     }
-    for (r0 = 0; r0 < HW_ROWS; r0 += HW_CR) {
-        uint16_t *o = HW_CH + ((r0 / HW_CR) & 1u) * HW_CR * FB_W;
-        uint32_t rows = HW_ROWS - r0 < HW_CR ? HW_ROWS - r0 : HW_CR;
+    for (r0 = 0, c = 0; r0 < HW_ROWS; r0 += rows, c++) {
+        uint16_t *o = HW_CH + (c & 1u) * HW_CR * FB_W;
+        rows = HW_ROWS - r0 < HW_CR ? HW_ROWS - r0 : HW_CR;
+        if (ui.msg_t && r0 + HW_Y0 >= HW_POP_Y && r0 + HW_Y0 < HW_POP_Y + HW_POP_H) {   /* the popup's rows: kept */
+            rows = HW_POP_Y + HW_POP_H - HW_Y0 - r0;
+            continue;
+        }
+        if (ui.msg_t && r0 + HW_Y0 < HW_POP_Y && r0 + HW_Y0 + rows > HW_POP_Y)
+            rows = HW_POP_Y - HW_Y0 - r0;
         for (y = r0; y < r0 + rows; y++) {
             const uint8_t *bg = HW_BG + y * 3u, *row = fb + y * FB_W;
             int32_t dy = (int32_t)(y + HW_Y0) - 96, gy = (int32_t)y * 4 - 6, cy0, cy1, wy;
@@ -2541,15 +2550,46 @@ static void hw_present(void)
                 f = HW_VIG[(d2 >> 6) < 359 ? d2 >> 6 : 359];
                 for (i = 0; i < 3u; i++) {
                     int32_t bm = (b0[i] * (16 - wx) + b1[i] * wx) * 5 >> 10,
-                            v = (pv >> 5 == HL_OCC ? 0 : bg[i]) + p[i] + bm;
+                            v = (pv >> 5 == HL_OCC ? bg[i] * (int32_t)(pv & 31u) / 31 : bg[i]) + p[i] + bm;
                     v = v > 255 ? 255 : v;
                     ch[i] = (v * f) >> 8;
                 }
-                out[x] = swap16((uint16_t)((ch[0] >> 3) << 11 | (ch[1] >> 2) << 5 | (ch[2] >> 3)));
+                {                                          /* a 4 x 4 ordered dither: dark gradients without steps */
+                    static const uint8_t BY[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+                    int32_t d = BY[(y & 3u) * 4u + (x & 3u)], r5 = (ch[0] + d / 2) >> 3, g6 = (ch[1] + d / 4) >> 2,
+                            b5 = (ch[2] + d / 2) >> 3;
+                    r5 = r5 > 31 ? 31 : r5;
+                    g6 = g6 > 63 ? 63 : g6;
+                    b5 = b5 > 31 ? 31 : b5;
+                    out[x] = swap16((uint16_t)(r5 << 11 | g6 << 5 | b5));
+                }
             }
         }
         lcd_blit(0, HW_Y0 + r0, FB_W, rows, o);
     }
+}
+
+/* a message (a sound scrolled to, SAVED ..): the prototype's popup in the middle of the world */
+static void hw_popup(void)
+{
+    static uint32_t sig;
+    uint32_t s = str_hash(13u, ui.msg);
+    if (!ui.msg_t) {
+        sig = 0;
+        return;
+    }
+    if (!ui.force && s == sig)
+        return;
+    sig = s;
+    cv_begin(240, HW_POP_H, OW_RGB(0x05, 0x07, 0x0a));
+    cv_rect(0, 0, 14, HW_POP_H, OW_RGB(0x01, 0x03, 0x02));
+    cv_rect(226, 0, 14, HW_POP_H, OW_RGB(0x01, 0x03, 0x02));
+    {
+        char b[48];
+        text_fit(b, sizeof b, ui.msg, &AF_M, 204);
+        ow_text_c(14, 212, (HW_POP_H - 19) / 2, &AF_M, b, OW_RGB(0xe8, 0xec, 0xf2));
+    }
+    cv_blit(0, HW_POP_Y);
 }
 
 /* the layers' darker and background colours (the prototype's LC .d / .bg) */
@@ -2573,9 +2613,7 @@ static void hw_top(void)
     fmt_int(tb + str_len(tb), (int32_t)bar);
     str_cpy(tb + str_len(tb), "/", 2);
     fmt_int(tb + str_len(tb), (int32_t)ow_nbars());
-    if (ui.msg_t)
-        str_cpy(ti, ui.msg, sizeof ti);
-    else {
+    {
         sl = proj_cur_slot();
         ti[0] = 0;
         if (sl < OW_NSONG) {
@@ -2606,7 +2644,7 @@ static void hw_top(void)
     x = 231 - sw;
     cv_text_r(x, 2, &AF_S, tb, HW_PHOS, HW_BAR);
     if (x - tw - 6 - 6 >= 44)
-        cv_free_text(6, 2, &AF_S, ti, ui.msg_t ? T_ACCENT : HW_WHITE, HW_BAR, x - tw - 6 - 6);
+        cv_free_text(6, 2, &AF_S, ti, HW_WHITE, HW_BAR, x - tw - 6 - 6);
     cv_blit(0, 0);
 }
 
@@ -2702,6 +2740,7 @@ static void hw_home(void)                                  /* HOME: the world (~
         hw_world();
         hw_present();
     }
+    hw_popup();
     hw_top();
     hw_strip();
     ui.head_sig = 0;                                       /* (Felucca's header: drawn again when another view shows it) */

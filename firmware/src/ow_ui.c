@@ -828,6 +828,32 @@ static uint16_t ow_vel_col(uint32_t vel, uint16_t c)       /* softer = dimmer */
     return ux_mix(T_BG, c, (int32_t)(35u + 65u * (vel ? vel : 96u) / 127u));
 }
 
+static void ow_vol(char *b, int32_t v)                     /* a track's VOLUME as 0 .. 100 % */
+{
+    int32_t mx = TP[P_LEVEL].max > 0 ? TP[P_LEVEL].max : 127;
+    fmt_int(b, (clamp(v, 0, mx) * 100 + mx / 2) / mx);
+    str_cpy(b + str_len(b), "%", 2);
+}
+/* text with extra room between the letters (badges: small capitals read better spaced) */
+static void ow_text_sp(int32_t x, int32_t y, const aafont_t *f, const char *s, uint16_t c, int32_t sp)
+{
+    char ch[2] = {0, 0};
+    for (; *s; s++) {
+        ch[0] = *s;
+        cv_text(x, y, f, ch, c);
+        x += text_w(f, ch) + sp;
+    }
+}
+static int32_t ow_text_sp_w(const aafont_t *f, const char *s, int32_t sp)
+{
+    char ch[2] = {0, 0};
+    int32_t w = 0;
+    for (; *s; s++) {
+        ch[0] = *s;
+        w += text_w(f, ch) + (s[1] ? sp : 0);
+    }
+    return w;
+}
 static void ow_text_c(int32_t x0, int32_t w, int32_t y, const aafont_t *f, const char *s, uint16_t c)
 {
     cv_text(x0 + (w - text_w(f, s)) / 2, y, f, s, c);
@@ -1371,7 +1397,7 @@ static void ow_mute_draw(void)
         b[1] = (char)('1' + k);
         str_cpy(b + 2, " LEVEL", 8);
         ow_text_c((int32_t)k * 60, 60, 2, &AF_S, b, T_MID);
-        fmt_int(b, trk[k].p[P_LEVEL]);
+        ow_vol(b, trk[k].p[P_LEVEL]);
         ow_text_c((int32_t)k * 60, 60, 16, &AF_M, b, ui.hot_t && ui.hot_col == k ? T_ACCENT : T_THEME);
     }
     cv_blit(0, OW_BAR_Y);
@@ -1946,6 +1972,14 @@ static float hw_hem(uint32_t now, float x, float H, float sc)   /* the curtains'
 {
     return H - 20.0f * sc - hw_sin(now, 2600.0f, x / 38.0f) * 7.0f + hw_sin(now, 1700.0f, -x / 17.0f) * 3.0f;
 }
+static int hw_live(uint32_t k)                             /* a voice of the track sounds */
+{
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        if (trk[k].v[i].active)
+            return 1;
+    return 0;
+}
 static void hw_occ(void) { g_layer(HL_OCC); g_mode(G_PAINT); }   /* what follows hides what is behind it */
 
 static void hw_world(void)
@@ -1964,8 +1998,8 @@ static void hw_world(void)
         hw.arc += dt / (barMs * 20.0f);
     if (hw.arc > 1000.0f)
         hw.arc -= 1000.0f;
-    camx = hw_sin(now, 9000.0f, 0) * 4.5f + hw_sin(now, 23000.0f, 0) * 2.0f;
-    camy = hw_sin(now, 13000.0f, 0) * 2.2f;
+    camx = camy = 0.0f;                                    /* (the prototype's slow camera drift: off, Dec 1; at ~11
+                                                            * frames a second it makes every edge shimmer) */
     e = hw.e = (1.0f - cos_turns(hw.arc)) * 0.5f;          /* the prototype's EV(): night toward a cold dawn and back */
     for (k = 0; k < NTRK; k++) {
         const track_t *t = &trk[k];
@@ -2244,10 +2278,10 @@ static void hw_world(void)
     g_mode(G_MAX);
     g_rect(-10.0f, H, 260.0f, 0.5f, AC(0.3f));
     for (q = 0; q <= 12u; q++)
-        g_line(120.0f, H, 120.0f + ((float)q - 6.0f) * 44.0f, Y1, 0.6f, AC(0.07f));
+        g_line(120.0f, H, 120.0f + ((float)q - 6.0f) * 44.0f, Y1, 0.6f, AC(0.13f));
     for (q = 1; q < 7u; q++) {
         float t = (float)q / 7.0f, yy = H + t * t * sqrtfx(sqrtfx(t)) * (Y1 - H);   /* (pow(k / 7, 2.2), near enough) */
-        g_line(-10.0f, yy, 250.0f, yy, 0.6f, AC(0.07f));
+        g_line(-10.0f, yy, 250.0f, yy, 0.6f, AC(0.13f));
     }
     /* storm, near: each hit forks a bolt from the horizon down to the plain; loud passages drive dust across it */
     for (k = 0; k < NTRK; k++) {
@@ -2350,7 +2384,7 @@ static void hw_world(void)
     for (k = 0; k < NTRK; k++) {
         const hw_t *r = &T[k];
         float lv = sat(r->lv * 5.0f), a = r->a, y0 = Y1 - 22.0f, amp, pts[HW_NST], line[2 * HW_NST];
-        int j, live = r->lv > 0.002f;
+        int j, live = r->lv > 0.012f && hw_live(k);
         if (r->kind != HK_UNDER)
             continue;
         if (live)
@@ -2377,7 +2411,8 @@ static void hw_world(void)
         }
         amp = 3.0f + lv * 14.0f;
         for (j = 0; j < HW_NST; j++)
-            line[2 * j] = (float)j * (240.0f / 119.0f) + r->x0;
+            line[2 * j] = -12.0f + (float)j * (264.0f / 119.0f) + r->x0;   /* (past both edges: the camera
+                                                                             * drifts) */
         g_layer(HLY(LY_UNDER));
         if (r->nth) {                                      /* a second bass: a ridge line above the first cliff */
             float yr = y0 - 14.0f * (float)r->nth;
@@ -2451,6 +2486,8 @@ static void hw_bg(void)
             g += (255.0f - g) * a;
             b += (176.0f - b) * a;
         }
+        r = g = b = 0.0f;                                  /* (Dec 1: the rich black of the prototype's screen; the
+                                                            * gradients, dithered on this panel, read as murk) */
         HW_BG[y * 3u] = (uint8_t)(r > 255.0f ? 255.0f : r);
         HW_BG[y * 3u + 1u] = (uint8_t)(g > 255.0f ? 255.0f : g);
         HW_BG[y * 3u + 2u] = (uint8_t)(b > 255.0f ? 255.0f : b);
@@ -2557,8 +2594,12 @@ static void hw_present(void)
                 }
                 {                                          /* a 4 x 4 ordered dither: dark gradients without steps */
                     static const uint8_t BY[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-                    int32_t d = BY[(y & 3u) * 4u + (x & 3u)], r5 = (ch[0] + d / 2) >> 3, g6 = (ch[1] + d / 4) >> 2,
-                            b5 = (ch[2] + d / 2) >> 3;
+                    int32_t d = BY[(y & 3u) * 4u + (x & 3u)], r5, g6, b5;
+                    if (ch[0] + ch[1] + ch[2] < 24)        /* near black: black (no dither specks in the night) */
+                        ch[0] = ch[1] = ch[2] = 0;
+                    r5 = (ch[0] + d / 2) >> 3;
+                    g6 = (ch[1] + d / 4) >> 2;
+                    b5 = (ch[2] + d / 2) >> 3;
                     r5 = r5 > 31 ? 31 : r5;
                     g6 = g6 > 63 ? 63 : g6;
                     b5 = b5 > 31 ? 31 : b5;
@@ -2660,10 +2701,10 @@ static void hw_strip(void)
         bs[n++].fill = 0;
     }
     for (i = 0; i < n; i++)
-        sum += text_w(&AF_S, bs[i].lb) + 8 + 3;
+        sum += ow_text_sp_w(&AF_S, bs[i].lb, 1) + 10 + 3;
     shrt = sum > 110;
     for (i = 0; i < n; i++) {
-        w[i] = text_w(&AF_S, shrt ? bs[i].sh : bs[i].lb) + 8;
+        w[i] = ow_text_sp_w(&AF_S, shrt ? bs[i].sh : bs[i].lb, 1) + 10;
         bx -= w[i];
         pos[i] = bx;
         bx -= 3;
@@ -2698,10 +2739,10 @@ static void hw_strip(void)
             continue;
         if (bs[i].fill) {
             cv_rect(pos[i], 3, w[i], 15, bs[i].col);
-            ow_text_c(pos[i], w[i], 4, &AF_S, s, HW_BAR);
+            ow_text_sp(pos[i] + 5, 4, &AF_S, s, HW_BAR, 1);
         } else {
             cv_frame(pos[i], 4, w[i], 14, bs[i].col);
-            ow_text_c(pos[i], w[i], 4, &AF_S, s, bs[i].col);
+            ow_text_sp(pos[i] + 5, 4, &AF_S, s, bs[i].col, 1);
         }
         right = pos[i];
     }
@@ -2818,6 +2859,8 @@ static void ow_pg_draw(void)
         } else if (id == OP_CMIX) {
             fmt_int(v[k], (127 - t->p[P_SLRATE]) * 100 / 127);
             str_cpy(v[k] + str_len(v[k]), "%", 2);
+        } else if (id == P_LEVEL) {                        /* VOLUME: 0 .. 100 % (the prototype's; dB is hard to read) */
+            ow_vol(v[k], t->p[P_LEVEL]);
         } else if (id == P_PAN) {                          /* the prototype's: C, L1 .. L50, R1 .. R50 */
             int32_t pn = t->p[P_PAN];
             if (!pn)

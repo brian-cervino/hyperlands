@@ -65,6 +65,11 @@ enum { PF_R8, PF_R16, PF_R32, PF_REV, PF_LPF, PF_HPF, PF_TAPE, PF_FRZ, PF_OUP, P
 #define HB_MASK 4095u                         /* OCT UP / DN: the delay's frames (of the loop's 8192) */
 #define HB_BASE 128u                          /* .. the taps' shortest delay, samples; the sweep: 2048 */
 #define HB_FB 269                             /* .. KNOB 4 (0 .. 100) -> the shimmer, Q15: 0 .. 0.82 */
+/* FM-1 SK (hold HOME, ow_ui.c): perf_band, LP + HP held: a narrow band (HP ~500 Hz, LP ~1.4 kHz: indices 28.4, 38.8);
+ * the SWEEP (PF_HPF) rises over 2 bars */
+static volatile uint8_t perf_band;
+#define PF_BAND_L 9930
+#define PF_BAND_H 7270
 #define PF_TOP (63 << 8)                      /* filter cutoff index, Q8 (PF_SVF): the LPF's open end */
 #define PF_LOW (14 << 8)                      /* .. the LPF sweep's end, the HPF sweep's (and K1's) top */
 enum { BM_NONE, BM_LOOP, BM_TAPE, BM_FRZ, BM_HARM };
@@ -337,8 +342,13 @@ static __attribute__((noinline)) int perf_begin(uint32_t n)
         if (m < 0 && PF_TOP + m * (PF_TOP - PF_LOW) / 100 < lt)
             lt = PF_TOP + m * (PF_TOP - PF_LOW) / 100;
         if (pf.ht) {
-            t = pf.ht < bar ? pf.ht : bar;
-            ht = (int32_t)((uint32_t)(PF_TOP - PF_LOW) / 64u * (t * 64u / bar));
+            uint32_t hb = bar * (FM1SK_UI ? 2u : 1u);  /* (FM-1 SK: SWEEP over 2 bars) */
+            t = pf.ht < hb ? pf.ht : hb;
+            ht = (int32_t)((uint32_t)(PF_TOP - PF_LOW) / 64u * (t * 64u / hb));
+        }
+        if (perf_band) {                            /* (FM-1 SK: LP + HP held) */
+            lt = lt < PF_BAND_L ? lt : PF_BAND_L;
+            ht = ht > PF_BAND_H ? ht : PF_BAND_H;
         }
         if (m > 0 && m * (PF_TOP - PF_LOW) / 100 > ht)
             ht = m * (PF_TOP - PF_LOW) / 100;
@@ -757,7 +767,7 @@ static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint3
         }
         if (pf.mode != BM_NONE)
             perf_buf(&l, &r);
-        lt = (a & PF_BIT(PF_LPF)) || perf_k[0] < 0 || pf.lc < PF_TOP ? 32768 : 0;
+        lt = (a & PF_BIT(PF_LPF)) || perf_k[0] < 0 || perf_band || pf.lc < PF_TOP ? 32768 : 0;
         pf.la += clamp(lt - pf.la, -SL_SLOPE, SL_SLOPE);
         if (pf.la) {
             int32_t fl = pf_svf(clamp(l >> 2, -32767, 32767), &pf.lz[0], pf.lk, 0) << 2;
@@ -767,7 +777,7 @@ static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint3
         } else {
             pf.lz[0] = pf.lz[1] = pf.lz[2] = pf.lz[3] = 0;
         }
-        ht = (a & PF_BIT(PF_HPF)) || perf_k[0] > 0 || pf.hc > 0 ? 32768 : 0;
+        ht = (a & PF_BIT(PF_HPF)) || perf_k[0] > 0 || perf_band || pf.hc > 0 ? 32768 : 0;
         pf.ha += clamp(ht - pf.ha, -SL_SLOPE, SL_SLOPE);
         if (pf.ha) {
             int32_t fl = pf_svf(clamp(l >> 2, -32767, 32767), &pf.hz[0], pf.hk, 1) << 2;

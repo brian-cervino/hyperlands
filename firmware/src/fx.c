@@ -238,10 +238,16 @@ static inline void master_out(int32_t *l, int32_t *r)
 /* length of one division (N_DIV order) in samples at the song tempo */
 static const uint8_t DIV_DEN[6] = {1, 2, 4, 8, 3, 6};    /* original IDs stay fixed; slow rates append */
 static uint32_t midi_beat_samples;                    /* zero until an external clock has a measured tempo */
+static volatile uint8_t ow_half;                      /* FM-1 SK: hold HOME's HALF held: half time (ow_ui.c) */
+static volatile uint8_t ow_mout;                      /* FM-1 SK: GLO's MIDI out (ow_ui.c, from the settings each pass):
+                                                       * 1 CLOCK OUT, 2 NOTES OUT off, 4 SYNC START */
+static uint32_t ow_clk_acc;
+static void midi_out_event(uint32_t pkt);             /* (bsp/chip/usb.c; the host tests: hostsim.c) */
+static void ow_rt(uint32_t b) { midi_out_event(0x0Fu | b << 8); }   /* a system real-time byte (USB-MIDI CIN F) */
 static uint32_t beat_samples(void)
 {
     uint32_t bpm = song.g[G_BPM] >= 40 ? (uint32_t)song.g[G_BPM] : 120u;   /* (BPM 0 for a moment, #282: no divide by 0) */
-    return song.g[G_CLOCK] && midi_beat_samples ? midi_beat_samples : (uint32_t)FS * 60u / bpm;
+    return (song.g[G_CLOCK] && midi_beat_samples ? midi_beat_samples : (uint32_t)FS * 60u / bpm) << (ow_half ? 1 : 0);
 }
 static uint32_t div_samples(uint32_t div)
 {
@@ -1196,6 +1202,14 @@ static void mix_block(int32_t *out, uint32_t n)
 #if !FELUCCA_SLICE
     sy_blk_now++;                                       /* (FM-1 SK: SYNTH's note starts a block, sy_voice.c) */
 #endif
+    if ((ow_mout & 1u) && song.playing && !song.g[G_CLOCK]) {   /* (FM-1 SK: CLOCK OUT, 24 a quarter; not following) */
+        uint32_t pl = beat_samples() / 24u;
+        ow_clk_acc += n;
+        while (pl && ow_clk_acc >= pl) {
+            ow_clk_acc -= pl;
+            ow_rt(0xF8u);
+        }
+    }
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
 #if FM1SK_MIX
     mg = (mg * 2900) >> 12;                             /* FM-1 SK: -3 dB of headroom before master_out's limiter */

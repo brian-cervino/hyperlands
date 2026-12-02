@@ -773,7 +773,10 @@ static void key_on(uint32_t k, track_t *t)
         if (midi_local_held(t, x))
             continue;
         input_on(t, x, vel);
-        midi_out_event(0x09u | (0x90u | mc) << 8 | x << 16 | vel << 24);
+        if (!(ow_mout & 2u))                        /* (FM-1 SK: GLO NOTES OUT) */
+            midi_out_event(0x09u | (0x90u | mc) << 8 | x << 16 | vel << 24);
+        if ((ow_mout & 4u) && !song.playing)        /* (FM-1 SK: SYNC START: the first key starts the song) */
+            transport_req = 1;
     }
     in_key = 0;
     kb_chn[k] = (uint8_t)n;
@@ -790,7 +793,8 @@ static void key_off(uint32_t k, track_t *t)
         if (midi_local_held(t, x))
             continue;
         input_off(t, x);
-        midi_out_event(0x08u | (0x80u | mc) << 8 | x << 16);
+        if (!(ow_mout & 2u))
+            midi_out_event(0x08u | (0x80u | mc) << 8 | x << 16);
     }
 }
 
@@ -936,6 +940,10 @@ static void seq_start(void)
 {
     uint32_t i;
     midi_grid_reset();
+    if ((ow_mout & 1u) && !song.g[G_CLOCK]) {           /* (FM-1 SK: CLOCK OUT: START, the pulses from here) */
+        ow_clk_acc = 0;
+        ow_rt(0xFAu);
+    }
     motion_begin();
     chain_start();
     for (i = 0; i < NTRK; i++) {                   /* every track from its step 0, together */
@@ -958,11 +966,24 @@ static void seq_start(void)
     perf_start();                                  /* perform.c: its 1/16 grid too */
 }
 
+/* FM-1 SK: GLO NOTES OUT ON: the sequencer's notes out too, each track on its channel */
+static void seq_on_out(track_t *t, uint32_t note, uint32_t vel)
+{
+    trk_note_on(t, note, vel);
+    if (!(ow_mout & 2u) && FM1SK_UI)
+        midi_out_event(0x09u | (0x90u | trk_midi_ch(trk_index(t))) << 8 | note << 16 | vel << 24);
+}
+static void seq_off_out(track_t *t, uint32_t note)
+{
+    trk_note_off(t, note);
+    if (!(ow_mout & 2u) && FM1SK_UI)
+        midi_out_event(0x08u | (0x80u | trk_midi_ch(trk_index(t))) << 8 | note << 16);
+}
 static void seq_release(track_t *t)
 {
     uint32_t i;
     for (i = 0; i < t->seq_n; i++)
-        trk_note_off(t, t->seq_notes[i]);
+        seq_off_out(t, t->seq_notes[i]);
     t->seq_n = 0;
     t->seq_hold = 0;
     t->slide_glide = 0;                             /* live MONO / LEG keys must not glide after it */
@@ -971,6 +992,8 @@ static void seq_release(track_t *t)
 static void seq_stop(void)
 {
     uint32_t i;
+    if ((ow_mout & 1u) && song.playing && !song.g[G_CLOCK])   /* (FM-1 SK: CLOCK OUT: STOP) */
+        ow_rt(0xFCu);
     song.playing = 0;
     cin_left = 0;                                  /* (a count-in: cancelled, nothing recorded) */
     cin_flush = 0;
@@ -1094,13 +1117,13 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         seq_release(t);
     for (i = 0; i < m; i++)
         if (!((sk >> i) & 1u))
-            trk_note_on(t, nn[i], vv[i]);
+            seq_on_out(t, nn[i], vv[i]);
     if (slide_in)                                   /* release what is not held over */
         for (i = 0; i < t->seq_n; i++) {
             for (j = 0; j < m && nn[j] != t->seq_notes[i]; j++)
                 ;
             if (j == m)
-                trk_note_off(t, t->seq_notes[i]);
+                seq_off_out(t, t->seq_notes[i]);
         }
     t->seq_n = 0;
     for (i = 0; i < m; i++)

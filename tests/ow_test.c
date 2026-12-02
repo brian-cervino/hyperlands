@@ -405,10 +405,10 @@ int main(void)
     btn_down(B_HOME); frames(300);
     key_down(white(8)); frame();                          /* LP: the FILTER macro at -70 (~520 Hz) */
     ok = perf_k[0] == -70 && gates() == 0;
-    key_down(white(9)); frame();                          /* HP too: the last pressed */
-    ok &= perf_k[0] == 84;
+    key_down(white(9)); frame();                          /* HP too: the narrow band */
+    ok &= perf_band && perf_k[0] == 0;
     key_up(white(9)); frame();                            /* HP let go: LP again */
-    ok &= perf_k[0] == -70;
+    ok &= perf_k[0] == -70 && !perf_band;
     key_up(white(8)); frame();
     ok &= perf_k[0] == 0;
     key_down(white(13)); frame();                         /* REPEAT 1/16 */
@@ -418,9 +418,13 @@ int main(void)
     key_down(white(12)); frame();                         /* SWEEP: the rising high-pass */
     ok &= (perf_held & PF_BIT(PF_HPF)) != 0u;
     key_up(white(12)); frame();
+    key_down(white(14)); frame();                         /* HALF: half time */
+    ok &= ow_half && beat_samples() == 2u * (uint32_t)FS * 60u / (uint32_t)song.g[G_BPM];
+    key_up(white(14)); frame();
+    ok &= !ow_half;
     btn_up(B_HOME); frames(32);
     press(B_PLAY); transport_req = 0; frames(32);         /* (closes the view) */
-    bad += check("HOME held, keys 9..16: LP HP (the last held), ECHO WASH SWEEP REPEAT REVERSE STOP while held", ok);
+    bad += check("HOME held, keys 9..16: LP HP (both: a band), ECHO WASH SWEEP REPEAT HALF STOP while held", ok);
 
     song.sel = 0;
     trk[0].p[P_VOICE] = V_POLY;                           /* (ACID is mono: one voice) */

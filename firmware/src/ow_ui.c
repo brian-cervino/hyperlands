@@ -1163,14 +1163,26 @@ static void ow_seq_draw(void)
  * until half time is built), STOP (tape stop) */
 #define OW_LP 0xF0u
 #define OW_HP 0xF1u
-static const uint8_t OW_THR[8] = {OW_LP, OW_HP, PF_ETHR, PF_RTHR, PF_HPF, PF_R16, PF_REV, PF_TAPE};
-static const char *const OW_THR_NAME[8] = {"LP", "HP", "ECHO", "WASH", "SWEEP", "RPT", "REV", "STOP"};
+#define OW_HALF 0xF2u
+static const uint8_t OW_THR[8] = {OW_LP, OW_HP, PF_ETHR, PF_RTHR, PF_HPF, PF_R16, OW_HALF, PF_TAPE};
+static const char *const OW_THR_NAME[8] = {"LP", "HP", "ECHO", "WASH", "SWEEP", "RPT", "HALF", "STOP"};
 static void ow_thr(uint32_t e, int down)
 {
-    if (e == OW_LP || e == OW_HP)                          /* (the last filter pressed wins; let go: open) */
-        perf_k[0] = (int8_t)(down ? (e == OW_LP ? -70 : 84) : 0);   /* (HP ~1.8 kHz: ~900 was not enough, Nov 30) */
-    else
+    if (e == OW_LP || e == OW_HP) {                        /* the filter keys held: LP, HP (~1.8 kHz, Nov 30), both: a
+                                                           * narrow band (perform.c perf_band); none: open */
+        uint32_t k, lp = 0, hp = 0;
+        for (k = 0; k < 27u; k++)
+            if ((ow.thr >> k) & 1u) {
+                lp |= ow.thr_e[k] == OW_LP;
+                hp |= ow.thr_e[k] == OW_HP;
+            }
+        perf_band = (uint8_t)(lp && hp);
+        perf_k[0] = (int8_t)(perf_band ? 0 : lp ? -70 : hp ? 84 : 0);
+    } else if (e == OW_HALF) {                             /* half time while held (fx.c beat_samples) */
+        ow_half = (uint8_t)(down != 0);
+    } else {
         perf_press(e, down);
+    }
 }
 
 static uint32_t ow_filter_keys(void)                       /* the held keys holding LP or HP */
@@ -2017,7 +2029,11 @@ static void ow_presets_turn(int32_t s)
  * (menu_items.c: their values, names, steps, what a change does; saved as MENU saves them), the song's CLOCK IN, and
  * the actions (LEARN CLEAR, CLEAR ALL: Felucca's dialogs; CALIBRATION: its setup screen). INFO: what the device is
  * doing. Not yet: CLOCK OUT, NOTES OUT, SYNC START (new work) */
-enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB };
+enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP };   /* (GK_OWP: a bit of ow_prefs,
+                                                       * id its bit; bit 1 is NOTES OUT OFF: its ON is 0) */
+/* CLOCK OUT, NOTES OUT, SYNC START: a byte of the settings (DIGITAL's favourites row, bytes 15.. unused: favorites.c),
+ * copied each pass to fx.c ow_mout */
+#define ow_prefs (favorites.factory[ENGI_DIGITAL][31])
 typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
 #define OW_GLO_N 10u
 static const char *const OW_GLO_PAGE[OW_GLO_N] = {"AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL", "DISPLAY",
@@ -2028,9 +2044,11 @@ static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
      {GK_MENU, MI_TUNE, "TUNE", "every track's tuning, in cents"}, {GK_NONE, 0, "", ""}},
     {{GK_MENU, MI_CLICK, "CLICK", "the metronome: off, while recording, always"},
      {GK_MENU, MI_CLKLVL, "LEVEL", "the click's volume"},
-     {GK_MENU, MI_COUNTIN, "COUNT-IN", "bars of click before recording"}, {GK_NONE, 0, "", ""}},
-    {{GK_G, G_CLOCK, "CLOCK IN", "follow another device's tempo: USB or TRS"}, {GK_NONE, 0, "", ""},
-     {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}},
+     {GK_MENU, MI_COUNTIN, "COUNT-IN", "bars of click before recording"},
+     {GK_OWP, 4, "SYNC", "the first key starts the song"}},
+    {{GK_G, G_CLOCK, "CLOCK IN", "follow another device's tempo: USB or TRS"},
+     {GK_OWP, 1, "CLK OUT", "send clock, start, stop: the FM-1 leads"},
+     {GK_OWP, 2, "NOTE OUT", "each track's notes on its MIDI channel"}, {GK_NONE, 0, "", ""}},
     {{GK_MENU, MI_MIDIIN, "MIDI IN", "which tracks MIDI plays"},
      {GK_MENU, MI_MFOLLOW, "AUTO SEL", "a new MIDI channel selects its track"},
      {GK_MENU, MI_SCRWAKE, "WAKE", "what wakes the screen"},
@@ -2079,6 +2097,9 @@ static void ow_glo_value(uint32_t pg, uint32_t k, char *b)
     case GK_LEARN:
         str_cpy(b, ui.ml.on ? "ON" : "OFF", 14);
         break;
+    case GK_OWP:
+        str_cpy(b, ((ow_prefs & g->id) != 0) != (g->id == 2u) ? "ON" : "OFF", 14);
+        break;
     case GK_LCLEAR:
         fmt_int(b, (int32_t)ml_count());
         str_cpy(b + str_len(b), " CC", 4);
@@ -2106,6 +2127,10 @@ static void ow_glo_knob(uint32_t k, int32_t s)
     case GK_LEARN:
         if ((s > 0) != (ui.ml.on != 0))
             ml_toggle();
+        break;
+    case GK_OWP:                                           /* (up: ON; NOTES OUT's bit means OFF) */
+        ow_prefs = (uint8_t)(((s > 0) != (g->id == 2u)) ? ow_prefs | g->id : ow_prefs & ~g->id);
+        settings_later();
         break;
     case GK_LCLEAR:
         if (ml_count())
@@ -2138,6 +2163,7 @@ static void ow_glo_btn(uint32_t pressed)
     int32_t s;
     if (!(fm1_in.buttons & (1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP])))
         ow.oct_free = song.octave;                         /* (ow_presets_turn) */
+    ow_mout = (uint8_t)(ow_prefs & 7u);                    /* (GLO's MIDI out: fx.c, seq.c) */
     {   /* EDIT held 0.5 s (SYNTH / SYNTH 2): its deep page (AMP or FILTER ENV, the one last used); held + SELECT: the
          * other; the release is no tap (EDIT tapped: the quick EDIT page) */
         uint32_t eb = 1u << panel.btn[B_EDIT], edown = (fm1_in.buttons & eb) != 0u;

@@ -110,6 +110,15 @@ static __attribute__((noinline)) int c1_wait(void) { return fm1_cpu1_wait(); }  
 
 /* -------------------------------------------------------------- UI --- */
 #include "panel.c"
+/* FM-1 SK: HOME's world takes ~90 ms a frame (ow_ui.c hw_present): the MASTER pot and the keys' pressure are read
+ * between its chunks too, so they answer at once (master.c, keytouch.c: below) */
+static void master_poll(void);
+#ifdef KT_ROWKEYS
+static void kt_poll(uint32_t now);
+#define OW_LOOP_POLL() (kt_poll(fm1_ms), master_poll())
+#else
+#define OW_LOOP_POLL() master_poll()
+#endif
 #include "ui.c"
 #include "menu_items.c"          /* MENU's rows and settings (ui_menu.c, editor_menu.c) */
 #include "icons.c"               /* parameter icons (FELUCCA_ICONS), used by ui_draw.c */

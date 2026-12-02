@@ -529,7 +529,7 @@ static const struct { const char *kit; uint8_t bpm; } OW_RHY[] = {
 _Static_assert(sizeof OW_RHY / sizeof OW_RHY[0] == NGRIDS, "a kit and tempo for every rhythm");
 
 /* rhythm r into the song: onto the first drum track (none: track 4), its kit and its tempo, one bar; that track
- * selected (SAVE held undoes the steps, as a phrase load) */
+ * selected, the others' steps cleared (SAVE held undoes the steps, as a phrase load) */
 static void ow_load_rhythm(uint32_t r)
 {
     const engine_t *e = ENGINES[ENGI_DRUM];
@@ -539,6 +539,13 @@ static void ow_load_rhythm(uint32_t r)
         if (drum_track(&trk[i])) {
             k = i;
             break;
+        }
+    for (i = 0; i < NTRK; i++)                             /* a clean slate (Dec 1): the other tracks' steps
+                                                            * cleared (their sounds stay; SAVE held undoes a track) */
+        if (i != k) {
+            step_undo_take(&trk[i], 0);
+            track_defaults_steps(&trk[i]);
+            motion_undo_done(&trk[i]);
         }
     track_select(k);
     if (!drum_track(TSEL))
@@ -1864,6 +1871,9 @@ static void ow_disk(int32_t cx, int32_t cy, int32_t r, uint16_t c)
  * light, white) over the sky's and the plain's gradients (a colour a row), a bloom (a quarter-size copy, blurred,
  * added), grain and the vignette. The prototype's coordinates are kept: Y0 18, Y1 188, H the horizon. What it listens
  * to: each voice's start (hw_poll: the prototype's WEV) and each track's output (fx.c ow_sc: its scopeOf) */
+#ifndef OW_LOOP_POLL
+#define OW_LOOP_POLL() ((void)0)                          /* (the host tests: no main loop) */
+#endif
 #define HW_Y0 18
 #define HW_Y1 188
 #define HW_ROWS (HW_Y1 - HW_Y0)
@@ -1900,6 +1910,7 @@ static struct {
     uint8_t stn, st_k;
     uint32_t sig_top, sig_strip;
 } hw;
+static uint8_t hw_mask = 15;                              /* the tracks drawn (all) */
 typedef struct {
     uint8_t cat, ly, kind, nth, arp;
     float a, x0, lv;
@@ -2021,6 +2032,8 @@ static void hw_world(void)
             hw.lvs[k] += (v - hw.lvs[k]) * (v > hw.lvs[k] ? 0.6f : 0.22f);
             r->lv = hw.lvs[k];
         }
+        if (!((hw_mask >> k) & 1u))                        /* (the layers sheet: one track alone, ow_test OW_LAYERS) */
+            r->kind = 0xFF;
         r->nth = 0;
         for (q = 0; q < k; q++)
             r->nth += T[q].kind == r->kind;
@@ -2608,6 +2621,7 @@ static void hw_present(void)
             }
         }
         lcd_blit(0, HW_Y0 + r0, FB_W, rows, o);
+        OW_LOOP_POLL();                                    /* (the MASTER pot, the keys' pressure: felucca.c) */
     }
 }
 

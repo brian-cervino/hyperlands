@@ -227,13 +227,14 @@ int main(void)
     press(B_SEQ);
     btn_down(B_SEQ); frames(400);
     turn(EN_K1, 5);                                       /* EBM */
+    trk[0].step[0].time = ST_NOTE; trk[0].step[0].n = 1; trk[0].step[0].note[0] = 60;   /* (a synth's step: cleared) */
     ok = ow.pick == 5u;
     btn_up(B_SEQ); frames(32);
     ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
     press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
     ok &= !ow.seq_view && song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
-          str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "COLD MACHINE") && ow.pick == 0u;
-    bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected)", ok);
+          str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "COLD MACHINE") && ow.pick == 0u && !trk[0].step[0].n;
+    bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected, the other tracks' steps cleared)", ok);
 
     held(blk(10), 600);                                   /* drums: CLR held, then tapped: the track */
     tap(blk(10));
@@ -573,6 +574,48 @@ int main(void)
     }
 #endif
 
+    if (getenv("OW_LAYERS")) {                            /* HOME's world, each sound type alone, playing (a sheet) */
+        const char *d = getenv("OW_LAYERS");
+        static const char *const NM[15] = {"kits", "drive", "dirty", "melodic", "sub", "lead", "anthem", "hard_lead",
+                                           "pad", "chord", "arp", "choir", "dream", "harsh", "drone"};
+        static const uint8_t MEL[8] = {60, 63, 67, 70, 72, 67, 65, 63};
+        uint32_t c, n2, k2, c2, q;
+        ui_power_on();
+        song.master_q12 = 4096;
+        for (c = 0; c < 15u; c++) {
+            char nm[32];
+            for (n2 = 0; n2 < ow_list_n(); n2++) {
+                uint32_t e2 = ow_list_at(n2, &k2, &c2);
+                if (c2 == c) { set_engine_of(&trk[0], e2); apply_preset_to(&trk[0], k2); trk[0].engine = trk[0].eng_req; break; }
+            }
+            song.sel = 0;
+            hw_mask = 1;
+            press(B_HOME);
+            aframes(400);
+            for (q = 0; q < 8u; q++) {
+                uint32_t m = c == 0u ? (q % 4u == 0u || q == 7u ? 36u : q % 4u == 2u ? 38u : 42u)
+                           : c <= 4u ? MEL[q] - 24u : MEL[q];
+                if (c == 8u || c == 9u || c == 11u || c == 12u || c == 14u) {   /* pads, chords, choirs, drones: chords held */
+                    if (q % 4u == 0u || (q == 7u && c == 9u)) {
+                        trk_note_on(&trk[0], m, 100); trk_note_on(&trk[0], m + 4u, 100); trk_note_on(&trk[0], m + 7u, 100);
+                    }
+                    aframes(q == 7u ? 160 : 250);
+                    if (q % 4u == 3u && q < 7u) { trk_note_off(&trk[0], MEL[q - 3u]); trk_note_off(&trk[0], MEL[q - 3u] + 4u); trk_note_off(&trk[0], MEL[q - 3u] + 7u); }
+                    continue;
+                }
+                trk_note_on(&trk[0], m, 100);
+                aframes(q == 7u ? 96 : 200);
+                if (q < 7u) trk_note_off(&trk[0], m);
+                aframes(q == 7u ? 0 : 50);
+            }
+            snprintf(nm, sizeof nm, "layer_%02u_%s", c, NM[c]);
+            screen_save(d, nm);
+            for (q = 0; q < 128u; q++) trk_note_off(&trk[0], q);
+            aframes(1500);
+        }
+        hw_mask = 15;
+        return 0;
+    }
     if (getenv("OW_SHOTS")) {                             /* the screens, to look at (OW_SHOTS=dir) */
         const char *d = getenv("OW_SHOTS");
         static const uint8_t mel[][3] = {{0, 57, 2}, {2, 60, 2}, {4, 64, 4}, {8, 62, 2}, {10, 60, 1}, {12, 55, 4}};

@@ -1661,7 +1661,8 @@ static void ui_draw_page(uint32_t counting)
     }
 #if FM1SK_UI
     if (ow_mute_on() || ow_fx_on() || ow_save_on() || ow_glo_on()) {   /* FM-1 SK: HOME held, mute / solo; FX held, FX setup (ow_ui.c) */
-        draw_head();
+        if (!ow_mute_on() || ow_save_on() || ow_glo_on() || ow_fx_on())   /* (PERFORM: the prototype's top bar, its own) */
+            draw_head();
         if (ow_save_on())
             ow_save_draw();
         else if (ow_glo_on())

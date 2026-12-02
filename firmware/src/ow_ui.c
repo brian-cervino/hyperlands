@@ -1349,68 +1349,7 @@ static uint32_t ow_mute_leds(void)
     return m;
 }
 
-static void ow_mute_draw(void)
-{
-    ow_theme();                                            /* (the selected track's colour) */
-    char b[24];
-    uint32_t k, sig = 2166136261u;
-    int32_t y, rh = 32, ch = OW_BAR_Y - OW_TOP;
-    for (k = 0; k < NTRK; k++)
-        sig = ow_hash(sig, (uint32_t)trk[k].p[P_LEVEL] | (uint32_t)trk[k].eng_req << 8 | (uint32_t)trk[k].preset << 16);
-    sig = ow_hash(sig, ow.mute | (uint32_t)ow.solo << 4 | (uint32_t)(ui.hot_t ? ui.hot_col + 1u : 0u) << 8 | ow.thr << 12);
-    if (!ui.force && sig == ow.sig_body)
-        return;
-    ow.sig_body = sig;
-    for (y = 0; y < ch; y += 96) {
-        int32_t hh = ch - y < 96 ? ch - y : 96;
-        cv_begin(240, (uint32_t)hh, T_BG);
-        cv_oy = -y;
-        cv_text(4, 1, &AF_S, "MUTE / SOLO", T_TEXT);
-        for (k = 0; k < NTRK; k++) {
-            int32_t yy = 20 + (int32_t)k * rh;
-            uint32_t q = ((ow_quiet >> k) & 1u);
-            uint16_t c = q ? T_DIM : T_TEXT;
-            b[0] = (char)('1' + k);
-            b[1] = 0;
-            cv_text(8, yy + 4, &AF_L, b, q ? T_DIM : T_THEME);
-            sound_name(&trk[k], b);
-            cv_text(36, yy + 11, &AF_M, b, c);
-            if ((ow.mute >> k) & 1u)
-                cv_text_r(234, yy + 11, &AF_M, "MUTE", T_REC, T_BG);
-            else if (ow.solo == k + 1u)
-                cv_text_r(234, yy + 11, &AF_M, "SOLO", T_OK, T_BG);
-        }
-        ow_text_c(0, 240, ch - 32, &AF_S, "keys 1-4 mute   5-8 solo", T_MID);
-        {   /* keys 9..16: the effects' names, a held one lit */
-            int32_t xx, tw = 0, gap = 6;
-            uint32_t q, held = 0;
-            for (q = 0; q < 27u; q++)
-                if ((ow.thr >> q) & 1u)
-                    held |= 1u << (key_place(q) - 8u);
-            for (q = 0; q < 8u; q++)
-                tw += text_w(&AF_S, OW_THR_NAME[q]);
-            while (gap > 2 && tw + 7 * gap > 236)
-                gap--;
-            xx = (240 - tw - 7 * gap) / 2;
-            for (q = 0; q < 8u; q++)
-                xx = cv_text(xx, ch - 16, &AF_S, OW_THR_NAME[q], (held >> q) & 1u ? T_TEXT : T_MID) + gap;
-        }
-        cv_oy = 0;
-        cv_blit(0, (uint32_t)(OW_TOP + y));
-    }
-    cv_begin(240, 240 - OW_BAR_Y, T_SURF);                 /* the knob bar: the four volumes */
-    for (k = 0; k < 4u; k++) {
-        b[0] = 'T';
-        b[1] = (char)('1' + k);
-        str_cpy(b + 2, " LEVEL", 8);
-        ow_text_c((int32_t)k * 60, 60, 2, &AF_S, b, T_MID);
-        ow_vol(b, trk[k].p[P_LEVEL]);
-        ow_text_c((int32_t)k * 60, 60, 16, &AF_M, b, ui.hot_t && ui.hot_col == k ? T_ACCENT : T_THEME);
-    }
-    cv_blit(0, OW_BAR_Y);
-    ow.sig_bar = 0;                                         /* (the SEQ page's knob bar drawn again after) */
-}
-
+static void ow_mute_draw(void);
 /* the CPU readout (development): the audio load as MENU > SYSTEM > INFO shows it, the peak of each half second */
 static uint32_t ow_cpu(void)
 {
@@ -2848,6 +2787,34 @@ static void hw_env(uint32_t now, int L)
     int i;
     hw_adsr(TSEL, &A, &D, &S, &R);
     tot = A + D + 0.6f + R;
+    {                                                      /* the filter: CUTOFF where the curve bends, RESO its peak */
+        const char *l0, *l1;
+        uint32_t i0 = ow_pg_id(0, &l0), i1 = ow_pg_id(1, &l1);
+        if (i0 < 0xF0u && str_eq(l0, "CUTOFF")) {
+            const param_desc_t *d0 = track_desc(TSEL, i0);
+            float c = (float)(TSEL->p[i0] - d0->min) / (float)(d0->max - d0->min ? d0->max - d0->min : 1), q = 0.7f, pl[2 * 105],
+                  fl[8];
+            int j;
+            if (i1 < 0xF0u && str_eq(l1, "RESO")) {
+                const param_desc_t *d1 = track_desc(TSEL, i1);
+                q = 0.7f + 7.0f * (float)(TSEL->p[i1] - d1->min) / (float)(d1->max - d1->min ? d1->max - d1->min : 1);
+            }
+            for (j = 0; j <= 104; j++) {               /* 20 Hz .. 20 kHz across, the response in dB down */
+                float u = (float)j / 104.0f, f = sy_fexp2((u - (0.1f + 0.85f * c)) * 10.0f), f2 = f * f,
+                      m = 1.0f / sqrtfx((1.0f - f2) * (1.0f - f2) + f2 / (q * q)),
+                      db = 6.0206f * sy_flog2(m > 1e-4f ? m : 1e-4f);
+                pl[2 * j] = 16.0f + u * 208.0f;
+                pl[2 * j + 1] = clampf(Y0 - 70.0f - db * 2.2f, Y0 - 128.0f, Y0);
+            }
+            g_layer(L);
+            for (j = 1; j <= 104; j++) {               /* its body, faint */
+                fl[0] = pl[2 * j - 2]; fl[1] = pl[2 * j - 1]; fl[2] = pl[2 * j]; fl[3] = pl[2 * j + 1];
+                fl[4] = pl[2 * j]; fl[5] = Y0; fl[6] = pl[2 * j - 2]; fl[7] = Y0;
+                g_fillv(fl, 4, Y0 - 128.0f, AC(0.12f), Y0, 0.0f);
+            }
+            g_poly(pl, 105, 0, 1.0f, AC(0.5f));
+        }
+    }
 #define HX(t) (16.0f + (t) / tot * 208.0f)
 #define HY(v) (Y0 - (v) * Yh)
     xs[0] = HX(0); ys[0] = HY(0);
@@ -2958,20 +2925,30 @@ static float hw_lfo_at(uint32_t w, float u)
 static void hw_lfo(int L)
 {
     const track_t *t = TSEL;
-    uint32_t w = (uint32_t)t->p[P_LWAVE] % 5u;
-    float X0 = 14.0f, W = 212.0f, Y = 104.0f, A = 44.0f, pl[2 * 107];
-    int i, off = !t->p[OP_LD[ow_lfo_dest(t)]];
+    uint32_t w = (uint32_t)t->p[P_LWAVE] % 5u, dest = ow_lfo_dest(t);
+    int32_t dp = t->p[OP_LD[dest]];
+    float X0 = 14.0f, W = 212.0f, Y = 104.0f, cyc = 1.0f + (float)t->p[P_LRATE] * 7.0f / 127.0f,
+          A = 44.0f * (0.12f + 0.88f * (float)(dp < 0 ? -dp : dp) / 64.0f), pl[2 * 107], ml[2 * 107];
+    int i, off = !dp;
     g_layer(L);
     g_rect(X0, Y, W, 1.0f, AC(0.2f));
     g_rect(X0 + W / 2.0f, Y - A, 1.0f, 2.0f * A, AC(0.2f));
     for (i = 0; i <= 106; i++) {
-        float u = (float)i / 106.0f * 2.0f;
-        pl[2 * i] = X0 + (float)i / 106.0f * W;
-        pl[2 * i + 1] = Y - hw_lfo_at(w, u) * A * 0.9f;
+        float u = (float)i / 106.0f * cyc, v = hw_lfo_at(w, u) * (dp < 0 ? -1.0f : 1.0f);
+        pl[2 * i] = ml[2 * i] = X0 + (float)i / 106.0f * W;
+        pl[2 * i + 1] = Y - v * A * 0.9f;
+        ml[2 * i + 1] = Y + v * A * 0.9f;
     }
+    if (!off && dest == 1u)                                /* FILTER: the sweep filled to the axis */
+        for (i = 1; i <= 106; i++) {
+            float c4[8] = {pl[2 * i - 2], pl[2 * i - 1], pl[2 * i], pl[2 * i + 1], pl[2 * i], Y, pl[2 * i - 2], Y};
+            g_fill(c4, 4, AC(0.22f));
+        }
+    if (!off && dest == 2u)                                /* VOLUME: its mirror, a swelling band */
+        g_poly(ml, 107, 0, 1.2f, AC(0.45f));
     g_poly(pl, 107, 0, 2.0f, off ? AC(0.25f) : AL(1.0f));
     if (!off) {
-        float u = (float)(t->lfo_ph >> 8) / 16777216.0f, x = X0 + u / 2.0f * W, y = Y - hw_lfo_at(w, u) * A * 0.9f;
+        float u = (float)(t->lfo_ph >> 8) / 16777216.0f, x = X0 + u / cyc * W, y = Y - hw_lfo_at(w, u) * (dp < 0 ? -1.0f : 1.0f) * A * 0.9f;
         g_layer(HLY(LY_ATMO));
         g_disc(x, y, 4.0f, AL(1.0f));
         g_glow(x, y, 12.0f, AC(0.35f));
@@ -2994,6 +2971,22 @@ static void hw_arp(uint32_t now, int L)
         n++;
     }
     g_layer(L);
+    if (!n && TSEL->p[P_AMODE] && !drum_track(TSEL)) {      /* nothing held: the pattern it will play, faint */
+        static const uint8_t TRI[3] = {0, 3, 7};
+        uint32_t md = (uint32_t)TSEL->p[P_AMODE], oc = (uint32_t)clamp(TSEL->p[P_AOCT], 1, 4), m = 3u * oc, j;
+        float ql[2 * 24];
+        for (j = 0; j < 2u * m && j < 24u; j++) {
+            uint32_t s = j % m, idx = md == 2u ? m - 1u - s : md == 3u ? ((j / m) & 1u ? m - 1u - s : s)
+                                     : md == 4u ? (uint32_t)(hw_rnd((float)j * 1.7f) * (float)m) % m : s;
+            float semi = (float)(TRI[idx % 3u] + 12u * (idx / 3u)), top2 = 46.0f + (float)(4u - oc) * 14.0f;
+            ql[2 * j] = 20.0f + (float)j / (float)(2u * m - 1u) * 200.0f;
+            ql[2 * j + 1] = bot - semi / (float)(12u * oc) * (bot - top2);
+        }
+        g_poly(ql, (int)j, 0, 0.8f, AC(0.18f));
+        for (i = 0; i < (int)j; i++)
+            g_disc(ql[2 * i], ql[2 * i + 1], 1.6f, AC(0.4f));
+        return;
+    }
     if (n > 1)
         g_poly(pl, n, 0, 0.8f, AC(0.55f));
     i = 0;
@@ -3016,8 +3009,38 @@ static void hw_edit(int L, float lv)
     int i;
     g_layer(L);
     g_rect(X0, Y, W, 1.0f, AC(0.2f));
-    if (lv < 0.01f)
+    if (lv < 0.01f) {                                      /* at rest: what the oscillators are */
+        const track_t *t = TSEL;
+        int v, nv = 1;
+        float det = 0.0f, sub = 0.0f;
+        if (ow_sy_param(t, P_E4)) {
+            ow_own_t o;
+            ow_own(t, &o);
+            nv = t->p[P_E6] > 0 ? t->p[P_E6] : (int)o.uni;
+            det = (float)ow_sy_amount(t, P_E7) / 100.0f;
+            sub = sat(o.sub + (float)t->p[P_ED_FX] * (1.0f / 64.0f));
+        }
+        nv = nv < 1 ? 1 : nv > 7 ? 7 : nv;
+        for (v = 0; v < nv; v++) {                         /* each voice a saw, spread by DETUNE; the middle one bright */
+            float off = ((float)v - (float)(nv - 1) / 2.0f) * (0.02f + 0.06f * det);
+            int mid = v == nv / 2;
+            for (i = 0; i < 107; i++) {
+                float u = (float)i / 106.0f * 2.0f + off;
+                pl[2 * i] = X0 + (float)i / 106.0f * W;
+                pl[2 * i + 1] = Y - ((u - (float)ifloor(u)) * 2.0f - 1.0f) * 38.0f;
+            }
+            g_poly(pl, 107, 0, mid ? 1.6f : 0.7f, mid ? AL(0.8f) : AC(0.3f));
+        }
+        if (sub > 0.02f) {                                 /* the sub: an octave down, under it */
+            for (i = 0; i < 107; i++) {
+                float u = (float)i / 106.0f;
+                pl[2 * i] = X0 + u * W;
+                pl[2 * i + 1] = 160.0f - (u < 0.5f ? 1.0f : -1.0f) * 8.0f * sub;
+            }
+            g_poly(pl, 107, 0, 0.8f, AC(0.4f));
+        }
         return;
+    }
     hw_wave(song.sel, pts, 107, 120);
     for (i = 0; i < 107; i++) {
         pl[2 * i] = X0 + (float)i / 106.0f * W;
@@ -3044,7 +3067,7 @@ static void hw_pstrip(void)
     } else if (op.pg == OP_LFO)
         str_cpy(cap, !t->p[OP_LD[ow_lfo_dest(t)]] ? "DEPTH 0% = OFF" : OP_LD_NAME[ow_lfo_dest(t)], sizeof cap);
     else if (op.pg == OP_ARP)
-        str_cpy(cap, drum_track(t) ? "FOR SYNTH TRACKS" : !t->p[P_AMODE] ? "OFF \xb7 TURN MODE" : "", sizeof cap);
+        str_cpy(cap, drum_track(t) ? "FOR SYNTH TRACKS" : !t->p[P_AMODE] ? "OFF \xb7 TURN MODE" : "HOLD KEYS TO PLAY IT", sizeof cap);
     else if (op.pg == OP_EDIT && ow_sy_param(t, P_E4))
         str_cpy(cap, "HOLD EDIT FOR MORE", sizeof cap);
     sig = str_hash(str_hash(op.pg * 977u + l + (uint32_t)ow.cpu_show * 31u, ti), cap);
@@ -3091,13 +3114,108 @@ static void hw_page(void)                                  /* a track page: its 
     ui.head_sig = 0;
 }
 
+/* CHORD (ARP held / tapped again): the prototype's: the chord that sounded last, big (fading, a flare as it lands),
+ * its notes; the scale's chords along the bottom, the one played lit */
+/* a chord's name big: its root (and #) at 28 px, the rest at 15 px on the same baseline (the 28 px font: capitals) */
+static void ow_chord_big(int32_t y, const char *nm, uint16_t c)
+{
+    char r[4], q[12];
+    uint32_t n = nm[0] && nm[1] == '#' ? 2u : 1u;
+    int32_t wr, wq, x;
+    str_cpy(r, nm, n + 1u);
+    str_cpy(q, nm + n, sizeof q);
+    wr = text_w(&AF_L, r);
+    wq = q[0] ? text_w(&AF_M, q) + 2 : 0;
+    x = (240 - wr - wq) / 2;
+    cv_text(x, y, &AF_L, r, c);
+    if (q[0])
+        cv_text(x + wr + 2, y + 13, &AF_M, q, c);
+}
+#define OW_BLACK OW_RGB(0x01, 0x03, 0x02)                   /* (our pages' black) */
+static struct { uint8_t gen, has; uint32_t t; char cur[12]; } hc;
+static void ow_chord_body(int32_t h)
+{
+    const track_t *t = TSEL;
+    uint32_t k = song.sel, now = fm1_ms, l = ow_layer(ow_trk_cat(t)), i;
+    uint16_t acc = LY_COL[l], amb = LY_LIGHT[l];
+    char b[48];
+    int32_t key = t->p[P_ROOT] % 12, sc = t->p[P_SCALE];
+    (void)h;
+    if (chord_last[k].gen != hc.gen) {                     /* a new chord sounded */
+        hc.gen = chord_last[k].gen;
+        if (chord_last[k].n > 1u) {
+            chord_name(hc.cur, chord_last[k].root, chord_last[k].mask);
+            hc.t = now | 1u;
+            hc.has = 1;
+        }
+    }
+    if (!sc)
+        str_cpy(b, "FIXED", sizeof b);
+    else {
+        str_cpy(b, N_NOTE[key], sizeof b);
+        str_cpy(b + str_len(b), " ", 2);
+        str_cpy(b + str_len(b), N_SCALE[sc % (int32_t)(sizeof N_SCALE / sizeof N_SCALE[0])], sizeof b - str_len(b));
+    }
+    cv_text_r(232, 22, &AF_S, b, HW_DIMT, OW_BLACK);
+    if (drum_track(t)) {
+        ow_text_c(0, 240, 74, &AF_M, "CHORDS ARE FOR", HW_WHITE);
+        ow_text_c(0, 240, 96, &AF_M, "SYNTH TRACKS", HW_WHITE);
+        return;
+    }
+    if (!t->p[P_CHRD]) {
+        ow_text_c(0, 240, 66, &AF_L, "OFF", ux_mix(OW_BLACK, acc, 30));
+        ow_text_c(0, 240, 104, &AF_S, "TURN STYLE FOR CHORDS", HW_DIMT);
+        return;
+    }
+    if (hc.has && hc.t) {
+        uint32_t age = now - (hc.t & ~1u), f = age < 2500u ? 100u - age / 25u : 0u, n = chord_last[k].n;
+        if (age < 200u)                                    /* the flare when it lands */
+            cv_rect(0, 52, 240, 70, ux_mix(OW_BLACK, 0xFFFFu, (int32_t)(40u * (200u - age) / 200u)));
+        ow_chord_big(66, hc.cur, ux_mix(OW_BLACK, amb, 35 + (int32_t)f * 65 / 100));
+        b[0] = 0;                                          /* its notes, low to high */
+        for (i = 0; i < n && i < CHORD_MAX; i++) {
+            if (i)
+                str_cpy(b + str_len(b), " \xb7 ", sizeof b - str_len(b));
+            str_cpy(b + str_len(b), N_NOTE[chord_last[k].note[i] % 12u], sizeof b - str_len(b));
+        }
+        ow_text_c(0, 240, 104, &AF_S, b, HW_DIMT);
+    } else {
+        uint8_t out[CHORD_MAX];
+        int32_t r;
+        uint16_t m;
+        (void)chord_make(t, (uint32_t)(60 + key), out, &r, &m);
+        chord_name(b, (uint32_t)r, m);
+        ow_chord_big(66, b, ux_mix(OW_BLACK, amb, 45));
+        ow_text_c(0, 240, 104, &AF_S, "PLAY A KEY", HW_DIMT);
+    }
+    if (sc) {                                              /* the scale's chords, I .. VII */
+        static const char *const RN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
+        uint32_t mask = scale_mask(t), deg[12], nd = 0;
+        int32_t w;
+        for (i = 0; i < 12u; i++)
+            if ((mask >> i) & 1u)
+                deg[nd++] = i;
+        nd = nd > 7u ? 7u : nd;
+        w = 232 / (int32_t)(nd ? nd : 1u);
+        for (i = 0; i < nd; i++) {
+            uint8_t out[CHORD_MAX];
+            int32_t r;
+            uint16_t m;
+            char nm[12];
+            (void)chord_make(t, (uint32_t)(60 + key) + deg[i], out, &r, &m);
+            chord_name(nm, (uint32_t)r, m);
+            ow_text_c(4 + w * (int32_t)i, w, 140, &AF_S, nm, hc.has && hc.t && str_eq(nm, hc.cur) ? 0xFFFFu : acc);
+            ow_text_c(4 + w * (int32_t)i, w, 156, &AF_S, RN[i], HW_DIMT);
+        }
+    }
+}
 static void ow_pg_body(int32_t h)
 {
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     char b[24];
     int32_t i, x0 = 12, w = 216, y0 = 34, gh = h - 70;
-    cv_text(4, 1, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], T_TEXT);
+    cv_text(8, 4, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], HW_DIMT);
     ow_cpu_text(1, T_BG);
     if (op.pg == OP_LFO) {                                  /* two cycles of the shape */
         uint32_t wv = (uint32_t)t->p[P_LWAVE];
@@ -3127,6 +3245,10 @@ static void ow_pg_body(int32_t h)
         cv_line(xa, yt, xa + 80, yt, T_THEME);
         cv_line(xa + 80, yt, xr, yb, T_THEME);
         cv_rect(x0, yb, w, 1, T_GRID);
+        return;
+    }
+    if (op.pg == OP_CHORD) {
+        ow_chord_body(h);
         return;
     }
     if (op.pg == OP_FX || op.pg == OP_ARP || op.pg == OP_CHORD || op.pg == OP_ENV || op.pg == OP_EDIT) {
@@ -3216,6 +3338,8 @@ static void ow_pg_draw(void)
     sb = ow_hash(sb, op.pg | (uint32_t)op.edit2 << 4 | (uint32_t)song.sel << 5 | (uint32_t)t->eng_req << 8 |
                      (uint32_t)t->preset << 16 | (uint32_t)ow_quiet << 24 | (uint32_t)ow.solo << 28);
     sb = ow_hash(sb, ow.cpu_show);
+    if (op.pg == OP_CHORD)                                 /* (its chord fades, a new one flares) */
+        sb = ow_hash(sb, (uint32_t)chord_last[song.sel].gen << 8 ^ (hc.t && fm1_ms - (hc.t & ~1u) < 2600u ? fm1_ms / 90u : 0u));
     if (op.pg == OP_HOME)                                  /* the prototype's HOME: its world, top bar, track strip */
         hw_home();
     else if (hw_fb_page())                                 /* .. its track pages' pictures */
@@ -3226,7 +3350,7 @@ static void ow_pg_draw(void)
             op.sig_body = sb;
             for (y = 0; y < ch; y += 96) {
                 int32_t hh = ch - y < 96 ? ch - y : 96;
-                cv_begin(240, (uint32_t)hh, T_BG);
+                cv_begin(240, (uint32_t)hh, OW_BLACK);
                 cv_oy = -y;
                 ow_pg_body(ch);
                 cv_oy = 0;
@@ -3248,6 +3372,112 @@ static void ow_pg_draw(void)
         }
         cv_blit(0, OW_BAR_Y);
     }
+}
+
+static void ow_mute_draw(void)                             /* hold HOME: the prototype's PERFORM (v5_template.html MUTE) */
+{
+    char b[24];
+    uint32_t k, sig = 2166136261u, now = fm1_ms, held = 0, q, nb = ow_nbars(), cur = TSEL->seq_idx / 16u;
+    int32_t y, ch = OW_BAR_Y - HW_Y0;
+    ow_theme();
+    for (q = 0; q < 27u; q++)
+        if ((ow.thr >> q) & 1u)
+            held |= 1u << (key_place(q) - 8u);
+    for (k = 0; k < NTRK; k++) {                           /* (the meters: every ~90 ms) */
+        float v = hw_rms(k);
+        hw.lvs[k] += (v - hw.lvs[k]) * (v > hw.lvs[k] ? 0.6f : 0.22f);
+        sig = ow_hash(sig, (uint32_t)trk[k].p[P_LEVEL] | (uint32_t)trk[k].eng_req << 8 | (uint32_t)trk[k].preset << 16 |
+                               (uint32_t)trk[k].p[P_SLCR] << 24);
+    }
+    sig = ow_hash(sig, ow.mute | (uint32_t)ow.solo << 4 | (uint32_t)song.sel << 7 | held << 12 | (uint32_t)song.playing << 20);
+    sig = ow_hash(sig, song.playing ? TSEL->seq_idx : 0u);
+    sig = ow_hash(sig, now / 90u);
+    if (!ui.force && sig == ow.sig_body)
+        return;
+    ow.sig_body = sig;
+    hw_top();
+    for (y = 0; y < ch; y += 96) {
+        int32_t hh = ch - y < 96 ? ch - y : 96;
+        cv_begin(240, (uint32_t)hh, OW_RGB(0x01, 0x03, 0x02));
+        cv_oy = -y;
+        cv_text(8, 4, &AF_S, "PERFORM", HW_DIMT);
+        for (k = 0; k < NTRK; k++) {                       /* the four tracks: number, sound, its CIRCUIT, MUTE / SOLO, a meter */
+            int32_t yy = 22 + (int32_t)k * 22, tx = 196;
+            uint32_t li = ow_layer(ow_trk_cat(&trk[k])), a = !((ow_quiet >> k) & 1u), sel = k == song.sel;
+            const char *tag = ow.solo == k + 1u ? "SOLO" : (ow.mute >> k) & 1u ? "MUTE" : "";
+            float r = hw.lvs[k], lv = a && r > 0.0005f ? sat((6.0206f * sy_flog2(r) + 54.0f) / 42.0f) : 0.0f;
+            if (sel) {
+                cv_rect(4, yy, 232, 21, LY_BG[li]);
+                cv_rect(4, yy, 2, 21, LY_COL[li]);
+            }
+            b[0] = (char)('1' + k);
+            b[1] = 0;
+            cv_text(12, yy + 1, &AF_M, b, a ? LY_COL[li] : OW_RGB(0x2a, 0x33, 0x3d));
+            if (tag[0])
+                tx = cv_text_r(196, yy + 4, &AF_S, tag, ow.solo == k + 1u ? OW_GREEN : OW_MUTE, sel ? LY_BG[li] : OW_RGB(0x01, 0x03, 0x02)) - 6;
+            if (trk[k].p[P_SLCR]) {                        /* its CIRCUIT: the bend's badge, on its own row */
+                char sb[5];
+                int32_t bw;
+                str_cpy(sb, N_SLCR[trk[k].p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])], 5);
+                bw = ow_text_sp_w(&AF_S, sb, 1) + 10;
+                tx -= bw;
+                cv_rect(tx, yy + 3, bw, 15, OW_YELLOW);
+                ow_text_sp(tx + 5, yy + 4, &AF_S, sb, HW_BAR, 1);
+                tx -= 6;
+            }
+            sound_name(&trk[k], b);
+            cv_free_text(28, yy + 4, &AF_S, b, a ? (sel ? LY_LIGHT[li] : HW_WHITE) : HW_DIMT, sel ? LY_BG[li] : OW_RGB(0x01, 0x03, 0x02), tx - 28 - 4);
+            cv_rect(202, yy + 8, 30, 5, OW_RGB(0x10, 0x15, 0x1c));
+            cv_rect(202, yy + 8, (int32_t)(30.0f * lv), 5, ux_mix(OW_RGB(0x10, 0x15, 0x1c), LY_COL[li], (int32_t)(40.0f + 60.0f * lv)));
+        }
+        for (q = 0; q < 8u; q++) {                         /* the eight throws on keys 9..16: two rows of four */
+            int32_t x = 4 + (int32_t)(q % 4u) * 58 + (int32_t)(q % 4u) / 2, yy = 114 + (int32_t)(q / 4u) * 24, on = (held >> q) & 1u;
+            cv_rect(x, yy, 54, 20, on ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : OW_RGB(0x0d, 0x11, 0x17));
+            ow_text_c(x, 54, yy + 3, &AF_S, OW_THR_NAME[q], on ? HW_BAR : HW_DIMT);
+        }
+        {                                                  /* the phrase: a segment a bar, the playing one filling */
+            int32_t w = 232 / (int32_t)(nb ? nb : 1), yy = 166;
+            char m[48];
+            for (q = 0; q < nb; q++) {
+                int32_t x = 4 + (int32_t)q * w;
+                cv_rect(x + 1, yy, w - 2, 4, OW_RGB(0x23, 0x2c, 0x36));
+                if (song.playing && q <= cur)
+                    cv_rect(x + 1, yy, q == cur ? (w - 2) * (int32_t)(TSEL->seq_idx % 16u + 1u) / 16 : w - 2, 4,
+                            q == cur ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : ux_mix(OW_RGB(0x23, 0x2c, 0x36), LY_COL[ow_layer(ow_trk_cat(TSEL))], 40));
+            }
+            m[0] = 0;
+            if (held) {
+                for (q = 0; q < 8u; q++)
+                    if ((held >> q) & 1u) {
+                        if (m[0])
+                            str_cpy(m + str_len(m), " + ", sizeof m - str_len(m));
+                        str_cpy(m + str_len(m), OW_THR_NAME[q], sizeof m - str_len(m));
+                    }
+            } else if (song.playing) {
+                str_cpy(m, "BAR ", sizeof m);
+                fmt_int(m + str_len(m), (int32_t)(cur % (nb ? nb : 1u)) + 1);
+                str_cpy(m + str_len(m), " OF ", sizeof m - str_len(m));
+                fmt_int(m + str_len(m), (int32_t)nb);
+                str_cpy(m + str_len(m), " \xb7 SEL FILL", sizeof m - str_len(m));
+            } else
+                str_cpy(m, "KEYS 1-4 MUTE \xb7 5-8 SOLO", sizeof m);
+            ow_text_c(0, 240, yy + 10, &AF_S, m, held ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : HW_DIMT);
+        }
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(HW_Y0 + y));
+    }
+    cv_begin(240, 240 - OW_BAR_Y, LY_BG[ow_layer(ow_trk_cat(TSEL))]);   /* the knob bar: the four volumes, each its colour */
+    for (k = 0; k < 4u; k++) {
+        uint32_t li = ow_layer(ow_trk_cat(&trk[k]));
+        str_cpy(b, "VOL ", 8);
+        b[4] = (char)('1' + k);
+        b[5] = 0;
+        ow_text_c((int32_t)k * 60, 60, 0, &AF_S, b, LY_DIM[li]);
+        ow_vol(b, trk[k].p[P_LEVEL]);
+        ow_text_c((int32_t)k * 60, 60, 11, &AF_M, b, ui.hot_t && ui.hot_col == k ? 0xFFFFu : LY_LIGHT[li]);
+    }
+    cv_blit(0, OW_BAR_Y);
+    ow.sig_bar = 0;                                         /* (the SEQ page's knob bar drawn again after) */
 }
 
 static void ow_home_open(void) { ow_pg_open(OP_HOME); }

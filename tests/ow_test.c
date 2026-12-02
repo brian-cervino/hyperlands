@@ -576,8 +576,8 @@ int main(void)
 
     if (getenv("OW_PAGES")) {                             /* the track pages with a sound playing (a sheet) */
         const char *d = getenv("OW_PAGES");
-        static const uint32_t PG[7] = {B_HOME, B_ENV, B_FX, B_LFO, B_ARP, B_EDIT, 0};
-        static const char *const NM[7] = {"home", "env", "fx", "lfo", "arp", "edit", "amp"};
+        static const uint32_t PG[8] = {B_HOME, B_ENV, B_FX, B_LFO, B_ARP, B_EDIT, 0, B_ARP};
+        static const char *const NM[8] = {"home", "env", "fx", "lfo", "arp", "edit", "amp", "chord"};
         uint32_t n2, k2, c2, q, i;
         ui_power_on();
         song.master_q12 = 4096;
@@ -588,11 +588,18 @@ int main(void)
         trk[0].p[P_REV] = 70; trk[0].p[P_DLY] = 50; trk[0].p[P_CHOR] = 60; trk[0].p[P_DIST] = 30;
         trk[0].p[P_LD_FLT] = 40;
         song.sel = 0;
-        for (i = 0; i < 7u; i++) {
+        for (i = 0; i < 8u; i++) {
             char nm[32];
-            if (i == 6u) { press(B_EDIT); btn_down(B_EDIT); frames(700); btn_up(B_EDIT); frames(32); }
+            if (i == 7u) { trk[0].p[P_CHRD] = 1; trk[0].p[P_SCALE] = 2; press(B_ARP); press(B_ARP); }
+            else if (i == 6u) { press(B_EDIT); btn_down(B_EDIT); frames(700); btn_up(B_EDIT); frames(32); }
             else press(PG[i]);
-            if (i == 4u) trk[0].p[P_AMODE] = 1;
+            if (i == 4u) trk[0].p[P_AMODE] = 3, trk[0].p[P_AOCT] = 2;
+            if (i == 3u) trk[0].p[P_LRATE] = 70;
+            if (i == 4u || i == 5u) {
+                frames(200);
+                snprintf(nm, sizeof nm, "page_%u_%s_rest", i, NM[i]);
+                screen_save(d, nm);
+            }
             for (q = 0; q < 6u; q++) {
                 trk_note_on(&trk[0], 60u + (q * 5u) % 12u, 100); aframes(180); trk_note_off(&trk[0], 60u + (q * 5u) % 12u); aframes(60);
             }

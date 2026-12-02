@@ -2448,7 +2448,7 @@ static void hw_bg(void)
     }
 }
 
-/* the frame to the screen: palette, the rows' colours, bloom, grain, vignette; chunks of HW_CR rows, two in turn */
+/* the frame to the screen: palette, the rows' colours, bloom, vignette (no grain: dust at this size); chunks of HW_CR rows, two in turn */
 static void hw_present(void)
 {
     static const uint8_t LC8[8][6] = {
@@ -2457,18 +2457,21 @@ static void hw_present(void)
         {255, 200, 140, 255, 226, 180}, {0, 0, 0, 0, 0, 0}};
     const uint8_t *fb = (const uint8_t *)(const void *)cv_px;
     uint8_t *bl = HW_BL;
-    uint32_t c, i, x, y, r0, rs = 0x9E3779B9u ^ fm1_ms;
+    uint32_t c, i, x, y, r0;
+    int16_t brow[HW_BW * 3];
     for (c = 0; c < 256u; c++) {                           /* each layer: black, its colour (24), its light (28), white */
         const uint8_t *L = LC8[c >> 5];
         int32_t v = (int32_t)(c & 31u);
         for (i = 0; i < 3u; i++)
-            HW_PAL(c)[i] = (uint8_t)(v <= 24 ? L[i] * v / 24
+            HW_PAL(c)[i] = (uint8_t)(v <= 18 ? L[i] * v / 18     /* (brighter than the prototype's alpha: the
+                                                                 * LCD shows dark colours grey) */
+                                   : v <= 24 ? L[i]
                                    : v <= 28 ? L[i] + (L[i + 3u] - L[i]) * (v - 24) / 4
                                              : L[i + 3u] + (255 - L[i + 3u]) * (v - 28) / 3);
     }
     for (i = 0; i < 360u; i++) {                           /* the vignette by distance squared / 64 from (120, 96) */
         float d = sqrtfx((float)(i * 64u + 32u));
-        HW_VIG[i] = (uint8_t)(255.0f * (1.0f - 0.85f * sat((d - 50.0f) / 110.0f)));
+        HW_VIG[i] = (uint8_t)(255.0f * (1.0f - 0.55f * sat((d - 60.0f) / 110.0f)));
     }
     hw_bg();
     for (y = 0; y < (uint32_t)HW_BH; y++)                  /* the bloom: a quarter-size copy .. */
@@ -2520,26 +2523,25 @@ static void hw_present(void)
             wy = gy & 15;
             cy0 = cy0 > HW_BH - 1 ? HW_BH - 1 : cy0;
             cy1 = cy0 + 1 < HW_BH ? cy0 + 1 : cy0;
+            for (x = 0; x < (uint32_t)HW_BW * 3u; x++)    /* the bloom's row: its two rows lerped (x 16) */
+                brow[x] = (int16_t)(bl[cy0 * HW_BW * 3 + (int32_t)x] * (16 - wy) + bl[cy1 * HW_BW * 3 + (int32_t)x] * wy);
             for (x = 0; x < FB_W; x++) {
                 uint32_t pv = row[x];
                 const uint8_t *p = HW_PAL(pv);
                 int32_t gx = (int32_t)x * 4 - 6, cx0, cx1, wx, ch[3], d2, f;
-                const uint8_t *b00, *b01, *b10, *b11;
+                const int16_t *b0, *b1;
                 gx = gx < 0 ? 0 : gx;
                 cx0 = gx >> 4;
                 wx = gx & 15;
                 cx0 = cx0 > HW_BW - 1 ? HW_BW - 1 : cx0;
                 cx1 = cx0 + 1 < HW_BW ? cx0 + 1 : cx0;
-                b00 = bl + (cy0 * HW_BW + cx0) * 3;
-                b01 = bl + (cy0 * HW_BW + cx1) * 3;
-                b10 = bl + (cy1 * HW_BW + cx0) * 3;
-                b11 = bl + (cy1 * HW_BW + cx1) * 3;
-                rs = rs * 1664525u + 1013904223u;
+                b0 = brow + cx0 * 3;
+                b1 = brow + cx1 * 3;
                 d2 = ((int32_t)x - 120) * ((int32_t)x - 120) + dy * dy;
                 f = HW_VIG[(d2 >> 6) < 359 ? d2 >> 6 : 359];
                 for (i = 0; i < 3u; i++) {
-                    int32_t bm = ((b00[i] * (16 - wx) + b01[i] * wx) * (16 - wy) + (b10[i] * (16 - wx) + b11[i] * wx) * wy) * 5 >> 10,
-                            v = (pv >> 5 == HL_OCC ? 0 : bg[i]) + p[i] + bm + (int32_t)(rs >> 28);
+                    int32_t bm = (b0[i] * (16 - wx) + b1[i] * wx) * 5 >> 10,
+                            v = (pv >> 5 == HL_OCC ? 0 : bg[i]) + p[i] + bm;
                     v = v > 255 ? 255 : v;
                     ch[i] = (v * f) >> 8;
                 }
@@ -2694,8 +2696,9 @@ static void hw_strip(void)
 static void hw_home(void)                                  /* HOME: the world (~15 frames a second), top bar, strip */
 {
     hw_poll();
-    if (ui.force || fm1_ms / 66u != hw.frame) {
-        hw.frame = fm1_ms / 66u;
+    if (ui.force || fm1_ms - hw.frame >= 90u) {            /* a steady ~11 frames a second (sending a world takes
+                                                            * ~54 ms at 12 MHz): even steps, no stutter */
+        hw.frame = fm1_ms - hw.frame < 180u ? hw.frame + 90u : fm1_ms;
         hw_world();
         hw_present();
     }

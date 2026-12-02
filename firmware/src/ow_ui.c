@@ -101,6 +101,7 @@ static struct {
 
 static int ow_seq_on(void) { return ow.on && !ow.glo && !ui.menu && !ui.confirm && !name_on(); }
 static uint32_t ow_cpu(void);
+static void ow_theme(void);
 static void ow_cpu_text(int32_t y, uint16_t bg);
 static void ow_cpu_fmt(char *b);
 
@@ -1090,6 +1091,7 @@ static uint32_t ow_sig_body(void)
 
 static void ow_seq_draw(void)
 {
+    ow_theme();                                            /* (the selected track's colour) */
     char v[4][14], info[32];
     const char *lb[4];
     uint8_t dim[4];
@@ -1314,6 +1316,7 @@ static uint32_t ow_mute_leds(void)
 
 static void ow_mute_draw(void)
 {
+    ow_theme();                                            /* (the selected track's colour) */
     char b[24];
     uint32_t k, sig = 2166136261u;
     int32_t y, rh = 32, ch = OW_BAR_Y - OW_TOP;
@@ -1768,6 +1771,223 @@ static void ow_track_strip(int32_t y)
     }
 }
 
+
+/* ------------------------------------------------- HOME: the world --- */
+/* (Design Language: DESERT, the one world for now) the world ordered by pitch, each track drawn by its layer (its
+ * sound's category): UNDER (DRIVE DIRTY MELODIC SUB: amber) the bass edge, GROUND (KITS, CHORD: bone) burn rings per
+ * hit / pillars, ATMO (PAD CHOIR DREAM: phosphor) curtains, DRONE an eclipse, SKY (ARP: stars per note, LEAD ANTHEM HARD
+ * LEAD: a comet) and STORM (HARSH: violet) lightning. A muted track at 20 %. Our pages take the selected track's colour */
+#define OW_RGB(r, g, b) ((uint16_t)(((r) >> 3) << 11 | ((g) >> 2) << 5 | ((b) >> 3)))
+enum { LY_UNDER, LY_GROUND, LY_ATMO, LY_SKY, LY_STORM, LY_N };
+static const uint16_t LY_COL[LY_N] = {OW_RGB(0xff, 0xb0, 0x60), OW_RGB(0xe8, 0xe0, 0xcc), OW_RGB(0x7d, 0xff, 0xb0),
+                                      OW_RGB(0xbf, 0xe9, 0xff), OW_RGB(0xc9, 0xa0, 0xff)};
+static const uint16_t LY_LIGHT[LY_N] = {OW_RGB(0xff, 0xd7, 0xa0), OW_RGB(0xff, 0xf4, 0xdc), OW_RGB(0xb8, 0xff, 0xd6),
+                                        OW_RGB(0xe6, 0xf7, 0xff), OW_RGB(0xec, 0xdc, 0xff)};
+#define OW_GREEN OW_RGB(0x5b, 0xe3, 0x8a)
+#define OW_YELLOW OW_RGB(0xff, 0xd1, 0x66)
+#define OW_MUTE OW_RGB(0xc8, 0x39, 0x2b)
+/* a track's category (ow_cat_of's: 0 KITS, 1..14, 15 USER / another engine) */
+static uint32_t ow_trk_cat(const track_t *t)
+{
+#if !FELUCCA_SLICE
+    uint32_t i;
+    if (t->eng_req % NENGINES == ENGI_DRUM)
+        return 0;
+    for (i = 0; i < OW_NLIST; i++)
+        if (OW_LIST[i][1] == t->eng_req % NENGINES && OW_LIST[i][2] == t->preset)
+            return 1u + OW_LIST[i][0];
+#else
+    (void)t;
+#endif
+    return 15;
+}
+/* the layer of a category: 1..4 DRIVE DIRTY MELODIC SUB, 5 6 7 LEAD ANTHEM HARD LEAD, 8 PAD, 9 CHORD, 10 ARP, 11 CHOIR,
+ * 12 DREAM, 13 HARSH, 14 DRONE */
+static uint32_t ow_layer(uint32_t c)
+{
+    return c == 0 || c == 9 ? LY_GROUND : c <= 4 ? LY_UNDER : c <= 7 || c == 10 ? LY_SKY : c == 13 ? LY_STORM : LY_ATMO;
+}
+static void ow_theme(void)                                 /* our pages: the selected track's colour */
+{
+    uint32_t l = ow_layer(ow_trk_cat(TSEL));
+    ux.theme = LY_COL[l];
+    ux.accent = LY_LIGHT[l];
+    ux.tint = ux_mix(ux.bg, LY_COL[l], 16);
+}
+static struct {
+    uint32_t age[NTRK][NVOICE];                            /* the voices' starts seen */
+    uint32_t hit[NTRK][12];                                /* a pitch class's last start (ms) */
+    uint8_t oct[NTRK][12];
+    uint32_t ring[8], ring_k;                              /* the kits' burn rings: their start (ms), the track */
+    uint8_t ring_t[8];
+    int8_t edge[NTRK][40];                                 /* the bass edge's history (pitch, -1 none) */
+    uint32_t edge_t;
+} wm;
+static uint32_t ow_sounding(const track_t *t, uint32_t *note)  /* its voices held, *note the highest */
+{
+    uint32_t i, n = 0;
+    *note = 0;
+    for (i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].gate) {
+            n++;
+            *note = t->v[i].note > *note ? t->v[i].note : *note;
+        }
+    return n;
+}
+static void ow_disk(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t y;
+    for (y = -r; y <= r; y++) {
+        int32_t w = 0;
+        while ((w + 1) * (w + 1) + y * y <= r * r)
+            w++;
+        cv_rect(cx - w, cy + y, 2 * w + 1, 1, c);
+    }
+}
+static void ow_ring(int32_t cx, int32_t cy, int32_t rx, int32_t ry, uint16_t c)
+{
+    int32_t a;
+    for (a = 0; a < 64; a++) {                             /* (a sine table: sine_i, Q15 of 0..2^32) */
+        int32_t sx = (int32_t)sine_i((uint32_t)a << 26), cx2 = (int32_t)sine_i(((uint32_t)a << 26) + 0x40000000u);
+        cv_pset(cx + cx2 * rx / 32768, cy + sx * ry / 32768, c);
+    }
+}
+/* the world into the content's rows 18 .. 18 + wh (the canvas strip: cv_oy) */
+static void ow_world(int32_t wh)
+{
+    uint32_t k, i, now = fm1_ms;
+    int32_t top = 18, hz = top + wh * 62 / 100;            /* (the horizon) */
+    for (k = 0; k < NTRK; k++) {                           /* the starts since the last frame */
+        const track_t *t = &trk[k];
+        for (i = 0; i < NVOICE; i++)
+            if (t->v[i].active && t->v[i].age != wm.age[k][i]) {
+                uint32_t pc = t->v[i].note % 12u;
+                wm.age[k][i] = t->v[i].age;
+                wm.hit[k][pc] = now | 1u;
+                wm.oct[k][pc] = (uint8_t)(t->v[i].note / 12u);
+                if (ow_layer(ow_trk_cat(t)) == LY_GROUND && ow_trk_cat(t) == 0u) {
+                    wm.ring[wm.ring_k & 7u] = now | 1u;
+                    wm.ring_t[wm.ring_k & 7u] = (uint8_t)k;
+                    wm.ring_k++;
+                }
+            }
+    }
+    if (now - wm.edge_t >= 66u) {                          /* the bass edges scroll */
+        wm.edge_t = now;
+        for (k = 0; k < NTRK; k++) {
+            uint32_t note;
+            for (i = 0; i < 39u; i++)                      /* (no memmove in this libc) */
+                wm.edge[k][i] = wm.edge[k][i + 1u];
+            wm.edge[k][39] = (int8_t)(ow_sounding(&trk[k], &note) ? (int32_t)note : -1);
+        }
+    }
+    cv_rect(0, hz, 240, 1, ux_mix(T_BG, T_MID, 35));       /* the horizon */
+    for (k = 0; k < NTRK; k++) {
+        const track_t *t = &trk[k];
+        uint32_t c = ow_trk_cat(t), l = ow_layer(c), note, n = ow_sounding(t, &note), pc;
+        int32_t dim = (ow_quiet >> k) & 1u ? 20 : 100;
+        uint16_t col = ux_mix(T_BG, LY_COL[l], dim), lit = ux_mix(T_BG, LY_LIGHT[l], dim);
+        if (l == LY_SKY && c != 10u && c >= 5u && c <= 7u) {   /* a lead: a comet over two bars at its note's height */
+            if (n) {
+                int32_t x = (int32_t)(now % 4000u) * 240 / 4000, y = top + 4 + (int32_t)(96u - clamp((int32_t)note, 36, 96)) * (hz - top - 12) / 60;
+                for (i = 0; i < 24u; i++)
+                    cv_rect(x - (int32_t)i * 3, y, 3, 1, ux_mix(T_BG, col, (int32_t)(100u - i * 4u)));
+                ow_disk(x, y, 2, lit);
+            }
+        } else if (l == LY_SKY || (l == LY_ATMO && c == 0u)) {   /* stars: a note a star, fading over 4 s */
+            for (pc = 0; pc < 12u; pc++) {
+                uint32_t a = now - (wm.hit[k][pc] & ~1u);
+                int32_t x, y, b;
+                if (!wm.hit[k][pc] || a > 4000u)
+                    continue;
+                b = (int32_t)(100u - a / 40u) * dim / 100;
+                x = 14 + (int32_t)pc * 19 + (int32_t)k * 3;
+                y = top + 4 + (9 - (int32_t)clamp(wm.oct[k][pc], 2, 9)) * (hz - top - 14) / 8;
+                cv_rect(x - 1, y, 3, 1, ux_mix(T_BG, LY_LIGHT[l], b));
+                cv_rect(x, y - 1, 1, 3, ux_mix(T_BG, LY_LIGHT[l], b));
+                if (a < 300u)
+                    cv_rect(x - 3, y, 7, 1, ux_mix(T_BG, LY_COL[l], b / 2));
+            }
+        } else if (l == LY_ATMO && c == 14u) {             /* a drone: an eclipse, brighter while it sounds */
+            int32_t cx = k & 1u ? 52 : 190, cy = top + 22;
+            ow_disk(cx, cy, 15, ux_mix(T_BG, col, n ? 70 : 25));
+            ow_disk(cx, cy, 12, T_BG);
+        } else if (l == LY_ATMO) {                         /* pads, choirs, dream: curtains of light */
+            int32_t x;
+            if (n)
+                for (x = 4 + (int32_t)k * 2; x < 240; x += 8) {
+                    int32_t hh = (hz - top - 8) * (40 + (int32_t)(sine_i((uint32_t)(x * 40000000 + (int32_t)now * 600000)) + 32768) / 1100) / 100;
+                    cv_rect(x, hz - hh, 1, hh, ux_mix(T_BG, col, 35));
+                    cv_rect(x, hz - hh, 1, 2, lit);
+                }
+        } else if (l == LY_GROUND && c == 9u) {            /* chords: pillars at their notes */
+            for (pc = 0; pc < 12u; pc++) {
+                uint32_t a = now - (wm.hit[k][pc] & ~1u);
+                if (wm.hit[k][pc] && a < 2000u)
+                    cv_rect(14 + (int32_t)pc * 19, hz - (int32_t)(2000u - a) / 90, 4, (int32_t)(2000u - a) / 90,
+                            ux_mix(T_BG, col, (int32_t)(2000u - a) / 20));
+            }
+        } else if (l == LY_UNDER) {                        /* the bass: its edge, the notes it played */
+            int32_t px = -1, py = 0;
+            for (i = 0; i < 40u; i++) {
+                int32_t x = (int32_t)i * 6, y;
+                if (wm.edge[k][i] < 0) {
+                    px = -1;
+                    continue;
+                }
+                y = hz + 6 + (60 - clamp(wm.edge[k][i], 24, 60)) * (top + wh - hz - 8) / 36;
+                if (px >= 0)
+                    cv_line(px, py, x, y, i == 39u ? lit : col);
+                cv_rect(x, y + 1, 6, top + wh - y - 1, ux_mix(T_BG, col, 18));
+                px = x;
+                py = y;
+            }
+        } else if (l == LY_STORM) {                        /* HARSH: a bolt on each hit, 200 ms */
+            for (pc = 0; pc < 12u; pc++) {
+                uint32_t a = now - (wm.hit[k][pc] & ~1u);
+                if (wm.hit[k][pc] && a < 200u) {
+                    int32_t x = 20 + (int32_t)pc * 18, y;
+                    for (y = top + 6; y < hz; y += 6)
+                        cv_line(x + ((y / 6) & 1 ? 3 : -3), y, x + ((y / 6) & 1 ? -3 : 3), y + 6, lit);
+                }
+            }
+        }
+    }
+    for (i = 0; i < 8u; i++) {                             /* the kits' burn rings, receding */
+        uint32_t a = now - (wm.ring[i] & ~1u);
+        if (wm.ring[i] && a < 1200u) {
+            uint32_t k2 = wm.ring_t[i] % NTRK;
+            int32_t dim = (ow_quiet >> k2) & 1u ? 20 : 100;
+            ow_ring(120, hz + 10, 10 + (int32_t)a / 12, 3 + (int32_t)a / 60,
+                    ux_mix(T_BG, LY_COL[LY_GROUND], (int32_t)(1200u - a) / 12 * dim / 100));
+        }
+    }
+}
+/* the four track tiles: number, mark, play light, badges (HOLD ARP CHD, the circuit), muted dark with M */
+static void ow_tiles(int32_t y)
+{
+    uint32_t k;
+    for (k = 0; k < NTRK; k++) {
+        const track_t *t = &trk[k];
+        uint32_t c = ow_trk_cat(t), l = ow_layer(c), note, n = ow_sounding(t, &note), muted = (ow_quiet >> k) & 1u;
+        int32_t x = 4 + (int32_t)k * 59, w = 55, h = 58;
+        uint16_t col = muted ? ux_mix(T_BG, LY_COL[l], 25) : LY_COL[l];
+        char b[4] = {(char)('1' + k), 0};
+        cv_rect(x, y, w, h, ux_mix(T_BG, col, 10));
+        if (k == song.sel)
+            cv_frame(x, y, w, h, col);
+        cv_text(x + 4, y + 2, &AF_S, b, col);
+        ow_disk(x + w / 2, y + h / 2, 6, n && !muted ? LY_LIGHT[l] : ux_mix(T_BG, col, 60));
+        if (n)
+            ow_disk(x + w - 7, y + h - 7, 2, OW_GREEN);
+        if (muted)
+            cv_text(x + w - 12, y + 2, &AF_S, "M", OW_MUTE);
+        else if (t->p[P_SLCR])
+            cv_text(x + w - 14, y + 2, &AF_S, "B", OW_YELLOW);
+        cv_text(x + 4, y + h - 16, &AF_S, (ow_hold >> k) & 1u ? "HLD" : t->p[P_AMODE] ? "ARP" : t->p[P_CHRD] ? "CHD" : "",
+                ux_mix(T_BG, col, 80));
+    }
+}
 static void ow_pg_body(int32_t h)
 {
     const track_t *t = TSEL;
@@ -1776,21 +1996,11 @@ static void ow_pg_body(int32_t h)
     int32_t i, x0 = 12, w = 216, y0 = 34, gh = h - 70;
     cv_text(4, 1, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], T_TEXT);
     ow_cpu_text(1, T_BG);
-    if (op.pg == OP_HOME) {
-        const aafont_t *f;
+    if (op.pg == OP_HOME) {                                /* the world, the four tracks (Design Language) */
         sound_name(t, b);
-        f = text_w(&AF_L, b) <= 228 ? &AF_L : &AF_M;
-        ow_text_c(0, 240, 52, f, b, T_THEME);
-        ow_text_c(0, 240, 92, &AF_S, e->name, T_MID);
-        if ((ow_hold >> song.sel) & 1u) {                   /* HOLD and the notes it holds */
-            char hb[8] = "HOLD ";
-            hb[5] = (char)('0' + __builtin_popcount(hold_keys[song.sel]));
-            hb[6] = 0;
-            ow_text_c(0, 240, 128, &AF_S, hb, T_ACCENT);
-        }
-        if (t->p[P_SLCR])                                   /* the circuit, when there is one */
-            ow_text_c(0, 240, 110, &AF_S, N_SLCR[t->p[P_SLCR] % B_COUNT], T_TEXT);
-        ow_track_strip(h - 26);
+        cv_text(48, 1, &AF_S, b, T_THEME);
+        ow_world(h - 18 - 64);
+        ow_tiles(h - 62);
         return;
     }
     if (op.pg == OP_LFO) {                                  /* two cycles of the shape */
@@ -1862,6 +2072,7 @@ static void ow_pg_body(int32_t h)
 
 static void ow_pg_draw(void)
 {
+    ow_theme();
     char v[4][14];
     const char *lb[4];
     uint32_t k, sb = 2166136261u, sk = 2166136261u, i;
@@ -1899,6 +2110,8 @@ static void ow_pg_draw(void)
     sb = ow_hash(sb, op.pg | (uint32_t)op.edit2 << 4 | (uint32_t)song.sel << 5 | (uint32_t)t->eng_req << 8 |
                      (uint32_t)t->preset << 16 | (uint32_t)ow_quiet << 24 | (uint32_t)ow.solo << 28);
     sb = ow_hash(sb, ow.cpu_show);
+    if (op.pg == OP_HOME)                                  /* (the world moves: ~15 frames a second) */
+        sb = ow_hash(sb, fm1_ms / 66u);
     if (ui.force || sb != op.sig_body) {
         op.sig_body = sb;
         for (y = 0; y < ch; y += 96) {
@@ -1923,6 +2136,7 @@ static void ow_pg_draw(void)
     }
 }
 
+static void ow_home_open(void) { ow_pg_open(OP_HOME); }   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
 {
     static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT};
@@ -2235,6 +2449,7 @@ static void ow_glo_btn(uint32_t pressed)
 }
 static void ow_glo_draw(void)
 {
+    ow_theme();                                            /* (the selected track's colour) */
     char v[4][14], b[32];
     uint32_t k, sig = 2166136261u, pg = ow.glo_pg % OW_GLO_N;
     int32_t y, ch = OW_BAR_Y - OW_TOP, hot = ui.hot_t ? (int32_t)ui.hot_col : -1;
@@ -2406,6 +2621,7 @@ static void ow_fx_btn(uint32_t pressed)
 
 static void ow_fx_draw(void)
 {
+    ow_theme();                                            /* (the selected track's colour) */
     char v[4][14], b[24];
     const char *lb[4];
     uint32_t k, e, sig = 2166136261u;
@@ -2777,6 +2993,7 @@ static void ow_save_btn(uint32_t pressed)
 
 static void ow_save_draw(void)
 {
+    ow_theme();                                            /* (the selected track's colour) */
     static const char *const WHAT[3] = {"SONG", "SOUND", "UNDO"};
     char v[4][14], b[24], nm[OW_NAME + 1u];
     const char *lb[4] = {"WHAT", "SLOT", "CURSOR", "LETTER"};

@@ -1713,6 +1713,14 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #endif
+#if FM1SK_UI
+    ow_home_open();                                     /* FM-1 SK: nothing else open: our HOME (Felucca's pages are not
+                                                         * in this build) */
+    draw_head();
+    ow_pg_draw();
+    ui.force = 0;
+}
+#else
     if (!ui.home && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without
                                                          * FELUCCA_FM4: any track): EDIT 1 */
         ui.page = (uint8_t)page_first(FAM_EDIT);
@@ -1742,3 +1750,4 @@ static void ui_draw_page(uint32_t counting)
     draw_foot();
     ui.force = 0;
 }
+#endif

@@ -60,6 +60,7 @@ static void ow_mute_draw(void);
 static uint32_t ow_mute_leds(void);
 static int ow_pg_on(void);
 static void ow_pg_open(uint32_t pg);
+static void ow_home_open(void);
 static int ow_page_tap(uint32_t b);
 static void ow_pg_input(uint32_t pressed, uint32_t lay);
 static void ow_pg_draw(void);

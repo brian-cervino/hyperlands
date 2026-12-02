@@ -615,6 +615,26 @@ int main(void)
         press(B_EDIT); screen_save(d, "ow_sy_edit");
         btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
         btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_PLAY); transport_req = 0;
+        {   /* HOME's world with something playing: a kit, a pad chord, a lead, a bass line */
+            static const uint8_t ENG[4] = {ENGI_DRUM, ENGI_GV, 13u, 13u};
+            uint32_t q, k2, c2;
+            for (q = 0; q < 4u; q++) {
+                uint32_t want = q == 0 ? 0u : q == 1 ? 8u : q == 2 ? 5u : 4u, n2;   /* (KITS, PAD, LEAD, SUB) */
+                for (n2 = 0; n2 < ow_list_n(); n2++) {
+                    uint32_t e2 = ow_list_at(n2, &k2, &c2);
+                    if (c2 == want) { set_engine_of(&trk[q], e2); apply_preset_to(&trk[q], k2); trk[q].engine = trk[q].eng_req; break; }
+                }
+                (void)ENG;
+            }
+            press(B_HOME);
+            for (q = 0; q < 6u; q++) {
+                trk_note_on(&trk[0], 36u + (q & 1u) * 2u, 110); frames(120);
+                trk_note_on(&trk[3], 33u + q * 2u, 100); frames(150); trk_note_off(&trk[3], 33u + q * 2u);
+            }
+            trk_note_on(&trk[1], 60, 100); trk_note_on(&trk[1], 64, 100); trk_note_on(&trk[1], 67, 100);
+            trk_note_on(&trk[2], 76, 100); frames(500);
+            screen_save(d, "ow_home_play");
+        }
         press(B_GLO); turn(EN_K1, 1); screen_save(d, "ow_glo");   /* (AUDIO, KNOB 1 turned) */
         press(B_GLO); press(B_GLO); press(B_GLO); screen_save(d, "ow_glo_midi");
         turn(EN_SELECT, 6); screen_save(d, "ow_glo_info");

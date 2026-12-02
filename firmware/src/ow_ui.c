@@ -2648,7 +2648,8 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 /* the top bar (the prototype's topBar on HOME): the song's title, the tempo and bar, the play state */
 static void hw_top(void)
 {
-    char tb[24], ti[40], nm[24];
+    char tb[24], ti[40], nm[24], nm2[24];
+    int32_t sx = 6;
     uint32_t bar = song.playing ? TSEL->seq_idx / 16u % 32u + 1u : 1u, rec = song.rec != 0u || ow.srec, sig, sl;
     int32_t sw, tw, x;
     fmt_int(tb, song.g[G_BPM]);
@@ -2666,7 +2667,9 @@ static void hw_top(void)
         project_cur_name(nm);
         str_cpy(ti + str_len(ti), nm[0] ? nm : "NEW SONG", sizeof ti - str_len(ti));
     }
-    sig = str_hash(str_hash(7u, tb), ti) ^ (song.playing * 3u + rec * 5u + (uint32_t)ow.srec * 7u) * 2654435761u;
+    sound_name(TSEL, nm2);
+    sig = str_hash(str_hash(str_hash(7u, tb), ti), op.pg == OP_HOME ? "" : nm2) ^
+          (song.playing * 3u + rec * 5u + (uint32_t)ow.srec * 7u + (op.pg == OP_HOME) * 11u + song.sel * 13u) * 2654435761u;
     if (!ui.force && sig == hw.sig_top)
         return;
     hw.sig_top = sig;
@@ -2686,8 +2689,19 @@ static void hw_top(void)
         cv_rect(228, 6, 7, 7, HW_DIMT);
     x = 231 - sw;
     cv_text_r(x, 2, &AF_S, tb, HW_PHOS, HW_BAR);
-    if (x - tw - 6 - 6 >= 44)
-        cv_free_text(6, 2, &AF_S, ti, HW_WHITE, HW_BAR, x - tw - 6 - 6);
+    if (op.pg != OP_HOME) {                                /* a track page: the track's zone (its number, its sound) */
+        uint32_t l = ow_layer(ow_trk_cat(TSEL));
+        char b[2] = {(char)('1' + song.sel), 0};
+        int32_t nw = text_w(&AF_S, nm2), zw;
+        nw = nw < 218 - tw - 30 ? nw : 218 - tw - 30;
+        zw = nw + 22;
+        cv_rect(0, 0, zw, HW_Y0, LY_BG[l]);
+        cv_text(5, 2, &AF_S, b, LY_COL[l]);
+        cv_free_text(15, 2, &AF_S, nm2, LY_LIGHT[l], LY_BG[l], nw);
+        sx = zw + 6;
+    }
+    if (x - tw - sx - 6 >= 44)
+        cv_free_text(sx, 2, &AF_S, ti, HW_WHITE, HW_BAR, x - tw - sx - 6);
     cv_blit(0, 0);
 }
 
@@ -2786,6 +2800,295 @@ static void hw_home(void)                                  /* HOME: the world (~
     hw_top();
     hw_strip();
     ui.head_sig = 0;                                       /* (Felucca's header: drawn again when another view shows it) */
+}
+
+/* ------------------------------------------- the track pages: the prototype's pictures --- */
+/* ENV (AMP, FILTER ENV), FX, LFO, ARP and EDIT drawn as the prototype draws them (v5_template.html draw(): SOUND, FX,
+ * LFO, ARP, EDIT), on the same frame and renderer as HOME: its top bar (the track's zone), the picture (rows 18 ..
+ * 188), a line under it (the page's name, a caption; a message while one shows), the knob bar */
+static const char *ow_cat_name(uint32_t c);
+static int hw_fb_page(void)
+{
+    return op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV || op.pg == OP_FX || op.pg == OP_LFO ||
+           op.pg == OP_ARP || op.pg == OP_EDIT;
+}
+/* the envelope's times (s) and sustain: the analog voice's own (with the knobs' offsets), else ATTACK / RELEASE */
+static void hw_adsr(const track_t *t, float *A, float *D, float *S, float *R)
+{
+    if (ow_sy_param(t, P_E4)) {
+        ow_own_t o;
+        ow_own(t, &o);
+        if (op.pg == OP_FENV) {
+            *A = o.fA * sy_fexp2((float)t->p[DP_FATK] * (1.0f / 16.0f));
+            *D = o.fD * sy_fexp2((float)t->p[DP_FDEC] * (1.0f / 16.0f));
+            *S = o.fS + (float)t->p[DP_FSUS] * (1.0f / 64.0f);
+        } else {
+            *A = o.A * sy_fexp2((float)t->p[P_E4] * (1.0f / 16.0f));
+            *D = o.D * sy_fexp2((float)t->p[DP_ADEC] * (1.0f / 16.0f));
+            *S = o.S + (float)t->p[DP_ASUS] * (1.0f / 64.0f);
+        }
+        *R = o.R * sy_fexp2((float)t->p[P_E5] * (1.0f / 16.0f));
+    } else {
+        float a = (float)t->p[P_ATK] / 127.0f, r = (float)t->p[P_REL] / 127.0f;
+        *A = a * a * 3.0f;
+        *D = 0.3f;
+        *S = 0.7f;
+        *R = r * r * 4.0f;
+    }
+    *A = clampf(*A, 0.004f, 6.0f);
+    *D = clampf(*D, 0.02f, 6.0f);
+    *S = sat(*S);
+    *R = clampf(*R, 0.02f, 8.0f);
+}
+/* ENV: the envelope as a ridge of light (rise, fall to the plateau, fade); a white dot rides it for each note */
+static void hw_env(uint32_t now, int L)
+{
+    const hw_ev_t *ev;
+    float A, D, S, R, tot, xs[5], ys[5], Y0 = 182.0f, Yh = 130.0f;
+    int i;
+    hw_adsr(TSEL, &A, &D, &S, &R);
+    tot = A + D + 0.6f + R;
+#define HX(t) (16.0f + (t) / tot * 208.0f)
+#define HY(v) (Y0 - (v) * Yh)
+    xs[0] = HX(0); ys[0] = HY(0);
+    xs[1] = HX(A); ys[1] = HY(1);
+    xs[2] = HX(A + D); ys[2] = HY(S);
+    xs[3] = HX(A + D + 0.6f); ys[3] = HY(S);
+    xs[4] = HX(tot); ys[4] = HY(0);
+    g_layer(L);
+    for (i = 0; i < 4; i++) {                              /* its body, lit from the top, piece by piece */
+        float c4[8] = {xs[i], Y0, xs[i], ys[i], xs[i + 1], ys[i + 1], xs[i + 1], Y0};
+        g_fillv(c4, 4, HY(1), AC(0.3f), Y0, 0.0f);
+    }
+    {
+        float pl[10];
+        for (i = 0; i < 5; i++) {
+            pl[2 * i] = xs[i];
+            pl[2 * i + 1] = ys[i];
+        }
+        g_poly(pl, 5, 0, 1.4f, AL(1.0f));
+    }
+    g_rect(16.0f, HY(1) - 1.0f, 208.0f, 0.6f, AC(0.18f));
+    HW_EACH(ev, song.sel, (uint32_t)(tot * 1000.0f)) {
+        float t = (float)(now - ev->w) / 1000.0f,
+              v = t < A ? t / A : t < A + D ? 1.0f - (1.0f - S) * (t - A) / D : t < A + D + 0.6f ? S : S * (1.0f - (t - A - D - 0.6f) / R);
+        g_layer(HL_N);
+        g_disc(HX(t), HY(v > 0.0f ? v : 0.0f), 2.2f, 1.0f);
+        g_layer(L);
+        g_glow(HX(t), HY(v > 0.0f ? v : 0.0f), 8.0f, AC(0.3f));
+    }
+#undef HX
+#undef HY
+}
+/* FX: the sound as a ring (its waveform round a circle); REVERB a halo as big as the send, lingering; DELAY rings
+ * going out at each echo, fainter by the feedback; CHORUS copies drifting round it; DRIVE clips the edge, white-hot */
+static void hw_fx(uint32_t now, int L, float lv)
+{
+    const track_t *t = TSEL;
+    const hw_ev_t *ev;
+    float ch = (float)t->p[P_CHOR] / 127.0f, dl = (float)t->p[P_DLY] / 127.0f, rv = (float)t->p[P_REV] / 127.0f,
+          dr = (float)t->p[P_DIST] / 127.0f, cx = 120.0f, cy = 104.0f, r0 = 36.0f, amp, pts[96], ring[2 * 97],
+          beat = 60000.0f / (float)(song.g[G_BPM] > 20 ? song.g[G_BPM] : 120);
+    int j, k;
+    static float fxlv;
+    fxlv += (lv - fxlv) * (lv > fxlv ? 0.5f : 0.06f);
+    if (lv > 0.01f)
+        hw_wave(song.sel, pts, 96, 175);
+    else
+        for (j = 0; j < 96; j++)
+            pts[j] = 0.0f;
+    amp = 6.0f + lv * 16.0f;
+    g_layer(L);
+    if (rv > 0.0f)
+        g_glow(cx, cy, r0 + 18.0f + 70.0f * rv, AC(0.5f * rv * (0.25f + fxlv)));
+    if (dl > 0.0f) {
+        float dsec = beat * 0.75f, n = 1.0f + dl * 5.0f;
+        HW_EACH(ev, song.sel, (uint32_t)((n + 1.0f) * dsec + 700.0f)) {
+            float el = (float)(now - ev->w);
+            for (k = 1; k <= (int)n; k++) {
+                float age = (el - (float)k * dsec) / 1000.0f, f, fb = 1.0f;
+                int q;
+                if (age < 0.0f || age > 0.7f)
+                    continue;
+                f = 1.0f - age / 0.7f;
+                for (q = 1; q < k; q++)
+                    fb *= 0.55f;
+                g_ring(cx, cy, r0 + 8.0f + (float)k * 9.0f + age * 26.0f, 1.2f * f + 0.3f, AL(fb * f * 0.8f * sat(dl * 2.0f)));
+            }
+        }
+    }
+#define HW_RING(rot, scale, w, a, jag)                                                                                  \
+    do {                                                                                                               \
+        for (j = 0; j <= 96; j++) {                                                                                    \
+            float v = pts[j % 96], an = (float)j / 96.0f + (rot), rr;                                                   \
+            if (jag > 0.0f)                                                                                            \
+                v = clampf(v * (1.0f + (jag) * 4.0f), -1.0f, 1.0f);                                                    \
+            rr = r0 * (scale) + v * amp;                                                                               \
+            ring[2 * j] = cx + cos_turns(an) * rr;                                                                     \
+            ring[2 * j + 1] = cy + sin_turns(an) * rr;                                                                 \
+        }                                                                                                              \
+        g_poly(ring, 97, 0, (w), (a));                                                                                 \
+    } while (0)
+    if (ch > 0.0f) {
+        int n = 1 + (int)(ch * 3.0f + 0.5f);
+        float tt = (float)(now % 600000u) / 1000.0f;
+        for (k = 1; k <= n; k++) {
+            float ph = tt * (0.5f + (float)k * 0.17f) + (float)k * 2.1f;
+            HW_RING(sin_turns(ph * 0.159f) * 0.35f * ch * 0.159f, 1.0f + sin_turns(ph * 1.3f * 0.159f) * 0.09f * ch, 0.9f,
+                    AC(0.55f * ch + 0.15f), 0.0f);
+        }
+    }
+    if (dr > 0.5f)
+        g_layer(HL_N);
+    HW_RING(0.0f, 1.0f, 1.5f + dr * 1.4f, dr > 0.5f ? 0.95f : AL(0.95f), dr);
+#undef HW_RING
+}
+/* LFO: two cycles of its shape, a dot where it is now */
+static float hw_lfo_at(uint32_t w, float u)
+{
+    float ph = u - (float)ifloor(u);
+    switch (w) {
+    case 0: return sin_turns(ph);
+    case 1: return ph < 0.25f ? ph * 4.0f : ph < 0.75f ? 2.0f - ph * 4.0f : ph * 4.0f - 4.0f;
+    case 2: return ph * 2.0f - 1.0f;
+    case 3: return ph < 0.5f ? 1.0f : -1.0f;
+    default: return hw_rnd((float)ifloor(u) * 3.1f + 0.7f) * 2.0f - 1.0f;
+    }
+}
+static void hw_lfo(int L)
+{
+    const track_t *t = TSEL;
+    uint32_t w = (uint32_t)t->p[P_LWAVE] % 5u;
+    float X0 = 14.0f, W = 212.0f, Y = 104.0f, A = 44.0f, pl[2 * 107];
+    int i, off = !t->p[OP_LD[ow_lfo_dest(t)]];
+    g_layer(L);
+    g_rect(X0, Y, W, 1.0f, AC(0.2f));
+    g_rect(X0 + W / 2.0f, Y - A, 1.0f, 2.0f * A, AC(0.2f));
+    for (i = 0; i <= 106; i++) {
+        float u = (float)i / 106.0f * 2.0f;
+        pl[2 * i] = X0 + (float)i / 106.0f * W;
+        pl[2 * i + 1] = Y - hw_lfo_at(w, u) * A * 0.9f;
+    }
+    g_poly(pl, 107, 0, 2.0f, off ? AC(0.25f) : AL(1.0f));
+    if (!off) {
+        float u = (float)(t->lfo_ph >> 8) / 16777216.0f, x = X0 + u / 2.0f * W, y = Y - hw_lfo_at(w, u) * A * 0.9f;
+        g_layer(HLY(LY_ATMO));
+        g_disc(x, y, 4.0f, AL(1.0f));
+        g_glow(x, y, 12.0f, AC(0.35f));
+    }
+}
+/* ARP: the notes it played over the last 1.5 bars as a line of lights, newest at the right (DESERT's) */
+static void hw_arp(uint32_t now, int L)
+{
+    const hw_ev_t *ev;
+    float span = 60000.0f / (float)(song.g[G_BPM] > 20 ? song.g[G_BPM] : 120) * 4.0f * 1.5f, top = 46.0f, bot = 170.0f,
+          pl[2 * HW_NEV];
+    int lo = 127, hi = 0, n = 0, i;
+    HW_EACH(ev, song.sel, (uint32_t)span) {
+        lo = ev->m < lo ? ev->m : lo;
+        hi = ev->m > hi ? ev->m : hi;
+    }
+    HW_EACH(ev, song.sel, (uint32_t)span) {
+        pl[2 * n] = 226.0f - (float)(now - ev->w) / span * 212.0f;
+        pl[2 * n + 1] = bot - (hi > lo ? (float)(ev->m - lo) / (float)(hi - lo) : 0.5f) * (bot - top);
+        n++;
+    }
+    g_layer(L);
+    if (n > 1)
+        g_poly(pl, n, 0, 0.8f, AC(0.55f));
+    i = 0;
+    HW_EACH(ev, song.sel, (uint32_t)span) {
+        float f = 1.0f - (float)(now - ev->w) / span, x = pl[2 * i], y = pl[2 * i + 1];
+        if (i == n - 1) {
+            g_layer(HL_N);
+            g_disc(x, y, 2.6f, 1.0f);
+            g_layer(L);
+            g_glow(x, y, 10.0f, AC(0.35f));
+        } else
+            g_disc(x, y, 1.0f + f, AL(f));
+        i++;
+    }
+}
+/* EDIT: the sound's live waveform (the prototype's liveTrace), its axis */
+static void hw_edit(int L, float lv)
+{
+    float pts[107], pl[2 * 107], X0 = 14.0f, W = 212.0f, Y = 104.0f;
+    int i;
+    g_layer(L);
+    g_rect(X0, Y, W, 1.0f, AC(0.2f));
+    if (lv < 0.01f)
+        return;
+    hw_wave(song.sel, pts, 107, 120);
+    for (i = 0; i < 107; i++) {
+        pl[2 * i] = X0 + (float)i / 106.0f * W;
+        pl[2 * i + 1] = Y - pts[i] * (14.0f + 46.0f * sat(lv * 3.0f));
+    }
+    g_poly(pl, 107, 0, 1.6f, AL(0.9f));
+}
+/* the line under a page's picture: its name, a caption (a message while one shows), the CPU when asked */
+static void hw_pstrip(void)
+{
+    const track_t *t = TSEL;
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    uint32_t l = ow_layer(ow_trk_cat(t)), sig;
+    const char *ti = op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N];
+    char cap[40];
+    int32_t x;
+    cap[0] = 0;
+    if (ui.msg_t)
+        str_cpy(cap, ui.msg, sizeof cap);
+    else if (op.pg == OP_ENV) {
+        str_cpy(cap, ow_cat_name(ow_trk_cat(t)), sizeof cap);
+        str_cpy(cap + str_len(cap), " \xb7 ", 4);
+        str_cpy(cap + str_len(cap), e->name, sizeof cap - str_len(cap));
+    } else if (op.pg == OP_LFO)
+        str_cpy(cap, !t->p[OP_LD[ow_lfo_dest(t)]] ? "DEPTH 0% = OFF" : OP_LD_NAME[ow_lfo_dest(t)], sizeof cap);
+    else if (op.pg == OP_ARP)
+        str_cpy(cap, drum_track(t) ? "FOR SYNTH TRACKS" : !t->p[P_AMODE] ? "OFF \xb7 TURN MODE" : "", sizeof cap);
+    else if (op.pg == OP_EDIT && ow_sy_param(t, P_E4))
+        str_cpy(cap, "HOLD EDIT FOR MORE", sizeof cap);
+    sig = str_hash(str_hash(op.pg * 977u + l + (uint32_t)ow.cpu_show * 31u, ti), cap);
+    if (!ui.force && sig == hw.sig_strip)
+        return;
+    hw.sig_strip = sig;
+    cv_begin(240, 22, HW_BAR);
+    x = cv_text(6, 4, &AF_S, ti, LY_DIM[l]);
+    if (cap[0])
+        cv_free_text(x + 10, 4, &AF_S, cap, ui.msg_t ? LY_LIGHT[l] : HW_DIMT, HW_BAR, (ow.cpu_show ? 170 : 234) - x - 10);
+    if (ow.cpu_show)
+        ow_cpu_text(4, HW_BAR);
+    cv_blit(0, HW_Y1);
+}
+static void hw_page(void)                                  /* a track page: its picture (~11 frames a second), bars */
+{
+    hw_poll();
+    if (ui.force || fm1_ms - hw.frame >= 90u) {
+        uint32_t now = fm1_ms, k = song.sel;
+        int L = HLY(ow_layer(ow_trk_cat(TSEL)));
+        float v = hw_rms(k);
+        hw.frame = fm1_ms - hw.frame < 180u ? hw.frame + 90u : fm1_ms;
+        hw.lvs[k] += (v - hw.lvs[k]) * (v > hw.lvs[k] ? 0.6f : 0.22f);
+        lcd_sync();
+        g_clear();
+        g_dim(1.0f);
+        g_mode(G_MAX);
+        g_origin(0.0f, -(float)HW_Y0);
+        if (op.pg == OP_FX)
+            hw_fx(now, L, sat(hw.lvs[k] * 6.0f));
+        else if (op.pg == OP_LFO)
+            hw_lfo(L);
+        else if (op.pg == OP_ARP)
+            hw_arp(now, L);
+        else if (op.pg == OP_EDIT)
+            hw_edit(L, hw.lvs[k]);
+        else
+            hw_env(now, L);
+        g_origin(0.0f, 0.0f);
+        hw_present();
+    }
+    hw_top();
+    hw_pstrip();
+    ui.head_sig = 0;
 }
 
 static void ow_pg_body(int32_t h)
@@ -2915,16 +3218,23 @@ static void ow_pg_draw(void)
     sb = ow_hash(sb, ow.cpu_show);
     if (op.pg == OP_HOME)                                  /* the prototype's HOME: its world, top bar, track strip */
         hw_home();
-    else if (ui.force || sb != op.sig_body) {
-        op.sig_body = sb;
-        for (y = 0; y < ch; y += 96) {
-            int32_t hh = ch - y < 96 ? ch - y : 96;
-            cv_begin(240, (uint32_t)hh, T_BG);
-            cv_oy = -y;
-            ow_pg_body(ch);
-            cv_oy = 0;
-            cv_blit(0, (uint32_t)(OW_TOP + y));
+    else if (hw_fb_page())                                 /* .. its track pages' pictures */
+        hw_page();
+    else {                                                 /* (CHORD: its own body, under our top bar) */
+        ch = OW_BAR_Y - HW_Y0;
+        if (ui.force || sb != op.sig_body) {
+            op.sig_body = sb;
+            for (y = 0; y < ch; y += 96) {
+                int32_t hh = ch - y < 96 ? ch - y : 96;
+                cv_begin(240, (uint32_t)hh, T_BG);
+                cv_oy = -y;
+                ow_pg_body(ch);
+                cv_oy = 0;
+                cv_blit(0, (uint32_t)(HW_Y0 + y));
+            }
         }
+        hw_top();
+        ui.head_sig = 0;
     }
     if (ui.force || sk != op.sig_bar) {
         op.sig_bar = sk;
@@ -2941,7 +3251,7 @@ static void ow_pg_draw(void)
 }
 
 static void ow_home_open(void) { ow_pg_open(OP_HOME); }
-static int ow_head_own(void) { return op.pg == OP_HOME && !ow_seq_on(); }   /* (ui_draw.c: nothing else open) */
+static int ow_head_own(void) { return op.pg != OP_NONE && !ow_seq_on(); }   /* (our pages: the prototype's top bar) */   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
 {
     static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT};

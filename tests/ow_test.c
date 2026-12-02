@@ -574,6 +574,35 @@ int main(void)
     }
 #endif
 
+    if (getenv("OW_PAGES")) {                             /* the track pages with a sound playing (a sheet) */
+        const char *d = getenv("OW_PAGES");
+        static const uint32_t PG[7] = {B_HOME, B_ENV, B_FX, B_LFO, B_ARP, B_EDIT, 0};
+        static const char *const NM[7] = {"home", "env", "fx", "lfo", "arp", "edit", "amp"};
+        uint32_t n2, k2, c2, q, i;
+        ui_power_on();
+        song.master_q12 = 4096;
+        for (n2 = 0; n2 < ow_list_n(); n2++) {
+            uint32_t e2 = ow_list_at(n2, &k2, &c2);
+            if (c2 == 5u) { set_engine_of(&trk[0], e2); apply_preset_to(&trk[0], k2); trk[0].engine = trk[0].eng_req; break; }
+        }
+        trk[0].p[P_REV] = 70; trk[0].p[P_DLY] = 50; trk[0].p[P_CHOR] = 60; trk[0].p[P_DIST] = 30;
+        trk[0].p[P_LD_FLT] = 40;
+        song.sel = 0;
+        for (i = 0; i < 7u; i++) {
+            char nm[32];
+            if (i == 6u) { press(B_EDIT); btn_down(B_EDIT); frames(700); btn_up(B_EDIT); frames(32); }
+            else press(PG[i]);
+            if (i == 4u) trk[0].p[P_AMODE] = 1;
+            for (q = 0; q < 6u; q++) {
+                trk_note_on(&trk[0], 60u + (q * 5u) % 12u, 100); aframes(180); trk_note_off(&trk[0], 60u + (q * 5u) % 12u); aframes(60);
+            }
+            trk_note_on(&trk[0], 67, 100); aframes(220);
+            snprintf(nm, sizeof nm, "page_%u_%s", i, NM[i]);
+            screen_save(d, nm);
+            trk_note_off(&trk[0], 67); trk[0].p[P_AMODE] = 0; aframes(600);
+        }
+        return 0;
+    }
     if (getenv("OW_MIX")) {                               /* HOME with four tracks playing loops: six mixes, four moments each */
         const char *d = getenv("OW_MIX");
         static const uint8_t MIX[6][4] = {{0, 4, 8, 5}, {0, 2, 13, 14}, {0, 3, 9, 10}, {14, 11, 10, 12}, {0, 1, 8, 6}, {0, 1, 13, 7}};

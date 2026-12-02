@@ -638,6 +638,7 @@ int main(void)
         static const uint8_t ARPM[4] = {60, 63, 67, 72};
         uint32_t mx, k, n2, k2, c2, st, held[NTRK][4] = {{0}};
         ui_power_on();
+        if (getenv("OW_WORLD")) song.g[G_WORLD] = (int16_t)atoi(getenv("OW_WORLD"));   /* (a world: 1 FROST ..) */
         song.master_q12 = 4096;
         for (mx = 0; mx < 6u; mx++) {
             for (k = 0; k < NTRK; k++) {
@@ -696,6 +697,7 @@ int main(void)
         static const uint8_t MEL[8] = {60, 63, 67, 70, 72, 67, 65, 63};
         uint32_t c, n2, k2, c2, q;
         ui_power_on();
+        if (getenv("OW_WORLD")) song.g[G_WORLD] = (int16_t)atoi(getenv("OW_WORLD"));   /* (a world: 1 FROST ..) */
         song.master_q12 = 4096;
         for (c = 0; c < 15u; c++) {
             char nm[32];

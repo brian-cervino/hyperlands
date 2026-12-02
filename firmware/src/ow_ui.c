@@ -42,6 +42,8 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define HW_DIMT OW_RGB(0x6b, 0x76, 0x85)
 #define OW_BLACK OW_RGB(0x01, 0x03, 0x02)                   /* (our pages' black) */
 #define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
+#define G_WORLD G_ENGGO                  /* the song's WORLD (params.c), 0 DESERT 1 FROST .. */
+#define OW_NWORLD 2                      /* (the worlds built: DESERT, FROST) */
 #define HW_Y0 18                         /* the prototype's top bar: 18 px; the world, the pages under it */
 #define OW_BAR_Y 210                     /* .. down to the knob bar (30 px, the prototype's) */
 #define OW_INFO_H 18                     /* the info line at the content's top */
@@ -620,6 +622,8 @@ static void ow_song_knob(uint32_t k, int32_t s)
         ui.bpm_t = 40;
     } else if (k == 2u && !chain_busy()) {
         ow_lengthen((uint32_t)clamp((int32_t)ow_nbars() + s, 1, TSTEP / 16));
+    } else if (k == 3u) {                                  /* WORLD: the song's (saved with it) */
+        song.g[G_WORLD] = (int16_t)clamp(song.g[G_WORLD] + s, 0, OW_NWORLD - 1);
     }
 }
 
@@ -1135,7 +1139,27 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
         str_cpy(b + str_len(b), n > 1u ? " BARS" : " BAR", 6);
         ow_text_c(80, 80, y0 + 124, &AF_S, b, HW_WHITE);
     }
-    {                                                      /* WORLD: a small live DESERT */
+    if (song.g[G_WORLD] == 1) {                            /* WORLD: a small live FROST: the sun, its ring, the spires */
+        int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, hz = by + bh * 6 / 10, k, sx = bx + 40, sy = by + 12;
+        uint32_t t = now;
+        cv_rect(bx, by, bw, bh, 0);
+        for (k = 0; k < 48; k++)
+            cv_pset(sx + (int32_t)sine_i(((uint32_t)k << 26) + 0x40000000u) * 8 / 32768, sy + (int32_t)sine_i((uint32_t)k << 26) * 8 / 32768,
+                    ux_mix(0, LY_COL[LY_ATMO], 45 + (int32_t)((sine_i((t % 4189u) * 1025315u) + 32768) * 20 / 65536)));
+        cv_rect(sx - 1, sy - 1, 2, 2, 0xFFFFu);
+        cv_rect(bx, hz, bw, bh - (hz - by), OW_RGB(0x06, 0x10, 0x1a));
+        {
+            static const uint8_t SX[6] = {6, 15, 22, 31, 44, 52};
+            for (k = 0; k < 6; k++) {
+                int32_t h = 4 + (k * 7) % 9, on = sine_i((t % 2094u) * 2051032u + (uint32_t)k * 1367000000u) > 19660, yy;
+                for (yy = 0; yy < h; yy++)
+                    cv_rect(bx + SX[k] - (h - yy) * 3 / (2 * h), hz - yy - 1, 1 + (h - yy) * 3 / h, 1,
+                            on ? OW_RGB(0xe6, 0xf7, 0xff) : ux_mix(0, LY_COL[LY_SKY], 30));
+            }
+        }
+        cv_rect(bx, hz, bw, 1, ux_mix(0, LY_COL[LY_SKY], 40));
+        ow_text_c(158, 80, y0 + 124, &AF_S, "FROST", HW_WHITE);
+    } else {                                               /* WORLD: a small live DESERT */
         int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, hz = by + bh * 6 / 10, k, px = -1, py = 0;
         uint32_t t = now;
         cv_rect(bx, by, bw, bh, 0);
@@ -1192,7 +1216,7 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
         fmt_int(v[1], song.g[G_BPM]);
         fmt_int(v[2], (int32_t)ow_nbars());
         str_cpy(v[2] + str_len(v[2]), ow_nbars() > 1u ? " BARS" : " BAR", 8);
-        str_cpy(v[3], "-", 14); dim[3] = 1;
+        str_cpy(v[3], N_WORLD[song.g[G_WORLD] % OW_NWORLD], 14);
         return;
     }
     lb[0] = "BAR"; lb[1] = "LENGTH"; lb[2] = "PITCH"; lb[3] = "VELOCITY";
@@ -2035,6 +2059,317 @@ static int hw_live(uint32_t k)                             /* a voice of the tra
 }
 static void hw_occ(void) { g_layer(HL_OCC); g_mode(G_PAINT); }   /* what follows hides what is behind it */
 
+/* ---------------------------------------------------------------- FROST --- */
+/* The prototype's drawFrost: an ice world. A pale sun climbing over the song (a drone gives it a halo that breathes),
+ * twelve ice spires on the horizon (plucks and arps light them, a spire a note), leads a pillar of light gliding to
+ * the note, pads diamond dust, HARSH a blizzard in the high sky, chords streaks of light into the ice, drums cracks in
+ * it (kick a ring, snare a star, hats frost glitter), the bass a fissure glowing under the ice */
+static void hw_frost(uint32_t now, const hw_t *T, float beat, float barMs, float e)
+{
+    const float Y0 = HW_Y0, Y1 = HW_Y1, H = Y0 + 102.0f, dep = Y1 - H;
+    static float pil[NTRK];
+    float lit[12], hot[12];
+    uint32_t k, q;
+    const hw_ev_t *ev;
+    for (q = 0; q < 12u; q++)
+        lit[q] = hot[q] = 0.0f;
+    /* far stars */
+    g_layer(HLY(LY_SKY));
+    g_mode(G_MAX);
+    for (k = 0; k < 90u; k++) {
+        float x = hw_rnd((float)k * 2.3f + 1.0f) * 260.0f - 10.0f, v = hw_rnd((float)k * 5.1f + 3.0f),
+              b = 0.25f + 0.75f * hw_rnd((float)k * 7.7f + 5.0f), sz = b > 0.85f ? 1.1f : 0.7f,
+              px = x + hw.arc * 30.0f * (0.3f + b * 0.2f), py = Y0 + v * (H - 30.0f - Y0);
+        px = px - 260.0f * (float)ifloor(px / 260.0f) - 10.0f;
+        g_rect(px, py, sz, sz, AC(0.5f * (1.0f - 0.5f * e) * b * (0.75f + 0.25f * hw_sin(now, 700.0f, (float)k))));
+    }
+    /* HARSH: a blizzard in the high sky, gusting with its level; each hit flings a shard */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 6.0f), gust = lv, a = r->a, o = (float)r->nth * 53.0f;
+        if (r->kind != HK_STORM)
+            continue;
+        HW_EACH(ev, k, 700) {
+            float g = 1.0f - (float)(now - ev->w) / 200.0f * 0.69f;
+            gust = g > gust ? g : gust;
+        }
+        g_layer(HLY(LY_STORM));
+        for (q = 0; q < 34u; q++) {
+            float sp = 0.05f + 0.05f * hw_rnd((float)q + o), x = (float)(now % 600000u) * sp * (1.0f + gust) + (float)q * 37.0f + o,
+                  y = Y0 + 3.0f + hw_rnd((float)q * 7.0f + o) * 48.0f, len = 4.0f + gust * 16.0f * hw_rnd((float)q + 9.0f);
+            x = x - 300.0f * (float)ifloor(x / 300.0f) - 30.0f;
+            g_line(x, y, x + len, y + len * 0.28f, 0.6f, (q % 5u ? AC(1.0f) : AL(1.0f)) * a * (0.12f + 0.55f * gust) * (0.4f + 0.6f * hw_rnd((float)q + 3.0f)));
+        }
+        HW_EACH(ev, k, 700) {
+            float age = (float)(now - ev->w) / 700.0f, sd = (float)(ev->w % 997u), x0, y0, s, tri[6];
+            x0 = 30.0f + hw_rnd(sd) * 180.0f + age * 60.0f;
+            y0 = Y0 + 10.0f + hw_rnd(sd + 1.0f) * 30.0f + age * age * 20.0f;
+            s = 2.0f + hw_rnd(sd + 2.0f) * 2.5f;
+            tri[0] = x0; tri[1] = y0 - s; tri[2] = x0 + s * 0.8f; tri[3] = y0 + s * 0.5f; tri[4] = x0 - s * 0.6f; tri[5] = y0 + s * 0.4f;
+            g_layer(age < 0.1f ? HL_N : HLY(LY_STORM));
+            g_poly(tri, 3, 1, 0.7f, (age < 0.1f ? 1.0f : AL(1.0f)) * a * (1.0f - age));
+        }
+    }
+    {   /* the pale sun: always there, climbing over the song */
+        float cx = 164.0f, cy = Y0 + 42.0f - 16.0f * e;
+        g_layer(HLY(LY_ATMO));
+        g_glow(cx, cy, 9.0f, AL(0.18f));
+        g_layer(HL_N);
+        g_disc(cx, cy, 2.0f, 0.85f);
+    }
+    /* drones: the sun's halo ring, breathing with the drone (a second: a mock sun to the left) */
+    for (k = 0; k < NTRK; k++) {
+        static const float DX[4] = {164, 64, 116, 200};
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 7.0f), a = r->a, n = (float)r->nth, cx, cy, R;
+        if (r->kind != HK_DRONE)
+            continue;
+        cx = DX[r->nth & 3u] + r->x0;
+        cy = Y0 + 42.0f - (r->nth ? 4.0f : 0.0f) - 16.0f * e;
+        R = (24.0f + lv * 8.0f) * (n > 0.0f ? 0.7f : 1.0f);
+        g_layer(HLY(LY_ATMO));
+        g_glow(cx, cy, R * 0.6f, AC(a * (0.12f + 0.2f * lv)));
+        g_ring(cx, cy, R, 1.0f + lv * 1.4f, AC(a * (0.18f + 0.6f * lv)));
+        g_ring(cx, cy, R + 3.0f, 0.5f, AL(a * (0.1f + 0.3f * lv)));
+        g_layer(HL_N);
+        g_disc(cx, cy, r->nth ? 1.6f : 2.6f, a);
+    }
+    /* pads: diamond dust drifting above the horizon, as high and as bright as the pad's level */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 7.0f), a = r->a, n = (float)r->nth, base = H - 4.0f - n * 26.0f, band = 10.0f + lv * 34.0f, c4[8];
+        if (r->kind != HK_PAD)
+            continue;
+        c4[0] = -10.0f; c4[1] = base - band; c4[2] = 250.0f; c4[3] = base - band; c4[4] = 250.0f; c4[5] = base; c4[6] = -10.0f; c4[7] = base;
+        (void)c4;                                          /* (no glow band under it: on this screen it reads as a slab) */
+        for (q = 0; q < 140u; q++) {
+            float dx = hw_rnd((float)q + 200.0f) * 240.0f, dy = hw_rnd((float)q + 400.0f), ds = 0.6f + hw_rnd((float)q + 600.0f) * 0.6f,
+                  dv = 0.4f + hw_rnd((float)q + 800.0f), tw = 0.5f + 0.5f * hw_sin(now, 240.0f, (float)q * 1.7f),
+                  x = dx + (float)(now % 1000000u) * 0.006f * dv * (n > 0.0f ? -1.0f : 1.0f) + n * 13.0f,
+                  y = base - dy * band + hw_sin(now, 900.0f, (float)q) * 1.5f, al;
+            x = x - 244.0f * (float)ifloor(x / 244.0f) - 2.0f;
+            al = sat(1.6f * a * sat(0.12f + 1.1f * lv) * (0.3f + 0.7f * tw) * (1.0f - dy * 0.5f));
+            g_layer(tw > 0.9f && lv > 0.2f ? HL_N : HLY(LY_ATMO));
+            g_rect(x, y, ds * 1.8f, ds * 1.8f, tw > 0.9f && lv > 0.2f ? al : AL(al));
+        }
+    }
+    /* leads: a pillar of light on the horizon, gliding to the note (low left, high right), as tall as its level */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 6.0f), a = r->a, tx, x, hit, env, top, wd, fl = 1.0f;
+        uint32_t last = 0, m = 0, has = 0;
+        int j;
+        if (r->kind != HK_LEAD)
+            continue;
+        HW_EACH(ev, k, 4000) {
+            last = ev->w;
+            m = ev->m;
+            has = 1;
+        }
+        if (!has && r->lv < 0.003f) {
+            pil[k] = -1.0f;
+            continue;
+        }
+        tx = 22.0f + sat(((float)(has ? m : 60u) - 48.0f) / 36.0f) * 196.0f + r->x0;
+        pil[k] = pil[k] < 0.0f ? tx : pil[k] + (tx - pil[k]) * 0.18f;
+        x = pil[k];
+        hit = has ? 1.0f / (1.0f + (float)(now - last) / 220.0f) : 0.0f;
+        env = sat(lv * 1.3f + hit * 0.5f);
+        top = H - 12.0f - env * (H - Y0 - 30.0f);
+        wd = (r->cat == 6u ? 5.0f : 3.0f) * (0.6f + env * 0.6f);
+        if (r->cat == 7u)
+            fl = 0.6f + 0.4f * hw_rnd((float)(now / 50u % 100000u) + (float)k);
+        for (j = r->cat == 6u ? -1 : 0; j <= (r->cat == 6u ? 1 : 0); j++) {   /* (ANTHEM: two faint side pillars) */
+            float px = x + (float)j * 16.0f, w = j ? wd * 0.5f : wd, al = (j ? env * 0.35f : env) * a * fl,
+                  c4[8] = {px - w / 2.0f, top, px + w / 2.0f, top, px + w / 2.0f, H, px - w / 2.0f, H},
+                  r4[8] = {px - w * 0.7f, H, px + w * 0.7f, H, px + w * 0.7f, H + dep * 0.55f, px - w * 0.7f, H + dep * 0.55f};
+            g_layer(HLY(LY_SKY));
+            g_fillv(c4, 4, top, 0.0f, H, AL(0.95f * al));
+            g_fillv(r4, 4, H, AC(0.4f * al), H + dep * 0.55f, 0.0f);
+        }
+        g_layer(HL_N);
+        g_rect(x - 0.6f, top + (H - top) * 0.25f, 1.2f, (H - top) * 0.75f, 0.85f * env * a * fl);
+        if (r->cat == 7u) {                                /* HARD LEAD: sparks from its waveform */
+            float wv[10];
+            hw_wave(k, wv, 10, 88);
+            for (j = 0; j < 10; j++)
+                g_rect(x + wv[j] * 12.0f, top + (float)j / 10.0f * (H - top), 1.0f, 1.0f,
+                       a * env * hw_rnd((float)j + (float)(now / 70u % 100000u)));
+        }
+        g_layer(HLY(LY_SKY));
+        g_ellipse(x, H, 8.0f + lv * 10.0f, 1.6f, 0.0f, AL(0.6f * a * hit));
+    }
+    /* the ice plain: its rays, the wind's wisps of snow */
+    g_layer(HLY(LY_SKY));
+    for (q = 0; q <= 12u; q++)
+        g_line(120.0f, H, 120.0f + ((float)q - 6.0f) * 44.0f, Y1, 0.6f, AC(0.1f));
+    for (q = 0; q < 12u; q++) {
+        float y = H + 3.0f + hw_rnd((float)q * 3.0f + 2.0f) * sqrtfx(hw_rnd((float)q * 3.0f + 2.0f)) * dep * 0.55f,
+              per = 7000.0f + hw_rnd((float)q) * 5000.0f, t, x, len = 16.0f + hw_rnd((float)q + 8.0f) * 26.0f, pl[18];
+        uint32_t pi = (uint32_t)per, j;
+        t = (float)((now + (uint32_t)(hw_rnd((float)q + 4.0f) * per)) % pi) / per;
+        x = -40.0f + t * 320.0f;
+        for (j = 0; j <= 8u; j++) {
+            float xx = x + (float)j / 8.0f * len;
+            pl[2 * j] = xx;
+            pl[2 * j + 1] = y + sin_turns((xx / 9.0f + (float)(now % 4398u) / 700.0f + (float)q) * 0.15915494f) * 1.2f;
+        }
+        g_layer(HLY(LY_SKY));
+        g_poly(pl, 9, 0, 0.6f, AL(0.12f * sin_turns(t * 0.5f)));
+    }
+    /* plucks and arps: each note lights its ice spire (a spire a note), embers for two bars */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float a = r->a, mem = barMs * 2.0f, dec = r->arp ? (beat * 0.9f < 520.0f ? beat * 0.9f : 520.0f) : 700.0f;
+        if (r->kind != HK_STAR)
+            continue;
+        HW_EACH(ev, k, mem) {
+            uint32_t s = ((uint32_t)ev->m * 7u + (uint32_t)r->nth * 5u) % 12u;
+            float age = (float)(now - ev->w), f = 1.0f / (1.0f + age / dec + 0.5f * (age / dec) * (age / dec)),
+                  l = a * (0.22f * (1.0f - age / mem) + 0.78f * f);
+            lit[s] = l > lit[s] ? l : lit[s];
+            if (age < 90.0f)
+                hot[s] = a;
+        }
+    }
+    for (q = 0; q < 12u; q++) {
+        float x = 12.0f + (float)q * 19.6f + (hw_rnd((float)q * 3.7f + 11.0f) - 0.5f) * 8.0f,
+              hh = 8.0f + hw_rnd((float)(q + 40u) * 3.7f + 11.0f) * sqrtfx(hw_rnd((float)(q + 40u) * 3.7f + 11.0f)) * 34.0f,
+              w = 2.4f + hw_rnd((float)(q + 80u) * 3.7f + 11.0f) * 2.0f, l = lit[q], top = H - hh,
+              tri[6] = {x - w, H, x, top, x + w, H};
+        hw_occ();
+        g_fill(tri, 3, 0.0f);                              /* (a spire hides what is behind it) */
+        g_mode(G_MAX);
+        if (l > 0.02f) {
+            g_layer(HL_N);
+            g_fillv(tri, 3, top, l, H, 0.0f);
+            g_layer(HLY(LY_SKY));
+            g_fillv(tri, 3, top, 0.0f, H, AC(0.25f * l));
+        }
+        g_layer(HLY(LY_SKY));
+        g_poly(tri, 3, 1, 0.5f, AC(0.1f + 0.8f * l));
+        if (l > 0.05f) {
+            float rf[6] = {x - w * 0.7f, H, x, H + hh * 0.7f, x + w * 0.7f, H};
+            g_fill(rf, 3, AC(0.2f * l));
+            if (l > 0.3f) {                                /* a soft round glow at the tip (no cross: it read as a
+                                                            * crucifix) */
+                if (hot[q] > 0.0f)
+                    g_layer(HL_N);
+                g_glow(x, top, 3.0f + l * 6.0f, hot[q] > 0.0f ? 0.95f : AL(0.7f * l));
+            }
+        }
+    }
+    g_layer(HLY(LY_SKY));
+    g_rect(-10.0f, H, 260.0f, 0.5f, AC(0.3f));
+    /* chords: each note throws a streak of light down into the ice */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        if (r->kind != HK_GROUND)
+            continue;
+        HW_EACH(ev, k, 1100) {
+            float age = (float)(now - ev->w) / 1100.0f, f = (1.0f - age) * sqrtfx(1.0f - age),
+                  x = 16.0f + sat(((float)ev->m - 36.0f) / 48.0f) * 208.0f + r->x0, len = dep * (0.3f + 0.5f * f),
+                  c4[8] = {x - 1.0f - f, H, x + 1.0f + f, H, x + 1.0f + f, H + len, x - 1.0f - f, H + len};
+            g_layer(HLY(LY_GROUND));
+            g_fillv(c4, 4, H, AL(0.9f * f * r->a), H + len, 0.0f);
+            g_layer(HL_N);
+            g_rect(x - 0.5f, H - 6.0f * f, 1.0f, 6.0f * f, 0.6f * f * r->a);
+        }
+    }
+    /* drums: the kick cracks a ring across the ice, the snare a star of cracks, hats and cymbals glitter, toms ring
+     * left and right */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float a = r->a, frost = 0.0f, x0 = r->x0 + (r->nth == 1u ? -34.0f : r->nth == 2u ? 34.0f : 0.0f);
+        static const float SPAN[5] = {0, 0, 160, 420, 1200};
+        if (r->kind != HK_DRUM)
+            continue;
+        HW_EACH(ev, k, 1400) {
+            uint32_t lane = ev->lane;
+            float g = clampf((float)ev->g / 100.0f, 0.2f, 1.6f), t = (float)(now - ev->w), span, p, cx, cy, rx;
+            if (lane >= 2u && lane <= 4u) {
+                if (t < SPAN[lane]) {
+                    float s = (1.0f - t / SPAN[lane]) * (lane == 4u ? 1.0f : 0.55f) * g;
+                    frost = s > frost ? s : frost;
+                }
+                continue;
+            }
+            span = lane == 0u ? 900.0f : 700.0f;
+            if (t > span)
+                continue;
+            p = 1.0f - t / span;
+            p *= sqrtfx(p);
+            cx = (lane == 5u ? 84.0f : lane == 6u ? 156.0f : 120.0f) + x0;
+            cy = H + dep * (lane == 0u ? 0.42f : 0.3f);
+            g_layer(t < 45.0f ? HL_N : HLY(LY_GROUND));
+            if (lane == 1u) {                              /* the snare: a star of cracks */
+                float rr = (6.0f + 18.0f * (1.0f - p)) * g;
+                uint32_t qq;
+                for (qq = 0; qq < 7u; qq++) {
+                    float an = (float)qq / 7.0f + hw_rnd((float)(ev->w % 97u + qq)) * 0.159f;
+                    g_line(cx, cy, cx + cos_turns(an) * rr, cy + sin_turns(an) * rr * 0.25f, 0.6f, (t < 45.0f ? 1.0f : AC(1.0f)) * a * p);
+                }
+                continue;
+            }
+            rx = (lane == 0u ? 8.0f + 40.0f * (1.0f - p) : 5.0f + 16.0f * (1.0f - p)) * g;
+            g_ellipse(cx, cy, rx, rx * 0.14f > 0.5f ? rx * 0.14f : 0.5f, t < 45.0f ? 1.3f : 0.5f + p * 0.7f, (t < 45.0f ? 1.0f : AC(1.0f)) * a * p);
+        }
+        if (frost > 0.0f)
+            for (q = 0; q < 40u; q++) {
+                float x = hw_rnd((float)q + 11.0f) * 240.0f, rv = hw_rnd((float)q + 31.0f),
+                      y = H + 2.0f + rv * sqrtfx(rv) * dep * 0.8f, tw = hw_rnd((float)q + (float)(now / 60u % 100000u));
+                if (tw < 0.45f)
+                    continue;
+                g_layer(tw > 0.9f ? HL_N : HLY(LY_GROUND));
+                g_rect(x, y, 1.0f, 1.0f, (tw > 0.9f ? 1.0f : AL(1.0f)) * a * frost * tw);
+            }
+    }
+    /* the bass: a fissure glowing under the ice, its line the bass's waveform; older shapes fade below as cracks */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 5.0f), a = r->a, y0 = Y1 - 16.0f - (float)r->nth * 14.0f, amp = 1.5f + lv * 7.0f, pts[HW_NST],
+              line[2 * HW_NST];
+        int j, live = r->lv > 0.012f && hw_live(k);
+        if (r->kind != HK_UNDER)
+            continue;
+        if (live)
+            hw_wave(k, pts, HW_NST, 187);
+        if (!r->nth) {
+            if (hw.st_k != k + 1u) {
+                hw.st_k = (uint8_t)(k + 1u);
+                hw.stn = 0;
+            }
+            if (live && now - hw.snap > 90u) {
+                for (j = 4; j > 0; j--)
+                    memcpy(hw.st[j], hw.st[j - 1], HW_NST);
+                for (j = 0; j < HW_NST; j++)
+                    hw.st[0][j] = (int8_t)(pts[j] * 100.0f);
+                hw.stn = (uint8_t)(hw.stn < 4u ? hw.stn + 1u : 4u);
+                hw.snap = now;
+            }
+            if (!live)
+                for (j = 0; j < HW_NST; j++)
+                    pts[j] = hw.stn ? (float)hw.st[0][j] / 100.0f : 0.0f;
+        } else if (!live)
+            for (j = 0; j < HW_NST; j++)
+                pts[j] = 0.0f;
+        for (j = 0; j < HW_NST; j++)
+            line[2 * j] = -12.0f + (float)j * (264.0f / 119.0f) + r->x0;
+        g_layer(HLY(LY_UNDER));
+        if (!r->nth)
+            for (q = 0; q < hw.stn && q < 4u; q++) {
+                for (j = 0; j < HW_NST; j++)
+                    line[2 * j + 1] = y0 + 3.0f + (float)q * 3.0f - (float)hw.st[q][j] / 100.0f * amp * 0.5f;
+                g_poly(line, HW_NST, 0, 0.5f, AC(0.6f * 0.22f * (1.0f - (float)q / 4.0f) * a));
+            }
+        for (j = 0; j < HW_NST; j++)
+            line[2 * j + 1] = y0 - pts[j] * amp;
+        g_poly(line, HW_NST, 0, 3.0f + lv * 3.0f, AC((0.06f + 0.14f * lv) * a));
+        g_layer(lv > 0.6f ? HL_N : HLY(LY_UNDER));
+        g_poly(line, HW_NST, 0, r->nth ? 0.6f : 0.8f + lv * 0.8f, (lv > 0.6f ? 1.0f : r->nth ? AC(1.0f) : AL(1.0f)) * a * (0.55f + 0.45f * lv));
+    }
+}
+
 static void hw_world(void)
 {
     uint32_t now = fm1_ms, k, q;
@@ -2097,6 +2432,12 @@ static void hw_world(void)
     g_clear();
     g_dim(1.0f);
     g_origin(camx, camy - Y0);
+    if (song.g[G_WORLD] == 1) {                            /* FROST */
+        hw.H = Y0 + 102.0f;
+        hw_frost(now, T, beat, barMs, e);
+        g_origin(0, 0);
+        return;
+    }
     /* far stars: they barely move with the camera */
     g_layer(HL_SKY);
     g_mode(G_MAX);

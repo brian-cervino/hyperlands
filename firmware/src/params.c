@@ -61,6 +61,7 @@ static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "CLOUD"};   /* G
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: the reverb bus's model (fx.c) */
 #endif
 static const char *const N_GO[] = {"--", "GO"};
+static const char *const N_WORLD[] = {"DESERT", "FROST", "GIANT", "HORIZON", "NEBULA", "RIFT"};   /* FM-1 SK */
 static const char *const N_SLCR[] = {"CLEAN", "ADDRESS", "DATA", "CLOCK", "LATCH", "REVERSE", "STUTTER", "WOBBLE",
     "DROPOUT", "SHUFFLE", "CROSSTALK", "OCTAVE", "HOWL", "BIT ROT", "LOCKUP", "BLEED"};   /* FM-1 SK: the bends (bend.c) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */
@@ -235,7 +236,12 @@ static const param_desc_t GP[G_COUNT] = {
     [G_LOAD] = PE("LOAD", N_GO, 0),
     [G_SAVE] = PE("SAVE", N_GO, 0),
     [G_ENGSEL] = PE("ENG", N_ENGNAME, 0),
+#if FM1SK_UI
+    [G_ENGGO] = PE("WRLD", N_WORLD, 0),          /* FM-1 SK: the song's WORLD (ow_ui.c G_WORLD; the editor's engine switch
+                                                  * went with the live editing, Dec 2) */
+#else
     [G_ENGGO] = PE("SET", N_GO, 0),
+#endif
     [G_CLRSEQ] = PE("CLRSQ", N_GO, 0),
     [G_INITSND] = PE("INIT", N_GO, 0),
     /* the reverb's model on the REVERB page: the id of the old GM drum channel (G_DRCH, inert since 1.0) */

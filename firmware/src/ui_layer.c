@@ -180,6 +180,8 @@ static void layer_arm(uint32_t pressed, uint32_t now)
             && l != LAYER_FX                            /* (FX held: our FX setup, ow_ui.c) */
             && l != LAYER_GLO                           /* (GLO: our settings pages, held MIDI LEARN, ow_ui.c) */
             && l != LAYER_EDIT                          /* (EDIT held: our deep pages, ow_ui.c) */
+            && l != LAYER_SCL                           /* (SEL: tap HOLD / a fill, held a 2-bar fill; ow_ui.c ow_sel_btn.
+                                                         * Scales: the CHORD page, ARP held) */
 #endif
             ) {
             ui.ly = (uint8_t)l;

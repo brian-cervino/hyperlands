@@ -1457,7 +1457,7 @@ static int page_tap(uint32_t b)
     }
     if (ow_page_tap(b))                                 /* .. ENV FX LFO EDIT ARP: our track pages */
         return 1;
-    if (b == B_SCL && ow_sel_tap())                     /* .. SEL: a synth track's HOLD */
+    if (b == B_SCL)                                     /* .. SEL: ow_sel_btn (tap HOLD / a fill, held a 2-bar fill) */
         return 1;
 #endif
     if (b == B_EDIT && detail_on()) {                    /* DETAIL (1.5.1): the step's CHANCE RATCH NUDGE VEL back */
@@ -1675,6 +1675,7 @@ static void ui_input(void)
     home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
     ow_fx_btn(pressed);
     ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */
+    ow_sel_btn();                                       /* .. SEL tapped = HOLD / a fill, held on drums = a 2-bar fill */
     ow_glo_btn(pressed);                                /* .. GLO: our settings pages, held MIDI LEARN, + SELECT tempo */
     ow_fill_poll();                                     /* .. a drum fill in time, its steps put back */                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif

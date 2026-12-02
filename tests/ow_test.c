@@ -484,6 +484,23 @@ int main(void)
         ok &= fl.st == 0u && !memcmp(keep, trk[3].step, sizeof keep);
     }
     bad += check("SEL on drums while playing: a fill on beats 3-4 and a crash, then the steps put back (stopped: at once)", ok);
+    {   /* SEL held (Dec 2): a 2-bar fill from the next bar: the build-up bar, then the fill, the crash; put back after */
+        step_t keep[64];
+        uint32_t b;
+        trk[3].p[P_SLEN] = 64;
+        for (b = 16; b < 64u; b++) trk[3].step[b] = trk[3].step[b % 16u];
+        memcpy(keep, trk[3].step, sizeof keep);
+        song.playing = 1; trk[3].seq_idx = 2;
+        btn_down(B_SCL); frames(500); btn_up(B_SCL); frame(); frame();
+        ok = fl.st == 1u && fl.two && fl.n == 32u && fl.at == 16u && fl.d == 48u && msg_is("2-BAR FILL: STUTTER");
+        ok &= (step_lanes(&trk[3].step[24]) & 2u) && (step_lanes(&trk[3].step[48]) & 0x80u);
+        trk[3].seq_idx = 17; frame(); ok &= fl.st == 2u;
+        trk[3].seq_idx = 48; frame(); ok &= fl.st == 3u;
+        trk[3].seq_idx = 49; frame(); ok &= fl.st == 0u && !memcmp(keep, trk[3].step, sizeof keep);
+        song.playing = 0; trk[3].p[P_SLEN] = 16; frame();
+        if (!ok) printf("  (st %u two %u n %u at %u d %u msg %s)\n", fl.st, fl.two, fl.n, fl.at, fl.d, ui.msg);
+    }
+    bad += check("SEL held on drums: a 2-bar fill from the next bar (build-up, fill, crash), then the steps put back", ok);
 
     ui_power_on();
     press(B_SAVE);                                        /* never saved: the menu */

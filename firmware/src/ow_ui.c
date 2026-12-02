@@ -2432,15 +2432,16 @@ static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float
         if (r->kind != HK_DRONE)
             continue;
         cx = DX[r->nth & 3u] + r->x0 - 14.0f * e;
-        cy = Y0 + DY[r->nth & 3u];
-        rr = r->nth ? 6.0f : 8.0f;
+        cy = Y0 + DY[r->nth & 3u] + 6.0f;
+        rr = (r->nth ? 10.0f : 15.0f) + lv * 3.0f;         /* (Dec 2: moons that read) */
         g_layer(HLY(LY_ATMO));
-        g_glow(cx, cy, rr * 2.4f, AC(r->a * (0.12f + 0.3f * lv)));
+        g_glow(cx, cy, rr * 2.2f, AC(r->a * (0.18f + 0.4f * lv)));
         hw_occ();
         g_disc(cx, cy, rr, 0.0f);
         g_mode(G_MAX);
         g_layer(HLY(LY_ATMO));
-        g_arc(cx, cy, rr, 0.275f, 0.725f, 1.0f + lv * 1.4f, AL(r->a * (0.3f + 0.7f * lv)));
+        g_arc(cx, cy, rr, 0.275f, 0.725f, 1.6f + lv * 2.0f, AL(r->a * (0.4f + 0.6f * lv)));
+        g_arc(cx, cy, rr + 2.5f, 0.3f, 0.7f, 0.6f, AC(r->a * (0.15f + 0.4f * lv)));
     }
     /* a lead: a fast moon on its orbit, its trail the melody (ANTHEM wide, HARD LEAD sparks) */
     for (k = 0; k < NTRK; k++) {
@@ -2485,17 +2486,18 @@ static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float
         for (q = 1; q < np; q++) {
             float fp = pts[3 * q - 1], f = pts[3 * q + 2], wf = r->cat == 6u ? 1.8f : 1.0f;
             g_layer(HLY(LY_SKY));
-            g_beam(pts[3 * q - 3], pts[3 * q - 2], pts[3 * q], pts[3 * q + 1], (0.3f + 2.2f * fp * fp) * wf + 0.6f,
-                   (0.3f + 2.2f * f * f) * wf + 0.6f, AL(a * fp * sqrtfx(fp) * (0.3f + 0.7f * env)), AL(a * f * sqrtfx(f) * (0.3f + 0.7f * env)), 0.6f);
+            g_beam(pts[3 * q - 3], pts[3 * q - 2], pts[3 * q], pts[3 * q + 1], (0.5f + 3.2f * fp * fp) * wf + 0.6f,
+                   (0.5f + 3.2f * f * f) * wf + 0.6f, AL(a * fp * sqrtfx(fp) * (0.3f + 0.7f * env)), AL(a * f * sqrtfx(f) * (0.3f + 0.7f * env)), 0.6f);
             if (r->cat == 7u && q % 3u == 0u) {
                 g_layer(HL_N);
                 g_rect(pts[3 * q], pts[3 * q + 1] + wv[q] * (4.0f + lv * 8.0f), 1.0f, 1.0f, a * f * env * hw_rnd((float)q + (float)(now / 70u % 100000u)));
             }
         }
         g_layer(HLY(LY_SKY));
-        g_glow(pts[3 * np - 3], pts[3 * np - 2], 6.0f + lv * 6.0f, AC(0.35f * a * env));
+        g_glow(pts[3 * np - 3], pts[3 * np - 2], 14.0f + lv * 10.0f, AC(0.4f * a * env));
+        g_disc(pts[3 * np - 3], pts[3 * np - 2], 4.5f + lv * 2.0f, AL(0.5f * a * env));
         g_layer(HL_N);
-        g_disc(pts[3 * np - 3], pts[3 * np - 2], 1.2f + lv * 1.4f, a * env);
+        g_disc(pts[3 * np - 3], pts[3 * np - 2], 2.4f + lv * 1.6f, a * env);
     }
     /* the ring's far half, behind the planet */
     g_layer(HLY(LY_GROUND));
@@ -2530,9 +2532,10 @@ static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float
         for (q = 0; q < 5u; q++) {
             float dr = D[q] + (float)r->nth * 8.0f + hw_sin(now, 1300.0f, (float)q * 1.7f) * 2.0f;
             g_layer(HLY(LY_ATMO));
-            g_arc(PX, PY, PR - dr, 0.55f, 0.95f, 0.8f + lv * 1.4f * (1.0f - (float)q * 0.12f),
-                  AC(1.0f) * a * (0.05f + 0.35f * lv) * (1.0f - (float)q * 0.15f));   /* (a backdrop: the bands glow, the
-                                                                                     * rhythm leads) */
+            g_arc(PX, PY, PR - dr, 0.55f, 0.95f, 4.0f + lv * 6.0f, AC(a * (0.04f + 0.18f * lv) * (1.0f - (float)q * 0.13f)));
+            g_arc(PX, PY, PR - dr, 0.55f, 0.95f, 1.0f + lv * 2.0f * (1.0f - (float)q * 0.12f),
+                  (q % 2u ? AC(1.0f) : AL(1.0f)) * a * (0.1f + 0.6f * lv) * (1.0f - (float)q * 0.13f));   /* (Dec 2: the bands
+                                                                                     * read; a glow round each) */
         }
     }
     /* HARSH: lightning cells flash inside the bands */
@@ -2545,7 +2548,7 @@ static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float
             float age = (float)(now - ev->w) / 500.0f, f = 1.0f - age, sd = (float)(ev->w % 991u),
                   x = 24.0f + hw_rnd(sd) * 192.0f, y = PY - PR + 20.0f + hw_rnd(sd + 1.0f) * 44.0f + (float)r->nth * 6.0f;
             g_layer(HLY(LY_STORM));
-            g_glow(x, y, 22.0f + 14.0f * f, AC(0.85f * a * f));
+            g_glow(x, y, 12.0f + 8.0f * f, AC(0.55f * a * f));
             if (age < 0.4f) {
                 float pl[10];
                 int j;
@@ -2563,7 +2566,7 @@ static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float
             for (q = 0; q < 3u; q++) {
                 float sd = (float)(q * 31u + now / 90u % 100000u);
                 g_layer(HLY(LY_STORM));
-                g_glow(30.0f + hw_rnd(sd) * 180.0f, PY - PR + 26.0f + hw_rnd(sd + 2.0f) * 40.0f, 14.0f, AC(0.5f * hw_rnd(sd + 4.0f) * a * lv));
+                g_glow(30.0f + hw_rnd(sd) * 180.0f, PY - PR + 26.0f + hw_rnd(sd + 2.0f) * 40.0f, 9.0f, AC(0.3f * hw_rnd(sd + 4.0f) * a * lv));
             }
     }
     /* the bass: the planet's limb is its waveform (a second: a thinner line just inside) */

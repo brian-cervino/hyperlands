@@ -2587,8 +2587,8 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 /* the top bar (the prototype's topBar on HOME): the song's title, the tempo and bar, the play state */
 static void hw_top(void)
 {
-    char tb[24], ti[40], nm[24], nm2[24];
-    int32_t sx = 6;
+    char tb[32], ti[40], nm[24], nm2[24];
+    int32_t sx = 6, batt;
     uint32_t bar = song.playing ? TSEL->seq_idx / 16u % 32u + 1u : 1u, rec = song.rec != 0u || ow.srec, sig, sl;
     int32_t sw, tw, x;
     fmt_int(tb, song.g[G_BPM]);
@@ -2596,7 +2596,17 @@ static void hw_top(void)
     fmt_int(tb + str_len(tb), (int32_t)bar);
     str_cpy(tb + str_len(tb), "/", 2);
     fmt_int(tb + str_len(tb), (int32_t)ow_nbars());
-    {
+    if (song.octave) {                                     /* the keys shifted: OCT+1 .. (Felucca's header showed it) */
+        char o[32];
+        str_cpy(o, song.octave > 0 ? "OCT+" : "OCT", sizeof o);
+        fmt_int(o + str_len(o), song.octave);
+        str_cpy(o + str_len(o), "  ", 3);
+        str_cpy(o + str_len(o), tb, sizeof o - str_len(o));
+        str_cpy(tb, o, sizeof tb);
+    }
+    if (ui.msg_t && !(ow_pg_on() && !ow_seq_on() && !ow_save_on() && !ow_glo_on() && !ow_fx_on() && !ow_mute_on()))
+        str_cpy(ti, ui.msg, sizeof ti);                    /* (a message, where no page's caption line shows it) */
+    else {
         sl = proj_cur_slot();
         ti[0] = 0;
         if (sl < OW_NSONG) {
@@ -2607,7 +2617,8 @@ static void hw_top(void)
         str_cpy(ti + str_len(ti), nm[0] ? nm : "NEW SONG", sizeof ti - str_len(ti));
     }
     sound_name(TSEL, nm2);
-    sig = str_hash(str_hash(str_hash(7u, tb), ti), op.pg == OP_HOME ? "" : nm2) ^
+    batt = usb.config && !usb.suspended ? 4 : batt_level();
+    sig = str_hash(str_hash(str_hash(7u + (uint32_t)batt * 101u + (uint32_t)ui.msg_t / 255u, tb), ti), op.pg == OP_HOME ? "" : nm2) ^
           (song.playing * 3u + rec * 5u + (uint32_t)ow.srec * 7u + (op.pg == OP_HOME) * 11u + song.sel * 13u) * 2654435761u;
     if (!ui.force && sig == hw.sig_top)
         return;
@@ -2627,6 +2638,12 @@ static void hw_top(void)
     } else
         cv_rect(228, 6, 7, 7, HW_DIMT);
     x = 231 - sw;
+    if (batt <= 1) {                                       /* the battery, only when it runs low */
+        x -= 16;
+        cv_frame(x + 2, 5, 11, 8, batt ? OW_YELLOW : T_REC);
+        cv_rect(x + 13, 7, 2, 4, batt ? OW_YELLOW : T_REC);
+        cv_rect(x + 4, 7, batt ? 3 : 1, 4, batt ? OW_YELLOW : T_REC);
+    }
     cv_text_r(x, 2, &AF_S, tb, HW_PHOS, HW_BAR);
     if (op.pg != OP_HOME) {                                /* a track page: the track's zone (its number, its sound) */
         uint32_t l = ow_layer(ow_trk_cat(TSEL));
@@ -3480,6 +3497,85 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
     ow.sig_bar = 0;                                         /* (the SEQ page's knob bar drawn again after) */
 }
 
+/* REC held (CLEAR, CLICK, COUNT-IN, LEVEL on white keys 1..4) and SCL held (the scales, 4 x 4; ROOT SCALE STYLE VOICING
+ * on the knobs): Felucca's layers drawn in our look (Felucca's cards, key caps and icons left the build, Dec 2) */
+static void ow_layer_draw(uint32_t l)
+{
+    const track_t *t = TSEL;
+    uint32_t li = ow_layer(ow_trk_cat(t)), r, v, sig = l * 7919u + (uint32_t)song.sel * 31u, sc = (uint32_t)t->p[P_SCALE];
+    int32_t y, ch = OW_BAR_Y - HW_Y0;
+    char b[20];
+    const char *lb[4] = {"", "", "", ""};
+    char vb[4][14];
+    uint16_t lit = LY_LIGHT[li], base = OW_RGB(0x0d, 0x11, 0x17);
+    if (l == LAYER_REC)
+        sig += (uint32_t)ui_rec_prefs * 131u + (uint32_t)chain_busy() * 3u + (uint32_t)rec_clearable() * 5u;
+    else
+        sig += sc * 131u + (uint32_t)t->p[P_ROOT] * 7u + (uint32_t)t->p[P_CHRD] * 1031u + (uint32_t)t->p[P_VOIC] * 65537u;
+    hw_top();
+    if (!ui.force && sig == ui.layer_sig)
+        return;
+    ui.layer_sig = sig;
+    for (y = 0; y < ch; y += 96) {
+        int32_t hh = ch - y < 96 ? ch - y : 96;
+        cv_begin(240, (uint32_t)hh, OW_BLACK);
+        cv_oy = -y;
+        cv_text(8, 4, &AF_S, l == LAYER_REC ? "RECORDING" : "SCALE", HW_DIMT);
+        cv_text_r(232, 4, &AF_S, l == LAYER_REC ? "OCT- UNDO \xb7 REC DONE" : "KEYS ROOT \xb7 SEL DONE", HW_DIMT, OW_BLACK);
+        if (l == LAYER_REC)
+            for (r = 0; r < 4u; r++) {                     /* a row a white key: its letter, what it is, its choices */
+                int32_t yy = 28 + (int32_t)r * 34, x = 66;
+                b[0] = W_NOTE[r];
+                b[1] = 0;
+                cv_rect(6, yy, 20, 24, base);
+                ow_text_c(6, 20, yy + 4, &AF_S, b, HW_DIMT);
+                cv_text(32, yy + 4, &AF_S, r ? RL_LABEL[r - 1u] : "CLEAR", HW_WHITE);
+                if (!r) {
+                    b[0] = 'T';
+                    b[1] = (char)('1' + song.sel);
+                    str_cpy(b + 2, rec_clearable() ? " SEQUENCE" : " EMPTY", sizeof b - 2);
+                    if (chain_busy())
+                        str_cpy(b, "STOP TO EDIT", sizeof b);
+                    cv_text(80, yy + 4, &AF_S, b, rec_clearable() && !chain_busy() ? lit : HW_DIMT);
+                    continue;
+                }
+                for (v = 0, x = 80; v < 3u; v++, x += 53) {
+                    int on = v == rp_get(RL_F[r - 1u]);
+                    cv_rect(x, yy, 50, 24, on ? lit : base);
+                    ow_text_c(x, 50, yy + 4, &AF_S, rl_name(r - 1u, v), on ? HW_BAR : HW_DIMT);
+                }
+            }
+        else
+            for (r = 0; r < 16u && r <= (uint32_t)TP[P_SCALE].max; r++) {   /* the scales, 4 x 4, this one lit */
+                int32_t x = 6 + (int32_t)(r % 4u) * 58, yy = 28 + (int32_t)(r / 4u) * 32, on = r == sc;
+                cv_rect(x, yy, 54, 26, on ? lit : base);
+                ow_text_c(x, 54, yy + 5, &AF_S, TP[P_SCALE].names[r], on ? HW_BAR : HW_DIMT);
+            }
+        cv_oy = 0;
+        cv_blit(0, (uint32_t)(HW_Y0 + y));
+    }
+    for (r = 0; r < 4u; r++) {                             /* the knob bar: the layer's four */
+        vb[r][0] = 0;
+        if (l == LAYER_REC) {
+            if (r < 3u) {
+                lb[r] = RL_LABEL[r];
+                str_cpy(vb[r], rl_name(r, rp_get(RL_F[r])), 14);
+            }
+        } else {
+            static const uint8_t ID[4] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC};
+            static const char *const LB[4] = {"KEY", "SCALE", "STYLE", "VOICING"};
+            const char *unit = "";
+            lb[r] = LB[r];
+            param_format(track_desc(t, ID[r]), t->p[ID[r]], vb[r], &unit);
+        }
+    }
+    cv_begin(240, 240 - OW_BAR_Y, LY_BG[li]);
+    for (r = 0; r < 4u; r++) {
+        ow_text_c((int32_t)r * 60, 60, 0, &AF_S, lb[r], LY_DIM[li]);
+        ow_text_c((int32_t)r * 60, 60, 11, &AF_M, vb[r], ui.hot_t && ui.hot_col == r ? 0xFFFFu : lit);
+    }
+    cv_blit(0, OW_BAR_Y);
+}
 static void ow_home_open(void) { ow_pg_open(OP_HOME); }
 static int ow_head_own(void) { return op.pg != OP_NONE && !ow_seq_on(); }   /* (our pages: the prototype's top bar) */   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */

@@ -1260,6 +1260,10 @@ static void layer_cards(uint32_t l)
 
 static void draw_layer(void)
 {
+#if FM1SK_UI
+    ow_layer_draw(ui.layer % LAYER_N);                  /* FM-1 SK: REC and SCL held, in our look (ow_ui.c) */
+}
+#else
     uint32_t l = ui.layer % LAYER_N, sig = l * 7919u + ux.gen * 977u;
     static uint8_t fx_foot;                             /* FX: the footer for a key held (PRESETS ASSIGN, EDIT DEFAULT) */
     if (fx_foot != (l == LAYER_FX && fx_key_held())) {
@@ -1319,6 +1323,7 @@ static void draw_layer(void)
         ui.foot_sig = 0;
     }
 }
+#endif
 
 #if FM1SK_UI
 #include "ow_ui.c"                     /* FM-1 SK: our pages (Phase 6) */

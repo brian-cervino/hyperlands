@@ -608,6 +608,9 @@ int main(void)
             screen_save(d, nm);
             trk_note_off(&trk[0], 67); trk[0].p[P_AMODE] = 0; aframes(600);
         }
+        press(B_HOME);
+        btn_down(B_REC); frames(800); screen_save(d, "page_8_rec_held"); btn_up(B_REC); frames(32); press(B_REC); frames(32);
+        btn_down(B_SCL); frames(800); screen_save(d, "page_9_scl_held"); btn_up(B_SCL); frames(32); press(B_SCL); frames(32);
         return 0;
     }
     if (getenv("OW_MIX")) {                               /* HOME with four tracks playing loops: six mixes, four moments each */

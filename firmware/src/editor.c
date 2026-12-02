@@ -439,12 +439,23 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         (cmd >= ED_FM6B_BEGIN && cmd <= ED_FM6B_END))
         autosave_hold();                                /* (a transfer: no autosave meanwhile, project.c) */
     ed_begin(cmd);
+#if FM1SK_UI
+    /* FM-1 SK (Dec 2): no live editing from a computer (Felucca's editor page; the app slot was full): the device's
+     * INFO and PING, the user samples, the user presets and the backups stay (the installer's backup, a samples page) */
+    if (ed_backup_handle(cmd, a, na)) { ed_send(); return; }
+    if (!(cmd == ED_INFO || cmd == ED_PING || (cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) ||
+          (cmd >= ED_UP_LIST && cmd <= ED_UP_ERASE))) {
+        ed_send();                                      /* (an empty answer: "not here") */
+        return;
+    }
+#else
     if (ed_ui_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_backup_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_fm6_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_menu_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_learn_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_palette_handle(cmd, a, na)) { ed_send(); return; }
+#endif
     switch (cmd) {
     case ED_MOTION: {
         track_t *t = &trk[a[0]]; uint32_t rc = 0;
@@ -913,7 +924,9 @@ static int ed_service(void)
 {
     const uint8_t *p;
     uint32_t n;
-    ed_sync();                                             /* v2 pushes (while watched) */
+#if !FM1SK_UI
+    ed_sync();                                             /* v2 pushes (while watched; FM-1 SK: no live editing) */
+#endif
     if (!ota_frame_get(&p, &n))
         return 0;
     if (n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)

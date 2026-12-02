@@ -322,6 +322,9 @@ static void head_group(void)
     GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
     cv_text(x + 4, HEAD_MY, &AF_M, b, T_THEME);
 }
+#if FM1SK_UI
+static void draw_head(void) { hw_top(); }             /* FM-1 SK: the prototype's top bar (ow_ui.c) everywhere */
+#else
 static void draw_head(void)
 {
     static int16_t metro_x = -1;                       /* the metronome's ink as drawn (-1: hidden), its beat */
@@ -413,6 +416,7 @@ static void draw_head(void)
         draw_battery(HEAD_BAT_X);
     cv_blit(0, Y_HEAD);
 }
+#endif
 /* LINE: 1 px dividers in the BG gaps between the strips, not around them: under the header, above and
  * below the panel, and between the four columns over rows y .. y + h (the cards; the mixer's strips too) */
 #define RULE_X0 CARD_X(0)

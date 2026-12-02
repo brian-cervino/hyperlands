@@ -2076,43 +2076,6 @@ static void hw_world(void)
         g_fillv(c4, 4, H, AC(za), Y0 + 10.0f, 0.0f);
         g_mode(G_MAX);
     }
-    /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        const hw_ev_t *ev;
-        float lv, flash, x0;
-        if (r->kind != HK_STORM)
-            continue;
-        lv = sat(r->lv * 6.0f);
-        flash = lv * 0.45f;
-        x0 = r->x0 + (float)r->nth * 47.0f;
-        HW_EACH(ev, k, 900) {
-            float f = 1.0f - (float)(now - ev->w) / 150.0f * 0.69f;   /* (exp(-age / 150), near enough) */
-            flash = f > flash ? f : flash;
-        }
-        hw.flash = flash * r->a > hw.flash ? flash * r->a : hw.flash;
-        for (q = 0; q < 12u; q++) {
-            float rr = 5.0f + hw_rnd((float)q + 3.0f) * 6.0f, t1 = (float)(now % 1600000u) / 1600.0f * (float)(1u + q % 3u),
-                  cx = (float)q * 23.0f + hw_rnd((float)q) * 16.0f + t1, cy = H - 1.0f - rr * 0.2f,
-                  fl = 0.35f + 0.65f * hw_rnd((float)q + (float)(now / 80u % 1000u));
-            cx = cx - 280.0f * (float)ifloor(cx / 280.0f) - 20.0f + x0;
-            hw_occ();
-            g_ellipse(cx, cy, rr * 1.8f, rr * 0.42f, 0.0f, 0.0f);
-            g_layer(HLY(LY_STORM));
-            g_mode(G_MAX);
-            g_ellipse(cx, cy - rr * 0.05f, rr * 1.4f, rr * 0.3f, 0.0f, AL(0.5f * flash * fl * r->a));
-            {
-                float pts[18];
-                int i;
-                for (i = 0; i <= 8; i++) {
-                    float an = 0.5f + (float)i / 16.0f;
-                    pts[2 * i] = cx + rr * 1.8f * cos_turns(an);
-                    pts[2 * i + 1] = cy - rr * 0.42f * absf(sin_turns(an));
-                }
-                g_poly(pts, 9, 0, 0.5f, AC(0.6f * (0.15f + 0.45f * lv) * r->a));
-            }
-        }
-    }
     /* atmosphere: a drone is an eclipse that breathes with its level; pads etc. aurora curtains as high as their level */
     for (k = 0; k < NTRK; k++) {
         const hw_t *r = &T[k];
@@ -2143,16 +2106,17 @@ static void hw_world(void)
                       x = 1.0f + (float)q * 5.5f + np * 2.75f + hw_sin(now, 2300.0f, (float)q * 0.7f + np * 2.0f) * 2.0f + r->x0,
                       bot = hw_hem(now, x, H, sc),
                       len = (8.0f + lv * 80.0f) * sc * (0.35f + 0.65f * rr) * (0.85f + 0.15f * hw_sin(now, 700.0f, (float)q)),
-                      al = a * (0.08f + 0.6f * lv) * (0.45f + 0.55f * rr);
-                g_beam(x, bot, x + hw_sin(now, 1500.0f, (float)q) * 2.0f, bot - len, q % 4u == 0u ? 1.5f : 0.8f,
-                       q % 4u == 0u ? 1.5f : 0.8f, AC(0.85f * al), 0.0f, 1.0f);
+                      al = a * (0.15f + 0.85f * lv) * (0.5f + 0.5f * rr);
+                float xt = x + hw_sin(now, 1500.0f, (float)q) * 2.0f;   /* (Dec 2: bold, a glowing body round each) */
+                g_beam(x, bot, xt, bot - len * 1.1f, 7.0f, 4.0f, AC(0.4f * al), 0.0f, 1.0f);
+                g_beam(x, bot, xt, bot - len, q % 4u == 0u ? 2.4f : 1.5f, q % 4u == 0u ? 1.6f : 1.0f, AL(al), 0.0f, 0.6f);
             }
             for (i = 0; i <= 60; i++) {
                 float x = (float)i * 4.0f, X = x - r->x0;
                 hem[2 * i] = x;
                 hem[2 * i + 1] = hw_hem(now, X, H, sc);
             }
-            g_poly(hem, 61, 0, 0.8f, AL(a * (0.12f + 0.55f * lv)));
+            g_poly(hem, 61, 0, 1.4f, AL(a * (0.2f + 0.8f * lv)));
         }
     }
     /* sky: plucks and arps light a star per note (a melody draws a constellation); a lead is a comet whose tail
@@ -2286,6 +2250,44 @@ static void hw_world(void)
                 g_fb[y * FB_W + x] = (uint8_t)(HL_DAWN << 5 | 1);
         }
     }
+    /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        const hw_ev_t *ev;
+        float lv, flash, x0;
+        if (r->kind != HK_STORM)
+            continue;
+        lv = sat(r->lv * 6.0f);
+        flash = lv * (0.6f + 0.4f * hw_rnd((float)(now / 90u % 100000u)));   /* (held: it keeps flickering) */
+        x0 = r->x0 + (float)r->nth * 47.0f;
+        HW_EACH(ev, k, 900) {
+            float f = 1.0f - (float)(now - ev->w) / 150.0f * 0.69f;   /* (exp(-age / 150), near enough) */
+            flash = f > flash ? f : flash;
+        }
+        hw.flash = flash * r->a > hw.flash ? flash * r->a : hw.flash;
+        for (q = 0; q < 12u; q++) {
+            float rr = 7.0f + hw_rnd((float)q + 3.0f) * 8.0f, t1 = (float)(now % 1600000u) / 1600.0f * (float)(1u + q % 3u),
+                  cx = (float)q * 23.0f + hw_rnd((float)q) * 16.0f + t1, cy = H - 1.0f - rr * 0.2f,
+                  fl = 0.35f + 0.65f * hw_rnd((float)q + (float)(now / 80u % 1000u));
+            cx = cx - 280.0f * (float)ifloor(cx / 280.0f) - 20.0f + x0;
+            hw_occ();
+            g_ellipse(cx, cy, rr * 1.8f, rr * 0.42f, 0.0f, 0.0f);
+            g_layer(HLY(LY_STORM));
+            g_mode(G_MAX);
+            g_glow(cx, cy - rr * 0.6f, rr * 3.2f, AC(0.45f * flash * fl * r->a));   /* (the sky lit above it) */
+            g_ellipse(cx, cy - rr * 0.05f, rr * 1.4f, rr * 0.3f, 0.0f, AL(0.8f * flash * fl * r->a));
+            {
+                float pts[18];
+                int i;
+                for (i = 0; i <= 8; i++) {
+                    float an = 0.5f + (float)i / 16.0f;
+                    pts[2 * i] = cx + rr * 1.8f * cos_turns(an);
+                    pts[2 * i + 1] = cy - rr * 0.42f * absf(sin_turns(an));
+                }
+                g_poly(pts, 9, 0, 0.5f, AC(0.6f * (0.15f + 0.45f * lv) * r->a));
+            }
+        }
+    }
     /* the horizon and the dark plain in perspective (its haze and gradient: hw_bg) */
     g_layer(HLY(LY_ATMO));
     g_mode(G_MAX);
@@ -2303,13 +2305,21 @@ static void hw_world(void)
         float lv = sat(r->lv * 6.0f), a = r->a, cb = H - 2.0f;
         if (r->kind != HK_STORM)
             continue;
-        HW_EACH(ev, k, 900) {
-            float age = (float)(now - ev->w), f, sd, x, gy, px, py, bp[14];
+        uint32_t bw[10], nb = 0, b;
+        HW_EACH(ev, k, 240) if (nb < 8u) bw[nb++] = ev->w;
+        if (lv > 0.12f) {                                  /* held: more bolts, every ~300 ms, as loud as it is */
+            uint32_t w0 = now - now % 300u, wq;
+            for (wq = w0 - 300u; wq <= w0; wq += 300u)
+                if (hw_rnd((float)(wq / 300u % 100000u) * 0.37f) < 0.35f + 0.6f * lv)
+                    bw[nb++] = wq + (uint32_t)(hw_rnd((float)(wq / 300u % 100000u) + 0.5f) * 120.0f);
+        }
+        for (b = 0; b < nb; b++) {
+            float age = (float)(now - bw[b]), f, sd, x, gy, px, py, bp[14];
             int i;
-            if (age > 240.0f)
+            if (bw[b] > now || age > 240.0f)
                 continue;
             f = 1.0f - age / 240.0f;
-            sd = (float)(ev->w % 9973u);
+            sd = (float)(bw[b] % 9973u);
             x = 24.0f + hw_rnd(sd) * 192.0f + r->x0;
             gy = H + 5.0f + hw_rnd(sd + 1.0f) * dep * 0.35f;
             bp[0] = x;

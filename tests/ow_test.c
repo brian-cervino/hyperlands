@@ -577,7 +577,7 @@ int main(void)
     if (getenv("OW_LAYERS")) {                            /* HOME's world, each sound type alone, playing (a sheet) */
         const char *d = getenv("OW_LAYERS");
         static const char *const NM[15] = {"kits", "drive", "dirty", "melodic", "sub", "lead", "anthem", "hard_lead",
-                                           "pad", "chord", "arp", "choir", "dream", "harsh", "drone"};
+                                           "pad", "stabs", "plucks", "choir", "dream", "harsh", "drone"};
         static const uint8_t MEL[8] = {60, 63, 67, 70, 72, 67, 65, 63};
         uint32_t c, n2, k2, c2, q;
         ui_power_on();
@@ -595,7 +595,7 @@ int main(void)
             for (q = 0; q < 8u; q++) {
                 uint32_t m = c == 0u ? (q % 4u == 0u || q == 7u ? 36u : q % 4u == 2u ? 38u : 42u)
                            : c <= 4u ? MEL[q] - 24u : MEL[q];
-                if (c == 8u || c == 9u || c == 11u || c == 12u || c == 14u) {   /* pads, chords, choirs, drones: chords held */
+                if (c == 8u || c == 9u || c == 11u || c == 12u || c == 13u || c == 14u) {   /* pads, chords, choirs, drones: chords held */
                     if (q % 4u == 0u || (q == 7u && c == 9u)) {
                         trk_note_on(&trk[0], m, 100); trk_note_on(&trk[0], m + 4u, 100); trk_note_on(&trk[0], m + 7u, 100);
                     }

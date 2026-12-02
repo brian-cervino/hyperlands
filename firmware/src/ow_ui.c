@@ -2229,6 +2229,27 @@ static void hw_world(void)
             }
         }
     }
+    {                                                      /* far dunes, black against the coming light (in front of
+                                                            * the curtains: they stay seen) */
+        float dx = -camx * 0.5f, dy = -camy * 0.5f;
+        int x;
+        for (x = 0; x < (int)FB_W; x++) {                  /* (screen columns: the camera's shift taken out) */
+            float X = (float)x - camx - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
+                                                2.5f * hw_sin(0, 1, X / 9.0f) + dy + camy - Y0;
+            int y = ifloor(r), yb = ifloor(H + 2.0f + camy - Y0);
+            if (y >= 0 && y < (int)FB_H)                   /* the edge: the sky's share of the pixel */
+                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5 | (int)((r - (float)y) * 31.0f));
+            if (y >= 1 && y <= (int)FB_H) {               /* the rim of light along it (the dawn's) */
+                int lv = (int)((0.3f + 0.3f * e) * 24.0f * (1.0f - (r - (float)y)) + 0.5f);
+                uint8_t *q = &g_fb[(y - 1) * FB_W + x];
+                if (lv > (*q & 31))
+                    *q = (uint8_t)(HL_DAWN << 5 | lv);
+            }
+            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)   /* (a faint warm body: they read
+                                                                          * against the night) */
+                g_fb[y * FB_W + x] = (uint8_t)(HL_DAWN << 5 | 1);
+        }
+    }
     /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
     for (k = 0; k < NTRK; k++) {
         const hw_t *r = &T[k];
@@ -2265,27 +2286,6 @@ static void hw_world(void)
                 }
                 g_poly(pts, 9, 0, 0.5f, AC(0.6f * (0.15f + 0.45f * lv) * r->a));
             }
-        }
-    }
-    {                                                      /* far dunes, black against the coming light (in front of
-                                                            * the curtains: they stay seen) */
-        float dx = -camx * 0.5f, dy = -camy * 0.5f;
-        int x;
-        for (x = 0; x < (int)FB_W; x++) {                  /* (screen columns: the camera's shift taken out) */
-            float X = (float)x - camx - dx, r = H - 3.0f - 5.0f * hw_sin(0, 1, X / 37.0f + 1.0f) - 3.0f * hw_sin(0, 1, X / 17.0f + 2.0f) -
-                                                2.5f * hw_sin(0, 1, X / 9.0f) + dy + camy - Y0;
-            int y = ifloor(r), yb = ifloor(H + 2.0f + camy - Y0);
-            if (y >= 0 && y < (int)FB_H)                   /* the edge: the sky's share of the pixel */
-                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5 | (int)((r - (float)y) * 31.0f));
-            if (y >= 1 && y <= (int)FB_H) {               /* the rim of light along it (the dawn's) */
-                int lv = (int)((0.3f + 0.3f * e) * 24.0f * (1.0f - (r - (float)y)) + 0.5f);
-                uint8_t *q = &g_fb[(y - 1) * FB_W + x];
-                if (lv > (*q & 31))
-                    *q = (uint8_t)(HL_DAWN << 5 | lv);
-            }
-            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)   /* (a faint warm body: they read
-                                                                          * against the night) */
-                g_fb[y * FB_W + x] = (uint8_t)(HL_DAWN << 5 | 1);
         }
     }
     /* the horizon and the dark plain in perspective (its haze and gradient: hw_bg) */

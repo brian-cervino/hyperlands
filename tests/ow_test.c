@@ -574,6 +574,65 @@ int main(void)
     }
 #endif
 
+    if (getenv("OW_MIX")) {                               /* HOME with four tracks playing loops: six mixes, four moments each */
+        const char *d = getenv("OW_MIX");
+        static const uint8_t MIX[6][4] = {{0, 4, 8, 5}, {0, 2, 13, 14}, {0, 3, 9, 10}, {14, 11, 10, 12}, {0, 1, 8, 6}, {0, 1, 13, 7}};
+        static const uint8_t LEADM[16] = {72, 0, 75, 0, 79, 0, 77, 75, 74, 0, 72, 0, 70, 0, 72, 0};
+        static const uint8_t BASSM[16] = {36, 36, 0, 36, 39, 0, 36, 0, 34, 34, 0, 34, 31, 0, 34, 0};
+        static const uint8_t ARPM[4] = {60, 63, 67, 72};
+        uint32_t mx, k, n2, k2, c2, st, held[NTRK][4] = {{0}};
+        ui_power_on();
+        song.master_q12 = 4096;
+        for (mx = 0; mx < 6u; mx++) {
+            for (k = 0; k < NTRK; k++) {
+                uint32_t skip = mx & 1u;                  /* (the category's first or second sound) */
+                for (n2 = 0; n2 < ow_list_n(); n2++) {
+                    uint32_t e2 = ow_list_at(n2, &k2, &c2);
+                    if (c2 == MIX[mx][k] && !skip--) { set_engine_of(&trk[k], e2); apply_preset_to(&trk[k], k2); trk[k].engine = trk[k].eng_req; break; }
+                }
+            }
+            song.sel = 0;
+            press(B_HOME);
+            aframes(400);
+            for (st = 0; st < 32u; st++) {
+                for (k = 0; k < NTRK; k++) {
+                    uint32_t c = MIX[mx][k], i, s16 = st % 16u, nn[3] = {0, 0, 0};
+                    if (c == 0u) {                        /* drums: kick, snare, hats */
+                        if (s16 % 4u == 0u) trk_note_on(&trk[k], 36, 110);
+                        if (s16 == 4u || s16 == 12u) trk_note_on(&trk[k], 38, 100);
+                        if (s16 % 2u == 0u) trk_note_on(&trk[k], 42, 70);
+                        if (s16 == 14u) trk_note_on(&trk[k], 46, 80);
+                        continue;
+                    }
+                    if (c <= 4u) { if (BASSM[s16]) nn[0] = BASSM[s16]; }
+                    else if (c <= 7u) { if (LEADM[s16]) nn[0] = LEADM[s16]; }
+                    else if (c == 9u) { if (s16 % 4u == 2u) { nn[0] = 60; nn[1] = 63; nn[2] = 67; } }
+                    else if (c == 10u) nn[0] = ARPM[s16 % 4u] + (st / 16u) * 2u;
+                    else if (c == 13u && st % 8u == 0u) { nn[0] = 48; nn[1] = 54; }
+                    else if (s16 == 0u) { nn[0] = 48 + (st / 16u) * 3u; nn[1] = nn[0] + 7u; nn[2] = nn[0] + 15u; }   /* pads, choirs .. drones: a chord a bar */
+                    if (!nn[0]) continue;
+                    for (i = 0; i < 4u; i++)               /* the last notes let go */
+                        if (held[k][i]) { trk_note_off(&trk[k], held[k][i]); held[k][i] = 0; }
+                    for (i = 0; i < 3u; i++)
+                        if (nn[i]) { trk_note_on(&trk[k], nn[i], 100); held[k][i] = nn[i]; }
+                }
+                aframes(125);
+                for (k = 0; k < NTRK; k++) {               /* short notes: bass, leads, stabs, plucks let go after a 16th */
+                    uint32_t c = MIX[mx][k], i;
+                    if ((c >= 1u && c <= 7u) || c == 9u || c == 10u)
+                        for (i = 0; i < 4u; i++) if (held[k][i] && (c == 9u || c == 10u || (c <= 4u && st % 2u))) { trk_note_off(&trk[k], held[k][i]); held[k][i] = 0; }
+                }
+                if (st == 5u || st == 13u || st == 21u || st == 29u) {
+                    char nm[32];
+                    snprintf(nm, sizeof nm, "mix_%u_%02u", mx + 1u, st);
+                    screen_save(d, nm);
+                }
+            }
+            for (k = 0; k < NTRK; k++) { uint32_t q; for (q = 0; q < 128u; q++) trk_note_off(&trk[k], q); memset(held[k], 0, sizeof held[k]); }
+            aframes(2000);
+        }
+        return 0;
+    }
     if (getenv("OW_LAYERS")) {                            /* HOME's world, each sound type alone, playing (a sheet) */
         const char *d = getenv("OW_LAYERS");
         static const char *const NM[15] = {"kits", "drive", "dirty", "melodic", "sub", "lead", "anthem", "hard_lead",

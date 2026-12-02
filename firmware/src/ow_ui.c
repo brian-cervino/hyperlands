@@ -2088,8 +2088,8 @@ static void hw_world(void)
             g_layer(HLY(LY_ATMO));
             g_mode(G_MAX);
             g_disc(cx, cy, rad + 9.0f, AC(0.16f * ga));
-            g_glow(cx, cy, rad * 1.9f, AC(0.25f * ga));
-            g_ring(cx, cy, rad, 2.2f + lv * 1.5f, AL(ga));
+            g_glow(cx, cy, rad * 1.8f, AC(0.16f * ga));
+            g_ring(cx, cy, rad, 2.0f + lv * 1.2f, AC(0.95f * ga));
             hw_occ();
             g_disc(cx, cy, rad - 2.4f, 0.0f);
             continue;
@@ -2105,18 +2105,18 @@ static void hw_world(void)
                 float rr = hw_rnd((float)q + np * 61.0f),
                       x = 1.0f + (float)q * 5.5f + np * 2.75f + hw_sin(now, 2300.0f, (float)q * 0.7f + np * 2.0f) * 2.0f + r->x0,
                       bot = hw_hem(now, x, H, sc),
-                      len = (8.0f + lv * 80.0f) * sc * (0.35f + 0.65f * rr) * (0.85f + 0.15f * hw_sin(now, 700.0f, (float)q)),
+                      len = (6.0f + lv * 52.0f) * sc * (0.35f + 0.65f * rr) * (0.85f + 0.15f * hw_sin(now, 700.0f, (float)q)),
                       al = a * (0.15f + 0.85f * lv) * (0.5f + 0.5f * rr);
                 float xt = x + hw_sin(now, 1500.0f, (float)q) * 2.0f;   /* (Dec 2: bold, a glowing body round each) */
-                g_beam(x, bot, xt, bot - len * 1.1f, 7.0f, 4.0f, AC(0.4f * al), 0.0f, 1.0f);
-                g_beam(x, bot, xt, bot - len, q % 4u == 0u ? 2.4f : 1.5f, q % 4u == 0u ? 1.6f : 1.0f, AL(al), 0.0f, 0.6f);
+                g_beam(x, bot, xt, bot - len * 1.1f, 7.0f, 4.0f, AC(0.22f * al), 0.0f, 1.0f);
+                g_beam(x, bot, xt, bot - len, q % 4u == 0u ? 2.4f : 1.5f, q % 4u == 0u ? 1.6f : 1.0f, AC(0.75f * al), 0.0f, 0.6f);
             }
             for (i = 0; i <= 60; i++) {
                 float x = (float)i * 4.0f, X = x - r->x0;
                 hem[2 * i] = x;
                 hem[2 * i + 1] = hw_hem(now, X, H, sc);
             }
-            g_poly(hem, 61, 0, 1.4f, AL(a * (0.2f + 0.8f * lv)));
+            g_poly(hem, 61, 0, 1.2f, AC(a * (0.25f + 0.6f * lv)));
         }
     }
     /* sky: plucks and arps light a star per note (a melody draws a constellation); a lead is a comet whose tail
@@ -2217,8 +2217,8 @@ static void hw_world(void)
             {
                 float hx = pts[3 * np - 3], hy = pts[3 * np - 2], rr = (3.0f + lv * 5.0f) * (kind == 2 ? 1.4f : 1.0f);
                 g_layer(L);
-                g_disc(hx, hy, rr * 1.8f, AC(0.22f * a * env));
-                g_glow(hx, hy, rr * 3.0f, AC(0.3f * a * env));
+                g_disc(hx, hy, rr * 1.5f, AC(0.16f * a * env));
+                g_glow(hx, hy, rr * 2.2f, AC(0.2f * a * env));
                 g_layer(HL_N);
                 g_disc(hx, hy, 1.1f + lv * 1.4f, a * env);
                 if (now - last < 120u) {
@@ -2274,8 +2274,8 @@ static void hw_world(void)
             g_ellipse(cx, cy, rr * 1.8f, rr * 0.42f, 0.0f, 0.0f);
             g_layer(HLY(LY_STORM));
             g_mode(G_MAX);
-            g_glow(cx, cy - rr * 0.6f, rr * 3.2f, AC(0.45f * flash * fl * r->a));   /* (the sky lit above it) */
-            g_ellipse(cx, cy - rr * 0.05f, rr * 1.4f, rr * 0.3f, 0.0f, AL(0.8f * flash * fl * r->a));
+            g_glow(cx, cy - rr * 0.5f, rr * 2.6f, AC(0.2f * flash * fl * r->a));   /* (the sky lit above it) */
+            g_ellipse(cx, cy - rr * 0.05f, rr * 1.3f, rr * 0.25f, 0.0f, AC(0.35f * flash * fl * r->a));
             {
                 float pts[18];
                 int i;

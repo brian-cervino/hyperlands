@@ -594,7 +594,7 @@ fi
 
 run "target budget: parser, cost and CLI fixtures" python3 tests/target_budget_test.py
 
-run "regression: target cost of the render loops (pi32v2 disassembly)" python3 tests/target_budget.py \
+run "regression: target cost of the render loops (pi32v2 disassembly)" env TARGET_LEAN=1 python3 tests/target_budget.py \
     build/felucca.dis tests/target_budget.txt
 
 run "installer CLI (fm1_install.py) against a simulated FM-1" python3 tests/install_test.py

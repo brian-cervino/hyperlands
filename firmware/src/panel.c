@@ -57,16 +57,20 @@ static uint32_t panel_btn_of(uint32_t matrix_id)        /* label of a matrix but
 
 /* steps of a role, + = clockwise */
 static uint8_t panel_moved;                     /* a knob turned since ui.c scr_input last looked (SCREEN OFF) */
+#if FM1SK_UI
 static uint32_t ow_turn_ms;              /* FM-1 SK: when this turn of the knobs began */
 static uint32_t ow_knob_ms;              /* FM-1 SK: a knob's last detent (ms | 1; ow_ui.c: the picture waits while turning) */
+#endif
 static int32_t panel_enc(uint32_t role)
 {
     int32_t s = fm1_enc_take(panel.enc[role]) * panel.dir[role];
     if (s) {
         panel_moved = 1;
+#if FM1SK_UI
         if (!ow_knob_ms || fm1_ms - (ow_knob_ms & ~1u) >= 90u)
             ow_turn_ms = fm1_ms;           /* (a turn starts) */
         ow_knob_ms = fm1_ms | 1u;
+#endif
     }
     return s;
 }

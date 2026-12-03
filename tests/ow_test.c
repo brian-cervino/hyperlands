@@ -528,6 +528,17 @@ int main(void)
         aud_req = 0;
     }
     bad += check("PITCH turned fast: the step heard once the knob rests (120 ms), not at each detent", ok);
+    {   /* Dec 3: a knob turning: the knob bar at once, the picture once the knob rests */
+        uint32_t b0, sb0;
+        frames(200);
+        b0 = ow.sig_bar; sb0 = ow.sig_body;
+        turn(EN_K3, 1);
+        ok = ow.sig_bar != b0 && ow.sig_body == sb0;     /* (the bar redrawn, the roll not yet) */
+        frames(160);
+        ok &= ow.sig_body != sb0;
+        aud_req = 0;
+    }
+    bad += check("a knob turning: the knob bar redrawn at once, the picture above it once the knob rests", ok);
 
     ui_power_on();
     press(B_SAVE);                                        /* never saved: the menu */

@@ -875,6 +875,16 @@ static uint16_t ow_vel_col(uint32_t vel, uint16_t c)       /* softer = dimmer (t
 {
     return ux_mix(OW_BLACK, c, (int32_t)(35u + 65u * (vel ? vel : 96u) / 127u));
 }
+/* a knob turning (Dec 3): the knob bar answers at once, the picture above it waits until the knob rests (90 ms), or
+ * ~3 times a second while it turns (sending a picture takes the main loop ~35 ms at 20 MHz: the knob read waits) */
+static uint32_t ow_body_ms;
+static int ow_defer(void)
+{
+    uint32_t since = ow_body_ms - ow_turn_ms < 0x80000000u ? ow_body_ms : ow_turn_ms;   /* (the later: drawn, or begun) */
+    if (ui.force || !ow_knob_ms || fm1_ms - (ow_knob_ms & ~1u) >= 90u || fm1_ms - since >= 280u)
+        return 0;
+    return 1;
+}
 static uint32_t ow_ly_now(void);
 static void ow_text_c(int32_t x0, int32_t w, int32_t y, const aafont_t *f, const char *s, uint16_t c);
 static void ow_disk(int32_t cx, int32_t cy, int32_t r, uint16_t c);
@@ -1339,6 +1349,21 @@ static void ow_seq_draw(void)
         sk = ow_hash(sk, (uint32_t)(lb[k][0]) | (uint32_t)dim[k] << 8 | (ui.hot_t && ui.hot_col == k) << 9);
     }
     (void)ow_cpu();
+    if (ui.force || sk != ow.sig_bar) {                    /* the knob bar: label over value, one column a knob */
+        ow.sig_bar = sk;
+        uint32_t l = ow_ly_now();
+        cv_begin(240, 240 - OW_BAR_Y, LY_BG[l]);          /* (the prototype's knob bar) */
+        for (k = 0; k < 4u; k++) {
+            int32_t x = (int32_t)k * 60;
+            uint16_t vc = dim[k] ? LY_DIM[l] : (ui.hot_t && ui.hot_col == k) ? 0xFFFFu : LY_LIGHT[l];
+            ow_text_c(x, 60, 0, &AF_S, lb[k], LY_DIM[l]);
+            ow_text_c(x, 60, 11, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
+        }
+        cv_blit(0, OW_BAR_Y);
+    }
+    if (ow_defer())                                        /* (a knob turning: the bar first, the picture after) */
+        return;
+    ow_body_ms = fm1_ms;
     if (ui.force || sb != ow.sig_body) {
         ow.sig_body = sb;
         ow.sig_cpu = ow.cpu_show;
@@ -1372,18 +1397,6 @@ static void ow_seq_draw(void)
             cv_text_r(66, 1, &AF_S, b, ow.cpu_show % 1000u >= 85u || ow.cpu_show >= 1000u ? T_REC : T_MID, OW_BLACK);
         }
         cv_blit(170, HW_Y0);
-    }
-    if (ui.force || sk != ow.sig_bar) {                    /* the knob bar: label over value, one column a knob */
-        ow.sig_bar = sk;
-        uint32_t l = ow_ly_now();
-        cv_begin(240, 240 - OW_BAR_Y, LY_BG[l]);          /* (the prototype's knob bar) */
-        for (k = 0; k < 4u; k++) {
-            int32_t x = (int32_t)k * 60;
-            uint16_t vc = dim[k] ? LY_DIM[l] : (ui.hot_t && ui.hot_col == k) ? 0xFFFFu : LY_LIGHT[l];
-            ow_text_c(x, 60, 0, &AF_S, lb[k], LY_DIM[l]);
-            ow_text_c(x, 60, 11, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
-        }
-        cv_blit(0, OW_BAR_Y);
     }
 }
 
@@ -4984,6 +4997,21 @@ static void ow_pg_draw(void)
     sb = ow_hash(sb, ow.cpu_show);
     if (op.pg == OP_CHORD)                                 /* (its chord fades, a new one flares) */
         sb = ow_hash(sb, (uint32_t)chord_last[song.sel].gen << 8 ^ (hc.t && fm1_ms - (hc.t & ~1u) < 2600u ? fm1_ms / 90u : 0u));
+    if (ui.force || sk != op.sig_bar) {
+        op.sig_bar = sk;
+        uint32_t l = ow_layer(ow_trk_cat(t));
+        cv_begin(240, 240 - OW_BAR_Y, LY_BG[l]);         /* the prototype's knob bar: 12 px labels, 15 px values */
+        for (k = 0; k < 4u; k++) {
+            int32_t x = (int32_t)k * 60;
+            uint16_t vc = !lb[k][0] ? LY_DIM[l] : (ui.hot_t && ui.hot_col == k) ? 0xFFFFu : LY_LIGHT[l];
+            ow_text_c(x, 60, 0, &AF_S, lb[k], LY_DIM[l]);
+            ow_text_c(x, 60, 11, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
+        }
+        cv_blit(0, OW_BAR_Y);
+    }
+    if (ow_defer())                                        /* (a knob turning: the bar first, the picture after) */
+        return;
+    ow_body_ms = fm1_ms;
     if (op.pg == OP_HOME)                                  /* the prototype's HOME: its world, top bar, track strip */
         hw_home();
     else if (hw_fb_page())                                 /* .. its track pages' pictures */
@@ -5003,18 +5031,6 @@ static void ow_pg_draw(void)
         }
         hw_top();
         ui.head_sig = 0;
-    }
-    if (ui.force || sk != op.sig_bar) {
-        op.sig_bar = sk;
-        uint32_t l = ow_layer(ow_trk_cat(t));
-        cv_begin(240, 240 - OW_BAR_Y, LY_BG[l]);         /* the prototype's knob bar: 12 px labels, 15 px values */
-        for (k = 0; k < 4u; k++) {
-            int32_t x = (int32_t)k * 60;
-            uint16_t vc = !lb[k][0] ? LY_DIM[l] : (ui.hot_t && ui.hot_col == k) ? 0xFFFFu : LY_LIGHT[l];
-            ow_text_c(x, 60, 0, &AF_S, lb[k], LY_DIM[l]);
-            ow_text_c(x, 60, 11, text_w(&AF_M, v[k]) > 58 ? &AF_S : &AF_M, v[k], vc);
-        }
-        cv_blit(0, OW_BAR_Y);
     }
 }
 

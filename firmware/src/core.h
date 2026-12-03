@@ -85,7 +85,17 @@
 #define FM1SK_GV (!FELUCCA_SLICE)   /* FM-1 SK: SYNTH 2 (engine 14), the general voice's sounds (gv_voice.c): an engine of its
                                   * own, as a project stores a sound number in a byte (0..127) */
 #define ENGI_GV 14u
-#define NENGINES (14 + FELUCCA_ADPCM + FM1SK_GV)   /* 13: SLICE, or (FM-1 SK, FELUCCA_SLICE=0) SYNTH (sy_voice.c); then ADPCM (14): the other engines keep their
+#if defined(FM1SK_UI) && FM1SK_UI
+#define FM1SK_P600 1             /* FM-1 SK (Dec 3): the Prophet-600 of Guru-600 (eng_p600.c), engine 15: the synth swap's trial */
+#else
+#define FM1SK_P600 0
+#endif
+#define ENGI_P600 15u
+#define FM1SK_JUNO FM1SK_P600       /* FM-1 SK (Dec 3): the Juno-106 of FM-106 (eng_juno.c), engine 16 */
+#define ENGI_JUNO 16u
+#define FM1SK_JP FM1SK_P600         /* FM-1 SK (Dec 3): SUPERSAW, the JP-8000 of M-vance (eng_jp.c), engine 17 */
+#define ENGI_JP 17u
+#define NENGINES (14 + FELUCCA_ADPCM + FM1SK_GV + FM1SK_P600 + FM1SK_JUNO + FM1SK_JP)   /* 13: SLICE, or (FM-1 SK, FELUCCA_SLICE=0) SYNTH (sy_voice.c); then ADPCM (14): the other engines keep their
                                                          * numbers */
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */

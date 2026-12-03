@@ -84,6 +84,15 @@ static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; retur
 #if FELUCCA_ADPCM
 #include "eng_adpcm.c"           /* ADPCM: BRR waves and an FIR echo, its DSP ported from snes_spc (adpcm_dsp.c, LGPL-2.1+) */
 #endif
+#if FM1SK_P600
+#include "eng_p600.c"            /* FM-1 SK: P600, the Prophet-600 of Guru-600 (GPL-3.0, Marc Masse): the synth swap's trial */
+#endif
+#if FM1SK_JUNO
+#include "eng_juno.c"            /* FM-1 SK: JUNO, the Juno-106 of FM-106 (GPL-3.0, PatttF) */
+#endif
+#if FM1SK_JP
+#include "eng_jp.c"              /* FM-1 SK: SUPERSAW, the JP-8000 of M-vance / JT-80x0 (GPL-3.0, bk40-home) */
+#endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
@@ -114,6 +123,15 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
 #if FM1SK_GV
     &ENG_GV,                     /* 14 FM-1 SK: SYNTH 2, the general voice (sy_voice.c, gv_voice.c) */
+#endif
+#if FM1SK_P600
+    &ENG_P600,                   /* 15 FM-1 SK: P600 (eng_p600.c) */
+#endif
+#if FM1SK_JUNO
+    &ENG_JUNO,                   /* 16 FM-1 SK: JUNO (eng_juno.c) */
+#endif
+#if FM1SK_JP
+    &ENG_JP,                     /* 17 FM-1 SK: SUPERSAW (eng_jp.c) */
 #endif
 };
 
@@ -178,6 +196,15 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
 #if FELUCCA_ADPCM
     14,                          /* ADPCM (1.8): last, so the EDIT layer's white keys keep the 13 above (ui_layer.c LY_ENG_KEYS) */
+#endif
+#if FM1SK_P600
+    15,                          /* P600 */
+#endif
+#if FM1SK_JUNO
+    16,                          /* JUNO */
+#endif
+#if FM1SK_JP
+    17,                          /* SUPERSAW */
 #endif
 };
 

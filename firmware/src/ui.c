@@ -1471,6 +1471,23 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         for (i = 0; i < 4u; i++)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
     }
+#if FM1SK_P600
+    if (t->eng_req % NENGINES == ENGI_P600) {         /* FM-1 SK: the rest of a Prophet-600 program (eng_p600.c) */
+        p600_preset(t->p, pi);
+        t->p[P_M3SRC] = MS_VEL;                       /* (Guru-600: VEL > FLT, the program's amount; the mod wheel */
+        t->p[P_M3DST] = MD_CUT;                       /* adds to the LFO's depth) */
+        t->p[P_M4SRC] = MS_MODW;
+        t->p[P_M4DST] = MD_DEPTH;
+    }
+#endif
+#if FM1SK_JUNO
+    if (t->eng_req % NENGINES == ENGI_JUNO)           /* FM-1 SK: the rest of a Juno-106 program (eng_juno.c) */
+        juno_preset(t->p, pi);
+#endif
+#if FM1SK_JP
+    if (t->eng_req % NENGINES == ENGI_JP)             /* FM-1 SK: the rest of a JP-8000 program (eng_jp.c) */
+        jp_preset(t->p, pi);
+#endif
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
     load_end(t);
 }

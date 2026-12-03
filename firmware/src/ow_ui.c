@@ -1964,7 +1964,7 @@ static void ow_track_strip(int32_t y)
  * sound's category): UNDER (DRIVE DIRTY MELODIC SUB: amber) the bass edge, GROUND (KITS, CHORD: bone) burn rings per
  * hit / pillars, ATMO (PAD CHOIR DREAM: phosphor) curtains, DRONE an eclipse, SKY (ARP: stars per note, LEAD ANTHEM HARD
  * LEAD: a comet) and STORM (HARSH: violet) lightning. A muted track at 20 %. Our pages take the selected track's colour */
-/* a track's category (ow_cat_of's: 0 KITS, 1..14, 15 USER / another engine) */
+/* a track's category (ow_cat_of's: 0 KITS, 1..14, 15 PROPHET, 16 USER / another engine) */
 static uint32_t ow_trk_cat(const track_t *t)
 {
 #if !FELUCCA_SLICE
@@ -1977,7 +1977,19 @@ static uint32_t ow_trk_cat(const track_t *t)
 #else
     (void)t;
 #endif
-    return 15;
+#if FM1SK_P600
+    if (t->eng_req % NENGINES == ENGI_P600 && user_of(t) >= UP_SLOTS)
+        return 1u + OW_NCAT;                               /* PROPHET (the trial) */
+#endif
+#if FM1SK_JUNO
+    if (t->eng_req % NENGINES == ENGI_JUNO && user_of(t) >= UP_SLOTS)
+        return 2u + OW_NCAT;                               /* JUNO (the trial) */
+#endif
+#if FM1SK_JP
+    if (t->eng_req % NENGINES == ENGI_JP && user_of(t) >= UP_SLOTS)
+        return 3u + OW_NCAT;                               /* SUPERSAW (the trial) */
+#endif
+    return 4u + OW_NCAT;
 }
 /* the layer of a category: 1..4 DRIVE DIRTY MELODIC SUB, 5 6 7 LEAD ANTHEM HARD LEAD, 8 PAD, 9 CHORD, 10 ARP, 11 CHOIR,
  * 12 DREAM, 13 HARSH, 14 DRONE */
@@ -5242,7 +5254,22 @@ static uint32_t ow_nuser(void)
         n += (uint32_t)up_used(k);
     return n;
 }
-static uint32_t ow_list_n(void) { return OW_KITS + OW_NLIST + ow_nuser(); }
+#if FM1SK_P600
+#define OW_NP6 0u                                          /* (Dec 3: the trial categories, retired: the library's sounds are in OW_LIST) */
+#else
+#define OW_NP6 0u
+#endif
+#if FM1SK_JUNO
+#define OW_NJU 0u
+#else
+#define OW_NJU 0u
+#endif
+#if FM1SK_JP
+#define OW_NJP 0u
+#else
+#define OW_NJP 0u
+#endif
+static uint32_t ow_list_n(void) { return OW_KITS + OW_NLIST + OW_NP6 + OW_NJU + OW_NJP + ow_nuser(); }
 /* entry n: its engine (NENGINES: a user sound, *k its slot), *k its preset, *c its category (0 KITS, 1..14, 15 USER) */
 static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
 {
@@ -5259,7 +5286,31 @@ static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
         return OW_LIST[n][1];
     }
     n -= OW_NLIST;
-    *c = 1u + OW_NCAT;
+#if FM1SK_P600
+    if (n < OW_NP6) {                                      /* PROPHET: the Prophet-600's programs */
+        *k = n;
+        *c = 1u + OW_NCAT;
+        return ENGI_P600;
+    }
+    n -= OW_NP6;
+#endif
+#if FM1SK_JUNO
+    if (n < OW_NJU) {                                      /* JUNO: the Juno-106's programs */
+        *k = n;
+        *c = 2u + OW_NCAT;
+        return ENGI_JUNO;
+    }
+    n -= OW_NJU;
+#endif
+#if FM1SK_JP
+    if (n < OW_NJP) {                                      /* SUPERSAW: the JP-8000's programs */
+        *k = n;
+        *c = 3u + OW_NCAT;
+        return ENGI_JP;
+    }
+    n -= OW_NJP;
+#endif
+    *c = 4u + OW_NCAT;
     for (u = 0; u < UP_SLOTS; u++)
         if (up_used(u) && !n--) {
             *k = u;
@@ -5269,7 +5320,7 @@ static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
     return NENGINES;
 }
 static uint32_t ow_cat_of(uint32_t n) { uint32_t k, c; (void)ow_list_at(n, &k, &c); return c; }
-static const char *ow_cat_name(uint32_t c) { return !c ? "KITS" : c <= OW_NCAT ? OW_CAT[c - 1u] : "USER"; }
+static const char *ow_cat_name(uint32_t c) { return !c ? "KITS" : c <= OW_NCAT ? OW_CAT[c - 1u] : c == 1u + OW_NCAT ? "PROPHET" : c == 2u + OW_NCAT ? "JUNO" : c == 3u + OW_NCAT ? "SUPERSAW" : "USER"; }
 static uint32_t ow_list_pos(void)                          /* the selected track's sound in the list; ow_list_n: none */
 {
     uint32_t n = ow_list_n(), i, k, c, u = user_of(TSEL);

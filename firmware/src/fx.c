@@ -1033,6 +1033,15 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
 #if FELUCCA_ADPCM
                                              168,      /* ADPCM (ORGAN, 1693 instructions / sample at 8 notes) */
 #endif
+#if FM1SK_P600
+                                             250,      /* FM-1 SK: P600 (a first guess: as SYNTH 2, measured on the Mac) */
+#endif
+#if FM1SK_JUNO
+                                             250,      /* FM-1 SK: JUNO (a first guess) */
+#endif
+#if FM1SK_JP
+                                             250,      /* FM-1 SK: SUPERSAW (a first guess) */
+#endif
 };
 #endif
 

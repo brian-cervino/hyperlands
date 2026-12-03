@@ -1889,6 +1889,7 @@ static void ui_input(void)
     for (id = 0; b; id++, b >>= 1)
         if (b & 1u)
             page_tap(panel_btn_of(id));
+#if !FM1SK_UI                                           /* (FM-1 SK: no action pages: our pages have none) */
     if (act_cols() && (oct & 2u)) {                     /* action pages: OCT+ does the picked action, */
         act_do();
     } else if (act_cols() && (oct & 1u)) {              /* OCT- drops it, or (none picked) goes HOME */
@@ -1896,7 +1897,9 @@ static void ui_input(void)
             ui.act = 0;
         else
             go_home();
-    } else if (ui.ml.on && oct) {                          /* MIDI LEARN: OCT- clears the picked CC, OCT+ done */
+    } else
+#endif
+    if (ui.ml.on && oct) {                          /* MIDI LEARN: OCT- clears the picked CC, OCT+ done */
         ml_oct(oct);
     }
     song.grid = (uint8_t)keys_mode();                 /* (seq.c: the keys are the grid's) */
@@ -1909,7 +1912,10 @@ static void ui_input(void)
         song_keys(notes);
     } else if (song.grid) {
         grid_keys(notes);
-    } else if (song.seq_mode && cur_page()->graph == GR_ROLL) {   /* STEP */
+    }
+#if !FM1SK_UI                                           /* (FM-1 SK: Felucca's STEP page is not in our UI: our SEQ page's
+                                                         * step entry is its own, ow_ui.c) */
+    else if (song.seq_mode && cur_page()->graph == GR_ROLL) {   /* STEP */
         if (seq_counting() || live_rec_sel() || !((song.rec >> song.sel) & 1u)) /* LIVE REC uses the playhead;
                                                          * unarmed keys only play */
             ui.entry_open = 0;
@@ -1918,6 +1924,7 @@ static void ui_input(void)
         else if (notes)
             ui_message("STOP TO EDIT");
     }
+#endif
 
     /* #102: the knobs a layer took above are not read again here. The TIMER5 scan (10 kHz) counts detents while this
      * pass runs, so one landing after the layer's read went to the page as well: KNOB 1..4 edited the layer's control
@@ -1979,12 +1986,16 @@ static void ui_input(void)
             continue;
         if (mom_down())                                 /* (LFO + a knob, MOMENTARY or not: LFO's release opens no page) */
             ui.pg_down &= (uint16_t)~(1u << panel.btn[B_LFO]);
+#if !FM1SK_UI                                           /* (FM-1 SK: no STEP page: no step held there) */
         if ((held = lock_held()) != 0u) {               /* a step held on STEP: KNOB k locks (parameter locks) */
             lock_turn(k, s, held);
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
             continue;
         }
+#else
+        (void)held;
+#endif
         if (mom_down() && mom_turn(k, s)) {             /* MOMENTARY: LFO held (no automation, no undo) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
@@ -2003,9 +2014,12 @@ static void ui_input(void)
             *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
             motion_capture(home_trk(k), (uint32_t)(vp - home_trk(k)->p), *vp);   /* (LEVELS: that track's, as MIXER) */
             ml_knob(home_trk(k), (uint32_t)(vp - home_trk(k)->p));
-        } else {
+        }
+#if !FM1SK_UI                                           /* (FM-1 SK: our pages are ui.home: their knobs go above) */
+        else {
             edit_param(k, s);
         }
+#endif
     }
     ui_notices();
 }

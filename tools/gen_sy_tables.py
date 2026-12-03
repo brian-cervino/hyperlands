@@ -312,12 +312,24 @@ def main():
     L.append('#define SY_CATS "' + "".join(CAT.get(s.get("cat"), ("O", 0))[0] for s in SOUNDS) + '"')
     L.append('#define GV_CATS "' + "".join(CAT.get(s.get("cat"), ("O", 0))[0] for s in GV_SOUNDS) + '"')
     # the PRESETS list: (category, engine 13 SYNTH / 14 SYNTH 2, its preset), every sound once
-    where = {p["name"]: (13, i) for i, p in enumerate(P)}
-    where.update({g["name"]: (14, i) for i, g in enumerate(G)})
-    rows = [(ci, *where[n]) for ci, (c, names) in enumerate(CATLIST) for n in names]
-    assert len(rows) == len(where) == len({(e, k) for _, e, k in rows}), "CATLIST: every sound once"
-    L.append(f"#define OW_NCAT {len(CATLIST)}")
-    L.append("static const char *const OW_CAT[OW_NCAT] = {" + ",".join(f'"{c}"' for c, _ in CATLIST) + "};")
+    # (Dec 3) the library (tools/library.py): SYNTH 2's sounds by name, the other engines' programs as their place in
+    # the trimmed banks (tools/trim_banks.py keeps the picks in the library's order); SYNTH's own sounds are not listed
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from library import LIBRARY
+    gv = {g["name"]: i for i, g in enumerate(G)}
+    ENG = {"P6": 15, "JU": 16, "JP": 17}
+    nth = {k: 0 for k in ENG}
+    rows = []
+    for ci, (c, sounds) in enumerate(LIBRARY):
+        for snd in sounds:
+            if isinstance(snd, tuple):
+                rows.append((ci, ENG[snd[0]], nth[snd[0]]))
+                nth[snd[0]] += 1
+            else:
+                rows.append((ci, 14, gv[snd]))
+    assert len(rows) == len({(e, k) for _, e, k in rows}), "LIBRARY: every sound once"
+    L.append(f"#define OW_NCAT {len(LIBRARY)}")
+    L.append("static const char *const OW_CAT[OW_NCAT] = {" + ",".join(f'"{c}"' for c, _ in LIBRARY) + "};")
     L.append(f"#define OW_NLIST {len(rows)}")
     L.append("static const uint8_t OW_LIST[OW_NLIST][3] = {" + ",".join(f"{{{c},{e},{k}}}" for c, e, k in rows) + "};")
     out.write_text("\n".join(L) + "\n")

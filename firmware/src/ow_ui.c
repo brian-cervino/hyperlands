@@ -217,6 +217,21 @@ static void ow_audition(uint32_t i)
     if (!song.playing && !seq_counting())
         aud_req = (uint16_t)(i << 8 | (song.sel + 1u));
 }
+/* PITCH turned (Dec 3): the step heard once the knob rests (120 ms), not at every detent (a fast turn started a note,
+ * or a chord, each detent: the CPU's peak) */
+static struct { uint16_t i; uint32_t t; } ow_aud_later;
+static void ow_audition_later(uint32_t i)
+{
+    ow_aud_later.i = (uint16_t)(i + 1u);
+    ow_aud_later.t = fm1_ms;
+}
+static void ow_audition_poll(void)
+{
+    if (ow_aud_later.i && fm1_ms - ow_aud_later.t >= 120u) {
+        ow_audition(ow_aud_later.i - 1u);
+        ow_aud_later.i = 0;
+    }
+}
 
 /* a note of the default pitch, velocity and length onto step i (a TIE of another note there: that note ends before it) */
 static void ow_add_note(track_t *t, uint32_t i)
@@ -670,7 +685,7 @@ static void ow_knob(uint32_t k, int32_t s)
                 st->note[i] = (uint8_t)(st->note[i] + d);
             ow_edit_end(t);
             ow.def_pitch = st->note[0];
-            ow_audition((uint32_t)ow.sel);
+            ow_audition_later((uint32_t)ow.sel);
         } else {
             ow.def_pitch = (uint8_t)clamp((int32_t)ow.def_pitch + s, 0, 127);
         }
@@ -5866,8 +5881,10 @@ static void ow_fill_restore(void)
 }
 
 /* every pass (ui_input.c): a fill asked for is written in time, and the steps go back once it has played */
+static void ow_audition_poll(void);
 static void ow_fill_poll(void)
 {
+    ow_audition_poll();                                    /* (PITCH: the step heard once the knob rests) */
     track_t *t = &trk[fl.trk % NTRK];
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP), cur = t->seq_idx % len, bar;
     if (fl.st && (!song.playing || !drum_track(t))) {      /* stopped: back at once */

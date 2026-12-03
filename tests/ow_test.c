@@ -513,6 +513,21 @@ int main(void)
         ok &= !(ow_hold & 1u);
     }
     bad += check("a tap over within one frame (seen only as pressed) still counts: HOME opens HOME, SEL toggles HOLD", ok);
+    {   /* Dec 3: PITCH turned fast: the step is heard once, when the knob rests (not a note a detent) */
+        track_t *tp;
+        song.sel = 0; press(B_SEQ); frame();
+        tp = &trk[0];
+        track_defaults_steps(tp);
+        tp->step[0].time = ST_NOTE; tp->step[0].n = 1; tp->step[0].note[0] = 60; tp->step[0].vel = 100;
+        ow.sel = 0; song.playing = 0; aud_req = 0;
+        turn(EN_K3, 1); turn(EN_K3, 1); turn(EN_K3, 1);
+        ok = aud_req == 0u && tp->step[0].note[0] == 63u;
+        frames(160);
+        ok &= aud_req == (uint16_t)(0u << 8 | 1u);
+        if (!ok) printf("  (aud_req %x note %u)\n", aud_req, tp->step[0].note[0]);
+        aud_req = 0;
+    }
+    bad += check("PITCH turned fast: the step heard once the knob rests (120 ms), not at each detent", ok);
 
     ui_power_on();
     press(B_SAVE);                                        /* never saved: the menu */

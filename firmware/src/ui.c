@@ -64,7 +64,7 @@ static void ow_home_open(void);
 static int ow_head_own(void);
 static void hw_top(void);
 static void ow_layer_draw(uint32_t l);
-static void ow_sel_btn(void);                         /* FM-1 SK: SEL (ow_ui.c) */              /* FM-1 SK: REC / SCL held (ow_ui.c) */                         /* FM-1 SK: the prototype's top bar (ow_ui.c) */                    /* FM-1 SK: HOME draws its own top bar (ow_ui.c) */
+static void ow_sel_btn(uint32_t pressed);                         /* FM-1 SK: SEL (ow_ui.c) */              /* FM-1 SK: REC / SCL held (ow_ui.c) */                         /* FM-1 SK: the prototype's top bar (ow_ui.c) */                    /* FM-1 SK: HOME draws its own top bar (ow_ui.c) */
 static int ow_page_tap(uint32_t b);
 static void ow_pg_input(uint32_t pressed, uint32_t lay);
 static void ow_pg_draw(void);
@@ -1479,6 +1479,10 @@ static void apply_preset_to(track_t *t, uint32_t pi)
  * its values or the new one with its own (voice.c engine_block), never one with the other's */
 static void set_engine_of(track_t *t, uint32_t ei)
 {
+#if OW_LEAN
+    if ((OW_OFF_MASK >> (ei % NENGINES)) & 1u)          /* FM-1 SK: an engine left out of this build: SYNTH */
+        ei = 13u;
+#endif
     const engine_t *e = ENGINES[ei % NENGINES];
     uint32_t i;
 #if !FELUCCA_FM4

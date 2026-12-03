@@ -37,7 +37,12 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
          "adp_render", "adp_block", "adp_post"]           # ADPCM (eng_adpcm.c, FELUCCA_ADPCM=1): voices, clock, echo
 # built only with FELUCCA_FM4=1 (DIGITAL, src/eng_digital.c; not in the default build, so not in BUDGET): absent,
 # they are skipped; present, checked against these (their budget lines until the engine was retired in 1.0)
-OPTIONAL = {"digital_render": 12, "digital_render_legacy": 333, "digital_render_custom": 558,
+OPTIONAL = {"analog_render": 614, "phase_render": 77, "phase_render_f": 107, "lofi_render": 123,   # (FM-1 SK, Dec 3: a
+            "formant_render": 265, "trio_render": 380, "trio_pass": 175, "wheel_render": 267,       # style firmware leaves
+            "wheel_block": 0, "phys_render": 64, "noise_render": 240, "px_modal_block": 192,       # out the engines its
+            "px_modal_run": 192, "px_memb_block": 164, "px_string_excite": 171, "px_string_run": 264, "px_symp_run": 252,
+            # sounds do not use: Off World's OW_LEAN build has none of these, Felucca's FM1SK_UI=0 builds all; engines.c)
+            "digital_render": 12, "digital_render_legacy": 333, "digital_render_custom": 558,
             "uac_tap48": 642,           # (absent from a FELUCCA_UAC_48K=0 or FELUCCA_UAC=0 build; 507 until felucca-bsp
                                         # 14610bd (#16) put each multiply-accumulate out of line, a call a tap)
             "mix_part": 2067,           # (FM-1 SK, Nov 29: 1754 before the circuit bends' stage, bend.c, went in: its

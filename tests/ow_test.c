@@ -501,6 +501,18 @@ int main(void)
         if (!ok) printf("  (st %u two %u n %u at %u d %u msg %s)\n", fl.st, fl.two, fl.n, fl.at, fl.d, ui.msg);
     }
     bad += check("SEL held on drums: a 2-bar fill from the next bar (build-up, fill, crash), then the steps put back", ok);
+    {   /* Dec 3: a tap over within one long frame (pressed, never seen down) still counts: HOME, SEL */
+        press(B_SEQ); frame();
+        host_pressed |= 1u << panel.btn[B_HOME]; frame(); frame();
+        ok = op.pg == OP_HOME && !ow.on;
+        song.sel = 0; ow_hold = 0;
+        set_engine_of(&trk[0], 13u); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        host_pressed |= 1u << panel.btn[B_SCL]; frame(); frame();
+        ok &= (ow_hold & 1u) != 0u;
+        host_pressed |= 1u << panel.btn[B_SCL]; frame(); frame();
+        ok &= !(ow_hold & 1u);
+    }
+    bad += check("a tap over within one frame (seen only as pressed) still counts: HOME opens HOME, SEL toggles HOLD", ok);
 
     ui_power_on();
     press(B_SAVE);                                        /* never saved: the menu */

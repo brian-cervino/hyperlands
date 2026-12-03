@@ -1675,7 +1675,7 @@ static void ui_input(void)
     home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
     ow_fx_btn(pressed);
     ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */
-    ow_sel_btn();                                       /* .. SEL tapped = HOLD / a fill, held on drums = a 2-bar fill */
+    ow_sel_btn(pressed);                                       /* .. SEL tapped = HOLD / a fill, held on drums = a 2-bar fill */
     ow_glo_btn(pressed);                                /* .. GLO: our settings pages, held MIDI LEARN, + SELECT tempo */
     ow_fill_poll();                                     /* .. a drum fill in time, its steps put back */                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif

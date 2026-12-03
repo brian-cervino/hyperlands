@@ -25,19 +25,54 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #define ENG_MEM(p) ((void *)eng_mem[p].b)  /* part p's region (p < NPART) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
 
+/* FM-1 SK (Dec 3): a style firmware builds the engines its sounds use. Off World's sounds are SYNTH and SYNTH 2 (and
+ * DRUM's kits; SAMPLE and GRAIN for the user samples; FM6 stays: the user presets and backups are built round it), so
+ * ANALOG PHASE LOFI VOICE TRIO WHEEL PHYS NOISE are left out (OW_LEAN): each is a silent place-holder in its slot (the
+ * numbers never move, as DIGITAL's ENG_FM4_GONE), never offered (eng_ok), and a track or a preset that names one
+ * plays SYNTH (set_engine_of). Another style firmware sets OW_LEAN 0, or keeps the ones it uses */
+#ifndef OW_LEAN
+#define OW_LEAN FM1SK_UI
+#endif
+#if !OW_LEAN
 #include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO WHEEL NOISE */
 #include "../engines/src/eng_phase.c"   /* Felucca-Engines (MIT): PHASE */
 #include "../engines/src/eng_lofi.c"
+#endif
 #include "eng_sample.c"
+#if !OW_LEAN
 #include "eng_formant.c"
 #include "../engines/src/eng_trio.c"
 #include "../engines/src/eng_wheel.c"
+#endif
 #include "eng_grain.c"
+#if !OW_LEAN
 #include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
+#endif
 #include "eng_drum.c"           /* DRUM: the 8-lane kit (drum_voice.c) */
+#if !OW_LEAN
 #include "../engines/src/eng_noise.c"
+#endif
 #include "eng_fm6.c"            /* FM6: 6-operator FM, msfa ported (fm6_core.c, Apache-2.0) */
 #include "fm4_convert.c"        /* DIGITAL's tables, and its sounds -> FM6 */
+#if OW_LEAN
+static void ow_off_note_on(struct track *t, voice_t *v) { (void)t; (void)v; }
+static void ow_off_render(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    (void)t; (void)v; (void)out; (void)n; (void)m;
+}
+#define OW_OFF_ENGINE(nm) {.name = nm, .page_title = {"-", "-"}, .edit = FM4_EDIT("-", "-", "-", "-", "-", "-", "-", F_INT, F_INT, 0, 0), \
+                           .note_on = ow_off_note_on, .render = ow_off_render, .knob = {P_E4, P_E5, P_E6, P_REL}}
+static const engine_t ENG_ANALOG = OW_OFF_ENGINE("-"), ENG_PHASE = OW_OFF_ENGINE("-"), ENG_LOFI = OW_OFF_ENGINE("-"),
+                      ENG_FORMANT = OW_OFF_ENGINE("-"), ENG_TRIO = OW_OFF_ENGINE("-"), ENG_WHEEL = OW_OFF_ENGINE("-"),
+                      ENG_PHYS = OW_OFF_ENGINE("-"), ENG_NOISE = OW_OFF_ENGINE("-");
+static void phys_legacy(int16_t *e) { (void)e; }   /* (an old PHYS record: it plays SYNTH here) */
+static const char *const N_TRIO_MODE[] = {"-"}, *const N_NOISE_MODE[] = {"-"};   /* (icons.c, ui_graph.c: never shown) */
+static const param_desc_t NOISE_CLK = {"-", F_INT, 0, 0, 0, 0, 0};
+static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; return 0; }
+#define OW_OFF_MASK (1u << 0 | 1u << 2 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9 | 1u << 11)
+#else
+#define OW_OFF_MASK 0u
+#endif
 #if FELUCCA_FM4
 #include "eng_digital.c"        /* DIGITAL: four-operator FM (retired; FELUCCA_FM4=1 builds it) */
 #endif
@@ -148,7 +183,7 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 
 /* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL); }
+static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && !((OW_OFF_MASK >> e) & 1u); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {
@@ -232,6 +267,11 @@ static const struct {
 #define NFACTORY (NPATTERNS + NGRIDS)                    /* the factory phrases: PATTERNS, then GRIDS */
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
+#if OW_LEAN
+static const uint8_t TRK_DEF[NPART][3] = {{14, 45, 0}, {14, 0, 0}, {14, 1, 0}, {ENGI_DRUM, 4, 0}};   /* FM-1 SK: the bank's
+                                                                       * ANALOG DRIVE, JUNO PAD, NEON LEAD, SK-ONE */
+#else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
                                                                        * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */
+#endif
 static uint32_t trk_def_engine(uint32_t i) { return TRK_DEF[i % NPART][0]; }

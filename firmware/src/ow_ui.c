@@ -1486,6 +1486,8 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
         ow.mute_view = 0;
         ui.force = 1;
     }
+    if (!down && !ow.home_t0 && (pressed >> panel.btn[B_HOME]) & 1u)
+        ow.home_t0 = fm1_ms | 1u;                          /* (a tap over within one long frame: still a tap) */
     if (down) {
         if (!ow.home_t0) {
             ow.home_t0 = fm1_ms | 1u;
@@ -5937,7 +5939,7 @@ static void ow_fill_tap2(uint32_t two)
 
 /* SEL (Dec 2): tapped, a synth track's HOLD or a drum track's fill (ow_sel_tap); held 0.4 s on a drum track, a 2-bar
  * fill (a synth track: nothing). Felucca's SCL layer (the scales) no longer opens: the CHORD page has them */
-static void ow_sel_btn(void)
+static void ow_sel_btn(uint32_t pressed)
 {
     static uint32_t t0;
     uint32_t down = (fm1_in.buttons >> panel.btn[B_SCL]) & 1u;
@@ -5945,7 +5947,7 @@ static void ow_sel_btn(void)
         t0 = 0;
         return;
     }
-    if (down && !t0)
+    if ((down || (pressed >> panel.btn[B_SCL]) & 1u) && !t0)   /* (pressed: a tap within one long frame counts) */
         t0 = fm1_ms | 1u;
     if (down && !(t0 & 2u) && fm1_ms - (t0 & ~3u) >= 400u) {
         t0 |= 2u;                                          /* held */
@@ -6080,7 +6082,7 @@ static void ow_save_btn(uint32_t pressed)
         ui.force = 1;
         return;
     }
-    if (down && !sv.t0)
+    if ((down || (pressed & bs)) && !sv.t0)                /* (pressed: a tap over within one long frame counts too) */
         sv.t0 = fm1_ms | 1u;
     if (down && !(sv.t0 & 2u) && !sv.view && fm1_ms - (sv.t0 & ~3u) >= 500u) {
         sv.t0 |= 2u;                                       /* held: the menu */

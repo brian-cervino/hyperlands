@@ -35,7 +35,7 @@ int main(void)
     song.sel = 0;                                         /* track 1: ANALOG (a synth) */
     t = &trk[0];
     press(B_SEQ);
-    ok = ow.on && ow_seq_on() && song.grid == 2u && !(fm1_led[panel.btn[B_HOME] >> 3] & 0) ;
+    ok = ow.on && ow_seq_on() && song.grid == 0u;   /* (Dec 3: a synth track's keys play) */
     bad += check("SEQ tapped: our page", ok);
 
     {   /* (Dec 3) a synth track: BAR STEP LENGTH VELOCITY; WRITE: the keys put notes into the cursor step */
@@ -83,11 +83,18 @@ int main(void)
 
     press(B_SCL); frame();                                /* SEL tapped: PLAY */
     ok = !ow.wr;
-    tap(white(9));
+    {
+        uint32_t v, on = 0;
+        key_down(white(9)); frame();
+        for (v = 0; v < NVOICE; v++)
+            on |= t->v[v].active && t->v[v].note == kb_map(t, white(9));
+        ok &= on != 0u && song.grid == 0u;                /* (Dec 3: PLAY was silent on the FM-1: song.grid 2) */
+        key_up(white(9)); frame();
+    }
     ok &= t->step[4].n == 2 && ow.sel == 4;
     press(B_SCL); frame();
     ok &= ow.wr;
-    bad += check("SEL tapped: PLAY (the keys just play, nothing written); again: WRITE", ok);
+    bad += check("SEL tapped: PLAY (a key sounds a voice, nothing written); again: WRITE", ok);
 
     btn_down(B_SCL); frame();
     tap(blk(8));                                          /* copy the step */

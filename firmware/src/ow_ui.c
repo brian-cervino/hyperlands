@@ -197,13 +197,16 @@ static void ow_close(void)
     ui.force = 1;
 }
 
-/* the keys while the page is up (seq.c song.grid): STEP REC or a live recording: they play; drums: the lane keys play;
- * a synth track: silent (they are steps) */
+/* the keys while the page is up (seq.c song.grid): a live recording: they play; drums: the lane keys play; a synth
+ * track (Dec 3): they play, WRITE and PLAY alike (WRITE puts them in too), silent only while SEL is held (the black
+ * keys are the step tools then) */
 static uint32_t ow_keys_mode(void)
 {
     if (ow.srec || ((song.rec >> song.sel) & 1u))
         return 0;
-    return drum_track(TSEL) ? 1u : 2u;
+    if (drum_track(TSEL))
+        return 1u;
+    return (fm1_in.buttons >> panel.btn[B_SCL]) & 1u ? 2u : 0u;
 }
 
 /* the first step of the note covering step i (a TIE goes back to its NOTE), -1 none */

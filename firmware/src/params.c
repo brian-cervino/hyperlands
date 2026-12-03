@@ -61,7 +61,7 @@ static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL", "CLOUD"};   /* G
 static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: the reverb bus's model (fx.c) */
 #endif
 static const char *const N_GO[] = {"--", "GO"};
-static const char *const N_WORLD[] = {"DESERT", "FROST", "GIANT", "HORIZON", "NEBULA", "RIFT"};   /* FM-1 SK */
+static const char *const N_WORLD[] = {"DESERT", "FROST", "GIANT", "HORIZON", "NEBULA", "RIFT", "ETHER"};   /* FM-1 SK */
 static const char *const N_SLCR[] = {"CLEAN", "ADDRESS", "DATA", "CLOCK", "LATCH", "REVERSE", "STUTTER", "WOBBLE",
     "DROPOUT", "SHUFFLE", "CROSSTALK", "OCTAVE", "HOWL", "BIT ROT", "LOCKUP", "BLEED"};   /* FM-1 SK: the bends (bend.c) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */

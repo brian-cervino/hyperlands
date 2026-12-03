@@ -36,64 +36,83 @@ int main(void)
     t = &trk[0];
     press(B_SEQ);
     ok = ow.on && ow_seq_on() && song.grid == 2u && !(fm1_led[panel.btn[B_HOME] >> 3] & 0) ;
-    bad += check("SEQ tapped: our page; the keys are steps (silent)", ok);
+    bad += check("SEQ tapped: our page", ok);
 
-    tap(white(0));
-    ok = t->step[0].time == ST_NOTE && t->step[0].n == 1 && t->step[0].note[0] == 60 && t->step[0].vel == 100 &&
-         note_len(t, 0) == 1 && ow.sel == 0;
-    tap(white(0));
-    ok &= t->step[0].time != ST_NOTE && ow.sel == -1;
-    bad += check("an empty step tapped: a note (C4, 100, 1/16), selected; tapped again: gone", ok);
+    {   /* (Dec 3) a synth track: BAR STEP LENGTH VELOCITY; WRITE: the keys put notes into the cursor step */
+        uint32_t n0 = kb_map(t, white(0)), n2 = kb_map(t, white(2)), n4 = kb_map(t, white(4)), n6 = kb_map(t, white(6));
+        ok = ow.wr && ow.sel == 0;
+        tap(white(0));
+        ok &= t->step[0].time == ST_NOTE && t->step[0].n == 1 && t->step[0].note[0] == n0 && t->step[0].vel == 100 &&
+              note_len(t, 0) == 1 && ow.sel == 1;
+        bad += check("WRITE: a key = its note in the cursor step (C, 100, 1/16); let go, the cursor moves on", ok);
 
-    turn(EN_K2, 1);                                       /* nothing selected: new notes 1/8 */
-    tap(white(4));
-    ok = note_len(t, 4) == 2 && t->step[5].time == ST_TIE && ow.def_len == 2;
-    turn(EN_K3, 2);
-    ok &= t->step[4].note[0] == 62;
-    turn(EN_K4, -2);
-    ok &= t->step[4].vel == 90;
-    turn(EN_K2, 2);                                       /* 1/8 -> 1/8. -> 1/4 */
-    ok &= note_len(t, 4) == 4 && t->step[7].time == ST_TIE;
-    bad += check("KNOB 2 / 3 / 4: LENGTH, PITCH, VELOCITY of the selected note (and of new notes)", ok);
+        turn(EN_K2, 3);                                   /* STEP 2 -> 5 */
+        key_down(white(2)); frame();
+        key_down(white(4)); frame();
+        key_down(white(6)); frame();
+        key_up(white(2)); frame();
+        key_up(white(4)); key_up(white(6)); frame();
+        ok = ow.sel == 5 && t->step[4].time == ST_NOTE && t->step[4].n == 3 && t->step[4].note[0] == n2 &&
+             t->step[4].note[1] == n4 && t->step[4].note[2] == n6;
+        turn(EN_K2, -1);
+        ok &= ow.sel == 4;
+        turn(EN_K3, 1);                                   /* LENGTH 1/16 -> 1/8 */
+        ok &= note_len(t, 4) == 2 && t->step[5].time == ST_TIE;
+        turn(EN_K4, -2);
+        ok &= t->step[4].vel == 90;
+        tap(white(4));                                    /* a note already there: out (the cursor stays) */
+        ok &= t->step[4].n == 2 && t->step[4].note[1] == n6 && ow.sel == 4;
+        ok &= ((lit_keys() >> white(2)) & 1u) && ((lit_keys() >> white(6)) & 1u) && !((lit_keys() >> white(4)) & 1u);
+        bad += check("a chord (keys held together), KNOB 2 STEP, 3 LENGTH, 4 VELOCITY; a key again: out; its LEDs", ok);
+    }
 
+    btn_down(B_SCL); frame();                             /* SEL held: the black keys are the step tools */
     tap(blk(1));                                          /* x3 */
     tap(blk(5));                                          /* slide */
     tap(blk(6));                                          /* accent */
     tap(blk(7));                                          /* 75 % */
     tap(blk(3));                                          /* octave down */
     ok = step_ratchet(&t->step[4]) == 3 && (t->step[4].flags & SF_SLIDE) && (t->step[4].flags & SF_ACCENT) &&
-         step_chance(&t->step[4]) == 75 && t->step[4].note[0] == 50;
+         step_chance(&t->step[4]) == 75 && t->step[4].note[0] == kb_map(t, white(2)) - 12;
     ok &= ((lit_keys() >> blk(1)) & 1u) && ((lit_keys() >> blk(5)) & 1u) && ((lit_keys() >> blk(6)) & 1u);
     tap(blk(1));                                          /* x3 again: off */
     ok &= step_ratchet(&t->step[4]) == 1;
-    bad += check("black keys: ratchet (again: off), slide, accent, chance, octave; their LEDs", ok);
+    btn_up(B_SCL); frame(); frame();
+    ok &= ow.wr;                                          /* (used: no WRITE / PLAY switch) */
+    bad += check("SEL held + black keys: ratchet (again: off), slide, accent, chance, octave; their LEDs", ok);
 
+    press(B_SCL); frame();                                /* SEL tapped: PLAY */
+    ok = !ow.wr;
+    tap(white(9));
+    ok &= t->step[4].n == 2 && ow.sel == 4;
+    press(B_SCL); frame();
+    ok &= ow.wr;
+    bad += check("SEL tapped: PLAY (the keys just play, nothing written); again: WRITE", ok);
+
+    btn_down(B_SCL); frame();
     tap(blk(8));                                          /* copy the step */
-    tap(white(10));                                       /* a new note there, selected */
+    turn(EN_K2, 6);                                       /* to step 11 */
     tap(blk(9));                                          /* paste */
-    ok = t->step[10].note[0] == 50 && t->step[10].vel == 90 && note_len(t, 10) == 4 && ow.clip_kind == 1;
-    tap(blk(10));                                         /* CLR: the selected step */
-    ok &= t->step[10].time != ST_NOTE && t->step[11].time != ST_TIE && ow.sel == -1;
-    bad += check("CPY / PST a step (its notes, velocity, length); CLR clears it", ok);
+    ok = ow.sel == 10 && t->step[10].n == 2 && t->step[10].vel == 90 && note_len(t, 10) == 2 && ow.clip_kind == 1;
+    tap(blk(10));                                         /* CLR: the cursor step */
+    ok &= t->step[10].time != ST_NOTE && t->step[11].time != ST_TIE && ow.sel == 10;
+    bad += check("SEL + CPY / PST a step (its notes, velocity, length); CLR clears it, the cursor stays", ok);
 
     held(blk(10), 600);                                   /* CLR held: armed; tapped again: the whole track */
     ok = ow.clr_ms != 0 && t->step[4].time == ST_NOTE;
     tap(blk(10));
     for (i = 0, ok &= 1; i < NSTEP; i++)
         ok &= t->step[i].time != ST_NOTE || !t->step[i].n;
+    btn_up(B_SCL); frame(); frame();
     bad += check("CLR held, then CLR: the whole track cleared", ok);
 
-    press(B_REC);                                         /* stopped: STEP REC */
-    ok = ow.srec && song.grid == 0u;
-    i = ow.cursor;
+    turn(EN_K2, -10);                                     /* step 1: a chord again (for the song view below) */
     key_down(white(5)); frame();
     key_down(white(7)); frame();
-    key_up(white(5)); frame();
-    key_up(white(7)); frame();
-    ok &= t->step[i].time == ST_NOTE && t->step[i].n == 2 && ow.cursor == i + ow.def_len;
-    press(B_REC);
-    ok &= !ow.srec;
-    bad += check("REC stopped: STEP REC; two keys together = one step, the cursor moves on by the length", ok);
+    key_up(white(5)); key_up(white(7)); frame();
+    i = 0;
+    ok = t->step[0].n == 2 && ow.sel == (int16_t)note_len(t, 0) && note_len(t, 0) == 2;   /* (on by its length: 1/8) */
+    bad += check("back to step 1, a two-note chord", ok);
 
     btn_down(B_SEQ); frames(400);
     ok = ow.seq_view;
@@ -513,21 +532,21 @@ int main(void)
         ok &= !(ow_hold & 1u);
     }
     bad += check("a tap over within one frame (seen only as pressed) still counts: HOME opens HOME, SEL toggles HOLD", ok);
-    {   /* Dec 3: PITCH turned fast: the step is heard once, when the knob rests (not a note a detent) */
+    {   /* Dec 3: STEP turned fast onto a step with notes: heard once, when the knob rests */
         track_t *tp;
         song.sel = 0; press(B_SEQ); frame();
         tp = &trk[0];
         track_defaults_steps(tp);
         tp->step[0].time = ST_NOTE; tp->step[0].n = 1; tp->step[0].note[0] = 60; tp->step[0].vel = 100;
-        ow.sel = 0; song.playing = 0; aud_req = 0;
-        turn(EN_K3, 1); turn(EN_K3, 1); turn(EN_K3, 1);
-        ok = aud_req == 0u && tp->step[0].note[0] == 63u;
+        ow.sel = 3; song.playing = 0; aud_req = 0;
+        turn(EN_K2, -1); turn(EN_K2, -1); turn(EN_K2, -1);
+        ok = aud_req == 0u && ow.sel == 0;
         frames(160);
         ok &= aud_req == (uint16_t)(0u << 8 | 1u);
-        if (!ok) printf("  (aud_req %x note %u)\n", aud_req, tp->step[0].note[0]);
+        if (!ok) printf("  (aud_req %x sel %d)\n", aud_req, ow.sel);
         aud_req = 0;
     }
-    bad += check("PITCH turned fast: the step heard once the knob rests (120 ms), not at each detent", ok);
+    bad += check("STEP turned fast onto a note: heard once the knob rests (120 ms), not at each detent", ok);
     {   /* Dec 3: a knob turning: the knob bar at once, the picture once the knob rests */
         uint32_t b0, sb0;
         frames(200);
@@ -782,8 +801,7 @@ int main(void)
             ow.def_pitch = mel[i][1];
             ow.def_len = mel[i][2];
             ow.def_vel = (uint8_t)(70 + 10 * i);
-            ow.sel = -1;
-            tap(white(mel[i][0]));
+            ow_add_note(t, mel[i][0]);
         }
         t->step[4].n = 3; t->step[4].note[1] = 67; t->step[4].note[2] = 71;
         step_set_ratchet(&t->step[8], 3);

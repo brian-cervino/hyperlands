@@ -43,7 +43,7 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define OW_BLACK OW_RGB(0x01, 0x03, 0x02)                   /* (our pages' black) */
 #define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
 #define G_WORLD G_ENGGO                  /* the song's WORLD (params.c), 0 DESERT 1 FROST .. */
-#define OW_NWORLD 6                      /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT) */
+#define OW_NWORLD 7                      /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER) */
 #define HW_Y0 18                         /* the prototype's top bar: 18 px; the world, the pages under it */
 #define OW_BAR_Y 210                     /* .. down to the knob bar (30 px, the prototype's) */
 #define OW_INFO_H 18                     /* the info line at the content's top */
@@ -63,6 +63,8 @@ static struct {
     uint8_t lane;                        /* drums: the chosen drum */
     uint8_t def_len, def_pitch, def_vel; /* what new notes get (steps, MIDI note, 1..127) */
     uint8_t srec, cursor, srec_n;        /* STEP REC: on, the cursor step, notes put into it by the keys held */
+    uint8_t wr, added, sel_combo;        /* (Dec 3) synth SEQ: WRITE (1) / PLAY; a note went in with the keys held
+                                          * (let go: the cursor moves on); SEL held used for the step tools */
     uint8_t trk;                         /* the track the selection belongs to */
     uint8_t clip_kind;                   /* 0 nothing copied, 1 a step, 2 a bar */
     step_t clip[16];
@@ -90,7 +92,7 @@ static struct {
     uint32_t cpu_t, cpu_pk, cpu_show, cut_n, cut_t;   /* (cpu_show + 1000: a voice cut by the guard lately; + 2000: */
     uint32_t late_n, late_t;             /* the audio late (a half rendered past its deadline: a click) */
     uint32_t sig_body, sig_bar, sig_cpu; /* what was drawn last */
-} ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100};
+} ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100, .wr = 1};
 
 enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AMP, OP_FENV, OP_N };   /* (AMP, FENV: hold
                                          * EDIT on SYNTH / SYNTH 2: offsets of the sound's own, core.h DP_*) */
@@ -282,31 +284,6 @@ static void ow_edit_begin(track_t *t) { step_undo_take(t, 0); }
 static void ow_edit_end(track_t *t) { motion_undo_done(t); }
 
 /* ------------------------------------------------------------ the keys --- */
-static void ow_synth_white(uint32_t p)
-{
-    track_t *t = TSEL;
-    uint32_t i = ow.bar * 16u + p;
-    if (i >= ow_len())
-        return;
-    if (t->step[i].time == ST_NOTE && t->step[i].n) {
-        if (ow.sel == (int16_t)i) {
-            ow_edit_begin(t);
-            ow_del_note(t, i);
-            ow_edit_end(t);
-            ow.sel = -1;
-        } else {
-            ow.sel = (int16_t)i;
-            ow_audition(i);
-        }
-        return;
-    }
-    ow_edit_begin(t);
-    ow_add_note(t, i);
-    ow_edit_end(t);
-    ow.sel = (int16_t)i;
-    ow_audition(i);
-}
-
 static void ow_paste(track_t *t)
 {
     uint32_t j;
@@ -403,7 +380,8 @@ static void ow_black_holds(void)
                     track_defaults_steps(t);
                     ow_edit_end(t);
                     ow.clr_ms = 0;
-                    ow.sel = -1;
+                    if (drum)
+                        ow.sel = -1;                       /* (a synth track: the cursor stays) */
                     ui_message("TRACK CLEARED");
                 } else if (p == 10u && drum) {             /* drums: the selected hit's step's chance */
                     if (ow.sel >= 0 && ((step_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
@@ -419,7 +397,8 @@ static void ow_black_holds(void)
                     ow_edit_begin(t);
                     ow_del_note(t, (uint32_t)ow.sel);
                     ow_edit_end(t);
-                    ow.sel = -1;
+                    if (drum)
+                        ow.sel = -1;
                     ui_message("STEP CLEARED");
                 } else if (p == 8u) {
                     ui_message("SELECT A STEP");
@@ -500,44 +479,58 @@ static void ow_drum_black(uint32_t p)
     ow_edit_end(t);
 }
 
-/* STEP REC: a key down puts its note into the cursor step (the first of a chord replaces the step); the last one let
- * go moves the cursor on by the note length */
-static void ow_srec_keys(uint32_t notes)
+/* (Dec 3) a synth track's SEQ, WRITE: a key puts its note into the cursor step (and sounds: the keys play through),
+ * a note already there comes out; up to 4 a step (a chord: keys held together, or one after another); a new note
+ * gets the length and velocity of the last (KNOB 3 / 4). The keys all let go after a note went in: the cursor moves on
+ * by the step's length */
+static void ow_write_keys(uint32_t notes)
 {
     track_t *t = TSEL;
-    uint32_t k;
+    uint32_t k, j, cur = (uint32_t)ow.sel;
     for (k = 0; k < 27u; k++) {
-        step_t *s = &t->step[ow.cursor];
+        step_t *s = &t->step[cur];
         uint32_t n;
         if (!((notes >> k) & 1u))
             continue;
         n = kb_map(t, k);
         if (n > 127u)
             continue;
-        ow_edit_begin(t);
-        if (!ow.srec_n) {
-            if (s->time == ST_TIE)
-                ow_add_note(t, ow.cursor);
-            note_set_len(t, ow.cursor, 1);
-            step_clear(s);
-            s->time = ST_NOTE;
-            s->vel = ow.def_vel;
-        }
-        if (s->n < 4u)
+        if (s->time == ST_NOTE && s->n) {
+            for (j = 0; j < s->n && s->note[j] != n; j++)
+                ;
+            if (j < s->n) {                                /* there: out */
+                ow_edit_begin(t);
+                if (s->n == 1u)
+                    ow_del_note(t, cur);
+                else {
+                    for (; j + 1u < s->n; j++)
+                        s->note[j] = s->note[j + 1u];
+                    s->n--;
+                }
+                ow_edit_end(t);
+                continue;
+            }
+            if (s->n >= 4u) {
+                ui_message("4 NOTES A STEP");
+                continue;
+            }
+            ow_edit_begin(t);
             s->note[s->n++] = (uint8_t)n;
-        ow_edit_end(t);
-        ow.srec_n++;
+            ow_edit_end(t);
+        } else {
+            ow.def_pitch = (uint8_t)n;
+            ow_edit_begin(t);
+            ow_add_note(t, cur);                           /* (in a TIE: the note before ends here) */
+            ow_edit_end(t);
+        }
         ow.def_pitch = (uint8_t)n;
+        ow.added = 1;
     }
-    if (ow.srec_n && !(fm1_in.notes & ~kb_layer)) {        /* all let go */
-        uint32_t len = ow_len();
-        ow_edit_begin(t);
-        note_set_len(t, ow.cursor, ow.def_len);
-        ow_edit_end(t);
-        ow.sel = (int16_t)ow.cursor;
-        ow.cursor = (uint8_t)((ow.cursor + ow.def_len) % len);
-        ow.bar = (uint8_t)(ow.cursor / 16u);
-        ow.srec_n = 0;
+    if (ow.added && !(fm1_in.notes & ~kb_layer)) {         /* all let go: on by the step's length */
+        uint32_t len = ow_len(), l = t->step[cur].time == ST_NOTE ? note_len(t, cur) : ow.def_len;
+        ow.sel = (int16_t)((cur + l) % len);
+        ow.bar = (uint8_t)((uint32_t)ow.sel / 16u);
+        ow.added = 0;
     }
 }
 
@@ -647,6 +640,48 @@ static void ow_knob(uint32_t k, int32_t s)
     track_t *t = TSEL;
     int drum = drum_track(t);
     step_t *st = ow.sel >= 0 ? &t->step[ow.sel] : 0;
+    if (!drum) {                                           /* (Dec 3) BAR, STEP, LENGTH, VELOCITY at the cursor */
+        uint32_t len = ow_len(), c = ow.sel >= 0 ? (uint32_t)ow.sel : 0u;
+        if (k <= 1u) {
+            int32_t d = k == 0u ? 16 * s : s, n = (int32_t)c + d;
+            if (k == 0u)                                   /* (a bar: no wrap) */
+                n = n < 0 ? (int32_t)c % 16 : n >= (int32_t)len ? (int32_t)c : n;
+            else
+                n = ((n % (int32_t)len) + (int32_t)len) % (int32_t)len;
+            ow.sel = (int16_t)n;
+            ow.bar = (uint8_t)((uint32_t)n / 16u);
+            ow.added = 0;
+            if (t->step[n].time == ST_NOTE && t->step[n].n && !song.playing)
+                ow_audition_later((uint32_t)n);            /* (heard once the knob rests) */
+            return;
+        }
+        if (chain_busy()) {
+            ui_message("STOP TO EDIT");
+            return;
+        }
+        if (st && !(st->time == ST_NOTE && st->n))
+            st = 0;                                        /* (no notes there: what new notes get) */
+        if (k == 2u) {                                     /* LENGTH */
+            uint32_t cur = st ? note_len(t, (uint32_t)ow.sel) : ow.def_len;
+            int32_t i = (int32_t)ow_len_index(cur, s) + s;
+            uint32_t want = OW_LEN[clamp(i, 0, (int32_t)OW_NLEN - 1)];
+            if (st) {
+                ow_edit_begin(t);
+                ow.def_len = (uint8_t)note_set_len(t, (uint32_t)ow.sel, want);
+                ow_edit_end(t);
+            } else {
+                ow.def_len = (uint8_t)want;
+            }
+        } else if (st) {                                   /* VELOCITY, 5 a detent */
+            ow_edit_begin(t);
+            st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
+            ow_edit_end(t);
+            ow.def_vel = st->vel;
+        } else {
+            ow.def_vel = (uint8_t)clamp((int32_t)ow.def_vel + 5 * s, 1, 127);
+        }
+        return;
+    }
     if (k == 0u) {
         ow.bar = (uint8_t)clamp((int32_t)ow.bar + s, 0, (int32_t)ow_nbars() - 1);
         return;
@@ -655,49 +690,10 @@ static void ow_knob(uint32_t k, int32_t s)
         ui_message("STOP TO EDIT");
         return;
     }
-    if (drum) {
-        if (k == 3u && st) {                              /* the hit's step's velocity */
-            ow_edit_begin(t);
-            st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
-            ow_edit_end(t);
-        }
-        return;
-    }
-    if (k == 1u) {                                         /* LENGTH */
-        uint32_t cur = st ? note_len(t, (uint32_t)ow.sel) : ow.def_len;
-        int32_t i = (int32_t)ow_len_index(cur, s) + s;
-        uint32_t want = OW_LEN[clamp(i, 0, (int32_t)OW_NLEN - 1)];
-        if (st) {
-            ow_edit_begin(t);
-            ow.def_len = (uint8_t)note_set_len(t, (uint32_t)ow.sel, want);
-            ow_edit_end(t);
-        } else {
-            ow.def_len = (uint8_t)want;
-        }
-    } else if (k == 2u) {                                  /* PITCH: the whole chord */
-        if (st) {
-            uint32_t i;
-            int32_t d = s;
-            for (i = 0; i < st->n; i++)
-                d = clamp((int32_t)st->note[i] + d, 0, 127) - (int32_t)st->note[i];
-            ow_edit_begin(t);
-            for (i = 0; i < st->n; i++)
-                st->note[i] = (uint8_t)(st->note[i] + d);
-            ow_edit_end(t);
-            ow.def_pitch = st->note[0];
-            ow_audition_later((uint32_t)ow.sel);
-        } else {
-            ow.def_pitch = (uint8_t)clamp((int32_t)ow.def_pitch + s, 0, 127);
-        }
-    } else {                                               /* VELOCITY, 5 a detent */
-        if (st) {
-            ow_edit_begin(t);
-            st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
-            ow_edit_end(t);
-            ow.def_vel = st->vel;
-        } else {
-            ow.def_vel = (uint8_t)clamp((int32_t)ow.def_vel + 5 * s, 1, 127);
-        }
+    if (k == 3u && st) {                                   /* the hit's step's velocity */
+        ow_edit_begin(t);
+        st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
+        ow_edit_end(t);
     }
 }
 
@@ -719,8 +715,9 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     }
     if (ow.sel >= (int16_t)ow_len())
         ow.sel = -1;
-    if (drum && ow.srec)
-        ow.srec = 0;
+    if (!drum && ow.sel < 0)                               /* (Dec 3) a synth track: the cursor is always somewhere */
+        ow.sel = (int16_t)(ow.bar * 16u);
+    ow.srec = 0;                                           /* (STEP REC: now the synth SEQ itself) */
     /* a page button (not PLAY, REC, SEQ, OCT): this page goes, the button is Felucca's */
     others = pressed & ~(bseq | 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] |
                          1u << panel.btn[B_OCTUP] | 1u << panel.btn[B_HOME] | 1u << panel.btn[B_FX] |
@@ -780,24 +777,26 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
         }
-    /* REC: stopped on a synth track, STEP REC; else Felucca's (live recording while playing) */
-    if (*lytap == LAYER_REC && !song.playing && !seq_counting() && !drum) {
-        *lytap = 0;
-        ow.srec = !ow.srec;
-        ow.srec_n = 0;
-        if (ow.srec) {
-            ow.cursor = (uint8_t)(ow.sel >= 0 ? (uint32_t)ow.sel : ow.bar * 16u);
-            song.rec &= (uint8_t)~(1u << song.sel);
-        }
-        ui_message(ow.srec ? "STEP REC" : "STEP REC OFF");
-    }
-    if (ow.srec) {
-        ow_srec_keys(*notes);
-        *notes = 0;
-        return;
-    }
     if ((song.rec >> song.sel) & 1u)                       /* live recording: the keys play (and record) */
         return;
+    if (!drum) {                                           /* (Dec 3) a synth track */
+        if ((fm1_in.buttons >> panel.btn[B_SCL]) & 1u) {   /* SEL held: the black keys are the step tools */
+            for (k = 0; k < 27u; k++)
+                if (((*notes >> k) & 1u) && key_black(k)) {
+                    ow_synth_black(key_place(k));
+                    ow.sel_combo = 1;
+                }
+            *notes = 0;
+            ow_black_holds();
+            return;
+        }
+        if (ow.wr && !chain_busy())                        /* WRITE: into the cursor step (and they sound) */
+            ow_write_keys(*notes);
+        else if (ow.wr && *notes)
+            ui_message("STOP TO EDIT");
+        ow_black_holds();
+        return;                                            /* (the keys play through: PLAY, and WRITE's sound) */
+    }
     if (chain_busy() && *notes) {
         ui_message("STOP TO EDIT");
         *notes = 0;
@@ -806,10 +805,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         uint32_t p = key_place(k);
         if (!((*notes >> k) & 1u))
             continue;
-        if (drum)
-            key_black(k) ? ow_drum_black(p) : ow_drum_white(p);
-        else
-            key_black(k) ? ow_synth_black(p) : ow_synth_white(p);
+        key_black(k) ? ow_drum_black(p) : ow_drum_white(p);
     }
     *notes = 0;
     if (drum)
@@ -834,6 +830,32 @@ static uint32_t ow_key_leds(uint32_t *br)
         if (br)
             *br = b;
         return fm1_in.notes & ~kb_layer;
+    }
+    if (!drum && ow.sel >= 0) {                            /* (Dec 3) a synth: the cursor step's notes on their keys;
+                                                            * SEL held: the step tools' states on the black keys */
+        const step_t *s = &t->step[ow.sel];
+        if ((fm1_in.buttons >> panel.btn[B_SCL]) & 1u) {
+            uint32_t r = step_ratchet(s);
+            if (r > 1u)
+                m |= 1u << ow_key(1, r - 2u);
+            if (s->flags & SF_SLIDE)
+                m |= 1u << ow_key(1, 5);
+            if (s->flags & SF_ACCENT)
+                m |= 1u << ow_key(1, 6);
+            if (step_chance(s) < 100u)
+                m |= 1u << ow_key(1, 7);
+            if (ow.clip_kind)
+                m |= 1u << ow_key(1, 9);
+            return m;
+        }
+        if (s->time == ST_NOTE)
+            for (p = 0; p < 27u; p++) {
+                uint32_t n = kb_map(t, p), j;
+                for (j = 0; j < s->n; j++)
+                    if (s->note[j] == n)
+                        m |= 1u << p;
+            }
+        return m | (fm1_in.notes & ~kb_layer);
     }
     for (p = 0; p < 16u; p++) {
         uint32_t i = ow.bar * 16u + p;
@@ -963,7 +985,16 @@ static void ow_info(char *b, uint32_t n)
     }
     if (!s)
         return;
-    if (step_ratchet(s) > 1u) { str_cpy(b, "x", n); fmt_int(b + 1, (int32_t)step_ratchet(s)); }
+    if (s->time == ST_NOTE && s->n) {                      /* (Dec 3) the cursor step's notes: the chord, by name */
+        uint32_t j;
+        for (j = 0; j < s->n; j++) {
+            if (j)
+                str_cpy(b + str_len(b), " ", n - str_len(b));
+            note_name(b + str_len(b), s->note[j]);
+        }
+        str_cpy(b + str_len(b), " ", n - str_len(b));
+    }
+    if (step_ratchet(s) > 1u) { str_cpy(b + str_len(b), "x", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_ratchet(s)); }
     if (s->flags & SF_SLIDE) str_cpy(b + str_len(b), b[0] ? " SLIDE" : "SLIDE", n - str_len(b));
     if (s->flags & SF_ACCENT) str_cpy(b + str_len(b), b[0] ? " ACC" : "ACC", n - str_len(b));
     if (step_chance(s) < 100u) {
@@ -999,7 +1030,7 @@ static void ow_draw_roll(int32_t y0, int32_t h)
         rows = 18u;
     }
     if (rows > 36u) {                                      /* at most 36: around what is being edited */
-        uint32_t c = ow.sel >= 0 ? t->step[ow.sel].note[0] : ow.def_pitch;
+        uint32_t c = ow.sel >= 0 && t->step[ow.sel].time == ST_NOTE && t->step[ow.sel].n ? t->step[ow.sel].note[0] : ow.def_pitch;
         lo = c > 18u ? c - 18u : 0u;
         rows = 36u;
     }
@@ -1021,8 +1052,11 @@ static void ow_draw_roll(int32_t y0, int32_t h)
     }
     for (i = 0; i <= 16u; i++)                             /* step lines, the beats brighter */
         cv_rect(x0 + (int32_t)i * cw - (i == 16u), top, 1, rh * (int32_t)rows, i % 4u ? OW_ROW_S : OW_ROW_C);
-    if (ow.srec && ow.cursor / 16u == ow.bar)              /* STEP REC: the cursor column */
-        cv_frame(x0 + (int32_t)(ow.cursor % 16u) * cw, top, cw + 1, rh * (int32_t)rows, T_REC);
+    if (ow.sel >= 0 && (uint32_t)ow.sel / 16u == ow.bar) {   /* (Dec 3) the cursor column: red WRITE, dim PLAY */
+        int32_t cx = x0 + (ow.sel % 16) * cw;
+        cv_rect(cx + 1, top, cw - 1, rh * (int32_t)rows, ux_mix(OW_BLACK, ow.wr ? T_REC : HW_DIMT, 18));
+        cv_frame(cx, top, cw + 1, rh * (int32_t)rows, ow.wr ? T_REC : HW_DIMT);
+    }
     for (i = 0; i < len; i++) {                            /* the notes that sound in this bar */
         const step_t *s = &t->step[i];
         uint32_t nl, a, e;
@@ -1069,8 +1103,8 @@ static void ow_draw_roll(int32_t y0, int32_t h)
     if (i == len && !ow.srec) {                            /* empty: the prototype's box */
         cv_rect(x0 + 8, y0 + h / 2 - 28, cw * 16 - 16, 54, OW_RGB(0x05, 0x07, 0x0a));
         ow_text_c(x0, cw * 16, y0 + h / 2 - 24, &AF_M, "No notes yet", HW_WHITE);
-        ow_text_c(x0, cw * 16, y0 + h / 2 - 4, &AF_S, "Tap a step to add a note,", HW_DIMT);
-        ow_text_c(x0, cw * 16, y0 + h / 2 + 10, &AF_S, "or REC to play", HW_DIMT);
+        ow_text_c(x0, cw * 16, y0 + h / 2 - 4, &AF_S, ow.wr ? "Play keys: notes go in here" : "PLAY: the keys just play", HW_DIMT);
+        ow_text_c(x0, cw * 16, y0 + h / 2 + 10, &AF_S, "KNOB 2 moves, SEL: WRITE / PLAY", HW_DIMT);
     }
 }
 
@@ -1177,6 +1211,12 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
                 cv_pset(cx + sx * 26 / 32768, cy + 2 + sy * 4 / 32768, ux_mix(0, LY_COL[LY_ATMO], 55));
             } else if (w == 4) {
                 cv_pset(bx + 6 + (k * 37) % (bw - 12), by + 4 + (k * 23) % (bh - 8), ux_mix(0, LY_COL[LY_ATMO], 15 + (k % 5) * 6));
+            } else if (w == 6) {                           /* ETHER: three small traces */
+                uint32_t r;
+                for (r = 0; r < 3u; r++)
+                    cv_pset(bx + 2 + k * (bw - 4) / 64, by + 9 + (int32_t)r * 14 +
+                            (int32_t)sine_i(ph + (uint32_t)k * (0x08000000u + r * 0x05000000u)) * (5 - (int32_t)r) / 32768,
+                            ux_mix(0, LY_COL[r == 0 ? LY_SKY : r == 1 ? LY_ATMO : LY_UNDER], 70));
             } else if (k < 46) {
                 cv_pset(bx + 20 + (k % 23 < 12 ? k % 23 : 23 - k % 23) / 2, by + k % 23 * 2, ux_mix(0, LY_COL[LY_GROUND], 40));
                 cv_pset(bx + 40 - (k % 23 < 12 ? k % 23 : 23 - k % 23) / 2, by + k % 23 * 2, ux_mix(0, LY_COL[LY_GROUND], 40));
@@ -1186,7 +1226,7 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
             ow_disk(bx + 14, by + 14, 2, ux_mix(0, LY_LIGHT[LY_ATMO], 60 + (int32_t)((sine_i(ph) + 32768) * 40 / 65536)));
         if (w == 5)
             cv_rect(bx + 22, by + bh - 7, 16, 7, ux_mix(0, LY_COL[LY_UNDER], 55 + (int32_t)((sine_i(ph) + 32768) * 30 / 65536)));
-        ow_text_c(158, 80, y0 + 124, &AF_S, N_WORLD[w % 6], HW_WHITE);
+        ow_text_c(158, 80, y0 + 124, &AF_S, N_WORLD[w % OW_NWORLD], HW_WHITE);
     } else if (song.g[G_WORLD] == 2) {                     /* WORLD: a small live GIANT: the planet's limb, its ring, a moon */
         int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, k, cx = bx + bw / 2, cy = by + bh + 52;
         uint32_t t = now;
@@ -1305,13 +1345,23 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
         }
         return;
     }
-    ow_len_name(v[1], s ? note_len(t, (uint32_t)ow.sel) : ow.def_len);
-    note_name(v[2], s ? s->note[0] : ow.def_pitch);
-    if (s && s->n > 1u) {
-        str_cpy(v[2] + str_len(v[2]), " +", 3);
-        fmt_int(v[2] + str_len(v[2]), (int32_t)s->n - 1);
+    lb[1] = "STEP"; lb[2] = "LENGTH";                     /* (Dec 3) BAR STEP LENGTH VELOCITY, at the cursor */
+    if (s && !(s->time == ST_NOTE && s->n))
+        s = 0;
+    fmt_int(v[1], ow.sel >= 0 ? ow.sel % 16 + 1 : 1);
+    if (s) {                                               /* the step's notes: the first, + how many more */
+        uint32_t l = str_len(v[1]);
+        v[1][l] = ' ';
+        note_name(v[1] + l + 1u, s->note[0]);
+        if (s->n > 1u) {
+            str_cpy(v[1] + str_len(v[1]), "+", 2);
+            fmt_int(v[1] + str_len(v[1]), (int32_t)s->n - 1);
+        }
     }
+    ow_len_name(v[2], s ? note_len(t, (uint32_t)ow.sel) : ow.def_len);
+    dim[2] = !s;
     fmt_int(v[3], s ? (s->vel ? s->vel : 96) : ow.def_vel);
+    dim[3] = !s;
 }
 
 static uint32_t ow_sig_body(void)
@@ -1322,7 +1372,7 @@ static uint32_t ow_sig_body(void)
     for (i = 0; i < ow_len() * sizeof(step_t); i++)
         h = ow_hash(h, p[i]);
     h = ow_hash(h, ow.bar | (uint32_t)ow.lane << 8 | (uint32_t)(ow.sel + 1) << 12 | (uint32_t)ow.sel_lane << 24);
-    h = ow_hash(h, (uint32_t)ow.pick << 24 | ow.srec | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
+    h = ow_hash(h, (uint32_t)ow.pick << 24 | ow.srec | (uint32_t)ow.wr << 30 | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
                        (uint32_t)ow.def_pitch << 12 | (uint32_t)drum_track(t) << 20 | (uint32_t)t->eng_req << 21);
     h = ow_hash(h, song.playing ? t->seq_idx + 1u : 0u);
     h = ow_hash(h, (uint32_t)song.g[G_BPM] | (uint32_t)t->p[P_SLEN] << 12 | (uint32_t)t->p[P_E0] << 20);
@@ -1375,9 +1425,10 @@ static void ow_seq_draw(void)
             if (ow.seq_view) {
                 ow_draw_song(0, ch);
             } else {
-                if (ow.srec)
-                    cv_text(4, 1, &AF_S, "STEP REC", T_REC);
-                cv_text(ow.srec ? 70 : 4, 1, &AF_S, info, ux.accent);
+                int mode = !drum_track(TSEL);              /* (Dec 3) a synth: WRITE / PLAY first */
+                if (mode)
+                    cv_text(4, 1, &AF_S, ow.wr ? "WRITE" : "PLAY", ow.wr ? T_REC : HW_DIMT);
+                cv_text(mode ? 50 : 4, 1, &AF_S, info, ux.accent);
                 ow_cpu_text(1, OW_BLACK);
                 if (drum_track(TSEL))
                     ow_draw_grid(OW_INFO_H, ch - OW_INFO_H);
@@ -2146,6 +2197,37 @@ static int hw_live(uint32_t k)                             /* a voice of the tra
     return 0;
 }
 static void hw_occ(void) { g_layer(HL_OCC); g_mode(G_PAINT); }   /* what follows hides what is behind it */
+
+/* ---------------------------------------------------------------- ETHER --- */
+/* (Dec 3, the user's) the simplest world: the four tracks' sound, one above the other, each in its colour on its own
+ * line, as an oscilloscope holds it (from a rising zero crossing: a held note stands still and its shape changes with
+ * the sound); the height follows the level, a silent track a faint line. No sky, nothing else */
+static void hw_ether(const hw_t *T)
+{
+    const float X0 = 8.0f, W = 224.0f, top = HW_Y0 + 6.0f, rh = (HW_Y1 - HW_Y0 - 12.0f) / (float)NTRK;
+    float pts[96], xy[2 * 96];
+    uint32_t k;
+    int i;
+    g_mode(G_MAX);
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float cy = top + rh * ((float)k + 0.5f), half = rh * 0.42f, a = r->a, amp;
+        if (r->kind == 0xFF)
+            continue;
+        g_layer(HLY(r->ly));
+        g_rect(X0, cy, W, 1.0f, AC(0.12f * a));            /* its line */
+        if (r->lv < 0.0015f)
+            continue;
+        amp = half * (r->lv * 6.0f + 0.2f > 1.0f ? 1.0f : r->lv * 6.0f + 0.2f);
+        hw_wave(k, pts, 96, r->kind == HK_DRUM ? 200 : 120);
+        for (i = 0; i < 96; i++) {
+            xy[2 * i] = X0 + (float)i * W / 95.0f;
+            xy[2 * i + 1] = cy - pts[i] * amp;
+        }
+        g_poly(xy, 96, 0, 3.2f, AC(0.18f * a));            /* a soft halo, then the trace */
+        g_poly(xy, 96, 0, 1.3f, AC(0.95f * a));
+    }
+}
 
 /* ---------------------------------------------------------------- FROST --- */
 /* The prototype's drawFrost: an ice world. A pale sun climbing over the song (a drone gives it a halo that breathes),
@@ -3642,6 +3724,12 @@ static void hw_world(void)
     if (song.g[G_WORLD] == 2) {                            /* GIANT */
         hw.H = Y0 + 102.0f;
         hw_giant(now, T, beat, barMs, e);
+        g_origin(0, 0);
+        return;
+    }
+    if (song.g[G_WORLD] == 6) {                            /* ETHER */
+        hw.H = Y0 + 102.0f;
+        hw_ether(T);
         g_origin(0, 0);
         return;
     }
@@ -6039,9 +6127,17 @@ static void ow_sel_btn(uint32_t pressed)
             ow_fill_tap2(1);
     }
     if (!down && t0) {
-        if (!(t0 & 2u))
-            (void)ow_sel_tap();                            /* tapped */
+        if (!(t0 & 2u) && !ow.sel_combo) {                 /* tapped */
+            if (ow_seq_on() && !ow.seq_view && !drum_track(TSEL)) {   /* (Dec 3) our SEQ, a synth: WRITE / PLAY */
+                ow.wr = !ow.wr;
+                ow.added = 0;
+                ui_message(ow.wr ? "WRITE: KEYS ADD NOTES" : "PLAY: KEYS JUST PLAY");
+            } else {
+                (void)ow_sel_tap();
+            }
+        }
         t0 = 0;
+        ow.sel_combo = 0;
     }
 }
 

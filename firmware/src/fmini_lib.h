@@ -68,4 +68,4 @@ static const fmini_x_t FMINI_X[] = {
     {{0, 1, 2, 1, 64, 0, 127}, {50, 4, 0, 0}, {1, 120, 25, 6, 89, 50, 0, 60, 47, 1, 40, 70}, 104, {0, 30, 0}, 0},
 };
 /* each program's level in the library's balance, dB (P_SGAIN: tools/level_library.py) */
-static const int8_t FMINI_LIBGAIN[FMINI_NLIB] = {7, 0, 9, 6, -2, 4, 0, -4, -3, 2, 3, -5, -7, -4, -4, -7, -7, 8, -8};
+static const int8_t FMINI_LIBGAIN[FMINI_NLIB] = {7, 0, 9, 6, -2, 4, 0, -4, -3, 2, 3, -5, -7, -4, -4, -7, -7, 7, -8};

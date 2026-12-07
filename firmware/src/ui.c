@@ -1360,8 +1360,16 @@ static void pat_load_ui(track_t *t, uint32_t n)
  * insert, which chops whatever the track plays in time with its sequencer */
 static int param_kept(uint32_t i)
 {
+#if FM1SK_UI
+    /* FM-1 SK (Dec 7, the user: "sounds should load in their default state when you switch, unless saved"): the CIRCUIT
+     * bend (the SLICER's place, bend.c) is the sound's here, so a load resets it as it does the filter and the envelopes;
+     * the track's mix (LEVEL PAN MUTE) and its part (ARP, CHORD, SCALE, the sequencer's) stay */
+    return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
+           i == P_CHRD || i == P_VOIC || i == P_SQNT;
+#else
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
            (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_SQNT;
+#endif
 }
 
 /* a retired preset kept as an alias, so stored preset numbers stay valid: SAMPLE 1, once TRANH, is PIANO
@@ -1492,9 +1500,15 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     if (t->eng_req % NENGINES == ENGI_FMINI)          /* FM-1 SK: the rest of an FMini-1 program (eng_fmini.c) */
         fmini_preset(t->p, pi);
 #endif
-#if FM1SK_CARAVEL
-    if (t->eng_req % NENGINES == ENGI_FM6)            /* FM-1 SK: the library's level for FM6's eight (caravel_lib.h) */
+#if FM1SK_UI
+    if (t->eng_req % NENGINES == ENGI_FM6)            /* FM-1 SK: the library's level for FM6's eight (lib_gains.h) */
         t->p[P_SGAIN] = pi < 8u ? FM6_LIBGAIN[pi] : 0;
+#endif
+#if FM1SK_MONO
+    if (t->eng_req % NENGINES == ENGI_MONO)           /* FM-1 SK: the library's level for MONO's drones (lib_gains.h) */
+        t->p[P_SGAIN] = pi < 12u ? MD_LIBGAIN[pi] : 0;
+#endif
+#if FM1SK_CARAVEL
     if (t->eng_req % NENGINES == ENGI_DRONE)          /* FM-1 SK: the library's level for Caravel's programs */
         t->p[P_SGAIN] = pi < 16u ? DRONE_LIBGAIN[pi] : 0;
     if (t->eng_req % NENGINES == ENGI_ENSEMBLE)

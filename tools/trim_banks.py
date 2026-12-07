@@ -93,7 +93,7 @@ def trim():
     G = gains()
     picks = {k: [] for k in BANKS}
     index = {}
-    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8}
+    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8, "MD": [0] * 12}
     for cat, sounds in LIBRARY:
         for s in sounds:
             e, i, name = s[:3]
@@ -192,12 +192,13 @@ def trim():
         L += [""]
         open(os.path.join(SRC, out), "w").write("\n".join(L))
         print(out, len(picks[e]))
-    open(os.path.join(SRC, "caravel_lib.h"), "w").write("\n".join([
+    open(os.path.join(SRC, "lib_gains.h"), "w").write("\n".join([
         "/* SPDX-License-Identifier: GPL-3.0-only */",
-        "/* the library's levels for Caravel's DRONE and ENSEMB programs, dB (P_SGAIN), by factory place: tools/trim_banks.py */",
+        "/* the library's levels, dB (P_SGAIN), by factory place, for the banks kept whole (FM6's eight; Caravel's DRONE and ENSEMB when built): tools/trim_banks.py */",
         "static const int8_t DRONE_LIBGAIN[16] = {" + ", ".join(map(str, cav["DR"])) + "};",
         "static const int8_t ENS_LIBGAIN[14] = {" + ", ".join(map(str, cav["EN"])) + "};",
         "static const int8_t FM6_LIBGAIN[8] = {" + ", ".join(map(str, cav["F6"])) + "};   /* (FM6's eight: OW_PATCHES) */",
+        "static const int8_t MD_LIBGAIN[12] = {" + ", ".join(map(str, cav["MD"])) + "};   /* (MONO's twelve: eng_mono.c) */",
         ""]))
     return index
 

@@ -8,8 +8,8 @@ gen_sy_tables.py builds OW_LIST from it; tools/trim_banks.py keeps only these pr
   db    a level of our own on top of the measured balance (tools/library_gain.json, tools/level_library.py)
   g     {k: v}: FMini-1 patch byte k (FG_* order: ranges, waves, tunings, levels, switches, KBD, detunes) set to v
   env   [ATK, DEC, SUS, REL] of our own (the host's law: ms = 10000 ** (v / 127)); fx [DIST, CHORUS, DELAY, REVERB]
-"FM" is FMini-1 (its 200 factory patches; Dec 6). "DR" / "EN" are Caravel's DRONE (16) and ENSEMB (14): their banks are
-small and kept whole, a sound named as its factory program (the name is the key of its level). "F6" is FM6 with Off
+"FM" is FMini-1 (its 200 factory patches; Dec 6). "DR" / "EN" were Caravel's DRONE and ENSEMB (out
+Dec 7); banks kept whole are named as their factory program (the name is the key of its level). "F6" is FM6 with Off
 World's eight patches (tools/gen_fm6_patches.py OW_PATCHES: v1's FM favourites rebuilt), by SLOT, kept whole too.
 
 v2 (Dec 6, the user's notes on v1, "Synth Sounds Feedback"): SYNTH 2 is gone; what was liked stays, what was not is
@@ -70,8 +70,6 @@ LIBRARY = [
         ("P6", 124, "FUZZ GUITAR"), ("P6", 211, "BITTEN"), ("JP", 23, "JP RAW"), ("JP", 29, "JP BITE"),
         ("P6", 224, "DIRTY HOLE")]],
     ["PAD", [
-        ("EN", 3, "ABYSS PAD"), ("EN", 2, "DUSK ORCHESTRA"), ("EN", 0, "VINTAGE STRINGS"), ("EN", 12, "HUGE ENSEMBLE"),
-        ("EN", 9, "SLOW SWELL"),
         ("JU", 47, "SYNTH PAD"), ("JU", 64, "STRING MACHINE"), ("JU", 21, "STRINGS III"), ("JU", 90, "DARK ENSEMBLE"),
         ("JU", 101, "ETHEREAL"), ("JU", 120, "LOW STRINGS"), ("JU", 94, "PHASE ENSEMBLE"), ("JP", 40, "SUPERSAW PAD"),
         ("JP", 42, "JP SWELL"), ("JP", 46, "JP HALO"), ("JP", 54, "JP STRINGS"), ("JP", 45, "WALL OF SYNTH"),
@@ -91,26 +89,21 @@ LIBRARY = [
         ("JP", 38, "JP ARP"), ("JU", 49, "PLUCK SWEEP"), ("JU", 75, "BRIGHT PLUCK"), ("JU", 29, "DARK PLUCK"),
         ("P6", 246, "ARP PULSE"), ("P6", 243, "HARP PLUCK")]],
     ["CHOIR", [
-        ("EN", 1, "GLASS CHOIR"), ("EN", 6, "BREATH CHOIR"),
-        ("JU", 6, "JUNO CHOIR"), ("P6", 162, "VOX HUMANA"), ("P6", 46, "ANGELIC"), ("P6", 82, "VOCAL HARM"),
+        ("MD", 7, "DEAD CHOIR"), ("MD", 8, "AH CHOIR"), ("JU", 6, "JUNO CHOIR"), ("P6", 162, "VOX HUMANA"), ("P6", 46, "ANGELIC"), ("P6", 82, "VOCAL HARM"),
         ("P6", 191, "PSYCHO CHOIR"), ("P6", 164, "VOICE")]],
     ["DREAM", [
         ("F6", 2, "SMOKE EP"), ("F6", 3, "COLD EP"), ("F6", 4, "MUSIC BOX"), ("F6", 5, "FROST PAD"), ("F6", 6, "TINE EP"),
-        ("EN", 8, "GLASS SHIMMER"),
         ("JU", 8, "DREAM ORGAN"), ("JU", 104, "TREMOLO EP"), ("JU", 66, "CHORUS VIBE"), ("P6", 30, "ORG CHORUS"),
         ("P6", 101, "CHORUS EP"), ("P6", 73, "HARMONIUM"), ("P6", 109, "PIANET"), ("P6", 181, "SNOW BELL"),
         ("P6", 180, "CRYSTAL")]],
     ["HARSH", [
-        ("DR", 14, "RUST"),
+        ("MD", 9, "SHORTWAVE"), ("MD", 10, "GEIGER"), ("MD", 11, "CHAOS ENGINE"),
         ("P6", 89, "NOISE SCREAM"), ("P6", 235, "METAL PLATE"), ("P6", 175, "NOISY STUFF"), ("P6", 213, "GRINDER"),
         ("P6", 84, "METAL III")]],
     ["DRONE", [
-        # (Dec 6, the user: "explore the drone options") Caravel's DRONE: four coupled generators, slow textures; and
-        # ENSEMB's DEEP DRONE
-        ("DR", 5, "CELL AIR"), ("DR", 11, "SUB FOG"), ("DR", 9, "TIDE"), ("DR", 10, "IRON BELLS"),
-        ("DR", 1, "OPEN FIFTH"), ("DR", 15, "MOON PULSE"), ("DR", 0, "STILL AIR"),   # (DARK RING, SLOW CHAIN: off the
-        # key, measured; STATIC: too quiet)
-        ("EN", 7, "DEEP DRONE"),
+        # (Dec 7) MONO: MONODRONE's drone engines with Off World's presets (eng_mono.c), kept whole ("MD", place)
+        ("MD", 0, "BLACK HIVE"), ("MD", 1, "SWARM WALL"), ("MD", 2, "ROT ORGAN"), ("MD", 3, "NIGHT WIND"),
+        ("MD", 4, "HOWL"), ("MD", 5, "MAINS HUM"), ("MD", 6, "BOWED IRON"),
         ("FM", 86, "IRON DRONE"),
         ("P6", 239, "DRONE FIFTHS"), ("P6", 240, "SLOW SWEEP"), ("P6", 249, "CHIME PAD"), ("P6", 60, "CATHEDRAL"),
         ("P6", 248, "BOWED METAL"), ("JP", 51, "JP VAPOR")]],

@@ -346,6 +346,17 @@ int main(void)
         }
     }
     bad += check("PROPHET / JUNO / SUPERSAW: ENV is CUTOFF RESO ATTACK RELEASE, AMP DECAY SUSTAIN (the ADSR on each)", ok);
+    {   /* (Dec 7) a sound load: the CIRCUIT bend and WIDTH reset with the sound; LEVEL and the ARP stay the track's */
+        song.sel = 0;
+        set_engine_of(&trk[0], ENGI_JP); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        trk[0].p[P_SLCR] = 5; trk[0].p[P_SLDEPTH] = 90; trk[0].p[P_SPRD] = 100; trk[0].p[P_LEVEL] = 70; trk[0].p[P_AMODE] = 2;
+        trk[0].p[P_E0 + 4] = 3;
+        apply_preset_to(&trk[0], 1);
+        ok = trk[0].p[P_SLCR] == TP[P_SLCR].def && trk[0].p[P_SLDEPTH] == TP[P_SLDEPTH].def && trk[0].p[P_SPRD] != 100 &&
+             trk[0].p[P_LEVEL] == 70 && trk[0].p[P_AMODE] == 2 && trk[0].p[P_E0 + 4] == JP_PRESETS[1].e[4];
+        trk[0].p[P_AMODE] = 0; trk[0].p[P_LEVEL] = TP[P_LEVEL].def;
+    }
+    bad += check("a sound load resets the CIRCUIT bend, WIDTH and the sound's settings; LEVEL and ARP stay the track's", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();

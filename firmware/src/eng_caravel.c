@@ -10,7 +10,7 @@
 #define CARAVEL_AUDIO_HOT
 #include "caravel/eng_drone.c"
 #include "caravel/eng_ensemble.c"
-#include "caravel_lib.h"                     /* (the library's levels for their programs: tools/trim_banks.py) */
+
 static uint32_t ens_post_host(track_t *t, int32_t *b, uint32_t n)
 {
     ens_blocks = sy_blk_now;                       /* (Caravel's fx.c counts its blocks into ens_blocks) */

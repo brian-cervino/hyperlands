@@ -293,4 +293,4 @@ static const jp_ext_t JP_EXT[] = {
     {3, -12, 5, 0, 0, 0, 66, 63, 5, 127, 0, 0, 36, 37},
 };
 /* each program's level in the library's balance, dB (P_SGAIN: tools/level_library.py) */
-static const int8_t JP_LIBGAIN[JP_NLIB] = {5, 4, 6, -2, 1, 2, 7, -1, 1, -1, -2, -8, -4, 2, 2, -3, -4, -8, -2, -1, -7, -5, -1, 4, 0, 3, -7, -3};
+static const int8_t JP_LIBGAIN[JP_NLIB] = {5, 4, 6, -2, 1, 2, 7, -1, 1, -1, -2, -8, -4, 2, 2, -4, -3, -7, -3, -2, -5, -6, -1, 4, -1, 3, -7, -3};

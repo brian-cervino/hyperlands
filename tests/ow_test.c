@@ -145,14 +145,14 @@ int main(void)
     tap(blk(2));
     tap(white(3));
     i = ow.bar * 16u + 3u;
-    ok &= ow.lane == 2 && ((step_lanes(&t->step[i]) >> 2) & 1u) && ow.sel == (int16_t)i;
+    ok &= ow.lane == 2 && ((ow_lanes(&t->step[i]) >> 2) & 1u) && (t->step[i].hit & 2u) && ow.sel == (int16_t)i;   /* (G: SNARE) */
     tap(blk(9));                                          /* AC */
-    ok &= (step_accents(&t->step[i]) >> 2) & 1u;
+    ok &= (ow_laccs(&t->step[i]) >> 2) & 1u;
     held(white(3), 500);                                  /* held: selected, stays */
-    ok &= ((step_lanes(&t->step[i]) >> 2) & 1u) && ow.sel == (int16_t)i;
+    ok &= ((ow_lanes(&t->step[i]) >> 2) & 1u) && ow.sel == (int16_t)i;
     tap(white(3));                                        /* tapped: gone */
-    ok &= !((step_lanes(&t->step[i]) >> 2) & 1u);
-    bad += check("drums: black keys pick the drum, a white key toggles it (held: selected), AC accents", ok);
+    ok &= !((ow_lanes(&t->step[i]) >> 2) & 1u);
+    bad += check("drums: upper keys pick the drum (the drum keyboard's: 3rd = G, SNARE), a lower key toggles it (held: selected), AC accents", ok);
 
     press(B_GLO);
     ok = ow_glo_on() && ow.glo_pg == 0u && !ow_seq_on();
@@ -453,35 +453,37 @@ int main(void)
         press(B_HOME);
     }
     bad += check("a press always does its job: a firm HOME tap from SEQ goes HOME; from a held view every page button", ok);
-    {   /* (Dec 7, Notes 11) 24 drum lanes: KNOB 2 the bank, the upper keys the drum in it, the white keys' sounds as notes */
+    {   /* (Dec 7, Notes 11) 24 drum lanes: the drum keyboard's first 24 keys (eng_drum.c OW_DKEY) in 3 banks (KNOB 2), the
+         * upper keys the drum in the bank; the kit's own 8 as hits, the others as the step's notes (4 a step) */
         track_t *d = &trk[3];
         uint32_t i, lv;
         ui_power_on(); song.sel = 3; press(B_HOME); press(B_SEQ); frames(64);
         for (i = 0; i < TSTEP; i++) step_clear(&d->step[i]);
-        ok = drum_track(d) && ow.bank == 0u;
-        turn(EN_K2, 1); frames(32);                       /* bank 2: white keys 1-8 */
+        ok = drum_track(d) && ow.bank == 0u && kb_map(d, 0) == 36 && kb_map(d, 1) == 42 && kb_map(d, 2) == 38;   /* F KICK, F# CH, G SNARE */
+        turn(EN_K2, 1); frames(32);                       /* bank 2: keys 9-16 */
         ok &= ow.bank == 1u;
-        tap(blk(1)); tap(white(0)); frames(32);          /* its 2nd: white key 2 (G1, 31) on step 1 */
-        ok &= d->step[0].time == ST_NOTE && d->step[0].n == 1u && d->step[0].note[0] == 31u && !d->step[0].hit;
-        tap(blk(4)); tap(white(1)); frames(32);          /* its 5th: white key 5 (C2) is the kick: the kick's hit */
-        ok &= (d->step[1].hit & 1u) && !d->step[1].n;
-        lv = (uint32_t)d->p[P_LN0];
-        turn(EN_K3, -5); frames(32);                      /* LEVEL: the kick's */
-        ok &= (uint32_t)d->p[P_LN0] == lv - 10u;
-        d->p[P_LN0] = (int16_t)lv;
-        turn(EN_K2, -1); frames(32);                      /* bank 1: the upper keys' drums; step 1 shows no kick */
+        tap(blk(1)); tap(white(0)); frames(32);          /* its 2nd: D, MID TOM (47), a note, on step 1 */
+        ok &= d->step[0].time == ST_NOTE && d->step[0].n == 1u && d->step[0].note[0] == 47u && !d->step[0].hit;
+        turn(EN_K2, 1); frames(32);
+        tap(blk(0)); tap(white(1)); frames(32);          /* bank 3's 1st: A, COWBELL (56), the kit's own: a hit */
+        ok &= (d->step[1].hit & 0x80u) && !d->step[1].n;
+        lv = (uint32_t)d->p[P_LN0 + 7];
+        turn(EN_K3, -5); frames(32);                      /* LEVEL: the cowbell's */
+        ok &= (uint32_t)d->p[P_LN0 + 7] == lv - 10u;
+        d->p[P_LN0 + 7] = (int16_t)lv;
+        turn(EN_K2, -2); frames(32);                      /* bank 1: step 2 has no kick */
         tap(blk(0)); frames(32);
         {
-            uint32_t br, lit = ow_key_leds(&br) | br;         /* (the selected step: its own brightness) */
-            ok &= ow.bank == 0u && !(lit & (1u << white(0))) && (lit & (1u << white(1)));
+            uint32_t br, lit = ow_key_leds(&br);              /* (the selected step's brightness aside) */
+            ok &= ow.bank == 0u && !(lit & (1u << white(0))) && !(lit & (1u << white(1)));
         }
-        turn(EN_K2, 2); frames(32);                       /* bank 3 (white keys 9-16): five sounds on step 3, the fifth refused */
-        for (i = 2; i < 7u; i++) { tap(blk(i)); tap(white(2)); }
+        turn(EN_K2, 1); frames(32);                       /* bank 2: five non-kit sounds on step 3, the fifth refused */
+        for (i = 0; i < 5u; i++) { tap(blk(i)); tap(white(2)); }
         frames(32);
         ok &= d->step[2].n == 4u;
         press(B_HOME);
     }
-    bad += check("drums: 24 lanes, KNOB 2 the bank, upper keys the drum; white-key sounds kept as notes (4 a step); KNOB 3 LEVEL", ok);
+    bad += check("drums: the drum keyboard from F (KICK); 24 lanes, KNOB 2 the bank, upper keys the drum; the kit's 8 as hits, others as notes (4 a step); KNOB 3 LEVEL", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();

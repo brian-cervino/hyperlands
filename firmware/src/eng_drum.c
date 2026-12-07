@@ -335,11 +335,36 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
 
 /* FM-1 SK: on SK-ONE the black keys 1..8 play its 8 drums in the kit's order (KICK SNARE CL HAT OP HAT CYMBAL LOW TOM
  * HI TOM CLAVE), as the prototype: each the note of the lane that holds it (DRUM_LANE_NOTE, DV_SK_DRUM) */
+#if !FM1SK_UI
 static const uint8_t SK_BLACK_NOTE[8] = {36, 38, 42, 46, 56, 45, 39, 37};
 static const uint8_t KV_BLACK_NOTE[8] = {36, 38, 42, 46, 56, 45, 37, 39};   /* (the prototype's kits: HI TOM on RIM) */
+#endif
 /* the GM drum map, the first C (key 7) is the kick (C2, 36) */
+#if FM1SK_UI
+/* FM-1 SK (Dec 7, the user: "follow the more traditional layout of a drum machine ... the kick on the F"): Off World's drum
+ * keyboard, one sound per key from the lowest F, OCT does not move it: the GM map's idea (the hats on the three upper
+ * keys of one group) with the core kit in the first 8 keys and the metals on the upper keys. Each a GM note: the kit
+ * plays its own drum on the note's lane at the note's pitch (drum_gm). SEQ's banks are its keys 1-8, 9-16, 17-24
+ * (ow_ui.c ow_lnote); keys 25-27 play only.
+ *   F KICK, F# CLOSED HAT, G SNARE, G# PEDAL HAT, A CLAP, A# OPEN HAT, B RIM, C LOW TOM;
+ *   C# CRASH, D MID TOM, D# RIDE, E HIGH TOM, F SNARE 2, F# RIDE BELL, G FLOOR TOM, G# SPLASH;
+ *   A COWBELL, A# TAMBOURINE, B SHAKER, C CONGA, C# CRASH 2, D BONGO, D# RIDE 2, E CLAVE; F LOW CONGA, F# CHINA, G LOW BONGO */
+static const uint8_t OW_DKEY[27] = {36, 42, 38, 44, 39, 46, 37, 45, 49, 47, 51, 50, 40, 53, 43, 55,
+                                    56, 54, 70, 63, 57, 60, 59, 75, 64, 52, 61};
+static const char *const OW_DKEY_ABBR[27] = {"KICK", "CH", "SNR", "PH", "CLAP", "OH", "RIM", "LTOM", "CRSH", "MTOM", "RIDE",
+                                             "HTOM", "SNR2", "BELL", "FTOM", "SPLS", "COWB", "TAMB", "SHKR", "CONG",
+                                             "CRS2", "BONG", "RID2", "CLAV", "LCNG", "CHNA", "LBNG"};
+static const char *const OW_DKEY_NAME[27] = {"KICK", "CLOSED HAT", "SNARE", "PEDAL HAT", "CLAP", "OPEN HAT", "RIM", "LOW TOM",
+                                             "CRASH", "MID TOM", "RIDE", "HIGH TOM", "SNARE 2", "RIDE BELL", "FLOOR TOM",
+                                             "SPLASH", "COWBELL", "TAMBOURINE", "SHAKER", "CONGA", "CRASH 2", "BONGO",
+                                             "RIDE 2", "CLAVE", "LOW CONGA", "CHINA", "LOW BONGO"};
+#endif
 static int32_t drum_keys(const track_t *t, uint32_t k)
 {
+#if FM1SK_UI
+    (void)t;
+    return k < 27u ? OW_DKEY[k] : -1;
+#else
     static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0};   /* from F (key 0, note 53): F# G# A# C# D# */
     uint32_t kit = drum_kit_plays(t->p[P_E0]);
     if (kit >= DK_SK1 && k < 27u && BLACK[k % 12u]) {
@@ -350,6 +375,7 @@ static int32_t drum_keys(const track_t *t, uint32_t k)
             return kit >= DK_A80 ? KV_BLACK_NOTE[b] : SK_BLACK_NOTE[b];
     }
     return clamp(29 + 12 * song.octave + (int32_t)k, 0, 127);
+#endif
 }
 
 /* {KIT, TUNE, TONE, DECY, SNAP, ACC, KICK, DRV}; every kit suggests the BEAT pattern (GM notes) */

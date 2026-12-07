@@ -419,69 +419,63 @@ static void ow_black_holds(void)
         ow.clr_ms = 0;
 }
 
-/* (Dec 7, Next Session Notes 11; the user: "I make beats with the black and white keys and I'm sad I can't sequence the
- * white-key sounds") 24 drum lanes: 0..7 the upper keys' drums (a step's hits), 8..23 the white keys' sounds (the
- * kit's drums at other pitches, the GM map at octave 0: what the white keys play), kept as the step's notes (up to 4
- * a step: as live recording and the songs keep them). A white key whose note is an upper key's drum (C2 D2 A2) is that
- * drum's lane. KNOB 2 picks the bank of 8 the grid shows, the upper keys the drum in it */
-static uint8_t ow_ln_tab[16];
-static int8_t ow_la_tab[16];
-static void ow_ltab(void)                                  /* (once: the white lanes' notes and aliases) */
+/* (Dec 7, Next Session Notes 11, then the user: "follow the more traditional layout of a drum machine") 24 drum lanes: the
+ * drum keyboard's first 24 keys in order (eng_drum.c OW_DKEY: F KICK, F# CLOSED HAT, G SNARE ..), in 3 banks of 8 (KNOB
+ * 2), the upper keys 1-8 the drum in the bank, the lower keys its 16 steps. A key whose note is one of the kit's 8 own
+ * drums (DRUM_LANE_NOTE: kick, snare, clap, the hats, low tom, rim, cowbell) is that drum's hit; the others are the
+ * step's notes (up to 4 a step: as live recording and the songs keep them) */
+static uint8_t ow_ln_tab[24], ow_hk_tab[NLANE];
+static int8_t ow_la_tab[24];
+static void ow_ltab(void)                                  /* (once: each lane's note, its hit lane; each hit's lane) */
 {
-    uint32_t w, n, l;
+    uint32_t L, n, l;
     if (ow_ln_tab[0])
         return;
-    for (w = 0; w < 16u; w++) {
-        n = 29u + ow_key(0, w);
+    for (L = 0; L < 24u; L++) {
+        n = OW_DKEY[L];
         l = drum_lane(n);
-        ow_la_tab[w] = (int8_t)(n == DRUM_LANE_NOTE[l] ? (int32_t)l : -1);
-        ow_ln_tab[w] = (uint8_t)n;
+        ow_la_tab[L] = (int8_t)(n == DRUM_LANE_NOTE[l] ? (int32_t)l : -1);
+        if (ow_la_tab[L] >= 0)
+            ow_hk_tab[l] = (uint8_t)L;
+        ow_ln_tab[L] = (uint8_t)n;
     }
 }
-static uint32_t ow_lnote(uint32_t L) { ow_ltab(); return ow_ln_tab[(L - 8u) & 15u]; }   /* a white lane's note (octave 0) */
-static int32_t ow_lalias(uint32_t L) { ow_ltab(); return ow_la_tab[(L - 8u) & 15u]; }   /* the upper lane it is, -1 none */
+static uint32_t ow_lnote(uint32_t L) { ow_ltab(); return ow_ln_tab[L % 24u]; }   /* lane L's note */
+static int32_t ow_lalias(uint32_t L) { ow_ltab(); return ow_la_tab[L % 24u]; }   /* the hit it is, -1 a note */
 static uint32_t ow_glane(void) { return ow.bank * 8u + ow.lane; }   /* the chosen drum's lane, 0..23 */
-/* the lanes step s plays (bit L); a note of none of them (another octave's, MIDI's) shows on its drum's upper lane */
+/* the lanes step s plays (bit L); a note on no lane (another map's, MIDI's) shows on its drum's lane */
 static uint32_t ow_lanes(const step_t *s)
 {
-    uint32_t m, i, L;
+    uint32_t m = 0, i, L;
     if (s->time != ST_NOTE)
         return 0;
-    m = s->hit;
-    for (L = 8; L < 24u; L++) {
-        int32_t a = ow_lalias(L);
-        if (a >= 0 ? (s->hit >> a) & 1u : 0u)
-            m |= 1u << L;
-    }
+    ow_ltab();
+    for (i = 0; i < NLANE; i++)
+        if ((s->hit >> i) & 1u)
+            m |= 1u << ow_hk_tab[i];
     for (i = 0; i < s->n && i < 4u; i++) {
-        for (L = 8; L < 24u && (ow_lnote(L) != s->note[i] || ow_lalias(L) >= 0); L++)
+        for (L = 0; L < 24u && (ow_ln_tab[L] != s->note[i] || ow_la_tab[L] >= 0); L++)
             ;
-        m |= L < 24u ? 1u << L : 1u << drum_lane(s->note[i]);
+        m |= 1u << (L < 24u ? L : ow_hk_tab[drum_lane(s->note[i]) % NLANE]);
     }
     return m;
 }
 static uint32_t ow_laccs(const step_t *s)                  /* .. and which are accented (the notes: the step's ACC) */
 {
-    uint32_t m = ow_lanes(s), L;
+    uint32_t m = ow_lanes(s), a = 0, L;
     if (s->flags & SF_ACCENT)
         return m;
-    for (L = 8; L < 24u; L++)
-        if (ow_lalias(L) < 0)
-            m &= ~(1u << L);
-    {
-        uint32_t a = s->acc;                               /* (a white lane that is an upper drum: that drum's accent) */
-        for (L = 8; L < 24u; L++)
-            if (ow_lalias(L) >= 0 && ((s->acc >> ow_lalias(L)) & 1u))
-                a |= 1u << L;
-        return m & a;
-    }
+    for (L = 0; L < 24u; L++)
+        if (ow_lalias(L) >= 0 && ((s->acc >> ow_lalias(L)) & 1u))
+            a |= 1u << L;
+    return m & a;
 }
 /* lane L of step i on (1), off (0), toggled (2); the step's other lanes as they are */
 static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
 {
     step_t *s = &t->step[i % TSTEP];
-    int32_t a = L < 8u ? (int32_t)L : ow_lalias(L);
-    uint32_t k, n = L < 8u ? 0u : ow_lnote(L);
+    int32_t a = ow_lalias(L);
+    uint32_t k, n = ow_lnote(L);
     if (on == 2u)
         on = !((ow_lanes(s) >> L) & 1u);
     if (s->time != ST_NOTE) {                              /* a REST or a TIE: an empty step */
@@ -502,7 +496,7 @@ static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
             ;
         if (on && k == s->n) {
             if (s->n >= 4u) {
-                ui_message("4 LOWER-KEY SOUNDS A STEP");
+                ui_message("4 OF THESE SOUNDS A STEP");
                 return;
             }
             s->note[s->n++] = (uint8_t)n;
@@ -518,7 +512,7 @@ static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
 static void ow_lacc(track_t *t, uint32_t i, uint32_t L)   /* lane L's accent at step i, toggled (on: the hit too) */
 {
     step_t *s = &t->step[i % TSTEP];
-    int32_t a = L < 8u ? (int32_t)L : ow_lalias(L);
+    int32_t a = ow_lalias(L);
     if (!((ow_lanes(s) >> L) & 1u))
         ow_lset(t, i, L, 1);
     if (a < 0) {                                           /* the white keys' sounds: the step's accent */
@@ -531,24 +525,16 @@ static void ow_lacc(track_t *t, uint32_t i, uint32_t L)   /* lane L's accent at 
     }
     s->acc ^= (uint8_t)(1u << a);
 }
-/* lane L's name (the info line): an upper drum's, or a white key's: its drum and its pitch ("TOM -5") */
+/* lane L's name: the kit's own drum's (a kit names its 8), else the key's (CRASH, MID TOM ..); abbr: the grid's */
 static void ow_lname(const track_t *t, uint32_t L, char *b, uint32_t n)
 {
-    int32_t st;
-    uint32_t nt;
-    if (L < 8u) {
-        str_cpy(b, drum_lane_name(t, L), n);
-        return;
-    }
-    nt = ow_lnote(L);
-    (void)drum_gm(t->p, nt, &st);
-    str_cpy(b, drum_lane_name(t, drum_lane(nt)), n);
-    if (st) {
-        str_cpy(b + str_len(b), st > 0 ? " +" : " ", n - str_len(b));
-        fmt_int(b + str_len(b), st);
-    }
+    str_cpy(b, ow_lalias(L) >= 0 ? drum_lane_name(t, (uint32_t)ow_lalias(L)) : OW_DKEY_NAME[L % 24u], n);
 }
-static uint32_t ow_llevel_id(uint32_t L) { return P_LN0 + (L < 8u ? L : drum_lane(ow_lnote(L))) % NLANE; }   /* its LEVEL */
+static const char *ow_labbr(const track_t *t, uint32_t L)
+{
+    return ow_lalias(L) >= 0 ? drum_lane_abbr(t, (uint32_t)ow_lalias(L)) : OW_DKEY_ABBR[L % 24u];
+}
+static uint32_t ow_llevel_id(uint32_t L) { return P_LN0 + drum_lane(ow_lnote(L)) % NLANE; }   /* its drum's LEVEL */
 
 static void ow_drum_white(uint32_t p)
 {
@@ -1288,13 +1274,13 @@ static void ow_draw_grid(int32_t y0, int32_t h)
 {
     const track_t *t = TSEL;
     uint32_t l, p, len = ow_len();
-    int32_t rh = h / NLANE, x0 = 26, cw = 13, top = y0 + (h - rh * NLANE) / 2;
+    int32_t rh = h / NLANE, x0 = 42, cw = 12, top = y0 + (h - rh * NLANE) / 2;
     for (l = 0; l < NLANE; l++) {
         int32_t y = top + (int32_t)l * rh;
         uint32_t L = ow.bank * 8u + l;                     /* (Dec 7) the bank's lane */
         if (l == ow.lane)
             cv_rect(0, y, 240, rh, LY_BG[ow_ly_now()]);
-        cv_text(2, y + (rh - 15) / 2, &AF_S, drum_lane_abbr(t, L < 8u ? L : drum_lane(ow_lnote(L))), l == ow.lane ? ux.accent : HW_DIMT);
+        cv_text(2, y + (rh - 15) / 2, &AF_S, ow_labbr(t, L), l == ow.lane ? ux.accent : HW_DIMT);
         for (p = 0; p < 16u; p++) {
             uint32_t i = ow.bar * 16u + p;
             const step_t *s = &t->step[i];
@@ -1510,7 +1496,7 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
     str_cpy(v[0] + str_len(v[0]), "/", 3);
     fmt_int(v[0] + str_len(v[0]), (int32_t)ow_nbars());
     if (drum_track(t)) {                                   /* (Dec 7) BANK: the grid's 8; LEVEL: the chosen drum's */
-        static const char *const BK[3] = {"UPPER", "LOW 1-8", "LOW 9-16"};   /* (the lower keys: all one colour on the FM-1) */
+        static const char *const BK[3] = {"KEYS 1-8", "KEYS 9-16", "KEYS 17-24"};   /* (the drum keyboard's keys: eng_drum.c OW_DKEY) */
         lb[1] = "BANK"; lb[2] = "LEVEL";
         str_cpy(v[1], BK[ow.bank % 3u], 14);
         fmt_int(v[2], t->p[ow_llevel_id(ow_glane())] * 100 / 127);

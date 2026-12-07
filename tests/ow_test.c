@@ -357,6 +357,55 @@ int main(void)
         trk[0].p[P_AMODE] = 0; trk[0].p[P_LEVEL] = TP[P_LEVEL].def;
     }
     bad += check("a sound load resets the CIRCUIT bend, WIDTH and the sound's settings; LEVEL and ARP stay the track's", ok);
+    {   /* (Dec 7) MONO's EDIT 1: K1..K3 named as each engine names them (the user: "what do K1-K3 do?") */
+        const char *lb;
+        song.sel = 0;
+        set_engine_of(&trk[0], ENGI_MONO); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        press(B_EDIT);
+        op.edit2 = 0;
+        (void)ow_pg_id(1, &lb);
+        ok = str_eq(lb, "DETUNE") && str_eq(ENGINES[ENGI_MONO]->presets[0].name, "DRONE HIVE");   /* HIVE */
+        trk[0].p[P_E0 + MDP_TYPE] = MDT_CHOIR;
+        (void)ow_pg_id(1, &lb); ok &= str_eq(lb, "VOWEL");
+        (void)ow_pg_id(2, &lb); ok &= str_eq(lb, "BREATH");
+        (void)ow_pg_id(3, &lb); ok &= str_eq(lb, "CROWD");
+        (void)ow_pg_id(0, &lb); ok &= str_eq(lb, "TYPE");
+        press(B_HOME);
+    }
+    bad += check("MONO: K1..K3 named by the engine (HIVE: DETUNE CROSS SHARP; CHOIR: VOWEL BREATH CROWD); DRONE HIVE", ok);
+#if FM1SK_OBV
+    {   /* (Dec 7) OBERVAVE: a program loads its patch (PROG), the host's parts of it (MONO, the filter envelope), its level;
+         * it sounds, in key; the ENV pages reach its filter */
+        const char *lb;
+        uint32_t pi = 0, b, i;
+        static int32_t o[2u * CTL];
+        int32_t pk = 0;
+        song.sel = 0;
+        set_engine_of(&trk[0], ENGI_OBV); apply_preset_to(&trk[0], pi); trk[0].engine = trk[0].eng_req;
+        ok = trk[0].p[P_E0 + OB_PROG] == 0 && trk[0].p[P_VOICE] == V_LEGATO && trk[0].p[OB_FA] == OBV_X[0][0] &&
+             trk[0].p[P_SGAIN] == OBV_LIBGAIN[0] && str_eq(ENGINES[ENGI_OBV]->presets[0].name, "OB BASS");
+        apply_preset_to(&trk[0], 11);                 /* OB BRASS: POLY, its own program */
+        ok &= trk[0].p[P_E0 + OB_PROG] == 11 && trk[0].p[P_VOICE] == V_POLY;
+        song.master_q12 = 4096;
+        for (b = 0; b < 300u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }   /* (the engine switch's fade) */
+        trk_note_on(&trk[0], 57, 100);
+        for (b = 0; b < 200u; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < 2u * CTL; i++) pk = o[i] > pk ? o[i] : -o[i] > pk ? -o[i] : pk;
+        }
+        trk_note_off(&trk[0], 57);
+        ok &= pk > 2000 && pk < 60000;
+        press(B_HOME);
+        ow_pg_open(OP_FENV);
+        ok &= ow_pg_id(1, &lb) == OB_FA && str_eq(lb, "ATTACK");
+        ow_pg_open(OP_ENV);
+        ok &= ow_pg_id(0, &lb) == P_E0 + OB_CUT && str_eq(lb, "CUTOFF");
+        press(B_HOME);
+        if (!ok) printf("  (OBERVAVE peak %d, prog %d, voice %d)\n", (int)pk, trk[0].p[P_E0 + OB_PROG], trk[0].p[P_VOICE]);
+    }
+    bad += check("OBERVAVE: a program loads its patch, MONO / POLY, the filter envelope and its level; it sounds; ENV pages", ok);
+#endif
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();

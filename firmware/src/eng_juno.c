@@ -134,6 +134,15 @@ static uint32_t ju_post(track_t *t, int32_t *out, uint32_t n)
 {
     fm106_hpf_t *h = &jumem_of(t)->hpf;
     uint32_t i;
+    for (i = 0; i < NVOICE && !t->v[i].active; i++)
+        ;
+    if (i == NVOICE && h->dc_state < 1.0f && h->dc_state > -1.0f && h->hp_state < 1.0f && h->hp_state > -1.0f &&
+        h->bb_s1 < 1.0f && h->bb_s1 > -1.0f && h->bb_s2 < 1.0f && h->bb_s2 > -1.0f) {
+        h->dc_state = h->hp_state = h->bb_s1 = h->bb_s2 = 0.0f;   /* (Dec 7) silent and settled: nothing to filter (the
+                                                                 * idle mix: 4 silent JUNO tracks were ~180 instructions a
+                                                                 * sample, 3 % of the chip) */
+        return 0;
+    }
     h->mode = (uint8_t)((uint32_t)t->p[P_E0 + JU_HPF] & 3u);
     for (i = 0; i < n; i++)
         out[i] = fm106_hpf_process(h, out[i]);

@@ -1048,19 +1048,23 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
                                              168,      /* ADPCM (ORGAN, 1693 instructions / sample at 8 notes) */
 #endif
 #if FM1SK_P600
-                                             250,      /* FM-1 SK: P600 (a first guess: as SYNTH 2, measured on the Mac) */
+                                             280,      /* FM-1 SK (Dec 7, measured: host instructions per sample per voice,
+                                                        * the library's sounds, 4 notes held; median): P600 272 (max 461) */
 #endif
 #if FM1SK_JUNO
-                                             250,      /* FM-1 SK: JUNO (a first guess) */
+                                             290,      /* FM-1 SK: JUNO 285 (max 323) */
 #endif
 #if FM1SK_JP
-                                             250,      /* FM-1 SK: SUPERSAW (a first guess) */
+                                             125,      /* FM-1 SK: SUPERSAW 120 (max 142) */
 #endif
 #if FM1SK_FMINI
-                                             200,      /* FM-1 SK: FMINI (a first guess: one voice, three oscillators) */
+                                             80,       /* FM-1 SK: FMINI 76 (max 270) */
 #endif
 #if FM1SK_MONO
-                                             250,      /* FM-1 SK: MONO (a first guess: float, four voices) */
+                                             170,      /* FM-1 SK: MONO 169 (max 233; from flash on the device: more) */
+#endif
+#if FM1SK_OBV
+                                             200,      /* FM-1 SK: OBERVAVE 192 (max 279, SPACE DRONE) */
 #endif
 #if FM1SK_CARAVEL
                                              250, 200, /* FM-1 SK: DRONE, ENSEMB (first guesses) */

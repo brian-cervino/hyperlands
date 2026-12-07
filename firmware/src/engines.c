@@ -106,6 +106,9 @@ static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; retur
 #if FM1SK_MONO
 #include "eng_mono.c"            /* FM-1 SK: MONO, MONODRONE's drone engines (monodrone/: MPL-2.0, monoeater) */
 #endif
+#if FM1SK_OBV
+#include "eng_obv.c"             /* FM-1 SK: OBERVAVE, OberVave's voice (GPL-3.0, zvenson) */
+#endif
 #if FM1SK_CARAVEL
 #include "eng_caravel.c"         /* FM-1 SK: DRONE and ENSEMB, Caravel's (GPL-3.0, bonszaimusic) */
 #endif
@@ -163,9 +166,12 @@ static const engine_t *const ENGINES[NENGINES] = {
 #if FM1SK_MONO
     &ENG_MONO,                   /* 19 FM-1 SK: MONO (eng_mono.c) */
 #endif
+#if FM1SK_OBV
+    &ENG_OBV,                    /* 20 FM-1 SK: OBERVAVE (eng_obv.c) */
+#endif
 #if FM1SK_CARAVEL
-    &ENG_DRONE,                  /* 20 FM-1 SK: DRONE (Caravel's, eng_caravel.c) */
-    &ENG_ENSEMB,                 /* 21 FM-1 SK: ENSEMB (Caravel's ENSEMBLE) */
+    &ENG_DRONE,                  /* 21 FM-1 SK: DRONE (Caravel's, eng_caravel.c) */
+    &ENG_ENSEMB,                 /* 22 FM-1 SK: ENSEMB (Caravel's ENSEMBLE) */
 #endif
 };
 
@@ -246,8 +252,11 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FM1SK_MONO
     19,                          /* MONO */
 #endif
+#if FM1SK_OBV
+    20,                          /* OBERVAVE */
+#endif
 #if FM1SK_CARAVEL
-    20, 21,                      /* DRONE, ENSEMB */
+    21, 22,                      /* DRONE, ENSEMB */
 #endif
 };
 

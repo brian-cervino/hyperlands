@@ -10,6 +10,7 @@ from other FM-1 firmwares, each under its own license, with its copyright and li
 | SUPERSAW (JP-8000) | [M-vance / JT-80x0](https://github.com/bk40-home/M-vance) | bk40-home | GPL-3.0 | `firmware/src/eng_jp.c` (its laws, in floating point), `jp_bank.h` |
 | FMINI (Moog-style mono) | [FMini-1](https://github.com/ruppert/fmini-1) | ruppert | GPL-3.0 | `firmware/src/eng_fmini.c`, `fmini/`, `fmini_bank.h` |
 | MONO (drone engines) | [MONODRONE](https://github.com/monoeater/FM-1_Monodrone) | Michael (monoeater) | **MPL-2.0** | `firmware/src/monodrone/md_engines.h` (MPL-2.0: its source is this file), `eng_mono.c` (GPL-3.0) |
+| OBERVAVE (Oberheim-style voice) | [OberVave](https://github.com/zvenson/obervave) | zvenson | GPL-3.0 | `firmware/src/eng_obv.c` (its oscillators as they are; its filters, saturation and filter envelope in floating point), `obv_lib.h` (`tools/gen_obv_lib.py`) |
 | DRONE, ENSEMB (built off) | [Caravel](https://github.com/bonszaimusic/caravel) | bonszaimusic | GPL-3.0 | `firmware/src/caravel/` (unchanged), `eng_caravel.c` |
 
 **MPL-2.0 inside a GPL-3.0 firmware.** MONODRONE's file (`monodrone/md_engines.h`) stays under the Mozilla Public
@@ -20,4 +21,4 @@ firmware's.
 
 The sounds of the library are programs from these engines' factory banks (changed: tools/trim_banks.py,
 tools/library.py) and Off World's own (FUZZ WALL and the others rebuilt from the prototype's recipes; MONO's drones;
-FM6's eight).
+FM6's eight; OBERVAVE's seventeen, reworked from OberVave's factory programs).

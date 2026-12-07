@@ -93,7 +93,7 @@ def trim():
     G = gains()
     picks = {k: [] for k in BANKS}
     index = {}
-    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8, "MD": [0] * 12}
+    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8, "MD": [0] * 12, "OB": [0] * 17}
     for cat, sounds in LIBRARY:
         for s in sounds:
             e, i, name = s[:3]
@@ -199,6 +199,7 @@ def trim():
         "static const int8_t ENS_LIBGAIN[14] = {" + ", ".join(map(str, cav["EN"])) + "};",
         "static const int8_t FM6_LIBGAIN[8] = {" + ", ".join(map(str, cav["F6"])) + "};   /* (FM6's eight: OW_PATCHES) */",
         "static const int8_t MD_LIBGAIN[12] = {" + ", ".join(map(str, cav["MD"])) + "};   /* (MONO's twelve: eng_mono.c) */",
+        "static const int8_t OBV_LIBGAIN[17] = {" + ", ".join(map(str, cav["OB"])) + "};   /* (OBERVAVE's: obv_lib.h, tools/gen_obv_lib.py) */",
         ""]))
     return index
 

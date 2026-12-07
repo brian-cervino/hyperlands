@@ -318,6 +318,15 @@ static uint32_t jp_post(track_t *t, int32_t *out, uint32_t n)
     uint32_t i;
     if (!b && !tr)
         return 0;
+    {   /* (Dec 7) silent and settled: nothing to shape (the idle mix's cost) */
+        uint32_t v;
+        for (v = 0; v < NVOICE && !t->v[v].active; v++)
+            ;
+        if (v == NVOICE && lo < 1.0f && lo > -1.0f && hi < 1.0f && hi > -1.0f) {
+            mm->tl = mm->th = 0.0f;
+            return 0;
+        }
+    }
     {   /* the shelves' gains, 2^(dB / 6.02) (jp_exp2 takes x <= 0: a boost as 1 / its cut) */
         float xb = (float)b * (12.0f / 64.0f / 6.0206f), xt = (float)tr * (12.0f / 64.0f / 6.0206f);
         gb = xb > 0.0f ? 1.0f / jp_exp2(-xb) : jp_exp2(xb);

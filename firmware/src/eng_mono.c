@@ -189,7 +189,7 @@ static __attribute__((noinline)) void md_render(track_t *t, voice_t *v, int32_t 
 /* Off World's own (the Sound Brief's dark ambient, Coil, the "mood for other instruments"): {TYPE K1 K2 K3 DRIFT
  * MOTION SUB DIRT}, a slow swell (ATTACK ~1-2 s, RELEASE ~2-3 s), wide space. Tuned for the key (ROT on harmonic ratios) */
 static const preset_t MD_PRESETS[] = {
-    {"BLACK HIVE", {MDT_HIVE, 40, 45, 30, 45, 30, 55, 20}, {95, 90, 120, 108}, 0, 0, FX(10, 30, 25, 70), PAT(5)},
+    {"DRONE HIVE", {MDT_HIVE, 40, 45, 30, 45, 30, 55, 20}, {95, 90, 120, 108}, 0, 0, FX(10, 30, 25, 70), PAT(5)},
     {"SWARM WALL", {MDT_SWARM, 75, 40, 35, 40, 25, 60, 15}, {100, 90, 122, 108}, 0, 0, FX(0, 40, 20, 65), PAT(5)},
     {"ROT ORGAN", {MDT_ROT, 52, 40, 15, 35, 30, 40, 10}, {90, 90, 118, 104}, 0, 0, FX(0, 35, 25, 65), PAT(5)},
     {"NIGHT WIND", {MDT_WIND, 70, 55, 45, 30, 45, 0, 0}, {105, 95, 120, 110}, 0, 0, FX(0, 20, 30, 75), PAT(5)},
@@ -203,6 +203,28 @@ static const preset_t MD_PRESETS[] = {
     {"CHAOS ENGINE", {MDT_CHAOS, 45, 35, 30, 30, 40, 40, 25}, {90, 90, 120, 100}, 0, 0, FX(20, 0, 25, 55), PAT(5)},
 };
 #define MD_NPRESETS (sizeof MD_PRESETS / sizeof MD_PRESETS[0])
+
+/* EDIT 1's K1..K3 as each engine names them (MONODRONE's: md_engines.h, each engine's comment); the user (Dec 7):
+ * "I don't know what K1-K3 do" */
+static const param_desc_t MD_KDESC[MDT_N][3] = {
+    {{"DETUNE", F_PCT, 0, 127, 50, 0, 0}, {"CROSS", F_PCT, 0, 127, 50, 0, 0}, {"SHARP", F_PCT, 0, 127, 30, 0, 0}},     /* HIVE */
+    {{"SPREAD", F_PCT, 0, 127, 50, 0, 0}, {"BRIGHT", F_PCT, 0, 127, 50, 0, 0}, {"GRIT", F_PCT, 0, 127, 30, 0, 0}},     /* SWARM */
+    {{"RATIO", F_PCT, 0, 127, 50, 0, 0}, {"INDEX", F_PCT, 0, 127, 50, 0, 0}, {"FEEDBK", F_PCT, 0, 127, 30, 0, 0}},     /* ROT */
+    {{"FOCUS", F_PCT, 0, 127, 50, 0, 0}, {"SWEEP", F_PCT, 0, 127, 50, 0, 0}, {"RUMBLE", F_PCT, 0, 127, 30, 0, 0}},     /* WIND */
+    {{"FEEDBK", F_PCT, 0, 127, 50, 0, 0}, {"DAMP", F_PCT, 0, 127, 50, 0, 0}, {"EXCITE", F_PCT, 0, 127, 30, 0, 0}},     /* HOWL */
+    {{"RATE", F_PCT, 0, 127, 50, 0, 0}, {"RING", F_PCT, 0, 127, 50, 0, 0}, {"FIRE", F_PCT, 0, 127, 30, 0, 0}},         /* GEIGER */
+    {{"BUZZ", F_PCT, 0, 127, 50, 0, 0}, {"RATTLE", F_PCT, 0, 127, 50, 0, 0}, {"SAG", F_PCT, 0, 127, 30, 0, 0}},        /* HUM */
+    {{"PRESS", F_PCT, 0, 127, 50, 0, 0}, {"METAL", F_PCT, 0, 127, 50, 0, 0}, {"GRIND", F_PCT, 0, 127, 30, 0, 0}},      /* SCRAPE */
+    {{"VOWEL", F_PCT, 0, 127, 50, 0, 0}, {"BREATH", F_PCT, 0, 127, 50, 0, 0}, {"CROWD", F_PCT, 0, 127, 30, 0, 0}},     /* CHOIR */
+    {{"TUNE", F_PCT, 0, 127, 50, 0, 0}, {"SIGNAL", F_PCT, 0, 127, 50, 0, 0}, {"FADE", F_PCT, 0, 127, 30, 0, 0}},       /* STATIC */
+    {{"CHAOS", F_PCT, 0, 127, 50, 0, 0}, {"BREAK", F_PCT, 0, 127, 50, 0, 0}, {"GRIT", F_PCT, 0, 127, 30, 0, 0}},       /* CHAOS */
+};
+static const param_desc_t *md_desc(const track_t *t, uint32_t k)
+{
+    if (k < MDP_K1 || k > MDP_K3)
+        return 0;
+    return &MD_KDESC[(uint32_t)clamp(t->p[P_E0 + MDP_TYPE], 0, MDT_N - 1)][k - MDP_K1];
+}
 
 static const engine_t ENG_MONO = {
     .name = "MONO",
@@ -225,6 +247,7 @@ static const engine_t ENG_MONO = {
     .poly = MD_NV,
     .mem = sizeof(mdmem_t),
     .block = md_block,
+    .desc = md_desc,
 };
 
 /* (the host's own sat, clampf, blep .. after this file) */

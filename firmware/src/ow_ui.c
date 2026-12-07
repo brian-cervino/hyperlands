@@ -1748,6 +1748,10 @@ static uint32_t ow_new_env_id(const track_t *t, uint32_t pg, uint32_t k, const c
             *lb = FENV_LB[k];
             return k ? ID[k - 1u] : amt;
         }
+#if FM1SK_OBV
+    } else if (e == ENGI_OBV) {                            /* (its filter envelope: P_FM1_ATK DEC SUS, as P600's) */
+        cut = P_E0 + OB_CUT; res = P_E0 + OB_RES; amt = P_E0 + OB_ENV;
+#endif
     } else {
         return 0xFFu;
     }
@@ -1785,7 +1789,8 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && ow_new_env_id(t, op.pg, k, lb) != 0xFFu)
         return ow_new_env_id(t, op.pg, k, lb);
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && (t->eng_req % NENGINES == ENGI_P600 ||
-        t->eng_req % NENGINES == ENGI_JUNO || t->eng_req % NENGINES == ENGI_JP || t->eng_req % NENGINES == ENGI_FMINI))
+        t->eng_req % NENGINES == ENGI_JUNO || t->eng_req % NENGINES == ENGI_JP || t->eng_req % NENGINES == ENGI_FMINI ||
+        (FM1SK_OBV && t->eng_req % NENGINES == ENGI_OBV)))
         return 0xFFu;                                      /* (a "-" knob of theirs: nothing) */
     if (op.pg == OP_EDIT && FM1SK_SY && (t->eng_req % NENGINES == 13u || t->eng_req % NENGINES == ENGI_GV)) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
         static const uint8_t ID[4] = {P_E6, P_E7, P_ED_FX, P_E1};

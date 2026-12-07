@@ -108,11 +108,13 @@
 #define ENGI_FMINI 18u
 #define FM1SK_MONO FM1SK_P600       /* FM-1 SK (Dec 7): MONO, MONODRONE's drone engines (eng_mono.c, MPL-2.0 inside), engine 19 */
 #define ENGI_MONO 19u
-#define FM1SK_CARAVEL 0             /* FM-1 SK (Dec 6): Caravel's DRONE (19) and ENSEMB (20) (eng_caravel.c); out (Dec 7, the
+#define FM1SK_OBV FM1SK_P600        /* FM-1 SK (Dec 7): OBERVAVE, OberVave's Oberheim-style voice (eng_obv.c), engine 20 */
+#define ENGI_OBV 20u
+#define FM1SK_CARAVEL 0             /* FM-1 SK (Dec 6): Caravel's DRONE and ENSEMB (eng_caravel.c); out (Dec 7, the
                                      * user: "the Caravel sounds are all really bad") */
-#define ENGI_DRONE 20u               /* (after MONO when built) */
-#define ENGI_ENSEMBLE 21u
-#define NENGINES (14 + FELUCCA_ADPCM + FM1SK_GV + FM1SK_P600 + FM1SK_JUNO + FM1SK_JP + FM1SK_FMINI + FM1SK_MONO + 2 * FM1SK_CARAVEL)   /* 13: SLICE, or (FM-1 SK, FELUCCA_SLICE=0) SYNTH (sy_voice.c); then ADPCM (14): the other engines keep their
+#define ENGI_DRONE 21u               /* (after OBERVAVE when built) */
+#define ENGI_ENSEMBLE 22u
+#define NENGINES (14 + FELUCCA_ADPCM + FM1SK_GV + FM1SK_P600 + FM1SK_JUNO + FM1SK_JP + FM1SK_FMINI + FM1SK_MONO + FM1SK_OBV + 2 * FM1SK_CARAVEL)   /* 13: SLICE, or (FM-1 SK, FELUCCA_SLICE=0) SYNTH (sy_voice.c); then ADPCM (14): the other engines keep their
                                                          * numbers */
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */

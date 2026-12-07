@@ -1508,6 +1508,10 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     if (t->eng_req % NENGINES == ENGI_MONO)           /* FM-1 SK: the library's level for MONO's drones (lib_gains.h) */
         t->p[P_SGAIN] = pi < 12u ? MD_LIBGAIN[pi] : 0;
 #endif
+#if FM1SK_OBV
+    if (t->eng_req % NENGINES == ENGI_OBV)            /* FM-1 SK: the rest of an OBERVAVE program (eng_obv.c) */
+        obv_preset(t->p, pi);
+#endif
 #if FM1SK_CARAVEL
     if (t->eng_req % NENGINES == ENGI_DRONE)          /* FM-1 SK: the library's level for Caravel's programs */
         t->p[P_SGAIN] = pi < 16u ? DRONE_LIBGAIN[pi] : 0;

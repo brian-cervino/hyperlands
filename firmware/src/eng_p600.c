@@ -406,7 +406,8 @@ static const engine_t ENG_P600 = {
     .note_on = p600_note_on,
     .render = p600_render,
     .knob = {P_E0 + P6_CUT, P_E0 + P6_RES, P_E0 + P6_FENV, P_E0 + P6_MIX},
-    .poly = 6,                   /* (the original's six: Off World's four tracks share the CPU) */
+    .poly = 4,                   /* (FM-1 SK, Dec 7: 4, the CPU: 272 .. 461 host instructions a sample a voice, the
+                                    * heaviest engine; its unison programs stacked six) */                   /* (the original's six: Off World's four tracks share the CPU) */
     .mem = sizeof(p6mem_t),
     .block = p600_block,
     .keep = 0xD3,

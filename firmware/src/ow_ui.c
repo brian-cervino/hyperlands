@@ -44,6 +44,15 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
 #define G_WORLD G_ENGGO                  /* the song's WORLD (params.c), 0 DESERT 1 FROST .. */
 #define OW_NWORLD 7                      /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER) */
+/* (Dec 7, the user: "I only really like Ether, Frost and Rift ... Desert is ok") the worlds offered, in KNOB 4's order;
+ * GIANT, HORIZON, NEBULA retired (their code left out: OW_OLD_WORLDS), a song saved with one shows ETHER */
+#define OW_OLD_WORLDS 0
+static const uint8_t OW_WORLDS[4] = {6, 1, 5, 0};   /* ETHER, FROST, RIFT, DESERT */
+static uint32_t ow_world(void)
+{
+    uint32_t w = (uint32_t)song.g[G_ENGGO];
+    return w == 2u || w == 3u || w == 4u || w >= OW_NWORLD ? 6u : w;
+}
 #define HW_Y0 18                         /* the prototype's top bar: 18 px; the world, the pages under it */
 #define OW_BAR_Y 210                     /* .. down to the knob bar (30 px, the prototype's) */
 #define OW_INFO_H 18                     /* the info line at the content's top */
@@ -685,6 +694,15 @@ static const struct { const char *kit; uint8_t bpm; } OW_RHY[] = {
     {"NEON 84", 134}, {"ELECTRO 09", 120}, {"INDUSTRIAL", 100}, {"NEON 84", 105}, {"ANALOG 80", 128}};
 _Static_assert(sizeof OW_RHY / sizeof OW_RHY[0] == NGRIDS, "a kit and tempo for every rhythm");
 
+/* (Dec 7, the user) the song view's order of the rhythms: the genre beats first, the SK-1's four last, before the saved
+ * songs; pick 1..NGRIDS -> GRIDS' index */
+static uint32_t ow_rhy_of(uint32_t pick)
+{
+    static const uint8_t ORDER[10] = {4, 5, 6, 7, 8, 9, 0, 1, 2, 3};
+    _Static_assert(NGRIDS == 10u, "ORDER lists every rhythm");
+    return ORDER[(pick - 1u) % NGRIDS];
+}
+
 /* rhythm r into the song: onto the first drum track (none: track 4), its kit and its tempo, one bar; that track
  * selected, the others' steps cleared (SAVE held undoes the steps, as a phrase load) */
 static void ow_load_rhythm(uint32_t r)
@@ -773,7 +791,12 @@ static void ow_song_knob(uint32_t k, int32_t s)
     } else if (k == 2u && !chain_busy()) {
         ow_lengthen((uint32_t)clamp((int32_t)ow_nbars() + s, 1, TSTEP / 16));
     } else if (k == 3u) {                                  /* WORLD: the song's (saved with it) */
-        song.g[G_WORLD] = (int16_t)clamp(song.g[G_WORLD] + s, 0, OW_NWORLD - 1);
+    {
+        uint32_t i, w = ow_world();
+        for (i = 0; i < 4u && OW_WORLDS[i] != w; i++)
+            ;
+        song.g[G_WORLD] = OW_WORLDS[clamp((int32_t)(i % 4u) + s, 0, 3)];
+    }
     }
 }
 
@@ -856,6 +879,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     uint32_t k, bseq = 1u << panel.btn[B_SEQ], others;
     int32_t s;
     int drum = drum_track(TSEL);
+    ow_grid_bank = ow.bank;                                /* (seq.c grid_key_note: the upper keys play the bank's drums) */
     if (song.sel != ow.trk) {                              /* another track: its own selection */
         ow.trk = song.sel;
         ow.sel = -1;
@@ -901,7 +925,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             else
                 ow_song_load(sl);
         } else if (ow.pick && !chain_busy())
-            ow_load_rhythm(ow.pick - 1u);
+            ow_load_rhythm(ow_rhy_of(ow.pick));
         ow.pick = 0;
         ow.seq_view = 0;
         ui.force = 1;
@@ -1324,7 +1348,7 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
             str_cpy(b + str_len(b), nm, sizeof b - str_len(b));
         }
     } else if (ow.pick)
-        str_cpy(b, GRIDS[ow.pick - 1u].name, sizeof b);
+        str_cpy(b, GRIDS[ow_rhy_of(ow.pick)].name, sizeof b);
     else {
         b[0] = 0;
         if (proj_cur_slot() < OW_NSONG) {
@@ -1361,9 +1385,9 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
         str_cpy(b + str_len(b), n > 1u ? " BARS" : " BAR", 6);
         ow_text_c(80, 80, y0 + 124, &AF_S, b, HW_WHITE);
     }
-    if (song.g[G_WORLD] >= 3) {                            /* WORLD: HORIZON (the hole, its ring, the disk), NEBULA (gas, a
+    if (ow_world() >= 3) {                                 /* WORLD: HORIZON (the hole, its ring, the disk), NEBULA (gas, a
                                                             * star), RIFT (the canyon, its river) */
-        int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, k, w = song.g[G_WORLD], cx = bx + bw / 2, cy = by + bh / 2;
+        int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, k, w = (int32_t)ow_world(), cx = bx + bw / 2, cy = by + bh / 2;
         uint32_t t = now, ph = (t % 2094u) * 2051032u;
         cv_rect(bx, by, bw, bh, 0);
         for (k = 0; k < 64; k++) {
@@ -1389,7 +1413,7 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
         if (w == 5)
             cv_rect(bx + 22, by + bh - 7, 16, 7, ux_mix(0, LY_COL[LY_UNDER], 55 + (int32_t)((sine_i(ph) + 32768) * 30 / 65536)));
         ow_text_c(158, 80, y0 + 124, &AF_S, N_WORLD[w % OW_NWORLD], HW_WHITE);
-    } else if (song.g[G_WORLD] == 2) {                     /* WORLD: a small live GIANT: the planet's limb, its ring, a moon */
+    } else if (ow_world() == 2) {                          /* WORLD: a small live GIANT: the planet's limb, its ring, a moon */
         int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, k, cx = bx + bw / 2, cy = by + bh + 52;
         uint32_t t = now;
         cv_rect(bx, by, bw, bh, 0);
@@ -1412,7 +1436,7 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
             cv_rect(cx + (int32_t)sine_i(an + 0x40000000u) * 40 / 32768 - 1, by + bh - 14 + (int32_t)sine_i(an) * 5 / 32768 - 1, 2, 2, 0xFFFFu);
         }
         ow_text_c(158, 80, y0 + 124, &AF_S, "GIANT", HW_WHITE);
-    } else if (song.g[G_WORLD] == 1) {                     /* WORLD: a small live FROST: the sun, its ring, the spires */
+    } else if (ow_world() == 1) {                          /* WORLD: a small live FROST: the sun, its ring, the spires */
         int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, hz = by + bh * 6 / 10, k, sx = bx + 40, sy = by + 12;
         uint32_t t = now;
         cv_rect(bx, by, bw, bh, 0);
@@ -1481,7 +1505,7 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
             else
                 str_cpy(v[0] + l + 1u, "EMPTY", 13 - l);
         } else if (ow.pick)
-            str_cpy(v[0], GRIDS[ow.pick - 1u].name, 14);
+            str_cpy(v[0], GRIDS[ow_rhy_of(ow.pick)].name, 14);
         else {
             str_cpy(v[0], "-", 14);
             dim[0] = 1;
@@ -1489,7 +1513,7 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
         fmt_int(v[1], song.g[G_BPM]);
         fmt_int(v[2], (int32_t)ow_nbars());
         str_cpy(v[2] + str_len(v[2]), ow_nbars() > 1u ? " BARS" : " BAR", 8);
-        str_cpy(v[3], N_WORLD[song.g[G_WORLD] % OW_NWORLD], 14);
+        str_cpy(v[3], N_WORLD[ow_world()], 14);
         return;
     }
     lb[0] = "BAR"; lb[1] = "LENGTH"; lb[2] = "PITCH"; lb[3] = "VELOCITY";
@@ -2806,6 +2830,7 @@ static void hw_frost(uint32_t now, const hw_t *T, float beat, float barMs, float
     }
 }
 
+#if OW_OLD_WORLDS                                          /* (Dec 7: retired) */
 /* ---------------------------------------------------------------- GIANT --- */
 /* The prototype's drawGiant: a gas giant rising over the song, with rings. High sky: a lead is a fast moon (its trail
  * the melody), drones small moons; the ring: plucks and arps points on it, drums along it (the kick a shockwave across
@@ -3107,6 +3132,7 @@ static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float
 #undef RING_PT
 }
 
+#endif /* OW_OLD_WORLDS: GIANT */
 /* ------------------------------------------------- the worlds' shared helpers --- */
 typedef struct { uint8_t m, hot; float l; } hw_nl_t;
 /* the prototype's noteLights: each note a track played in the last two bars, how lit (an ember, flaring on the hit) */
@@ -3252,6 +3278,7 @@ static float hw_spark(uint32_t k)
     return s;
 }
 
+#if OW_OLD_WORLDS                                          /* (Dec 7: retired) */
 /* -------------------------------------------------------------- HORIZON --- */
 /* The prototype's drawHorizon: the edge of a black hole. Its photon ring: drones; its disk: pads (the inner rim the bass,
  * hot spots the drums); bent star arcs round it: plucks and arps; a stream spiralling in: a lead; jets: HARSH; a
@@ -3648,6 +3675,7 @@ static void hw_nebula(uint32_t now, const hw_t *T, float beat, float barMs, floa
     }
 }
 
+#endif /* OW_OLD_WORLDS: HORIZON, NEBULA */
 /* ----------------------------------------------------------------- RIFT --- */
 /* The prototype's drawRift: looking down into a glowing canyon. The slot of sky at the top: drones (moons); a shaft of
  * light falling in: a lead; vapour rising up the middle: pads; the walls: plucks and arps (veins), HARSH (vents), chords
@@ -3981,32 +4009,23 @@ static void hw_world(void)
     g_clear();
     g_dim(1.0f);
     g_origin(camx, camy - Y0);
-    if (song.g[G_WORLD] == 1) {                            /* FROST */
+    if (ow_world() == 1) {                                 /* FROST */
         hw.H = Y0 + 102.0f;
         hw_frost(now, T, beat, barMs, e);
         g_origin(0, 0);
         return;
     }
-    if (song.g[G_WORLD] == 2) {                            /* GIANT */
-        hw.H = Y0 + 102.0f;
-        hw_giant(now, T, beat, barMs, e);
-        g_origin(0, 0);
-        return;
-    }
-    if (song.g[G_WORLD] == 6) {                            /* ETHER */
+    if (ow_world() == 6) {                                 /* ETHER (GIANT, HORIZON, NEBULA: retired) */
         hw.H = Y0 + 102.0f;
         hw_ether(T);
         g_origin(0, 0);
         return;
     }
-    if (song.g[G_WORLD] >= 3) {                            /* HORIZON, NEBULA, RIFT */
+    if (ow_world() == 5) {                                 /* RIFT: wider (Dec 7, the user: its sides are not interesting) */
         hw.H = Y0 + 102.0f;
-        if (song.g[G_WORLD] == 3)
-            hw_horizon(now, T, beat, barMs, e);
-        else if (song.g[G_WORLD] == 4)
-            hw_nebula(now, T, beat, barMs, e);
-        else
-            hw_rift(now, T, beat, barMs, e);
+        g_stretch(1.6f);
+        hw_rift(now, T, beat, barMs, e);
+        g_stretch(1.0f);
         g_origin(0, 0);
         return;
     }
@@ -4023,7 +4042,8 @@ static void hw_world(void)
             g_rect(px, py, sz, sz, AC(op * b * (0.75f + 0.25f * hw_sin(now, 700.0f, (float)k))));
         }
     }
-    if (e > 0.15f) {                                       /* zodiacal light: a faint cone before the dawn */
+    if (0 && e > 0.15f) {                                  /* zodiacal light: a faint cone before the dawn (Dec 7: out,
+                                                            * the user: "the grainy haze looks cheap and messy") */
         float zx = 60.0f - camx * 0.5f, za = 0.08f * (e - 0.15f) / 0.85f;
         float c4[8] = {zx - 34.0f, H, zx + 52.0f, Y0 + 14.0f, zx + 66.0f, Y0 + 18.0f, zx + 40.0f, H};
         g_layer(HL_DAWN);
@@ -4200,9 +4220,9 @@ static void hw_world(void)
                 if (lv > (*q & 31))
                     *q = (uint8_t)(HL_DAWN << 5 | lv);
             }
-            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)   /* (a faint warm body: they read
-                                                                          * against the night) */
-                g_fb[y * FB_W + x] = (uint8_t)(HL_DAWN << 5 | 1);
+            for (y = y + 1 < 0 ? 0 : y + 1; y < yb && y < (int)FB_H; y++)   /* (Dec 7: black, the rim reads them; the
+                                                                          * faint warm body dithered to a speckle) */
+                g_fb[y * FB_W + x] = (uint8_t)(HL_OCC << 5);
         }
     }
     /* storm, far: harsh sounds are heat lightning in a low cloud bank on the horizon */
@@ -4400,12 +4420,14 @@ static void hw_world(void)
             g_poly(line, HW_NST, 0, 0.8f + lv * 1.2f, (lv > 0.55f ? AL(1.0f) : AC(1.0f)) * a);
             continue;
         }
-        g_mode(G_PAINT);                                   /* the cliff: dark rock (#4a2208 .. #030100), opaque */
+        hw_occ();                                          /* the cliff: black rock, opaque (Dec 7: its brown gradient
+                                                            * dithered to stripes); its edge and strata light it */
         for (j = 1; j < HW_NST; j++) {
             float xa = line[2 * j - 2], xb = line[2 * j], ya = y0 - pts[j - 1] * amp, yb = y0 - pts[j] * amp,
                   c4[8] = {xa, ya, xb, yb, xb, Y1 + 1.0f, xa, Y1 + 1.0f};
-            g_fillv(c4, 4, y0 - amp, AC(0.29f * a), Y1, AC(0.012f * a));
+            g_fillv(c4, 4, y0 - amp, 1.0f, Y1, 1.0f);
         }
+        g_layer(HLY(LY_UNDER));
         g_mode(G_MAX);
         for (q = 0; q < hw.stn; q++) {
             for (j = 0; j < HW_NST; j++)

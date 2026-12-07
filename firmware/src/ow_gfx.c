@@ -232,6 +232,11 @@ static f32 gox, goy;
 static void g_mode(int mode) { gm = mode; }
 static void g_dim(f32 k) { gdim = sat(k); }
 static void g_origin(f32 ox, f32 oy) { gox = ox; goy = oy; }
+/* FM-1 SK (Dec 7): a horizontal stretch about the screen's centre (RIFT, wider: the user), 1 = none: positions and the
+ * widths of rectangles spread out by it, round things keep their size */
+static f32 gsx = 1.0f;
+static void g_stretch(f32 s) { gsx = s; }
+static inline f32 GX(f32 x) { return gsx == 1.0f ? x : (x - 120.0f) * gsx + 120.0f; }
 
 static void g_clear(void)
 {
@@ -309,6 +314,10 @@ static void g_rect(f32 x, f32 y, f32 w, f32 h, f32 a)
     if (w <= 0.0f || h <= 0.0f)
         return;
     set_level(a);
+    if (gsx != 1.0f) {                           /* (the stretch: both edges) */
+        w *= gsx;
+        x = GX(x);
+    }
     x += gox; y += goy;
     ya = y - 0.5f; yb = y + h - 0.5f;          /* x,y name the top-left pixel's centre edge */
     x -= 0.5f;
@@ -336,7 +345,7 @@ static void g_disc(f32 cx, f32 cy, f32 r, f32 a)
     if (r <= 0.0f)
         return;
     set_level(a);
-    cx += gox; cy += goy;
+    cx = GX(cx) + gox; cy += goy;
     ro = r + 0.5f;
     ro2 = ro * ro;
     ri2 = r > 0.5f ? (r - 0.5f) * (r - 0.5f) : 0.0f;
@@ -371,7 +380,7 @@ static void g_ring(f32 cx, f32 cy, f32 r, f32 w, f32 a)
         return;
     }
     set_level(a);
-    cx += gox; cy += goy;
+    cx = GX(cx) + gox; cy += goy;
     ro = r + h;
     ri = r - h;
     ro2 = ro * ro;
@@ -417,7 +426,7 @@ static void g_ellipse(f32 cx, f32 cy, f32 rx, f32 ry, f32 w, f32 a)
         return;
     }
     set_level(a);
-    cx += gox; cy += goy;
+    cx = GX(cx) + gox; cy += goy;
     h = w > 0.0f ? w * 0.5f : 0.0f;
     pad = h + 1.0f;
     irx2 = 1.0f / (rx * rx);
@@ -635,14 +644,16 @@ static void line_far(f32 x0, f32 y0, f32 x1, f32 y1, f32 ux, f32 uy, f32 len, f3
 
 static void line_seg(f32 x0, f32 y0, f32 x1, f32 y1, f32 w, f32 a, int skip)
 {
-    f32 dx, dy, len2, inv, len, ux, uy, R;
+    f32 dx, dy, len2, inv, len, ux, uy, R, sx = gsx;
     G_POLL();
-    x0 += gox; x1 += gox; y0 += goy; y1 += goy;
+    x0 = GX(x0) + gox; x1 = GX(x1) + gox; y0 += goy; y1 += goy;
     dx = x1 - x0;
     dy = y1 - y0;
     len2 = dx * dx + dy * dy;
     if (len2 < 1e-4f) {
+        gsx = 1.0f;                              /* (its point is placed already) */
         g_disc(x0 - gox, y0 - goy, w * 0.5f, a);
+        gsx = sx;
         return;
     }
     set_level(a);
@@ -676,7 +687,7 @@ static void g_line(f32 x0, f32 y0, f32 x1, f32 y1, f32 w, f32 a) { line_seg(x0, 
 /* whether a stroke from a to b is a line (g_line draws anything shorter as a dot) */
 static int stroke_real(const f32 *a, const f32 *b)
 {
-    f32 dx = (b[0] + gox) - (a[0] + gox), dy = (b[1] + goy) - (a[1] + goy);
+    f32 dx = GX(b[0]) - GX(a[0]), dy = (b[1] + goy) - (a[1] + goy);
     return dx * dx + dy * dy >= 1e-4f;
 }
 
@@ -707,9 +718,9 @@ static void fill_poly(const f32 *xy, int n, f32 a, f32 ya, f32 b, f32 yb)
     set_level(a);
     ya += goy;
     for (i = 0; i < n; i++) {
-        f32 ax = xy[2 * i] + gox, ay = xy[2 * i + 1] + goy;
+        f32 ax = GX(xy[2 * i]) + gox, ay = xy[2 * i + 1] + goy;
         int j = i + 1 < n ? i + 1 : 0;
-        f32 bx = xy[2 * j] + gox, by = xy[2 * j + 1] + goy, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, inv;
+        f32 bx = GX(xy[2 * j]) + gox, by = xy[2 * j + 1] + goy, dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, inv;
         area += ax * by - bx * ay;
         minx = minf(minx, ax); maxx = maxf(maxx, ax);
         miny = minf(miny, ay); maxy = maxf(maxy, ay);
@@ -824,7 +835,7 @@ static void g_glow(f32 cx, f32 cy, f32 r, f32 a)
     a = sat(a * gdim);
     if (r < 1.0f || a < 0.004f)
         return;
-    cx += gox; cy += goy;
+    cx = GX(cx) + gox; cy += goy;
     ir2 = 1.0f / (r * r);
     peak = a * 65535.0f;
     y0 = imax(0, ifloor(cy - r) + 1);
@@ -844,7 +855,12 @@ static void g_glow(f32 cx, f32 cy, f32 r, f32 a)
     }
 }
 
+static void g_beam_at(f32 x0, f32 y0, f32 x1, f32 y1, f32 w0, f32 w1, f32 a0, f32 a1, f32 soft);
 static void g_beam(f32 x0, f32 y0, f32 x1, f32 y1, f32 w0, f32 w1, f32 a0, f32 a1, f32 soft)
+{
+    g_beam_at(GX(x0), y0, GX(x1), y1, w0, w1, a0, a1, soft);   /* (the stretch first: its length follows) */
+}
+static void g_beam_at(f32 x0, f32 y0, f32 x1, f32 y1, f32 w0, f32 w1, f32 a0, f32 a1, f32 soft)
 {
     f32 dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy, len, il, ux, uy, h0 = w0 * 0.5f, h1 = w1 * 0.5f, hm = maxf(h0, h1) + 1.0f, bias;
     int x, y, ya, yb, bx0, bx1;
@@ -919,7 +935,7 @@ static void g_vspan(int x, f32 y0, f32 y1, f32 a)
     int ya, yb, y;
     if (!(x & 15))
         G_POLL();                                /* (a picture made of columns: now and then) */
-    x += (int)gox;
+    x = (int)GX((f32)x) + (int)gox;
     y0 += goy; y1 += goy;
     if ((unsigned)x >= FB_W || y1 <= y0)
         return;

@@ -264,9 +264,9 @@ int main(void)
 
     press(B_SEQ);
     btn_down(B_SEQ); frames(600);
-    turn(EN_K1, 5);                                       /* EBM */
+    turn(EN_K1, 1);                                       /* EBM: the first (Dec 7: the SK-1's four last) */
     trk[0].step[0].time = ST_NOTE; trk[0].step[0].n = 1; trk[0].step[0].note[0] = 60;   /* (a synth's step: cleared) */
-    ok = ow.pick == 5u;
+    ok = ow.pick == 1u && ow_rhy_of(7u) == 0u && str_eq(GRIDS[ow_rhy_of(10u)].name, "SK DISCO");
     btn_up(B_SEQ); frames(32);
     ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
     press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
@@ -484,6 +484,7 @@ int main(void)
         ok = drum_track(d) && ow.bank == 0u && kb_map(d, 0) == 36 && kb_map(d, 1) == 42 && kb_map(d, 2) == 38;   /* F KICK, F# CH, G SNARE */
         turn(EN_K2, 1); frames(32);                       /* bank 2: keys 9-16 */
         ok &= ow.bank == 1u;
+        ok &= grid_key_note(blk(0)) == 49u && grid_key_note(blk(7)) == 55u;   /* (its upper keys play its drums: CRASH .. SPLASH) */
         tap(blk(1)); tap(white(0)); frames(32);          /* its 2nd: D, MID TOM (47), a note, on step 1 */
         ok &= d->step[0].time == ST_NOTE && d->step[0].n == 1u && d->step[0].note[0] == 47u && !d->step[0].hit;
         turn(EN_K2, 1); frames(32);

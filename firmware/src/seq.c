@@ -98,9 +98,17 @@ enum { GK_ACC = NLANE, GK_PGDN, GK_PGUP };       /* black keys 9..11 on the grid
 /* the DRUM grid: key k's lane note (black keys 1..8), KB_SILENT for the rest. Out of line (1.5): called from the audio
  * ISR's key loop only on a key change; inlined there, its % 12 and key_place's loop sat in the ISR's static cost
  * (tests/target_budget.py) for a path that runs once per key press */
+#if FM1SK_UI
+static volatile uint8_t ow_grid_bank;            /* FM-1 SK (Dec 7): the drum SEQ's bank (ow_ui.c KNOB 2): upper key p plays
+                                                  * the drum keyboard's key bank x 8 + p (eng_drum.c OW_DKEY), the drum it picks */
+#endif
 static __attribute__((noinline)) uint8_t grid_key_note(uint32_t k)
 {
+#if FM1SK_UI
+    return key_black(k) && key_place(k) < NLANE ? OW_DKEY[(ow_grid_bank % 3u) * 8u + key_place(k)] : KB_SILENT;
+#else
     return key_black(k) && key_place(k) < NLANE ? DRUM_LANE_NOTE[key_place(k)] : KB_SILENT;
+#endif
 }
 /* GLO > SONG (song.grid 3): key k's slot, the white keys A3 B3 C4 D4 (white places 2..5: keys 4 6 7 9 from F) A..D; -1 = a
  * key that plays. A table, not key_place (a loop); the audio ISR's key loop reads SONG_KEYS, the same keys */

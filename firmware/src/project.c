@@ -926,6 +926,9 @@ static int project_save_as(uint32_t slot, const char *name)
 static int project_save(uint32_t slot) { return project_save_as(slot, 0); }
 static uint32_t proj_cur_slot(void) { return proj_cur; }   /* FM-1 SK: the slot the music is in (ow_ui.c), PROJ_NO_SLOT none */
 static void project_cur_name(char *b) { str_cpy(b, proj_name, PROJ_NAME_LEN + 1u); }   /* b: 13 bytes */
+/* FM-1 SK (Dec 7, Next Session Notes 10): a rhythm loaded is a new song named after it (not saved anywhere yet: a SAVE
+ * asks where; the song it replaced keeps its own name and slot) */
+static void project_new_named(const char *n) { str_cpy(proj_name, n, PROJ_NAME_LEN + 1u); proj_cur = PROJ_NO_SLOT; }
 
 /* slot's name -> b (PROJ_NAME_LEN + 1 bytes); 0 = an empty slot (b ""). Uses proj_scratch */
 static int project_name(uint32_t slot, char *b) { return project_info(slot, b, 0, 0, 0); }

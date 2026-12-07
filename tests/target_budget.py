@@ -40,8 +40,10 @@ FUNCS = ["analog_render", "digital_render", "digital_render_legacy", "digital_re
 OPTIONAL = {"digital_render": 12, "digital_render_legacy": 333, "digital_render_custom": 558,
             "uac_tap48": 642,           # (absent from a FELUCCA_UAC_48K=0 or FELUCCA_UAC=0 build; 507 until felucca-bsp
                                         # 14610bd (#16) put each multiply-accumulate out of line, a call a tap)
-            "mix_part": 2067,           # (FM-1 SK, Nov 29: 1754 before the circuit bends' stage, bend.c, went in: its
-                                        # call, the BLEED copy and the fades' side path; measured per bend in bend_test.c)
+            "mix_part": 8664,           # (FM-1 SK, Nov 29: 1754 before the circuit bends' stage, bend.c, went in: its
+                                        # call, the BLEED copy and the fades' side path; measured per bend in bend_test.c.
+                                        # Dec 7: 2067 -> 8664, WIDTH's widener (fx.c wide_t: the Hilbert pair's eight
+                                        # all-passes, unrolled; runs only while WIDTH is up)
             "slice_render": 436, "slc_rev": 120,   # (FM-1 SK: SLICE not built, FELUCCA_SLICE=0)
             "rev_room": 218, "rev_spring": 127, "rev_hall": 1994,   # (FM-1 SK: FM1SK_REVERB=1 builds ow_reverb in their place)
             "adp_render": 2577, "adp_block": 102, "adp_post": 309}   # (ADPCM: built only with FELUCCA_ADPCM=1)           # (bsp/chip/libc.c: the word-wise memset / memcpy, longer loops, faster; FELUCCA_CPU2=1, the default since 1.6.1: out of line, either core may run it)

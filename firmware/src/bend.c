@@ -77,6 +77,10 @@ typedef struct {
     uint32_t rot;                       /* BIT ROT, Q30 */
     uint32_t cap, snl, sp;              /* LOCKUP: when to take the snippet, its length, the loop position */
     int32_t hp1, hp2;                   /* BLEED's high-pass, Q8 */
+    uint32_t hit, rbase, hage;          /* (Dec 7) the latest hit's place in the history (hw then); REVERSE's chunk end;
+                                         * its age in samples (real time: LATCH's history waits while it holds) */
+    int32_t hpk;                        /* .. its peak level (ef in its first 50 ms) */
+    uint8_t hit_ok, rhit;               /* a hit is known; REVERSE plays the hit's chunk */
 } bend_t;
 static bend_t bd[NTRK];
 static int32_t bend_raw[2][NTRK][CTL] __attribute__((section(".pool")));   /* each track's input, for BLEED */
@@ -175,6 +179,9 @@ static void bend_reset(bend_t *s, uint32_t k)
     s->cap = 0xFFFFFFFFu;
     s->snl = s->sp = 0;
     s->hp1 = s->hp2 = 0;
+    s->hit = s->rbase = s->hage = 0;
+    s->hpk = 0;
+    s->hit_ok = s->rhit = 0;
 }
 
 static void perf_drop_slicer(void)       /* perform.c: the buffer was borrowed or is back: the history is gone */
@@ -196,6 +203,7 @@ static void slicer_start(void)           /* seq_start: the next block starts the
 static void bend_block(void) { bend_par ^= 1u; }   /* fx.c mix_block: a new block */
 
 /* the 16th starts: its length, and what the bends decide on it (the prototype's w % step == 0) */
+static inline int b_use_hit(const bend_t *s, uint32_t need);
 static void b_step(const track_t *t, bend_t *s, int32_t a)
 {
     uint32_t step;
@@ -209,7 +217,7 @@ static void b_step(const track_t *t, bend_t *s, int32_t a)
         if (!s->lleft && b_rnd(s) < (uint32_t)a * 78643u) {
             uint32_t l = step / (1u + (b_rnd(s) >> 30));
             s->llen = l < 64u ? 64u : l > BH_LIM ? BH_LIM : l;
-            s->ls = s->hw - s->llen;
+            s->ls = b_use_hit(s, s->llen) ? s->hit : s->hw - s->llen;   /* (a hit: its slice) */
             s->lleft = step * (2u + (((b_rnd(s) >> 16) * 3u) >> 16));
             s->lp = 0;
         }
@@ -221,14 +229,21 @@ static void b_step(const track_t *t, bend_t *s, int32_t a)
             s->ls = s->hw;
             s->lleft = step * 2u;
             s->lp = s->sc = 0;
+            if (b_use_hit(s, s->llen)) {        /* (a hit: its start repeats at once, no first pass) */
+                s->ls = s->hit;
+                s->sc = s->llen;
+            }
         }
         break;
     case B_REV: {
         uint32_t c = step * 2u;
         while (c * 2u > BH_LIM && c > 64u)
             c >>= 1;
-        if (c < step || (c == step) || !(s->idx & 1u))
+        if (c < step || (c == step) || !(s->idx & 1u)) {
             s->rph = 0;             /* (a 1/8 chunk starts on the even 16ths) */
+            s->rhit = (uint8_t)b_use_hit(s, c);   /* (a hit: its chunk, from its end back to it) */
+            s->rbase = s->hit + c;
+        }
         break;
     }
     case B_XTALK: {
@@ -245,6 +260,8 @@ static void b_step(const track_t *t, bend_t *s, int32_t a)
             s->orr = s->rr;
             s->rd = s->rr == 1 ? (int32_t)(step << 16) : 0;
             s->os = 0;
+            if (b_use_hit(s, 64u) && s->hage + 2u < step * 2u)   /* (a hit: read from its start) */
+                s->rd = (int32_t)((s->hw - s->hit) << 16);
         }
         break;
     case B_HOWL:
@@ -266,6 +283,38 @@ static inline int b_onset(bend_t *s, int32_t x)
     if (s->ef < s->es + (s->es >> 4) + (s->es >> 5))
         s->armed = 1;
     return 0;
+}
+
+/* (Dec 7, Next Session Notes 3; the user: "on plucks and stabs a lot of the algorithms don't do much") the replay bends
+ * (LATCH, STUTTER, REVERSE, OCTAVE) catch the latest hit: a new note's place in the history and its peak are kept, and
+ * when one of them fires after the sound has died to under a quarter of that peak, it replays the hit (from its start)
+ * instead of the quiet tail. A sound still holding (a pad) is replayed as before */
+static inline void b_hit(bend_t *s, int32_t x)
+{
+    int32_t ax;
+    s->hage++;
+    if (s->hw & 3u)                                     /* (every 4th sample: the onset filters at 4x their step) */
+        return;
+    ax = (x < 0 ? -x : x) << 8;
+    s->ef += ((ax - s->ef) >> 8) * 2620 >> 8;
+    s->es += ((ax - s->es) >> 8) * 132 >> 8;
+    if (s->armed && s->ef > s->es + (s->es >> 1) + (s->es >> 4) + (s->es >> 5) + 83886) {
+        s->armed = 0;
+        s->hit = s->hw;
+        s->hage = 0;
+        s->hpk = 0;
+        s->hit_ok = 1;
+    } else if (s->ef < s->es + (s->es >> 4) + (s->es >> 5)) {
+        s->armed = 1;
+    }
+    if (s->hit_ok && s->hage < 2205u && s->ef > s->hpk)
+        s->hpk = s->ef;
+}
+/* the hit to replay need samples of (written already, still in the history), or 0 */
+static inline int b_use_hit(const bend_t *s, uint32_t need)
+{
+    uint32_t age = s->hage;
+    return s->hit_ok && age >= need && age + 4u <= BH_LIM && s->ef < (s->hpk >> 2);
 }
 
 /* m samples of the bend into y (x the input, clamped); within one 16th */
@@ -328,11 +377,13 @@ static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t 
                 s->lleft--;
             s->le = b_ramp(s->le, on);
             if (s->le) {                        /* the frozen slice, windowed at its loop's ends, cross-faded in */
+                s->hage++;                      /* (no hits while it holds: its history waits) */
                 int32_t rep = h_back(s, H, s->hw - (s->ls + s->lp));
                 y[j] = b_mix(x[j], b_mul(rep, b_win(s->lp, s->llen, rf, 1)), s->le);
                 if (++s->lp >= s->llen)
                     s->lp = 0;
             } else {
+                b_hit(s, x[j]);
                 h_put(s, H, x[j]);
                 y[j] = x[j];
             }
@@ -348,8 +399,11 @@ static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t 
         rf = b_rf(c);
         for (j = 0; j < m; j++) {
             int32_t rv;
+            b_hit(s, x[j]);
             h_put(s, H, x[j]);
-            rv = b_mul(h_back(s, H, 2u * s->rph + 2u), b_win(s->rph, c, rf, 1));   /* (a chunk faded at its ends) */
+            rv = b_mul(s->rhit && s->hw - (s->rbase - s->rph) + 4u <= BH_LIM ? h_back(s, H, s->hw - (s->rbase - s->rph))
+                                                                               : h_back(s, H, 2u * s->rph + 2u),
+                       b_win(s->rph, c, rf, 1));   /* (a chunk faded at its ends; a hit's: read back from its end) */
             if (++s->rph >= c)
                 s->rph = 0;
             y[j] = x[j] + b_mul(rv - x[j], mix);
@@ -367,9 +421,11 @@ static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t 
                 int32_t rep = h_back(s, H, s->hw - (s->ls + s->lp));
                 y[j] = b_mix(x[j], b_mul(rep, b_win(s->lp, s->llen, rf, 1)), s->le);
             } else if (s->le) {                 /* the first pass: live, recorded, faded at its end */
+                b_hit(s, x[j]);
                 h_put(s, H, x[j]);
                 y[j] = b_mix(x[j], b_mul(x[j], b_win(s->lp, s->llen, rf, 0)), s->le);
             } else {
+                b_hit(s, x[j]);
                 h_put(s, H, x[j]);
                 y[j] = x[j];
             }
@@ -433,6 +489,7 @@ static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t 
         int32_t lim = (int32_t)((step * 2u < BH_LIM ? step * 2u : BH_LIM) << 16);
         int32_t rst = (int32_t)((step < BH_LIM / 2u ? step : BH_LIM / 2u) << 16);
         for (j = 0; j < m; j++) {
+            b_hit(s, x[j]);
             h_put(s, H, x[j]);
             s->oe = b_ramp(s->oe, s->rr != 0);
             if (!s->oe) {

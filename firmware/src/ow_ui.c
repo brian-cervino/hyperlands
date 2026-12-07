@@ -49,7 +49,10 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define OW_INFO_H 18                     /* the info line at the content's top */
 #define OW_HOLD_MS 500u                  /* CPY / CLR held */
 #define OW_DHOLD_MS 400u                 /* a drum hit held: selected, not removed */
-#define OW_SEQ_MS 300u                   /* SEQ held this long (or a knob turned): the song view */
+/* (Dec 7, the user: "HOME three times from SEQ": a firm tap of 0.3 s was a hold) every view held open: the HOLD setting,
+ * as the layers (panel.c HOLD_MS, 0.5 s by default) */
+static uint32_t ow_hold_ms(void) { return HOLD_MS[settings_hold % 4u]; }
+#define OW_SEQ_MS ow_hold_ms()           /* SEQ held this long (or a knob turned): the song view */
 
 static const uint8_t OW_LEN[] = {1, 2, 3, 4, 6, 8, 12, 16, 32};
 static const char *const OW_LEN_NAME[] = {"1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2", "1/2.", "1 BAR", "2 BARS"};
@@ -60,7 +63,9 @@ static struct {
     uint8_t bar;                         /* the bar the keys and the screen show, 0.. */
     int16_t sel;                         /* the selected step (synth: a note's; drums: the selected hit's), -1 none */
     uint8_t sel_lane;                    /* drums: the selected hit's lane */
-    uint8_t lane;                        /* drums: the chosen drum */
+    uint8_t lane;                        /* drums: the chosen drum (its row in the bank: 0..7) */
+    uint8_t bank;                        /* (Dec 7) drums: the bank KNOB 2 shows: 0 the upper keys' 8, 1 white keys 1-8,
+                                          * 2 white keys 9-16 (24 lanes) */
     uint8_t def_len, def_pitch, def_vel; /* what new notes get (steps, MIDI note, 1..127) */
     uint8_t srec, cursor, srec_n;        /* STEP REC: on, the cursor step, notes put into it by the keys held */
     uint8_t wr, added, sel_combo;        /* (Dec 3) synth SEQ: WRITE (1) / PLAY; a note went in with the keys held
@@ -78,7 +83,7 @@ static struct {
     uint32_t song_clr_ms;                /* the song view: CLR armed until then (0 none) */
     /* hold HOME: mute and solo, the four volumes (a live state, not saved) */
     uint32_t home_t0;                    /* HOME pressed at (| 1), 0 up */
-    uint8_t home_combo, mute_view, mute, solo;   /* solo: 0 none, 1..4 */
+    uint8_t home_combo, mute_view, mute, solo;   /* solo: bit k, track k soloed (Dec 7: any number) */
     uint32_t thr;                        /* hold HOME: the white keys holding an effect (keys 9..16) */
     uint8_t thr_e[27];
     uint32_t fx_t0;                      /* hold FX: pressed at (| 1), 0 up */
@@ -348,6 +353,7 @@ static void ow_synth_black(uint32_t p)
     ow_edit_end(t);
 }
 
+static uint32_t ow_lanes(const step_t *s);               /* (the drum lanes: below) */
 /* CPY and CLR: a tap acts when let go, a hold when it has been held 0.5 s */
 static void ow_black_holds(void)
 {
@@ -367,9 +373,8 @@ static void ow_black_holds(void)
                     ow.clip[j] = ow.bar * 16u + j < ow_len() ? t->step[ow.bar * 16u + j] : (step_t){0};
                 ow.clip_kind = 2;
                 ui_message("BAR COPIED");
-            } else {
-                ow.clr_ms = fm1_ms + 3000u;
-                ui_message("CLR AGAIN: CLEAR TRACK");
+            } else {                                       /* (Dec 7, Notes 5: the track's clear is hold REC > CLEAR's) */
+                ow.bk_t0[p] &= ~2u;                        /* .. a held CLR is a tap */
             }
         } else if (!held) {
             if (!(t0 & 2u)) {                              /* a tap */
@@ -387,7 +392,7 @@ static void ow_black_holds(void)
                         ow.sel = -1;                       /* (a synth track: the cursor stays) */
                     ui_message("TRACK CLEARED");
                 } else if (p == 10u && drum) {             /* drums: the selected hit's step's chance */
-                    if (ow.sel >= 0 && ((step_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
+                    if (ow.sel >= 0 && ((ow_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
                         step_t *s = &t->step[ow.sel];
                         uint32_t c = step_chance(s);
                         ow_edit_begin(t);
@@ -414,22 +419,153 @@ static void ow_black_holds(void)
         ow.clr_ms = 0;
 }
 
+/* (Dec 7, Next Session Notes 11; the user: "I make beats with the black and white keys and I'm sad I can't sequence the
+ * white-key sounds") 24 drum lanes: 0..7 the upper keys' drums (a step's hits), 8..23 the white keys' sounds (the
+ * kit's drums at other pitches, the GM map at octave 0: what the white keys play), kept as the step's notes (up to 4
+ * a step: as live recording and the songs keep them). A white key whose note is an upper key's drum (C2 D2 A2) is that
+ * drum's lane. KNOB 2 picks the bank of 8 the grid shows, the upper keys the drum in it */
+static uint8_t ow_ln_tab[16];
+static int8_t ow_la_tab[16];
+static void ow_ltab(void)                                  /* (once: the white lanes' notes and aliases) */
+{
+    uint32_t w, n, l;
+    if (ow_ln_tab[0])
+        return;
+    for (w = 0; w < 16u; w++) {
+        n = 29u + ow_key(0, w);
+        l = drum_lane(n);
+        ow_la_tab[w] = (int8_t)(n == DRUM_LANE_NOTE[l] ? (int32_t)l : -1);
+        ow_ln_tab[w] = (uint8_t)n;
+    }
+}
+static uint32_t ow_lnote(uint32_t L) { ow_ltab(); return ow_ln_tab[(L - 8u) & 15u]; }   /* a white lane's note (octave 0) */
+static int32_t ow_lalias(uint32_t L) { ow_ltab(); return ow_la_tab[(L - 8u) & 15u]; }   /* the upper lane it is, -1 none */
+static uint32_t ow_glane(void) { return ow.bank * 8u + ow.lane; }   /* the chosen drum's lane, 0..23 */
+/* the lanes step s plays (bit L); a note of none of them (another octave's, MIDI's) shows on its drum's upper lane */
+static uint32_t ow_lanes(const step_t *s)
+{
+    uint32_t m, i, L;
+    if (s->time != ST_NOTE)
+        return 0;
+    m = s->hit;
+    for (L = 8; L < 24u; L++) {
+        int32_t a = ow_lalias(L);
+        if (a >= 0 ? (s->hit >> a) & 1u : 0u)
+            m |= 1u << L;
+    }
+    for (i = 0; i < s->n && i < 4u; i++) {
+        for (L = 8; L < 24u && (ow_lnote(L) != s->note[i] || ow_lalias(L) >= 0); L++)
+            ;
+        m |= L < 24u ? 1u << L : 1u << drum_lane(s->note[i]);
+    }
+    return m;
+}
+static uint32_t ow_laccs(const step_t *s)                  /* .. and which are accented (the notes: the step's ACC) */
+{
+    uint32_t m = ow_lanes(s), L;
+    if (s->flags & SF_ACCENT)
+        return m;
+    for (L = 8; L < 24u; L++)
+        if (ow_lalias(L) < 0)
+            m &= ~(1u << L);
+    {
+        uint32_t a = s->acc;                               /* (a white lane that is an upper drum: that drum's accent) */
+        for (L = 8; L < 24u; L++)
+            if (ow_lalias(L) >= 0 && ((s->acc >> ow_lalias(L)) & 1u))
+                a |= 1u << L;
+        return m & a;
+    }
+}
+/* lane L of step i on (1), off (0), toggled (2); the step's other lanes as they are */
+static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
+{
+    step_t *s = &t->step[i % TSTEP];
+    int32_t a = L < 8u ? (int32_t)L : ow_lalias(L);
+    uint32_t k, n = L < 8u ? 0u : ow_lnote(L);
+    if (on == 2u)
+        on = !((ow_lanes(s) >> L) & 1u);
+    if (s->time != ST_NOTE) {                              /* a REST or a TIE: an empty step */
+        if (!on)
+            return;
+        step_clear(s);
+        s->time = ST_NOTE;
+    }
+    if (a >= 0) {                                          /* an upper drum: its hit */
+        if (on)
+            s->hit |= (uint8_t)(1u << a);
+        else {
+            s->hit &= (uint8_t)~(1u << a);
+            s->acc &= (uint8_t)~(1u << a);
+        }
+    } else {                                               /* a white key's sound: a note of the step */
+        for (k = 0; k < s->n && s->note[k] != n; k++)
+            ;
+        if (on && k == s->n) {
+            if (s->n >= 4u) {
+                ui_message("4 LOWER-KEY SOUNDS A STEP");
+                return;
+            }
+            s->note[s->n++] = (uint8_t)n;
+        } else if (!on && k < s->n) {
+            for (; k + 1u < s->n; k++)
+                s->note[k] = s->note[k + 1u];
+            s->note[--s->n] = 0;
+        }
+    }
+    if (!s->n && !s->hit)
+        step_clear(s);
+}
+static void ow_lacc(track_t *t, uint32_t i, uint32_t L)   /* lane L's accent at step i, toggled (on: the hit too) */
+{
+    step_t *s = &t->step[i % TSTEP];
+    int32_t a = L < 8u ? (int32_t)L : ow_lalias(L);
+    if (!((ow_lanes(s) >> L) & 1u))
+        ow_lset(t, i, L, 1);
+    if (a < 0) {                                           /* the white keys' sounds: the step's accent */
+        s->flags ^= SF_ACCENT;
+        return;
+    }
+    if (s->flags & SF_ACCENT) {                            /* a step accent: each hit's own from now on */
+        s->acc |= s->hit;
+        s->flags &= (uint8_t)~SF_ACCENT;
+    }
+    s->acc ^= (uint8_t)(1u << a);
+}
+/* lane L's name (the info line): an upper drum's, or a white key's: its drum and its pitch ("TOM -5") */
+static void ow_lname(const track_t *t, uint32_t L, char *b, uint32_t n)
+{
+    int32_t st;
+    uint32_t nt;
+    if (L < 8u) {
+        str_cpy(b, drum_lane_name(t, L), n);
+        return;
+    }
+    nt = ow_lnote(L);
+    (void)drum_gm(t->p, nt, &st);
+    str_cpy(b, drum_lane_name(t, drum_lane(nt)), n);
+    if (st) {
+        str_cpy(b + str_len(b), st > 0 ? " +" : " ", n - str_len(b));
+        fmt_int(b + str_len(b), st);
+    }
+}
+static uint32_t ow_llevel_id(uint32_t L) { return P_LN0 + (L < 8u ? L : drum_lane(ow_lnote(L))) % NLANE; }   /* its LEVEL */
+
 static void ow_drum_white(uint32_t p)
 {
     track_t *t = TSEL;
     uint32_t i = ow.bar * 16u + p;
     if (i >= ow_len())
         return;
-    if ((step_lanes(&t->step[i]) >> ow.lane) & 1u) {       /* on: let go soon = off, held = selected */
+    if ((ow_lanes(&t->step[i]) >> ow_glane()) & 1u) {     /* on: let go soon = off, held = selected */
         ow.dpend = (int16_t)i;
         ow.dpend_t0 = fm1_ms;
         return;
     }
-    step_undo_take(t, 0x1000u | ow.lane);
-    grid_hit(t, i, ow.lane, 1);
+    step_undo_take(t, 0x1000u | ow_glane());
+    ow_lset(t, i, ow_glane(), 1);
     motion_undo_done(t);
     ow.sel = (int16_t)i;
-    ow.sel_lane = ow.lane;
+    ow.sel_lane = (uint8_t)ow_glane();
 }
 
 static void ow_drum_pend(void)
@@ -442,15 +578,15 @@ static void ow_drum_pend(void)
     if ((fm1_in.notes >> k) & 1u) {
         if (fm1_ms - ow.dpend_t0 >= OW_DHOLD_MS) {         /* held: selected */
             ow.sel = ow.dpend;
-            ow.sel_lane = ow.lane;
+            ow.sel_lane = (uint8_t)ow_glane();
             ow.dpend = -1;
         }
         return;
     }
-    step_undo_take(t, 0x1000u | ow.lane);
-    grid_hit(t, (uint32_t)ow.dpend, ow.lane, 0);
+    step_undo_take(t, 0x1000u | ow_glane());
+    ow_lset(t, (uint32_t)ow.dpend, ow_glane(), 0);
     motion_undo_done(t);
-    if (ow.sel == ow.dpend && ow.sel_lane == ow.lane)
+    if (ow.sel == ow.dpend && ow.sel_lane == ow_glane())
         ow.sel = -1;
     ow.dpend = -1;
 }
@@ -463,11 +599,11 @@ static void ow_drum_black(uint32_t p)
         ow.lane = (uint8_t)p;
         return;
     }
-    if (p == 10u) {                                        /* %: when let go (held: the whole track's CLR) */
+    if (p == 10u) {                                        /* %: when let go */
         ow.bk_t0[p] = (fm1_ms | 1u) & ~2u;
         return;
     }
-    if (ow.sel < 0 || !((step_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
+    if (ow.sel < 0 || !((ow_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
         ui_message("SELECT A HIT");
         return;
     }
@@ -477,7 +613,7 @@ static void ow_drum_black(uint32_t p)
         uint32_t r = step_ratchet(s);
         step_set_ratchet(s, r >= 4u ? 1u : r + 1u);
     } else {
-        grid_acc(t, (uint32_t)ow.sel, ow.sel_lane, 2);
+        ow_lacc(t, (uint32_t)ow.sel, ow.sel_lane);
     }
     ow_edit_end(t);
 }
@@ -596,33 +732,50 @@ static void ow_load_rhythm(uint32_t r)
     ow.sel = -1;
     ow.bar = 0;
     str_cpy(b, GRIDS[r].name, sizeof b);
+    project_new_named(b);                                  /* (Dec 7) the song is named after it (HOME's top bar) */
     ui_say("LOADED ", b);
 }
 
-/* the song view's keys (SEQ held): CLR (black 11) twice in 3 s clears every track's steps */
-static void ow_song_keys(uint32_t keys)
+/* (Dec 7, Notes 5) the song view: REC twice in 3 s clears every track's steps (REC is labelled; the keys are all one
+ * colour and nameless on the FM-1); OCT- puts the song back: a packed copy (OWS1, ow_song.c: any song a slot holds fits)
+ * taken before the clear */
+static uint8_t ow_sclr_buf[3840u];   /* (project.c PROJ_STORE_SIZE: a song record's most; in .bss: the pool keeps its 8 KB spare) */
+static uint16_t ow_sclr_len;
+static void ow_song_clear_tap(void)
 {
-    uint32_t k, i;
-    for (k = 0; k < 27u; k++) {
-        if (!((keys >> k) & 1u) || !key_black(k) || key_place(k) != 10u)
-            continue;
-        if (chain_busy()) {
-            ui_message("STOP TO EDIT");
-        } else if (ow.song_clr_ms && fm1_ms < ow.song_clr_ms) {
-            for (i = 0; i < NTRK; i++) {
-                step_undo_take(&trk[i], 0);
-                track_defaults_steps(&trk[i]);
-                motion_undo_done(&trk[i]);
-            }
-            ow.song_clr_ms = 0;
-            ow.sel = -1;
-            ui_message("SONG CLEARED");
-        } else {
-            ow.song_clr_ms = fm1_ms + 3000u;
-            ui_message("CLR AGAIN: CLEAR SONG");
+    uint32_t i;
+    if (chain_busy()) {
+        ui_message("STOP TO EDIT");
+    } else if (ow.song_clr_ms && fm1_ms < ow.song_clr_ms) {
+        ow_sclr_len = (uint16_t)ows_capture(ow_sclr_buf, sizeof ow_sclr_buf);
+        for (i = 0; i < NTRK; i++) {
+            step_undo_take(&trk[i], 0);
+            track_defaults_steps(&trk[i]);
+            motion_undo_done(&trk[i]);
         }
+        ow.song_clr_ms = 0;
+        ow.sel = -1;
+        ui_message(ow_sclr_len ? "SONG CLEARED \xb7 OCT- UNDO" : "SONG CLEARED");
+    } else {
+        ow.song_clr_ms = fm1_ms + 3000u;
+        ui_message("REC AGAIN: CLEAR SONG");
     }
 }
+static void ow_song_undo(void)
+{
+    if (!ow_sclr_len)
+        return;
+    if (chain_busy()) {
+        ui_message("STOP TO EDIT");
+        return;
+    }
+    if (ows_restore(ow_sclr_buf, ow_sclr_len))
+        ui_message("SONG PUT BACK");
+    ow_sclr_len = 0;
+    ow.sel = -1;
+}
+/* the song view takes OCT (ui_input.c: OCT- its undo, no octave change while it is open) */
+static int ow_oct_taken(void) { return ow.seq_view && ow_seq_on(); }
 
 static void ow_song_knob(uint32_t k, int32_t s)
 {
@@ -689,6 +842,15 @@ static void ow_knob(uint32_t k, int32_t s)
         ow.bar = (uint8_t)clamp((int32_t)ow.bar + s, 0, (int32_t)ow_nbars() - 1);
         return;
     }
+    if (k == 1u) {                                         /* (Dec 7) BANK */
+        ow.bank = (uint8_t)clamp((int32_t)ow.bank + s, 0, 2);
+        return;
+    }
+    if (k == 2u) {                                         /* (Dec 7) LEVEL: the chosen drum's (P_LN, a white key's: its drum's) */
+        uint32_t id = ow_llevel_id(ow_glane());
+        t->p[id] = (int16_t)clamp(t->p[id] + 2 * s, 0, 127);
+        return;
+    }
     if (chain_busy()) {
         ui_message("STOP TO EDIT");
         return;
@@ -731,7 +893,17 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     }
     if (lay)                                               /* a layer held (REC, FX ..): its keys and knobs */
         return;
-    /* SEQ: held, the song view; let go, it stays open until a button is pressed (a rhythm picked loads then) */
+    /* SEQ: held, the song view; let go, it stays open until a button is pressed (a rhythm picked loads then); REC and
+     * OCT are the view's (REC twice: clear the song; OCT-: put it back) */
+    if (ow.seq_view) {
+        if (*lytap == LAYER_REC) {
+            *lytap = 0;
+            ow_song_clear_tap();
+        }
+        if ((pressed >> panel.btn[B_OCTDN]) & 1u)
+            ow_song_undo();
+        pressed &= ~(1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP]);
+    }
     if (ow.seq_view && !ow.seq_t0 && pressed) {
         if (ow.pick > NGRIDS && !chain_busy()) {           /* a saved song: loaded (unsaved changes: asked first) */
             uint32_t sl = ow.pick - NGRIDS - 1u;
@@ -764,7 +936,6 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             ow.seq_view = 1;
             ui.force = 1;
         }
-        ow_song_keys(lkeys);
     }
     for (k = 0; k < 4u; k++)
         if ((s = panel_enc(EN_K1 + k)) != 0) {
@@ -865,7 +1036,7 @@ static uint32_t ow_key_leds(uint32_t *br)
         const step_t *s = &t->step[i];
         if (i >= len)
             break;
-        if (drum ? (step_lanes(s) >> ow.lane) & 1u : s->time == ST_NOTE && s->n)
+        if (drum ? (ow_lanes(s) >> ow_glane()) & 1u : s->time == ST_NOTE && s->n)
             m |= 1u << ow_key(0, p);
         if (song.playing && t->seq_idx == i)
             m ^= 1u << ow_key(0, p);                       /* (the playhead: a lit step goes dark, a dark one lights) */
@@ -978,10 +1149,10 @@ static void ow_info(char *b, uint32_t n)
     const step_t *s = ow.sel >= 0 ? &t->step[ow.sel] : 0;
     b[0] = 0;
     if (drum_track(t)) {
-        str_cpy(b, drum_lane_name(t, ow.lane), n);
-        if (s && ((step_lanes(s) >> ow.sel_lane) & 1u)) {
+        ow_lname(t, ow_glane(), b, n);
+        if (s && ((ow_lanes(s) >> ow.sel_lane) & 1u)) {
             if (step_ratchet(s) > 1u) { str_cpy(b + str_len(b), " x", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_ratchet(s)); }
-            if ((step_accents(s) >> ow.sel_lane) & 1u) str_cpy(b + str_len(b), " ACC", n - str_len(b));
+            if ((ow_laccs(s) >> ow.sel_lane) & 1u) str_cpy(b + str_len(b), " ACC", n - str_len(b));
             if (step_chance(s) < 100u) { str_cpy(b + str_len(b), " ", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_chance(s)); str_cpy(b + str_len(b), "%", n - str_len(b)); }
         }
         return;
@@ -1120,9 +1291,10 @@ static void ow_draw_grid(int32_t y0, int32_t h)
     int32_t rh = h / NLANE, x0 = 26, cw = 13, top = y0 + (h - rh * NLANE) / 2;
     for (l = 0; l < NLANE; l++) {
         int32_t y = top + (int32_t)l * rh;
+        uint32_t L = ow.bank * 8u + l;                     /* (Dec 7) the bank's lane */
         if (l == ow.lane)
             cv_rect(0, y, 240, rh, LY_BG[ow_ly_now()]);
-        cv_text(2, y + (rh - 15) / 2, &AF_S, drum_lane_abbr(t, l), l == ow.lane ? ux.accent : HW_DIMT);
+        cv_text(2, y + (rh - 15) / 2, &AF_S, drum_lane_abbr(t, L < 8u ? L : drum_lane(ow_lnote(L))), l == ow.lane ? ux.accent : HW_DIMT);
         for (p = 0; p < 16u; p++) {
             uint32_t i = ow.bar * 16u + p;
             const step_t *s = &t->step[i];
@@ -1132,8 +1304,8 @@ static void ow_draw_grid(int32_t y0, int32_t h)
                 break;
             if (song.playing && t->seq_idx == i)
                 cv_rect(x, y, cw, rh, ux_mix(OW_BLACK, ux.theme, 12));
-            if ((step_lanes(s) >> l) & 1u) {
-                c = (step_accents(s) >> l) & 1u ? 0xFFFFu : ow_vel_col(s->vel, l == ow.lane ? ux.accent : ux_mix(OW_BLACK, ux.theme, 70));
+            if ((ow_lanes(s) >> L) & 1u) {
+                c = (ow_laccs(s) >> L) & 1u ? 0xFFFFu : ow_vel_col(s->vel, l == ow.lane ? ux.accent : ux_mix(OW_BLACK, ux.theme, 70));
                 if (step_chance(s) < 100u)
                     c = ux_mix(OW_BLACK, c, 55);
                 cv_rect(x + 1, y + 2, cw - 2, rh - 4, c);
@@ -1145,7 +1317,7 @@ static void ow_draw_grid(int32_t y0, int32_t h)
             } else {
                 cv_rect(x + 1, y + 2, cw - 2, rh - 4, p % 4u ? OW_RGB(0x10, 0x15, 0x1c) : OW_RGB(0x1a, 0x1d, 0x24));
             }
-            if (ow.sel == (int16_t)i && ow.sel_lane == l)
+            if (ow.sel == (int16_t)i && ow.sel_lane == L)
                 cv_frame(x, y + 1, cw, rh - 2, 0xFFFFu);
         }
     }
@@ -1296,7 +1468,7 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
         }
         ow_text_c(158, 80, y0 + 124, &AF_S, "DESERT", HW_WHITE);
     }
-    ow_text_c(0, 240, y0 + h - 20, &AF_S, ow.pick ? "" : "CLR TWICE: CLEAR THE SONG", HW_DIMT);
+    ow_text_c(0, 240, y0 + h - 20, &AF_S, ow.pick ? "" : "REC TWICE: CLEAR SONG", HW_DIMT);
 }
 
 static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
@@ -1337,10 +1509,13 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
     fmt_int(v[0], ow.bar + 1);
     str_cpy(v[0] + str_len(v[0]), "/", 3);
     fmt_int(v[0] + str_len(v[0]), (int32_t)ow_nbars());
-    if (drum_track(t)) {
-        str_cpy(v[1], "-", 14); dim[1] = 1;
-        str_cpy(v[2], "-", 14); dim[2] = 1;
-        if (s && ((step_lanes(s) >> ow.sel_lane) & 1u))
+    if (drum_track(t)) {                                   /* (Dec 7) BANK: the grid's 8; LEVEL: the chosen drum's */
+        static const char *const BK[3] = {"UPPER", "LOW 1-8", "LOW 9-16"};   /* (the lower keys: all one colour on the FM-1) */
+        lb[1] = "BANK"; lb[2] = "LEVEL";
+        str_cpy(v[1], BK[ow.bank % 3u], 14);
+        fmt_int(v[2], t->p[ow_llevel_id(ow_glane())] * 100 / 127);
+        str_cpy(v[2] + str_len(v[2]), "%", 14 - str_len(v[2]));
+        if (s && ((ow_lanes(s) >> ow.sel_lane) & 1u))
             fmt_int(v[3], s->vel ? s->vel : 96);
         else {
             str_cpy(v[3], "-", 14);
@@ -1374,7 +1549,7 @@ static uint32_t ow_sig_body(void)
     const uint8_t *p = (const uint8_t *)t->step;
     for (i = 0; i < ow_len() * sizeof(step_t); i++)
         h = ow_hash(h, p[i]);
-    h = ow_hash(h, ow.bar | (uint32_t)ow.lane << 8 | (uint32_t)(ow.sel + 1) << 12 | (uint32_t)ow.sel_lane << 24);
+    h = ow_hash(h, ow.bar | (uint32_t)ow.lane << 8 | (uint32_t)ow.bank << 11 | (uint32_t)(ow.sel + 1) << 13 | (uint32_t)ow.sel_lane << 24);
     h = ow_hash(h, (uint32_t)ow.pick << 24 | ow.srec | (uint32_t)ow.wr << 30 | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
                        (uint32_t)ow.def_pitch << 12 | (uint32_t)drum_track(t) << 20 | (uint32_t)t->eng_req << 21);
     h = ow_hash(h, song.playing ? t->seq_idx + 1u : 0u);
@@ -1455,19 +1630,22 @@ static void ow_seq_draw(void)
 }
 
 /* ------------------------------------------- hold HOME: mute and solo --- */
-/* (Control Map "PERFORM"): HOME held shows the four tracks; white keys 1..4 mute / unmute tracks 1..4, keys 5..8 solo
- * one (again: off); KNOB 1..4 the four tracks' volumes. Muted through PERFORM's track mutes (perform.c ow_quiet, a
- * click-free fade on the mix; nothing saved). HOME tapped: HOME (it leaves our SEQ page); held 0.7 s and let go with
- * nothing pressed or turned: the MENU, as before */
-/* hold HOME, white keys 9..16 (Control Map "PERFORM, revised"), all at set amounts while held: LP (a low-pass at ~520 Hz)
- * and HP (a high-pass at ~1.8 kHz, Nov 30; ~900 Hz in the Control Map: PERFORM's FILTER macro at -70 / +70, perform.c: 30 Hz x 2^(i / 7)), ECHO (the delay
- * thrown), WASH (the reverb thrown), SWEEP (a high-pass rising over a bar), REPEAT (the 1/16), REVERSE (in HALF's place
- * until half time is built), STOP (tape stop) */
+/* (Control Map "PERFORM"; Dec 7, Next Session Notes 6-8): HOME held shows the four tracks. The lower keys are the
+ * tracks': 1..4 mute / unmute tracks 1..4, 5..8 solo (each its own, any number); 9..16 free (a SONG MODE later). The
+ * upper keys are the effects, all on the mix while held, by family: LP (a low-pass at ~520 Hz), HP (a high-pass at ~1.8
+ * kHz: PERFORM's FILTER macro, perform.c) and SWEEP (a high-pass rising); REPEAT 1/8 1/16 1/32 and HALF (half time); ECHO
+ * (the delay thrown), WASH (the reverb thrown), FREEZE (the reverb held); STOP (tape stop). KNOB 1..4: the selected
+ * sound's four (its engine's knob[]). Muted through PERFORM's track mutes (perform.c ow_quiet, a click-free fade on the
+ * mix; nothing saved). */
 #define OW_LP 0xF0u
 #define OW_HP 0xF1u
 #define OW_HALF 0xF2u
-static const uint8_t OW_THR[8] = {OW_LP, OW_HP, PF_ETHR, PF_RTHR, PF_HPF, PF_R16, OW_HALF, PF_TAPE};
-static const char *const OW_THR_NAME[8] = {"LP", "HP", "ECHO", "WASH", "SWEEP", "RPT", "HALF", "STOP"};
+/* (Dec 7, Next Session Notes 8) the upper keys 1..11 by family: FILTER (LP HP SWEEP), RHYTHM (the repeats 1/8 1/16 1/32,
+ * HALF), SPACE (ECHO WASH FREEZE), the END (STOP); the lower keys are the tracks' (1-4 mute, 5-8 solo; 9-16 free) */
+#define OW_NTHR 11u
+static const uint8_t OW_THR[OW_NTHR] = {OW_LP, OW_HP, PF_HPF, PF_R8, PF_R16, PF_R32, OW_HALF, PF_ETHR, PF_RTHR, PF_FRZ, PF_TAPE};
+static const char *const OW_THR_NAME[OW_NTHR] = {"LP", "HP", "SWEEP", "1/8", "1/16", "1/32", "HALF", "ECHO", "WASH", "FREEZE",
+                                                 "STOP"};
 static void ow_thr(uint32_t e, int down)
 {
     if (e == OW_LP || e == OW_HP) {                        /* the filter keys held: LP, HP (~1.8 kHz, Nov 30), both: a
@@ -1498,9 +1676,12 @@ static uint32_t ow_filter_keys(void)                       /* the held keys hold
 
 static void ow_quiet_apply(void)
 {
-    ow_quiet = (uint8_t)(ow.mute | (ow.solo ? ~(1u << (ow.solo - 1u)) & 15u : 0u));
+    ow_quiet = (uint8_t)(ow.mute | (ow.solo ? ~ow.solo & 15u : 0u));
 }
 static int ow_mute_on(void) { return ow.mute_view && !ui.menu && !ui.confirm && !name_on() && !ui.layer; }
+
+/* PERFORM's KNOB k: the selected track's engine's own four (its HOME knobs: CUT RES ENV DRIVE on OBERVAVE ..) */
+static uint32_t ow_perf_id(const track_t *t, uint32_t k) { return ENGINES[t->eng_req % NENGINES]->knob[k & 3u]; }
 
 /* the mute view's keys and knobs (HOME held, or the view latched open) */
 static void ow_mute_input(uint32_t lkeys)
@@ -1509,22 +1690,30 @@ static void ow_mute_input(uint32_t lkeys)
     int32_t s;
     for (k = 0; k < 27u; k++) {
         uint32_t p = key_place(k);
-        if (!((lkeys >> k) & 1u) || key_black(k))
+        if (!((lkeys >> k) & 1u))
             continue;
-        if (p >= 8u) {                                     /* keys 9..16: an effect while held (perform.c) */
-            ow.thr_e[k] = OW_THR[p - 8u];
+        if (key_black(k)) {                                /* an upper key: its effect while held (perform.c) */
+            if (p >= OW_NTHR)
+                continue;
+            ow.thr_e[k] = OW_THR[p];
             ow.thr |= 1u << k;
             ow_thr(ow.thr_e[k], 1);
+        } else if (p >= 8u) {                              /* lower keys 9..16: free (a SONG MODE later) */
+            continue;
         } else if (p < 4u)
             ow.mute ^= (uint8_t)(1u << p);
         else
-            ow.solo = (uint8_t)(ow.solo == p - 3u ? 0u : p - 3u);
+            ow.solo ^= (uint8_t)(1u << (p - 4u));   /* (Dec 7) each its own: any number soloed */
         ow.home_combo = 1;
         ui.force = 1;
     }
     for (k = 0; k < 4u; k++)
-        if ((s = panel_enc(EN_K1 + k)) != 0) {
-            trk[k].p[P_LEVEL] = (int16_t)clamp(trk[k].p[P_LEVEL] + s * 2, TP[P_LEVEL].min, TP[P_LEVEL].max);
+        if ((s = panel_enc(EN_K1 + k)) != 0) {             /* (Dec 7, Notes 6) the selected sound's four knobs */
+            track_t *t = TSEL;
+            uint32_t id = ow_perf_id(t, k);
+            const param_desc_t *d = track_desc(t, id);
+            t->p[id] = (int16_t)param_turn(d, t->p[id], accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
+            motion_capture(t, id, t->p[id]);
             ow.home_combo = 1;
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
@@ -1578,7 +1767,7 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
         dur = fm1_ms - (ow.home_t0 & ~3u);
         if (ow.home_t0 & 2u)                               /* (the MENU opened from this hold) */
             return BT_NONE;
-        if (!ow.mute_view && dur >= 250u) {
+        if (!ow.mute_view && dur >= ow_hold_ms()) {
             ow.mute_view = 1;
             ui.force = 1;
         }
@@ -1592,7 +1781,7 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
     dur = fm1_ms - (ow.home_t0 & ~3u);
     k = ow.home_t0 & 2u;
     ow.home_t0 = 0;
-    if (k || ow.home_combo || dur >= 250u)                 /* (the view stays open: latched) */
+    if (k || ow.home_combo || dur >= ow_hold_ms())                 /* (the view stays open: latched) */
         return BT_NONE;
     ow_pg_open(OP_HOME);                                   /* tapped: our HOME page */
     return BT_NONE;
@@ -1610,7 +1799,7 @@ static uint32_t ow_mute_leds(void)
     for (p = 0; p < 4u; p++) {
         if ((ow.mute >> p) & 1u)
             m |= 1u << ow_key(0, p);
-        if (ow.solo == p + 1u)
+        if (((ow.solo >> p) & 1u))
             m |= 1u << ow_key(0, p + 4u);
     }
     return m;
@@ -2085,7 +2274,7 @@ static void ow_track_strip(int32_t y)
         cv_text(x + 2, y, &AF_M, b, q ? T_DIM : k == song.sel ? T_TEXT : T_MID);
         if ((ow.mute >> k) & 1u)
             cv_rect(x - 2, y + 18, 20, 2, T_REC);
-        else if (ow.solo == k + 1u)
+        else if (((ow.solo >> k) & 1u))
             cv_rect(x - 2, y + 18, 20, 2, T_OK);
     }
 }
@@ -2282,7 +2471,8 @@ static void hw_occ(void) { g_layer(HL_OCC); g_mode(G_PAINT); }   /* what follows
 /* ---------------------------------------------------------------- ETHER --- */
 /* (Dec 3, the user's) the simplest world: the four tracks' sound, one above the other, each in its colour on its own
  * line, as an oscilloscope holds it (from a rising zero crossing: a held note stands still and its shape changes with
- * the sound); the height follows the level, a silent track a faint line. No sky, nothing else */
+ * the sound); the height follows the level; silent, a 3 px bar in its colour (Dec 7, the user: "see quickly what sounds are
+ * loaded"); muted, a faint line. No sky, nothing else */
 static void hw_ether(const hw_t *T)
 {
     const float X0 = 8.0f, W = 224.0f, top = HW_Y0 + 6.0f, rh = (HW_Y1 - HW_Y0 - 12.0f) / (float)NTRK;
@@ -2296,9 +2486,14 @@ static void hw_ether(const hw_t *T)
         if (r->kind == 0xFF)
             continue;
         g_layer(HLY(r->ly));
-        g_rect(X0, cy, W, 1.0f, AC(0.12f * a));            /* its line */
-        if (r->lv < 0.0015f)
+        if ((ow_quiet >> k) & 1u) {                        /* (Dec 7, Notes 4) muted: a faint line */
+            g_rect(X0, cy, W, 1.0f, AC(0.12f * a));
             continue;
+        }
+        if (r->lv < 0.0015f) {                             /* silent: a bar in its sound's colour (what is loaded) */
+            g_rect(X0, cy - 1.0f, W, 3.0f, AC(0.95f));
+            continue;
+        }
         amp = half * (r->lv * 6.0f + 0.2f > 1.0f ? 1.0f : r->lv * 6.0f + 0.2f);
         hw_wave(k, pts, 96, r->kind == HK_DRUM ? 200 : 120);
         for (i = 0; i < 96; i++) {
@@ -4545,8 +4740,8 @@ static void hw_strip(void)
             cv_frame(x, 3, 12, 16, LY_COL[li]);
         }
         ow_text_c(x, 12, 4, &AF_S, b, !a ? OW_RGB(0x2a, 0x33, 0x3d) : on ? 0xFFFFu : sel ? LY_LIGHT[li] : LY_DIM[li]);
-        if (ow.solo == i + 1u || (!a && !ow.solo))
-            cv_rect(x + 2, 19, 8, 2, ow.solo == i + 1u ? OW_GREEN : OW_MUTE);
+        if (((ow.solo >> i) & 1u) || (!a && !ow.solo))
+            cv_rect(x + 2, 19, 8, 2, ((ow.solo >> i) & 1u) ? OW_GREEN : OW_MUTE);
     }
     right = 240;
     for (i = 0; i < n; i++) {
@@ -5223,7 +5418,7 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
     ow_theme();
     for (q = 0; q < 27u; q++)
         if ((ow.thr >> q) & 1u)
-            held |= 1u << (key_place(q) - 8u);
+            held |= 1u << key_place(q);
     for (k = 0; k < NTRK; k++) {                           /* (the meters: every ~90 ms) */
         float v = hw_rms(k);
         hw.lvs[k] += (v - hw.lvs[k]) * (v > hw.lvs[k] ? 0.6f : 0.22f);
@@ -5231,6 +5426,8 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
                                (uint32_t)trk[k].p[P_SLCR] << 24);
     }
     sig = ow_hash(sig, ow.mute | (uint32_t)ow.solo << 4 | (uint32_t)song.sel << 7 | held << 12 | (uint32_t)song.playing << 20);
+    for (k = 0; k < 4u; k++)                               /* (the knob bar: the sound's four, the one turning) */
+        sig = ow_hash(sig, (uint16_t)TSEL->p[ow_perf_id(TSEL, k)] | (uint32_t)(ui.hot_t && ui.hot_col == k) << 16);
     sig = ow_hash(sig, song.playing ? TSEL->seq_idx : 0u);
     sig = ow_hash(sig, now / 90u);
     if (!ui.force && sig == ow.sig_body)
@@ -5245,7 +5442,7 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
         for (k = 0; k < NTRK; k++) {                       /* the four tracks: number, sound, its CIRCUIT, MUTE / SOLO, a meter */
             int32_t yy = 22 + (int32_t)k * 22, tx = 196;
             uint32_t li = ow_layer(ow_trk_cat(&trk[k])), a = !((ow_quiet >> k) & 1u), sel = k == song.sel;
-            const char *tag = ow.solo == k + 1u ? "SOLO" : (ow.mute >> k) & 1u ? "MUTE" : "";
+            const char *tag = ((ow.solo >> k) & 1u) ? "SOLO" : (ow.mute >> k) & 1u ? "MUTE" : "";
             float r = hw.lvs[k], lv = a && r > 0.0005f ? sat((6.0206f * sy_flog2(r) + 54.0f) / 42.0f) : 0.0f;
             if (sel) {
                 cv_rect(4, yy, 232, 21, LY_BG[li]);
@@ -5255,7 +5452,7 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
             b[1] = 0;
             cv_text(12, yy + 1, &AF_M, b, a ? LY_COL[li] : OW_RGB(0x2a, 0x33, 0x3d));
             if (tag[0])
-                tx = cv_text_r(196, yy + 4, &AF_S, tag, ow.solo == k + 1u ? OW_GREEN : OW_MUTE, sel ? LY_BG[li] : OW_RGB(0x01, 0x03, 0x02)) - 6;
+                tx = cv_text_r(196, yy + 4, &AF_S, tag, ((ow.solo >> k) & 1u) ? OW_GREEN : OW_MUTE, sel ? LY_BG[li] : OW_RGB(0x01, 0x03, 0x02)) - 6;
             if (trk[k].p[P_SLCR]) {                        /* its CIRCUIT: the bend's badge, on its own row */
                 char sb[5];
                 int32_t bw;
@@ -5271,10 +5468,13 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
             cv_rect(202, yy + 8, 30, 5, OW_RGB(0x10, 0x15, 0x1c));
             cv_rect(202, yy + 8, (int32_t)(30.0f * lv), 5, ux_mix(OW_RGB(0x10, 0x15, 0x1c), LY_COL[li], (int32_t)(40.0f + 60.0f * lv)));
         }
-        for (q = 0; q < 8u; q++) {                         /* the eight throws on keys 9..16: two rows of four */
-            int32_t x = 4 + (int32_t)(q % 4u) * 58 + (int32_t)(q % 4u) / 2, yy = 114 + (int32_t)(q / 4u) * 24, on = (held >> q) & 1u;
-            cv_rect(x, yy, 54, 20, on ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : OW_RGB(0x0d, 0x11, 0x17));
-            ow_text_c(x, 54, yy + 3, &AF_S, OW_THR_NAME[q], on ? HW_BAR : HW_DIMT);
+        for (q = 0; q < OW_NTHR; q++) {                    /* the upper keys' eleven: FILTER RHYTHM on the first row, SPACE
+                                                            * and STOP on the second, a family's cells together */
+            static const uint8_t X0[OW_NTHR] = {4, 32, 60, 114, 144, 176, 208, 4, 54, 104, 186};
+            static const uint8_t W[OW_NTHR] = {26, 26, 46, 28, 30, 30, 30, 48, 48, 60, 50};
+            int32_t yy = 114 + (q < 7u ? 0 : 24), on = (held >> q) & 1u;
+            cv_rect(X0[q], yy, W[q], 20, on ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : OW_RGB(0x0d, 0x11, 0x17));
+            ow_text_c(X0[q], W[q], yy + 3, &AF_S, OW_THR_NAME[q], on ? HW_BAR : HW_DIMT);
         }
         {                                                  /* the phrase: a segment a bar, the playing one filling */
             int32_t w = 232 / (int32_t)(nb ? nb : 1), yy = 166;
@@ -5288,7 +5488,7 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
             }
             m[0] = 0;
             if (held) {
-                for (q = 0; q < 8u; q++)
+                for (q = 0; q < OW_NTHR; q++)
                     if ((held >> q) & 1u) {
                         if (m[0])
                             str_cpy(m + str_len(m), " + ", sizeof m - str_len(m));
@@ -5301,24 +5501,26 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
                 fmt_int(m + str_len(m), (int32_t)nb);
                 str_cpy(m + str_len(m), " \xb7 SEL FILL", sizeof m - str_len(m));
             } else
-                str_cpy(m, "KEYS 1-4 MUTE \xb7 5-8 SOLO", sizeof m);
+                str_cpy(m, "1-4 MUTE \xb7 5-8 SOLO \xb7 UPPER KEYS FX", sizeof m);
             ow_text_c(0, 240, yy + 10, &AF_S, m, held ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : HW_DIMT);
         }
         cv_oy = 0;
         cv_blit(0, (uint32_t)(HW_Y0 + y));
     }
-    cv_begin(240, 240 - OW_BAR_Y, LY_BG[ow_layer(ow_trk_cat(TSEL))]);   /* the knob bar: the four volumes, each its colour */
-    for (k = 0; k < 4u; k++) {
-        uint32_t li = ow_layer(ow_trk_cat(&trk[k]));
-        str_cpy(b, "VOL ", 8);
-        b[4] = (char)('1' + k);
-        b[5] = 0;
-        ow_text_c((int32_t)k * 60, 60, 0, &AF_S, b, LY_DIM[li]);
-        ow_vol(b, trk[k].p[P_LEVEL]);
-        ow_text_c((int32_t)k * 60, 60, 11, &AF_M, b, ui.hot_t && ui.hot_col == k ? 0xFFFFu : LY_LIGHT[li]);
+    {                                                      /* the knob bar: the selected sound's four (Dec 7, Notes 6) */
+        const char *lb[4];
+        char v[4][14];
+        for (k = 0; k < 4u; k++) {
+            uint32_t id = ow_perf_id(TSEL, k);
+            const param_desc_t *d = track_desc(TSEL, id);
+            const char *unit = "";
+            lb[k] = d->label;
+            param_format(d, TSEL->p[id], v[k], &unit);
+            if (unit && unit[0] && str_len(v[k]) + str_len(unit) < 13u)
+                str_cpy(v[k] + str_len(v[k]), unit, 14 - str_len(v[k]));
+        }
+        ow_kbar(lb, v, 0);
     }
-    cv_blit(0, OW_BAR_Y);
-    ow.sig_bar = 0;                                         /* (the SEQ page's knob bar drawn again after) */
 }
 
 /* REC held (CLEAR, CLICK, COUNT-IN, LEVEL on white keys 1..4) and SCL held (the scales, 4 x 4; ROOT SCALE STYLE VOICING
@@ -5905,7 +6107,7 @@ static void ow_fx_btn(uint32_t pressed)
         ow.fx_t0 = fm1_ms | 1u;
         ow.fx_combo = 0;
     }
-    if (down && !ow.fx_view && fm1_ms - (ow.fx_t0 & ~1u) >= 300u) {
+    if (down && !ow.fx_view && fm1_ms - (ow.fx_t0 & ~1u) >= ow_hold_ms()) {
         ow.fx_view = 1;
         ui.force = 1;
     }

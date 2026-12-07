@@ -86,7 +86,11 @@ static void settings_save(void);              /* project.c: flash copy (FELUCCA_
 /* HOLD (menu): how long a button is held before its layer opens (ui_input.c). Saved in the settings record's
  * retired bold field as HOLD_TAG | index; any other value there (0 or 1 from older firmware) is the default */
 #define HOLD_TAG 0x484C4400u
+#if defined(FM1SK_UI) && FM1SK_UI
+#define HOLD_DEF 2u                             /* FM-1 SK (Dec 7): 0.5 s, every hold of ours too (ow_hold_ms) */
+#else
 #define HOLD_DEF 1u
+#endif
 static const uint16_t HOLD_MS[4] = {300, 400, 500, 600};
 static uint8_t settings_hold = HOLD_DEF;
 static uint32_t hold_from_stored(uint32_t v) { return (v & ~3u) == HOLD_TAG ? v & 3u : HOLD_DEF; }

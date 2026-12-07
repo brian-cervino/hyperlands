@@ -90,6 +90,18 @@ class BendCore:
         self.oe = 0.0
         self.orr = 1
         self.os = 0
+        self.hitW, self.hpk, self.hok, self.rh, self.rb, self.lO = 0, 0.0, False, False, 0, 0   # (Dec 7) the latest hit
+
+    def hitT(self, x):
+        """(Dec 7, Next Session Notes 3) the replay bends catch the latest hit: its place and peak"""
+        if self.onset(x):
+            self.hitW, self.hpk, self.hok = self.w, 0.0, True
+        if self.hok and self.w - self.hitW < 2205 and self.ef > self.hpk:
+            self.hpk = self.ef
+
+    def useHit(self, need, HL):
+        age = self.w - self.hitW
+        return self.hok and age >= need and age + 4 <= HL and self.ef < self.hpk / 4
 
     def onset(self, x):
         ax = abs(x)
@@ -153,6 +165,7 @@ class BendCore:
                 if w % step == 0 and self.lLeft <= 0 and self.r() < a * .6:
                     self.lLen = min(HL, max(64, math.floor(step / (1 + math.floor(self.r() * 4)))))
                     self.lS = w - self.lLen
+                    self.lO = self.hitW if self.useHit(self.lLen, HL) else self.lS   # (where the replay reads)
                     self.lLeft = step * (2 + math.floor(self.r() * 3))
                 on = self.lLeft > 0
                 if on:
@@ -163,20 +176,25 @@ class BendCore:
                     lp = (w - self.lS) % L
                     Fw = min(F, L / 4)
                     wn = min(1, lp / Fw, (L - lp) / Fw)
-                    y = x * (1 - self.le) + buf[(self.lS + lp) & M] * wn * self.le
+                    y = x * (1 - self.le) + buf[(self.lO + lp) & M] * wn * self.le
+                if self.le <= 0:                 # (no hits while a slice holds: the firmware's history waits)
+                    self.hitT(x)
             elif m == 5:
                 c = rc
                 p = w % c
                 b = w - p - c
                 Fw = min(F, c / 4)
                 wn = min(1, p / Fw, (c - p) / Fw)
-                rv = buf[(b + c - 1 - p) & M] * wn
+                if p == 0:
+                    self.rh, self.rb = self.useHit(c, HL), self.hitW + c
+                rv = buf[(self.rb - 1 - p if self.rh and w - (self.rb - 1 - p) <= HL else b + c - 1 - p) & M] * wn
                 mm = min(1, a * 1.5)
                 y = rv * mm + x * (1 - mm)
+                self.hitT(x)
             elif m == 6:
                 if w % step == 0 and self.sLeft <= 0 and self.r() < a * .7:
                     self.sLen = min(HL, max(64, math.floor(step / [1, 2, 4][math.floor(self.r() * 3)])))
-                    self.sS = w
+                    self.sS = self.hitW if self.useHit(self.sLen, HL) else w
                     self.sLeft = step * 2
                 on = self.sLeft > 0
                 if on:
@@ -189,6 +207,7 @@ class BendCore:
                     Fw = min(F, L / 4)
                     wn = min(1, (L - lp) / Fw) if t < L else min(1, lp / Fw, (L - lp) / Fw)
                     y = x * (1 - self.se) + buf[(self.sS + lp) & M] * wn * self.se
+                self.hitT(x)
             elif m == 7:
                 if w % 256 == 0:
                     self.wt += (self.r() - .5) * .35
@@ -212,6 +231,9 @@ class BendCore:
                         self.orr = self.rr
                         self.rp = w - (step if self.rr > 1 else 0)
                         self.os = 0
+                        if self.useHit(64, HL) and w - self.hitW + 2 < step * 2:
+                            self.rp = self.hitW
+                self.hitT(x)
                 self.oe = max(0, min(1, self.oe + (1 if self.rr != 1 else -1) / F))
                 if self.oe > 0:
                     lim = min(step * 2, HL)
@@ -282,18 +304,18 @@ def sums(y):
     return len(y), sum(y), sum(v * v for v in y), sum(abs(v) for v in y), y[30000]
 
 
-# the prototype's checksums (Chrome, Nov 28 2026; LATCH REVERSE STUTTER OCTAVE Nov 29, with their fades): samples, sum, sum of squares, sum of |x|, x[30000]
+# the prototype's checksums (Chrome, Nov 28 2026; LATCH REVERSE STUTTER OCTAVE Nov 29, with their fades; Dec 7, catching the latest hit): samples, sum, sum of squares, sum of |x|, x[30000]
 CHECK = {
     1: (132300, 2218.373630572, 9188.236750825, 24390.429707685, 0.03781986981630325),
     2: (132300, 55.874965226, 4728.21427309, 23856.620223889, -0.13546031713485718),
     3: (132300, 546.01048581, 7209.052041148, 21836.732798129, -0.17502351105213165),
-    4: (132300, 277.601271199, 6626.254402743, 21339.472092076, 0.12675189971923828),
-    5: (132300, 536.705445036, 7174.600565645, 21540.41389679, 0.4249345064163208),
-    6: (132300, 447.952217368, 7611.547481967, 23179.320979017, -0.18067723512649536),
+    4: (132300, 1010.008789947, 9786.567892674, 25855.830197613, 0.12675189971923828),
+    5: (132300, 688.005092871, 9000.356046818, 25746.217125534, 0.4249345064163208),
+    6: (132300, -675.327634648, 11073.009010575, 29497.850411242, -0.18067723512649536),
     7: (132300, 602.960706521, 7287.366436955, 21831.439824747, -0.19903519749641418),
     8: (132300, 598.342899208, 5700.382451858, 17317.901851558, -0.18067723512649536),
     10: (132300, 187.189232113, 4138.882098867, 14309.892093747, -0.16083326935768127),
-    11: (132300, 638.190333949, 7460.197973528, 21653.32496265, -0.18067723512649536),
+    11: (132300, 867.254205443, 8094.315584028, 22980.588850916, -0.18067723512649536),
     12: (132300, 1333.039243463, 7306.045294698, 22421.18237721, -0.1770818531513214),
     13: (132300, 553.069542966, 7318.086344625, 21738.903419972, -0.181640625),
     14: (132300, -917.764172545, 7617.077376254, 22246.352676821, -0.18067723512649536),

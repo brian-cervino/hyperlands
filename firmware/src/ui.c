@@ -34,6 +34,7 @@ static int project_info(uint32_t slot, char *b, uint16_t *len48, uint32_t *den, 
 static int project_rename(uint32_t slot, const char *name);
 static int project_erase(uint32_t slot);
 static void project_cur_name(char *b);
+static void project_new_named(const char *n);
 static uint32_t user_of(const track_t *t)    /* user preset slot its sound came from, UP_SLOTS = none */
 {
     return t->user && up_used(t->user - 1u) ? t->user - 1u : UP_SLOTS;
@@ -55,6 +56,9 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
 static void ow_seq_draw(void);
 static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed);
 static int ow_keys_locked(void);
+static int ow_oct_taken(void);                  /* FM-1 SK (Dec 7): the song view takes OCT */
+static uint32_t ows_capture(uint8_t *b, uint32_t max);   /* (ow_song.c: the song view's clear keeps a copy) */
+static int ows_restore(const uint8_t *b, uint32_t len);
 static int ow_mute_on(void);
 static void ow_mute_draw(void);
 static uint32_t ow_mute_leds(void);

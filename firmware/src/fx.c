@@ -1102,6 +1102,31 @@ static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
     }
 }
 #endif
+#if FM1SK_UI
+/* FM-1 SK (Dec 7, Next Session Notes 9; the user: "WIDTH should spread the sound: lows centre, mids and highs widened"):
+ * WIDTH (P_SPRD) is a widener, not Felucca's voice SPREAD (its voices left and right in turn: a lead's notes hopped
+ * between the speakers). The track's sound through a Hilbert pair (O. Niemitalo's two chains of four second-order
+ * all-passes, A and B 90 degrees apart) after a ~250 Hz Linkwitz-Riley crossover (its low and high parts in phase):
+ * the centre is A of the whole sound (lows and highs), the side B of the highs: L = A + w B, R = A - w B. Centre and
+ * side are orthogonal at every pitch, so each note is as loud left as right (nothing moves with the notes); L + R is the
+ * sound through all-passes (mono safe); the lows stay in the centre. w = WIDTH / 127 x 0.8. Floating point (the FPU),
+ * only while WIDTH is up */
+typedef struct { float a[4][4], b[4][4], bd, lp[3]; } wide_t;   /* per stage: x1 x2 y1 y2; the crossover */
+static wide_t wide[NTRK] __attribute__((section(".pool")));
+static const float WD_A[4] = {0.6923878f, 0.9360654322959f, 0.9882295226860f, 0.9987488452737f};
+static const float WD_B[4] = {0.4021921162426f, 0.8561710882420f, 0.9722909545651f, 0.9952884791278f};
+static inline __attribute__((always_inline)) float wd_chain(float (*st)[4], const float *c, float x)
+{
+    uint32_t k;
+    for (k = 0; k < 4u; k++) {                        /* y = c (x + y[-2]) - x[-2] */
+        float y = c[k] * (x + st[k][3]) - st[k][1];
+        st[k][1] = st[k][0]; st[k][0] = x;
+        st[k][3] = st[k][2]; st[k][2] = y;
+        x = y;
+    }
+    return x;
+}
+#endif
 static void mix_part(track_t *t, uint32_t n SM_DECL)
 {
     int32_t *b = SM(b);
@@ -1110,7 +1135,11 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     uint32_t nr;
 #endif
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
+#if FM1SK_UI
+    T_SPREAD(t) = 0;                                    /* (FM-1 SK: WIDTH is the widener below; no voice SPREAD) */
+#else
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
+#endif
 #if FELUCCA_CPU2
     nr = track_render(t, b, n);
     part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
@@ -1163,6 +1192,29 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             SM(r)[i] += (x * gr) >> 12;
         }
         t->peak = pk;
+#if FM1SK_UI
+        if (t->p[P_SPRD] > 0) {                         /* WIDTH: L = A + w B, R = A - w B (above); x is in already */
+            wide_t *w = &wide[(uint32_t)(t - trk) % NTRK];
+            float wq = (float)clamp(t->p[P_SPRD], 0, 127) * (0.8f / 127.0f);
+            for (i = 0; i < n; i++) {
+                float x = (float)(((b[i] >> 2) * lvl) >> 10), A = w->bd, h, lo, sd;
+                w->lp[0] += (x - w->lp[0]) * 0.0350f;   /* the crossover (~250 Hz, Linkwitz-Riley: two one-poles each
+                                                         * way, its low and high parts in phase): lo, h */
+                w->lp[1] += (w->lp[0] - w->lp[1]) * 0.0350f;
+                lo = w->lp[1];
+                h = x - w->lp[0];
+                w->lp[2] += (h - w->lp[2]) * 0.0350f;
+                h -= w->lp[2];
+                w->bd = wd_chain(w->a, WD_A, lo - h);   /* the centre (a sample late: Niemitalo's pair; lo - h, the
+                                                         * crossover's sum: all-pass) */
+                sd = wd_chain(w->b, WD_B, h) * wq;      /* the side: the highs, 90 degrees from the centre at any pitch */
+                SM(l)[i] += ((int32_t)(A - x + sd) * gl) >> 12;
+                SM(r)[i] += ((int32_t)(A - x - sd) * gr) >> 12;
+            }
+            if (!(w->bd < 1e9f && w->bd > -1e9f && w->lp[1] < 1e9f && w->lp[1] > -1e9f))
+                memset(w, 0, sizeof *w);                /* (never: a bad number would stay) */
+        }
+#endif
     }
     if (pf.thr)
         perf_throw(t, b, SM(d), SM(v), n);              /* perform.c: REV / ECHO THROW (1.5.1), the sends towards full */

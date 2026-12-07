@@ -5,7 +5,8 @@
 # block's loop counts here (static), a drum runs only its own.
 # FM-1 SK (Nov 28): bend_track, the circuit bends (bend.c): all 15 bends' loops count here, a bent part runs one
 # (Nov 29, with the replay fades: the static count is high, its divides once a 16th; tests/bend_test.c measures
-# each bend: 0.5 .. 2.1 % of the device).
+# each bend: 0.5 .. 2.1 % of the device). (Dec 7: 83370 -> 100406, LATCH REVERSE STUTTER OCTAVE track the latest hit,
+# bend_test.c: OCTAVE 2.3 %, the most.)
 # FM-1 SK (Nov 29): built without SAMPLE's recordings: sample_render's static count rose (128 -> 1097; the user
 # slots' path, to be measured when samples load in Phase 7); GRAIN's fell (its PIANO source gone).
 # FM-1 SK (Nov 29): sy_render (SYNTH, sy_voice.c) and ow_reverb (the reverb, ow_reverb.c, in rev_room / rev_spring /
@@ -50,7 +51,7 @@ dv_out 35
 dv_metal_mix 16
 sk_run 420
 kv_run 6829
-bend_track 83370
+bend_track 100406
 sy_render 32670
 gv_render 37940
 ow_reverb 2512

@@ -262,14 +262,14 @@ bend/address/ANALOG_ACID ab552831edc86209
 bend/data/ANALOG_ACID 4de27356735618b2
 bend/clock/ANALOG_ACID b35f0475141d631d
 bend/latch/ANALOG_ACID edbc9fef83aada80
-bend/reverse/ANALOG_ACID e7bd299baa467fb6
+bend/reverse/ANALOG_ACID f97a095407de8108
 bend/stutter/ANALOG_ACID e163627a71c3fd37
 bend/wobble/ANALOG_ACID 4cada8eed2a7032d
 bend/dropout/ANALOG_ACID d2c059bb77ce75e6
 bend/crosstalk/ANALOG_ACID 6ae6cc5ac8598e4e
-bend/octave/ANALOG_ACID 2df9996a319176e0
+bend/octave/ANALOG_ACID 916a8bc7394384cd
 bend/howl/ANALOG_ACID 32e78b3ca61a41ad
 bend/bitrot/ANALOG_ACID 35d5fceebf06d4bd
 bend/lockup/ANALOG_ACID f424817c93813242
 bend/bleed/ANALOG_ACID 79ca16dd315d4283
-bend/song_stut_rev_xtalk 2ab35a85b25920e2
+bend/song_stut_rev_xtalk f6a9025c6fd7b7d3

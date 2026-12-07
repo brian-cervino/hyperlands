@@ -105,13 +105,13 @@ int main(void)
     ok &= t->step[10].time != ST_NOTE && t->step[11].time != ST_TIE && ow.sel == 10;
     bad += check("SEL + CPY / PST a step (its notes, velocity, length); CLR clears it, the cursor stays", ok);
 
-    held(blk(10), 600);                                   /* CLR held: armed; tapped again: the whole track */
-    ok = ow.clr_ms != 0 && t->step[4].time == ST_NOTE;
-    tap(blk(10));
-    for (i = 0, ok &= 1; i < NSTEP; i++)
-        ok &= t->step[i].time != ST_NOTE || !t->step[i].n;
+    held(blk(10), 600);                                   /* (Dec 7, Notes 5) CLR held: a tap (the track stays) */
+    ok = t->step[4].time == ST_NOTE;
     btn_up(B_SCL); frame(); frame();
-    bad += check("CLR held, then CLR: the whole track cleared", ok);
+    btn_down(B_REC); frames(600); tap(white(0)); btn_up(B_REC); frames(400);   /* the track: hold REC > CLEAR */
+    for (i = 0; i < NSTEP; i++)
+        ok &= t->step[i].time != ST_NOTE || !t->step[i].n;
+    bad += check("CLR held: no track clear (hold REC > CLEAR clears the track)", ok);
 
     turn(EN_K2, -10);                                     /* step 1: a chord again (for the song view below) */
     key_down(white(5)); frame();
@@ -119,9 +119,10 @@ int main(void)
     key_up(white(5)); key_up(white(7)); frame();
     i = 0;
     ok = t->step[0].n == 2 && ow.sel == (int16_t)note_len(t, 0) && note_len(t, 0) == 2;   /* (on by its length: 1/8) */
+    if (!ok) printf("  (sel %d n %d len %d wr %d rec %d layer %d on %d)\n", ow.sel, t->step[0].n, (int)note_len(t, 0), ow.wr, song.rec, ui.layer, ow.on);
     bad += check("back to step 1, a two-note chord", ok);
 
-    btn_down(B_SEQ); frames(400);
+    btn_down(B_SEQ); frames(600);
     ok = ow.seq_view;
     turn(EN_K3, 1);
     ok &= trk[0].p[P_SLEN] == 32 && trk[3].p[P_SLEN] == 32 && trk[0].step[16 + i].n == 2;
@@ -225,21 +226,29 @@ int main(void)
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
     ui_power_on();
     press(B_SEQ);
-    btn_down(B_HOME); frames(300);
+    btn_down(B_HOME); frames(600);
     ok = ow_mute_on() && !ui.menu;
     tap(white(0));                                        /* mute 1 */
     ok &= ow.mute == 1u && ow_quiet == 1u && gates() == 0;
     tap(white(5));                                        /* solo 2: 1 muted, 3 and 4 quiet */
     ok &= ow.solo == 2u && ow_quiet == 0xDu;
-    turn(EN_K3, 2);
-    ok &= trk[2].p[P_LEVEL] == TP[P_LEVEL].def + 4;
+    tap(white(6));                                        /* (Dec 7) solo 3 too: 2 and 3 sound */
+    ok &= ow.solo == 6u && ow_quiet == 0x9u;
+    tap(white(6));
+    {   /* (Dec 7, Notes 6) KNOB 3: the selected sound's third knob (its engine's), not a volume */
+        uint32_t id = ENGINES[TSEL->eng_req % NENGINES]->knob[2];
+        int16_t was = TSEL->p[id], lv = trk[2].p[P_LEVEL];
+        turn(EN_K3, 2);
+        ok &= TSEL->p[id] != was && trk[2].p[P_LEVEL] == lv;
+        TSEL->p[id] = was;
+    }
     btn_up(B_HOME); frames(32);
     ok &= ow_mute_on() && !ui.menu && ow.on && ow_quiet == 0xDu;   /* let go: the view stays open */
     tap(white(5)); tap(white(0));                         /* (its keys, HOME let go: silent) */
     ok &= ow_quiet == 0u && gates() == 0;
     press(B_PLAY); transport_req = 0; frames(32);         /* a button closes it */
     ok &= !ow_mute_on() && ow.on;
-    bad += check("HOME held: 1-4 mute, 5-8 solo, KNOB 3 level; let go: stays open (its keys silent), a button closes it", ok);
+    bad += check("HOME held: 1-4 mute, 5-8 solo (several), KNOB 3 the sound's; let go: stays open (its keys silent), a button closes it", ok);
 
     btn_down(B_HOME); frames(1600); btn_up(B_HOME); frames(32);
     ok = !ui.menu && ow_mute_on();                       /* (no MENU: GLO's pages; the mute view latched) */
@@ -252,7 +261,7 @@ int main(void)
     bad += check("HOME held 1.5 s: the mute view stays (no MENU); HOME tapped: our HOME page (the SEQ page goes)", ok);
 
     press(B_SEQ);
-    btn_down(B_SEQ); frames(400);
+    btn_down(B_SEQ); frames(600);
     turn(EN_K1, 5);                                       /* EBM */
     trk[0].step[0].time = ST_NOTE; trk[0].step[0].n = 1; trk[0].step[0].note[0] = 60;   /* (a synth's step: cleared) */
     ok = ow.pick == 5u;
@@ -261,26 +270,43 @@ int main(void)
     press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
     ok &= !ow.seq_view && song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
           str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "COLD MACHINE") && ow.pick == 0u && !trk[0].step[0].n;
-    bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected, the other tracks' steps cleared)", ok);
+    {   /* (Dec 7, Notes 10) the song is named after the rhythm, a new song (no slot) */
+        char nm[16];
+        project_cur_name(nm);
+        ok &= str_eq(nm, "EBM") && proj_cur_slot() == PROJ_NO_SLOT;
+    }
+    bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected, the other tracks' steps cleared; the song named after it)", ok);
 
-    held(blk(10), 600);                                   /* drums: CLR held, then tapped: the track */
-    tap(blk(10));
+    btn_down(B_REC); frames(600); tap(white(0)); btn_up(B_REC); frames(32);   /* drums: hold REC > CLEAR */
     for (i = 0, ok = 1; i < NSTEP; i++)
         ok &= !trk[3].step[i].hit;
-    bad += check("drums: % held, then tapped: the drum track cleared", ok);
+    bad += check("drums: hold REC > CLEAR: the drum track cleared", ok);
 
     song.sel = 0;
     frame();
     tap(white(2));
-    btn_down(B_SEQ); frames(400);
-    tap(blk(10));
-    tap(blk(10));
-    btn_up(B_SEQ); frames(32);
-    press(B_SEQ);
-    for (i = 0, ok = 1; i < NSTEP; i++)
-        ok &= trk[0].step[i].time != ST_NOTE || !trk[0].step[i].n;
-    ok &= gates() == 0;
-    bad += check("SEQ held: CLR twice clears the song (the keys silent)", ok);
+    {
+        uint32_t had = 0, oct = (uint32_t)(song.octave + 8);
+        for (i = 0; i < NSTEP; i++)
+            had += trk[0].step[i].time == ST_NOTE && trk[0].step[i].n;
+        btn_down(B_SEQ); frames(600);
+        tap(blk(10));                                     /* (the keys: silent, no clear) */
+        btn_up(B_SEQ); frames(32);
+        ok = had > 0u && ow.seq_view && gates() == 0;
+        press(B_REC); frames(32);                         /* REC once: armed, nothing cleared, not recording */
+        ok &= ow.seq_view && !song.rec && trk[0].step[0].time == ST_NOTE;
+        press(B_REC); frames(32);                         /* REC again: the song cleared */
+        for (i = 0; i < NSTEP; i++)
+            ok &= trk[0].step[i].time != ST_NOTE || !trk[0].step[i].n;
+        ok &= ow.seq_view && !song.rec;
+        press(B_OCTDN); frames(32);                       /* OCT-: put back, the octave as it was */
+        for (i = 0, had = had; i < NSTEP; i++)
+            had -= trk[0].step[i].time == ST_NOTE && trk[0].step[i].n;
+        ok &= had == 0u && (uint32_t)(song.octave + 8) == oct && ow.seq_view;
+        press(B_SEQ);
+        if (!ok) printf("  (song clear: had-left %d, view %d, rec %d)\n", (int)had, ow.seq_view, song.rec);
+    }
+    bad += check("song view: REC twice clears the song, OCT- puts it back (the keys silent, no recording)", ok);
 
     /* ---- install 3: the track pages ---- */
     ui_power_on();
@@ -406,12 +432,62 @@ int main(void)
     }
     bad += check("OBERVAVE: a program loads its patch, MONO / POLY, the filter envelope and its level; it sounds; ENV pages", ok);
 #endif
+    {   /* (Dec 7, Next Session Notes 2) a press always does its job: a firm tap (0.35 s) of HOME from SEQ goes HOME; from
+         * each view held open (HOME's, FX's, the song view) every page button closes it and opens its page */
+        static const uint32_t BB[6] = {B_HOME, B_SEQ, B_EDIT, B_ENV, B_LFO, B_ARP};
+        static const uint8_t PG[6] = {OP_HOME, 0, OP_EDIT, OP_ENV, OP_LFO, OP_ARP};
+        uint32_t v, b;
+        ok = 1;
+        ui_power_on(); song.sel = 1; press(B_HOME); press(B_SEQ);
+        btn_down(B_HOME); frames(350); btn_up(B_HOME); frame();
+        ok &= op.pg == OP_HOME && !ow.on && !ow.mute_view;
+        for (v = 0; v < 3u; v++)
+            for (b = 0; b < 6u; b++) {
+                ui_power_on(); song.sel = 1; press(B_HOME);
+                if (v == 2u) press(B_SEQ);
+                btn_down(v == 0u ? B_HOME : v == 1u ? B_FX : B_SEQ); frames(600); btn_up(v == 0u ? B_HOME : v == 1u ? B_FX : B_SEQ); frame();
+                ok &= v == 0u ? ow.mute_view : v == 1u ? ow.fx_view : ow.seq_view;
+                press(BB[b]); frames(64);
+                ok &= !ow.mute_view && !ow.fx_view && !ow.seq_view && (b == 1u ? ow.on : op.pg == PG[b] && !ow.on);
+            }
+        press(B_HOME);
+    }
+    bad += check("a press always does its job: a firm HOME tap from SEQ goes HOME; from a held view every page button", ok);
+    {   /* (Dec 7, Notes 11) 24 drum lanes: KNOB 2 the bank, the upper keys the drum in it, the white keys' sounds as notes */
+        track_t *d = &trk[3];
+        uint32_t i, lv;
+        ui_power_on(); song.sel = 3; press(B_HOME); press(B_SEQ); frames(64);
+        for (i = 0; i < TSTEP; i++) step_clear(&d->step[i]);
+        ok = drum_track(d) && ow.bank == 0u;
+        turn(EN_K2, 1); frames(32);                       /* bank 2: white keys 1-8 */
+        ok &= ow.bank == 1u;
+        tap(blk(1)); tap(white(0)); frames(32);          /* its 2nd: white key 2 (G1, 31) on step 1 */
+        ok &= d->step[0].time == ST_NOTE && d->step[0].n == 1u && d->step[0].note[0] == 31u && !d->step[0].hit;
+        tap(blk(4)); tap(white(1)); frames(32);          /* its 5th: white key 5 (C2) is the kick: the kick's hit */
+        ok &= (d->step[1].hit & 1u) && !d->step[1].n;
+        lv = (uint32_t)d->p[P_LN0];
+        turn(EN_K3, -5); frames(32);                      /* LEVEL: the kick's */
+        ok &= (uint32_t)d->p[P_LN0] == lv - 10u;
+        d->p[P_LN0] = (int16_t)lv;
+        turn(EN_K2, -1); frames(32);                      /* bank 1: the upper keys' drums; step 1 shows no kick */
+        tap(blk(0)); frames(32);
+        {
+            uint32_t br, lit = ow_key_leds(&br) | br;         /* (the selected step: its own brightness) */
+            ok &= ow.bank == 0u && !(lit & (1u << white(0))) && (lit & (1u << white(1)));
+        }
+        turn(EN_K2, 2); frames(32);                       /* bank 3 (white keys 9-16): five sounds on step 3, the fifth refused */
+        for (i = 2; i < 7u; i++) { tap(blk(i)); tap(white(2)); }
+        frames(32);
+        ok &= d->step[2].n == 4u;
+        press(B_HOME);
+    }
+    bad += check("drums: 24 lanes, KNOB 2 the bank, upper keys the drum; white-key sounds kept as notes (4 a step); KNOB 3 LEVEL", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();
     song.sel = 0;
     press(B_HOME);
-    btn_down(B_FX); frames(350);
+    btn_down(B_FX); frames(600);
     ok = ow_fx_on();
     key_down(white(0)); frame(); key_up(white(0)); frame();
     ok &= gates() == 0;
@@ -440,7 +516,7 @@ int main(void)
         static int32_t in[CTL], w[CTL];
         uint32_t b, j;
         int32_t sl = 0, mx = 0;
-        btn_down(B_FX); frames(350);
+        btn_down(B_FX); frames(600);
         turn(EN_K1, -4);                                  /* CHORUS */
         turn(EN_K2, 1);
         ok = song.g[G_CTYPE] == 1;
@@ -497,29 +573,40 @@ int main(void)
     }
     bad += check("every delay / chorus TYPE at the most feedback: a burst dies away, never runs away", ok);
 
-    btn_down(B_HOME); frames(300);
-    key_down(white(8)); frame();                          /* LP: the FILTER macro at -70 (~520 Hz) */
+    btn_down(B_HOME); frames(600);
+    key_down(blk(0)); frame();                          /* LP: the FILTER macro at -70 (~520 Hz) */
     ok = perf_k[0] == -70 && gates() == 0;
-    key_down(white(9)); frame();                          /* HP too: the narrow band */
+    key_down(blk(1)); frame();                          /* HP too: the narrow band */
     ok &= perf_band && perf_k[0] == 0;
-    key_up(white(9)); frame();                            /* HP let go: LP again */
+    key_up(blk(1)); frame();                            /* HP let go: LP again */
     ok &= perf_k[0] == -70 && !perf_band;
-    key_up(white(8)); frame();
+    key_up(blk(0)); frame();
     ok &= perf_k[0] == 0;
-    key_down(white(13)); frame();                         /* REPEAT 1/16 */
+    key_down(blk(4)); frame();                         /* REPEAT 1/16 */
     ok &= (perf_held & PF_BIT(PF_R16)) != 0u;
-    key_up(white(13)); frame();
+    key_up(blk(4)); frame();
     ok &= !(perf_held & PF_BIT(PF_R16));
-    key_down(white(12)); frame();                         /* SWEEP: the rising high-pass */
+    key_down(blk(2)); frame();                         /* SWEEP: the rising high-pass */
     ok &= (perf_held & PF_BIT(PF_HPF)) != 0u;
-    key_up(white(12)); frame();
-    key_down(white(14)); frame();                         /* HALF: half time */
+    key_up(blk(2)); frame();
+    key_down(blk(6)); frame();                         /* HALF: half time */
     ok &= ow_half && beat_samples() == 2u * (uint32_t)FS * 60u / (uint32_t)song.g[G_BPM];
-    key_up(white(14)); frame();
+    key_up(blk(6)); frame();
     ok &= !ow_half;
+    key_down(blk(3)); frame();                            /* (Dec 7) REPEAT 1/8, 1/32, FREEZE: the upper row's */
+    ok &= (perf_held & PF_BIT(PF_R8)) != 0u;
+    key_up(blk(3)); frame();
+    key_down(blk(5)); frame();
+    ok &= (perf_held & PF_BIT(PF_R32)) != 0u;
+    key_up(blk(5)); frame();
+    key_down(blk(9)); frame();
+    ok &= (perf_held & PF_BIT(PF_FRZ)) != 0u;
+    key_up(blk(9)); frame();
+    tap(white(12));                                       /* lower keys 9..16: nothing (kept for a SONG MODE) */
+    ok &= !perf_held && !ow.mute && !ow.solo;
     btn_up(B_HOME); frames(32);
     press(B_PLAY); transport_req = 0; frames(32);         /* (closes the view) */
-    bad += check("HOME held, keys 9..16: LP HP (both: a band), ECHO WASH SWEEP REPEAT HALF STOP while held", ok);
+    bad += check("HOME held, the upper keys: LP HP (both: a band), SWEEP, REPEAT 1/8 1/16 1/32, HALF, FREEZE while held; 9-16 free", ok);
 
     song.sel = 0;
     trk[0].p[P_VOICE] = V_POLY;                           /* (ACID is mono: one voice) */
@@ -644,7 +731,7 @@ int main(void)
 
     press(B_SEQ);
     trk[0].p[P_LEVEL] = 60;                               /* (unsaved now) */
-    btn_down(B_SEQ); frames(400);
+    btn_down(B_SEQ); frames(600);
     turn(EN_K1, NGRIDS + 1);                              /* A, the saved song */
     btn_up(B_SEQ); frame();
     press(B_SEQ);
@@ -886,13 +973,13 @@ int main(void)
         ow.lane = 1;
         ow.sel = 12; ow.sel_lane = 1;
         screen_save(d, "ow_grid");
-        btn_down(B_SEQ); frames(400);
+        btn_down(B_SEQ); frames(600);
         turn(EN_K1, 6);
         screen_save(d, "ow_song");
         turn(EN_K1, -6);
         btn_up(B_SEQ); frame();
         ow.mute = 2; ow.solo = 0; ow_quiet_apply();
-        btn_down(B_HOME); frames(300);
+        btn_down(B_HOME); frames(600);
         key_down(white(11)); frame();
         screen_save(d, "ow_mute");
         key_up(white(11)); frame();
@@ -906,7 +993,7 @@ int main(void)
         set_engine_of(&trk[0], 13u); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
         press(B_ENV); screen_save(d, "ow_sy_env");
         press(B_EDIT); screen_save(d, "ow_sy_edit");
-        btn_down(B_FX); frames(350); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
+        btn_down(B_FX); frames(600); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
         btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_PLAY); transport_req = 0;
         {   /* HOME's world with something playing: a kit, a pad chord, a lead, a bass line */
             static const uint8_t ENG[4] = {ENGI_DRUM, ENGI_GV, 13u, 13u};
@@ -937,7 +1024,7 @@ int main(void)
         press(B_GLO); press(B_GLO); press(B_GLO); screen_save(d, "ow_glo_midi");
         turn(EN_SELECT, 6); screen_save(d, "ow_glo_info");
         press(B_HOME);
-        btn_down(B_SEQ); frames(400); turn(EN_K3, 12); screen_save(d, "ow_song_long"); turn(EN_K3, -12);
+        btn_down(B_SEQ); frames(600); turn(EN_K3, 12); screen_save(d, "ow_song_long"); turn(EN_K3, -12);
         btn_up(B_SEQ); frame();
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);

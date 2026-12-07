@@ -1872,6 +1872,10 @@ static void ui_input(void)
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (act_cols() || layer_set_open() || ui.ml.on)   /* action pages: enter / back (below); SET layers: OCT-; */
                 break;                                  /* MIDI LEARN: clear / done (below) */
+#if FM1SK_UI
+            if (ow_oct_taken())                         /* FM-1 SK: the song view's (OCT-: its undo) */
+                break;
+#endif
             if ((fm1_in.buttons & both) == both)
                 song.octave = 0;
             else

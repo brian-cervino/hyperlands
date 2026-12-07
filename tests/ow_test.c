@@ -246,9 +246,11 @@ int main(void)
     ok &= ow_mute_on() && !ui.menu && ow.on && ow_quiet == 0xDu;   /* let go: the view stays open */
     tap(white(5)); tap(white(0));                         /* (its keys, HOME let go: silent) */
     ok &= ow_quiet == 0u && gates() == 0;
-    press(B_PLAY); transport_req = 0; frames(32);         /* a button closes it */
+    press(B_PLAY); transport_req = 0; frames(32);         /* (Dec 7) PLAY: the transport, the view stays */
+    ok &= ow_mute_on();
+    press(B_SEQ); frames(32);                             /* another button closes it (and does its job) */
     ok &= !ow_mute_on() && ow.on;
-    bad += check("HOME held: 1-4 mute, 5-8 solo (several), KNOB 3 the sound's; let go: stays open (its keys silent), a button closes it", ok);
+    bad += check("HOME held: 1-4 mute, 5-8 solo (several), KNOB 3 the sound's; let go: stays open (its keys silent; PLAY keeps it), a button closes it", ok);
 
     btn_down(B_HOME); frames(1600); btn_up(B_HOME); frames(32);
     ok = !ui.menu && ow_mute_on();                       /* (no MENU: GLO's pages; the mute view latched) */
@@ -453,6 +455,26 @@ int main(void)
         press(B_HOME);
     }
     bad += check("a press always does its job: a firm HOME tap from SEQ goes HOME; from a held view every page button", ok);
+    {   /* (Dec 7) a HOME tap the UI saw late (a slow frame: down, then up 0.6 s on with nothing between) still goes HOME;
+         * KNOB 1 in the song view: every click draws its pick (the body's signature changes) */
+        uint32_t sg;
+        ui_power_on(); song.sel = 1; press(B_HOME); press(B_ARP); frames(64);
+        btn_down(B_HOME); frame(); fm1_ms += 600u; btn_up(B_HOME); frame(); frames(32);
+        ok = op.pg == OP_HOME && !ow.on && !ow.mute_view;
+        set_engine_of(&trk[1], ENGI_P600); trk[1].engine = trk[1].eng_req;
+        press(B_SEQ); btn_down(B_SEQ); frames(600); btn_up(B_SEQ); frames(32);
+        sg = ow_sig_body();
+        turn(EN_K1, 1); frame();
+        ok &= ow.pick == 1u && ow_sig_body() != sg;
+        sg = ow_sig_body();
+        turn(EN_K1, 1); frame();
+        ok &= ow.pick == 2u && ow_sig_body() != sg;
+        press(B_PLAY); frames(32);                        /* PLAY: the song view stays */
+        ok &= ow.seq_view;
+        press(B_PLAY); transport_req = 0; frames(32);
+        ow.pick = 0; press(B_SEQ);
+    }
+    bad += check("HOME: a tap seen late still goes HOME; song view: each KNOB 1 click redraws its pick; PLAY keeps the view", ok);
     {   /* (Dec 7, Notes 11) 24 drum lanes: the drum keyboard's first 24 keys (eng_drum.c OW_DKEY) in 3 banks (KNOB 2), the
          * upper keys the drum in the bank; the kit's own 8 as hits, the others as the step's notes (4 a step) */
         track_t *d = &trk[3];

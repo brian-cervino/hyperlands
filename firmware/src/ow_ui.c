@@ -890,6 +890,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             ow_song_undo();
         pressed &= ~(1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP]);
     }
+    pressed &= ~(1u << panel.btn[B_PLAY]);                 /* (PLAY: the transport; the view stays) */
     if (ow.seq_view && !ow.seq_t0 && pressed) {
         if (ow.pick > NGRIDS && !chain_busy()) {           /* a saved song: loaded (unsaved changes: asked first) */
             uint32_t sl = ow.pick - NGRIDS - 1u;
@@ -1536,8 +1537,10 @@ static uint32_t ow_sig_body(void)
     for (i = 0; i < ow_len() * sizeof(step_t); i++)
         h = ow_hash(h, p[i]);
     h = ow_hash(h, ow.bar | (uint32_t)ow.lane << 8 | (uint32_t)ow.bank << 11 | (uint32_t)(ow.sel + 1) << 13 | (uint32_t)ow.sel_lane << 24);
-    h = ow_hash(h, (uint32_t)ow.pick << 24 | ow.srec | (uint32_t)ow.wr << 30 | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
-                       (uint32_t)ow.def_pitch << 12 | (uint32_t)drum_track(t) << 20 | (uint32_t)t->eng_req << 21);
+    h = ow_hash(h, ow.srec | (uint32_t)ow.wr << 30 | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
+                       (uint32_t)ow.def_pitch << 12 | (uint32_t)drum_track(t) << 20);
+    h = ow_hash(h, (uint32_t)ow.pick | (uint32_t)t->eng_req << 8);   /* (Dec 7: the pick on its own: OR-ed over the engine's
+                                                            * bits, every other click of KNOB 1 drew nothing new) */
     h = ow_hash(h, song.playing ? t->seq_idx + 1u : 0u);
     h = ow_hash(h, (uint32_t)song.g[G_BPM] | (uint32_t)t->p[P_SLEN] << 12 | (uint32_t)t->p[P_E0] << 20);
     if (ow.seq_view)                                       /* (the song view lives: the beat light, the world) */
@@ -1734,12 +1737,13 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
         }
         if (!ow.home_t0)
             return BT_NONE;
-        dur = fm1_ms - (ow.home_t0 & ~3u);
+        dur = fm1_ms - (ow.home_t0 & ~7u);
         k = ow.home_t0 & 2u;
         ow.home_t0 = 0;
         return k ? BT_NONE : dur >= 700u ? BT_HOLD : BT_TAP;
     }
-    if (ow.mute_view && !ow.home_t0 && pressed) {          /* latched: a button closes it */
+    if (ow.mute_view && !ow.home_t0 && (pressed & ~(1u << panel.btn[B_PLAY]))) {   /* latched: a button closes it (PLAY:
+                                                            * the transport, the view stays: Dec 7, the user) */
         ow.mute_view = 0;
         ui.force = 1;
     }
@@ -1750,10 +1754,11 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
             ow.home_t0 = fm1_ms | 1u;
             ow.home_combo = 0;
         }
-        dur = fm1_ms - (ow.home_t0 & ~3u);
+        dur = fm1_ms - (ow.home_t0 & ~7u);
         if (ow.home_t0 & 2u)                               /* (the MENU opened from this hold) */
             return BT_NONE;
         if (!ow.mute_view && dur >= ow_hold_ms()) {
+            ow.home_t0 |= 4u;                              /* (this press opened the view: a hold) */
             ow.mute_view = 1;
             ui.force = 1;
         }
@@ -1764,10 +1769,9 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
         ow_mute_input(lkeys);
     if (!ow.home_t0)
         return BT_NONE;
-    dur = fm1_ms - (ow.home_t0 & ~3u);
-    k = ow.home_t0 & 2u;
+    k = ow.home_t0 & 6u;
     ow.home_t0 = 0;
-    if (k || ow.home_combo || dur >= ow_hold_ms())                 /* (the view stays open: latched) */
+    if (k || ow.home_combo)                                /* (the view stays open: latched) */
         return BT_NONE;
     ow_pg_open(OP_HOME);                                   /* tapped: our HOME page */
     return BT_NONE;
@@ -6085,7 +6089,8 @@ static void ow_fx_btn(uint32_t pressed)
         ow.fx_view = 0;
         return;
     }
-    if (ow.fx_view && !ow.fx_t0 && pressed) {              /* latched: a button closes it (and does its job) */
+    if (ow.fx_view && !ow.fx_t0 && (pressed & ~(1u << panel.btn[B_PLAY]))) {   /* latched: a button closes it (and does
+                                                            * its job; PLAY: the view stays) */
         ow.fx_view = 0;
         ui.force = 1;
     }

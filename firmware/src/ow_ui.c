@@ -1741,6 +1741,13 @@ static uint32_t ow_new_env_id(const track_t *t, uint32_t pg, uint32_t k, const c
         cut = P_E0 + JU_CUT; res = P_E0 + JU_RES; amt = P_E0 + JU_ENV;
     } else if (e == ENGI_JP) {
         cut = P_E0 + JP_CUT; res = P_E0 + JP_RES; amt = P_E0 + JP_ENV;
+    } else if (e == ENGI_FMINI) {                          /* (its contour: CNTR the amount, F.ATK F.DEC F.SUS) */
+        cut = P_E0; res = P_E1; amt = P_E2;
+        if (pg == OP_FENV) {
+            static const uint8_t ID[3] = {P_E3, P_E4, P_E5};
+            *lb = FENV_LB[k];
+            return k ? ID[k - 1u] : amt;
+        }
     } else {
         return 0xFFu;
     }
@@ -1778,7 +1785,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && ow_new_env_id(t, op.pg, k, lb) != 0xFFu)
         return ow_new_env_id(t, op.pg, k, lb);
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && (t->eng_req % NENGINES == ENGI_P600 ||
-        t->eng_req % NENGINES == ENGI_JUNO || t->eng_req % NENGINES == ENGI_JP))
+        t->eng_req % NENGINES == ENGI_JUNO || t->eng_req % NENGINES == ENGI_JP || t->eng_req % NENGINES == ENGI_FMINI))
         return 0xFFu;                                      /* (a "-" knob of theirs: nothing) */
     if (op.pg == OP_EDIT && FM1SK_SY && (t->eng_req % NENGINES == 13u || t->eng_req % NENGINES == ENGI_GV)) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
         static const uint8_t ID[4] = {P_E6, P_E7, P_ED_FX, P_E1};
@@ -5678,7 +5685,7 @@ static void ow_glo_btn(uint32_t pressed)
             ow.ed_t0 = fm1_ms | 1u;
         if (edown && !(ow.ed_t0 & 2u) && fm1_ms - (ow.ed_t0 & ~3u) >= 500u && !ui.menu && !ui.confirm &&
             ((FM1SK_SY && (TSEL->eng_req % NENGINES == 13u || TSEL->eng_req % NENGINES == ENGI_GV)) ||
-             en == &ENG_P600 || en == &ENG_JUNO || en == &ENG_JP)) {
+             en == &ENG_P600 || en == &ENG_JUNO || en == &ENG_JP || en == &ENG_FMINI)) {
             ow.ed_t0 |= 2u;
             ow.glo = 0;
             ow_close();

@@ -317,7 +317,7 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from library import LIBRARY
     gv = {g["name"]: i for i, g in enumerate(G)}
-    ENG = {"P6": 15, "JU": 16, "JP": 17}
+    ENG = {"P6": 15, "JU": 16, "JP": 17, "FM": 18}
     nth = {k: 0 for k in ENG}
     rows = []
     for ci, (c, sounds) in enumerate(LIBRARY):

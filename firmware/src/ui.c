@@ -1488,6 +1488,10 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     if (t->eng_req % NENGINES == ENGI_JP)             /* FM-1 SK: the rest of a JP-8000 program (eng_jp.c) */
         jp_preset(t->p, pi);
 #endif
+#if FM1SK_FMINI
+    if (t->eng_req % NENGINES == ENGI_FMINI)          /* FM-1 SK: the rest of an FMini-1 program (eng_fmini.c) */
+        fmini_preset(t->p, pi);
+#endif
 #if FM1SK_UI
     if (t->eng_req % NENGINES == ENGI_DRUM) {         /* FM-1 SK (Dec 6, the user: "INDUSTRIAL the loudest, the other kits a
                                                        * little quiet"): each kit's level toward INDUSTRIAL's (K-weighted, a

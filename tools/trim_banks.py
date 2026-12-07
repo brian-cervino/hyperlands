@@ -33,7 +33,7 @@ BANKS = {  # engine: (full bank file, presets array, ext array, count define, ou
 
 def entries(text, arr):
     """the one-line entries of a C array (each '    {...},')"""
-    body = re.search(r"\b" + arr + r"\[[^\]]*\] = \{\n(.*?)\n\};", text, re.S).group(1)
+    body = re.search(r"\b" + arr + r"(?:\[[^\]]*\])+ = \{\n(.*?)\n\};", text, re.S).group(1)
     return [re.sub(r",\s*(/\*.*\*/)?$", "", ln.strip()) for ln in body.split("\n")
             if ln.strip().startswith("{") or ln.strip().startswith("FGP(")]
 
@@ -41,6 +41,46 @@ def entries(text, arr):
 def _nums(line):
     """the numbers of a flat C initializer '{a, b, ...}'"""
     return [int(x) for x in re.findall(r"-?\d+", line)]
+
+
+RES_AT = {"P6": 5, "JU": 5, "JP": 5, "FM": 1}           # each engine's RESONANCE (EMPH) EDIT value ..
+RES_CAP = {"P6": 80, "JU": 90, "JP": 100, "FM": 100}    # .. and where it stays under self-oscillation (P600: k 4 at 89)
+P6_IV = (-24, -12, 0, 7, 12, 19, 24)   # where a second oscillator may sit: unison, octaves, a 5th above (never under the
+                                        # lead: the ear takes the lower note for the root)
+P6_HARM = (0, 12, 19, 24, 28, 31, 36, 40, 43, 48)   # the harmonics' intervals (2nd .. 16th, the in-tune ones)
+P6_X = "{{%d, %d, %d, %d}, {%d, %d}, %d, %d, {%d, %d, %d}, %d, {%d, %d}, {%d, %d, %d}, %d, %d, %d, %d, %d, %d}"
+
+
+def p6_in_key(ev, x):
+    """a Prophet-600 program on the key (Dec 6, the user: "out of tune from their key"; measured: 26 of the library off).
+    Guru-600's semitones come from the original's continuous FREQUENCY knobs, and many factory programs sit a tone or a
+    third off (YAZ BASS: OSC A 10 semitones down, a whole tone sharp in the key). The oscillator that sets the pitch (A;
+    B when A is synced to it, or when the MIX favours B) goes to the nearest octave of the note, the other to the nearest
+    of P6_IV from it; B's FINE to a chorus's few cents. And what moves the pitch away from the key: the LFO to the pitch
+    (the original's mod wheel opened it; the FM-1 has none, and the matrix leaves part of it on), POLY-MOD's envelope to
+    FRQ A unless A is synced (then it is the sync sweep, timbre), a wide unison detune. x: P600_EXT's line, flattened:
+    fenv 0-3, pw 4-5, fine 6, sync 7, pm 8-10 (env, B, dest bits: 1 FRQ A, 2 FILT, 4 PW A), kbd 11, lfo 12-13,
+    lfod 14-16 (PIT SHP FLT), glide 17, unison 18, lfoamp 19, vel 20, detune 21, wheel 22"""
+    xn = _nums(x)
+    sync, mix = xn[7], ev[6]
+    a, b = ev[1] - 24, ev[3] - 24
+    if sync or mix > 80:                               # B leads
+        nb = round(b / 12) * 12
+        na = a if sync else nb + min(P6_IV, key=lambda i: abs(nb + i - a))   # (synced A: its pitch is timbre ..
+        if sync and not (xn[10] & 1 and xn[8]):        # .. while it sweeps; a still one rings as a formant: on a
+            na = nb + min(P6_HARM, key=lambda i: abs(nb + i - a))   # harmonic of the note (KICK BASS: a minor 3rd off)
+        b, a = nb, na
+    else:
+        na = round(a / 12) * 12
+        b = na + min(P6_IV, key=lambda i: abs(na + i - b))
+        a = na
+    ev[1], ev[3] = max(0, min(63, a + 24)), max(0, min(63, b + 24))
+    xn[6] = min(xn[6], 10)                             # B FINE: up to ~8 cents
+    xn[14] = 0                                         # no LFO to the pitch
+    if not sync:
+        xn[10] &= ~1                                   # POLY-MOD to FRQ A: only as a sync sweep
+    xn[21] = min(xn[21], 12)                           # unison detune: a few cents
+    return ev, P6_X % tuple(xn)
 
 
 def gains():
@@ -79,6 +119,8 @@ def trim():
             if e == "P6":
                 ev[1] = max(0, min(63, ev[1] + 12 * oct_))   # A FRQ, B FRQ (24 = the note)
                 ev[3] = max(0, min(63, ev[3] + 12 * oct_))
+                if not opt.get("free"):                        # (Dec 6, the user: "out of tune from their key")
+                    ev, x = p6_in_key(ev, x)
             elif e == "JU":
                 xn = _nums(x)                                  # kbd pol gate range lrate lfade lpit lflt lshp mono
                 rng = {1: -1, 0: 0, 2: 1}[xn[3]] + oct_       # (RANGE 1 = 16', 0 = 8', 2 = 4')
@@ -88,6 +130,8 @@ def trim():
                 x = "{" + ", ".join(map(str, xn)) + "}"
             elif e == "FM":                                    # FMini-1: its patch (FGP: r1 r2 r3 w1 w2 w3 f2 f3 l1 l2 l3 ln s1 ..)
                 g = _nums(F[i])
+                for k, v in (opt.get("g") or {}).items():      # (a patch byte of our own: FG_* order)
+                    g[int(k)] = v
                 if oct_:
                     for k in range(3):
                         g[k] = max(0, min(5, g[k] + oct_))
@@ -99,20 +143,33 @@ def trim():
             elif e == "JP":
                 xn = _nums(x)                                  # o2 semi fine key fa fd fs fr lvl o2c1 gain shift bass treble
                 xn[11] = max(-2, min(2, xn[11] + oct_))
+                if cat != "HARSH" and not opt.get("free"):   # (Dec 6) OSC2 FINE: a chorus's few cents, not 20 flat
+                    xn[2] = max(-8, min(8, xn[2]))
                 if sub:                                        # OSC2: a square an octave down, both at full
                     xn[0], xn[1], xn[2], xn[9] = 0, -12, 0, 0
                     ev[3] = 64
                 x = "{" + ", ".join(map(str, xn)) + "}"
+            if cat != "HARSH" and not opt.get("free"):       # (Dec 6) the filter not singing a pitch of its own: off
+                ev[RES_AT[e]] = min(ev[RES_AT[e]], RES_CAP[e])   # the key (PSYCHO CHOIR, DIRTY HOLE: 124, 120)
             p = m.group(1) + ", ".join(map(str, ev)) + m.group(3)
+            if opt.get("env"):                                 # ATK DEC SUS REL of our own
+                p = re.sub(r'^(\{"[^"]*", \{[^}]*\}, \{)[^}]*(\})', lambda q: q.group(1) + ", ".join(map(str, opt["env"])) +
+                           q.group(2), p)
             d, c, dl, r = SENDS[cat]
             m = re.search(r"FX\((\d+), (\d+), (\d+), (\d+)\)|\{(\d+), (\d+), (\d+), (\d+)\}, (\d+)\}$", p)
+            if opt.get("fx"):                                  # DIST CHORUS DELAY REVERB of our own
+                d, c, dl, r = opt["fx"]
             if m and m.group(1) is not None:
-                c = max(c, int(m.group(2)))
-                dl = max(dl, int(m.group(3)))
+                if not opt.get("fx"):
+                    d = max(d, int(m.group(1)))                # (a sound's own drive: FMini-1's FUZZ BASS sends 127)
+                    c = max(c, int(m.group(2)))
+                    dl = max(dl, int(m.group(3)))
                 p = p[:m.start()] + f"FX({d}, {c}, {dl}, {r})" + p[m.end():]
             elif m:
-                c = max(c, int(m.group(6)) - 1)
-                dl = max(dl, int(m.group(7)) - 1)
+                if not opt.get("fx"):
+                    d = max(d, int(m.group(5)) - 1)
+                    c = max(c, int(m.group(6)) - 1)
+                    dl = max(dl, int(m.group(7)) - 1)
                 p = p[:m.start()] + f"{{{d + 1}, {c + 1}, {dl + 1}, {r + 1}}}, {m.group(9)}}}" + p[m.end():]
             L.append(f"    {p},   /* {cat}: factory {i} */")
             xs.append(x)

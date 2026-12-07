@@ -1056,6 +1056,9 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
 #if FM1SK_JP
                                              250,      /* FM-1 SK: SUPERSAW (a first guess) */
 #endif
+#if FM1SK_FMINI
+                                             200,      /* FM-1 SK: FMINI (a first guess: one voice, three oscillators) */
+#endif
 };
 #endif
 

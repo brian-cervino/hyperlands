@@ -57,7 +57,7 @@ ow_reverb 2512
 fm1_alnk0_irq 17726
 fm1_timer5_irq 62053
 click_render 30
-mod_begin 200
+mod_begin 291
 mod_voice 61
 mod_end 6
 perf_begin 0

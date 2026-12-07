@@ -97,6 +97,9 @@ static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; retur
 #if FM1SK_JP
 #include "eng_jp.c"              /* FM-1 SK: SUPERSAW, the JP-8000 of M-vance / JT-80x0 (GPL-3.0, bk40-home) */
 #endif
+#if FM1SK_FMINI
+#include "eng_fmini.c"           /* FM-1 SK: FMINI, FMini-1's monosynth (GPL-3.0, ruppert) */
+#endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
@@ -144,6 +147,9 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
 #if FM1SK_JP
     &ENG_JP,                     /* 17 FM-1 SK: SUPERSAW (eng_jp.c) */
+#endif
+#if FM1SK_FMINI
+    &ENG_FMINI,                  /* 18 FM-1 SK: FMINI (eng_fmini.c) */
 #endif
 };
 
@@ -217,6 +223,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
 #if FM1SK_JP
     17,                          /* SUPERSAW */
+#endif
+#if FM1SK_FMINI
+    18,                          /* FMINI */
 #endif
 };
 

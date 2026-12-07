@@ -52,7 +52,9 @@ ONE_CORE = {"fm1_alnk0_irq": 13782}
 LEAN = {"analog_render": 614, "phase_render": 77, "phase_render_f": 107, "lofi_render": 123, "formant_render": 265,
         "trio_render": 380, "trio_pass": 175, "wheel_render": 267, "wheel_block": 0, "phys_render": 64, "noise_render": 240,
         "px_modal_block": 192, "px_modal_run": 192, "px_memb_block": 164, "px_string_excite": 171, "px_string_run": 264,
-        "px_symp_run": 252}
+        "px_symp_run": 252,
+        # (Dec 6) SYNTH and SYNTH 2 left out too (core.h FM1SK_SY): their render loops are not in Off World's build
+        "sy_render": 0, "gv_render": 0}
 if os.environ.get("TARGET_LEAN"):
     OPTIONAL.update(LEAN)
 TOL = 0.10                      # exact (no noise): small edits pass, a grown render loop does not

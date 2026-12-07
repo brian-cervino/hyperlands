@@ -28,6 +28,10 @@ enum { JP_WAVE, JP_DET, JP_MIX, JP_BAL, JP_CUT, JP_RES, JP_ENV, JP_TYPE };
 #define JP_KEY P_FM3_ATK
 #define JP_LVL P_FM3_DEC
 #define JP_O2W P_FM3_REL
+#define JP_SHIFT P_FM4_ATK        /* (Dec 6) OSC SHIFT, octaves -2..+2 (the patch's byte 73) */
+#define JP_PGAIN P_FM4_DEC        /* .. PATCH GAIN 0 / +6 / +12 dB (byte 245) */
+#define JP_BASS P_FM4_SUS         /* .. TONE BASS, TREBLE (bytes 59, 60), -64..63: shelves after the voices (jp_post) */
+#define JP_TREB P_FM4_REL
 
 static const char *const N_JP_WAVE[] = {"SSAW", "SQR", "SAW", "TRI"};
 static const char *const N_JP_TYPE[] = {"LP24", "LP12", "HP", "BP"};
@@ -40,7 +44,7 @@ typedef struct {
     uint32_t rng, key_inc;
     uint8_t as, fs, gate, key_det, key_mix, key_ok;
 } jpv_t;
-typedef struct { jpv_t v[NVOICE]; } jpmem_t;
+typedef struct { jpv_t v[NVOICE]; float tl, th; } jpmem_t;   /* (and TONE's two one-poles) */
 ENG_MEM_FITS("JP", sizeof(jpmem_t));
 static jpv_t *jpv_of(const track_t *t, const voice_t *v)
 {
@@ -195,7 +199,8 @@ static SK_HOT void jp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
     int32_t bal = clamp(p[P_E0 + JP_BAL], 0, 127) - 64, code, kb = clamp(p[JP_KEY], -64, 63);
     float g1 = bal > 0 ? (float)(63 - bal) * (1.0f / 63.0f) : 1.0f, g2 = bal < 0 ? (float)(64 + bal) * (1.0f / 64.0f) : 1.0f;
     float a0 = j->amp, a1, da, g, R, d, ad, mid, outg, vel = 1.0f, inv1, inv2;
-    uint32_t inc1 = m->inc, inc2, pw1, pw2;
+    int32_t sh16 = clamp(p[JP_SHIFT], -2, 2) * 192;      /* (OSC SHIFT: both oscillators) */
+    uint32_t inc1 = sh16 ? pitch_inc(clamp(m->pitch16 + sh16, 0, 2047)) : m->inc, inc2, pw1, pw2;
     float s0 = j->s[0], s1 = j->s[1], s2 = j->s[2], s3 = j->s[3];
     if (!v->gate && j->gate) {
         j->gate = 0;
@@ -210,7 +215,7 @@ static SK_HOT void jp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
         vel = 0.25f + 0.75f * (float)v->vel * (1.0f / 96.0f);
     else if (v->vel > 100u)
         vel = 1.0f + 0.16f * (float)(v->vel - 100u) * (1.0f / 27.0f);
-    a1 = j->ae * vel * (float)(127 - clamp(p[JP_LVL], 0, 127)) * (1.0f / 127.0f);
+    a1 = j->ae * vel * (float)(127 - clamp(p[JP_LVL], 0, 127)) * (1.0f / 127.0f) * (float)(1 << clamp(p[JP_PGAIN], 0, 2));
     j->amp = a1;
     da = (a1 - a0) / (float)n;
     /* the cutoff code: knob + F-ENV (JP_FENV_Q8: +63 = 124 codes) + key follow + the host's LFO > FLT (as codes) */
@@ -232,7 +237,9 @@ static SK_HOT void jp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
         outg = (float)JP_FLT_T12_Q30[res] * (1.0f / 1073741824.0f);
     }
     jp_ssaw_set(j, inc1, (uint32_t)clamp(p[P_E0 + JP_DET], 0, 127), (uint32_t)clamp(p[P_E0 + JP_MIX], 0, 127));
-    inc2 = pitch_inc(clamp(m->pitch16 + clamp(p[JP_SEMI], -24, 24) * 16 + clamp(p[JP_FINE], -50, 50) * 16 / 100, 0, 2047));
+    if (sh16)
+        inc1 += (uint32_t)((int32_t)(inc1 >> 12) * m->fine);
+    inc2 = pitch_inc(clamp(m->pitch16 + sh16 + clamp(p[JP_SEMI], -24, 24) * 16 + clamp(p[JP_FINE], -50, 50) * 16 / 100, 0, 2047));
     inc2 += (uint32_t)((int32_t)(inc2 >> 12) * m->fine);
     inv1 = inc1 > 1u ? 1.0f / (float)inc1 : 0.0f;
     inv2 = inc2 > 1u ? 1.0f / (float)inc2 : 0.0f;
@@ -301,6 +308,32 @@ static SK_HOT void jp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
     j->s[0] = s0; j->s[1] = s1; j->s[2] = s2; j->s[3] = s3;
 }
 
+/* TONE (the JP's, after the voices): a first-order low shelf at 200 Hz and a high shelf at 3 kHz, +-12 dB over the
+ * byte's range (the JT's law has moving outer corners; this keeps the shape, at a fixed pair of corners) */
+static uint32_t jp_post(track_t *t, int32_t *out, uint32_t n)
+{
+    jpmem_t *mm = (jpmem_t *)ENG_MEM((uint32_t)(t - trk) % NPART);
+    int32_t b = clamp(t->p[JP_BASS], -64, 63), tr = clamp(t->p[JP_TREB], -64, 63);
+    float gb, gt, lo = mm->tl, hi = mm->th;
+    uint32_t i;
+    if (!b && !tr)
+        return 0;
+    {   /* the shelves' gains, 2^(dB / 6.02) (jp_exp2 takes x <= 0: a boost as 1 / its cut) */
+        float xb = (float)b * (12.0f / 64.0f / 6.0206f), xt = (float)tr * (12.0f / 64.0f / 6.0206f);
+        gb = xb > 0.0f ? 1.0f / jp_exp2(-xb) : jp_exp2(xb);
+        gt = xt > 0.0f ? 1.0f / jp_exp2(-xt) : jp_exp2(xt);
+    }
+    for (i = 0; i < n; i++) {
+        float x = (float)out[i];
+        lo += (x - lo) * 0.0281f;                      /* 200 Hz one-pole */
+        hi += (x - hi) * 0.3477f;                      /* 3 kHz one-pole: x - hi is the high part */
+        out[i] = (int32_t)(x + (gb - 1.0f) * lo + (gt - 1.0f) * (x - hi));
+    }
+    mm->tl = lo == lo ? lo : 0.0f;
+    mm->th = hi == hi ? hi : 0.0f;
+    return 0;
+}
+
 static void jp_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     SK_FAR(jp_render)(t, v, out, n, m);
@@ -320,6 +353,12 @@ static void jp_preset(int16_t *p, uint32_t pi)
     p[JP_KEY] = x->key;
     p[JP_LVL] = x->lvl;
     p[JP_O2W] = x->o2c1;
+    p[JP_SHIFT] = x->shift;
+    p[JP_PGAIN] = x->gain;
+    p[JP_BASS] = x->bass;
+    p[JP_TREB] = x->treble;
+    p[P_SPRD] = 64;                                    /* (its chords across the stereo field: the JP's width) */
+    p[P_SGAIN] = pi < JP_NLIB ? JP_LIBGAIN[pi] : 0;   /* (FM-1 SK: its level in the library's balance) */
     p[P_ED_FLT] = 0;
 }
 
@@ -345,4 +384,5 @@ static const engine_t ENG_JP = {
     .ownenv = 1,
     .done = jp_done,
     .mem = sizeof(jpmem_t),
+    .post = jp_post,
 };

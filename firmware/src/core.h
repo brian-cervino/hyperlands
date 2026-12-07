@@ -85,6 +85,15 @@
 #define FM1SK_GV (!FELUCCA_SLICE)   /* FM-1 SK: SYNTH 2 (engine 14), the general voice's sounds (gv_voice.c): an engine of its
                                   * own, as a project stores a sound number in a byte (0..127) */
 #define ENGI_GV 14u
+#define P_SGAIN P_ED_FX          /* FM-1 SK (Dec 6): the sound's own level, dB (-24..+9): the library's balance, set by a sound's
+                                  * load (fx.c trk_lvl); the track's LEVEL stays the mix's. In P_ED_FX (unused by Felucca, SYNTH
+                                  * 2's SUB once: SYNTH 2 is gone), so the formats stay as they are */
+#if defined(FM1SK_UI) && FM1SK_UI
+#define FM1SK_SY 0               /* FM-1 SK (Dec 6, the user: "remove SYNTH 2"): SYNTH and SYNTH 2 left out (silent places
+                                  * 13, 14: their numbers stay; sy_voice.c's maths and tables stay, the reverb uses them) */
+#else
+#define FM1SK_SY 1
+#endif
 #if defined(FM1SK_UI) && FM1SK_UI
 #define FM1SK_P600 1             /* FM-1 SK (Dec 3): the Prophet-600 of Guru-600 (eng_p600.c), engine 15: the synth swap's trial */
 #else
@@ -380,9 +389,10 @@ typedef struct track {
     uint8_t lfo_wrap;            /* the LFO's phase wrapped this block: its S&H is drawn after the parts (voice.c) */
     uint32_t esync_k[3];         /* ATK's step, DEC's and REL's coefficient (Q16) this block (voice.c esync_coef) */
     uint8_t spread_on;           /* SPREAD this block (fx.c mix_part, voice.c track_render) */
-    uint8_t rsv_sz[15];          /* (sizeof(track_t) a multiple of 16: below; 1.8's AFTERTOUCH grew it by 14) */
+    uint8_t rsv_sz[15];          /* (sizeof(track_t) a multiple of 16: below; 1.8's AFTERTOUCH grew it by 14; FM-1 SK's
+                                  * P_SGAIN lives in P_ED_FX) */
 #else
-    uint8_t rsv_sz[12];          /* (sizeof(track_t) a multiple of 16: below; 1.8's AFTERTOUCH took 2 of it) */
+    uint8_t rsv_sz[12];          /* (sizeof(track_t) a multiple of 16: below; 1.8's AFTERTOUCH took 2 of it, P_SGAIN: none) */
 #endif
     int16_t armp, aholdp;        /* P_AMODE / P_AHOLD as last seen by the ISR */
     /* engine switch (voice.c engine_block): the old engine's voices fade out, then it switches */

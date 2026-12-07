@@ -48,14 +48,17 @@ for n, name, b in blocks:
     env = v[54:58]
     mono = 1 if v[71] else 0
     nm = name.upper().strip()[:15]
+    mfx, mlev = v[61], v[62]                          # (Dec 6) the JP's multi-FX: SUPER CHORUS (0..3) -> the track's
+    cho = mlev if mfx <= 3 else (mlev * 3) // 5 if mfx <= 11 else 0   # CHORUS send; flanger / phaser a share; drive none
+    dly = min(127, v[66]) if v[66] else 0             # DELAY LEVEL -> the DELAY send
     P.append(f'    {{"{nm}", {{{", ".join(map(str, e))}}}, {{{", ".join(map(str, env))}}}, 0, {mono}, '
-             f'{{1, 1, {1 + (30 if v[63 - 0] < 5 and v[66] else 0)}, 26}}, 0}},')
+             f'{{1, {1 + min(127, cho)}, {1 + dly}, 26}}, 0}},')
     rng = v[35]
     semi = 0 if rng in (0,) or rng >= 50 else rng - 25
     X.append(f"    {{{v[33]}, {semi}, {v[36] - 50}, {v[43] - 64}, {v[47]}, {v[48]}, {v[49]}, {v[50]}, "
-             f"{127 - v[51]}, {v[37]}, {min(2, v[245]) if len(v) > 245 else 0}}},")
+             f"{127 - v[51]}, {v[37]}, {min(2, v[245]) if len(v) > 245 else 0}, {v[73] - 2}, {v[59] - 64}, {v[60] - 64}}},")   # (+ OSC SHIFT, TONE)
 
-L += ["typedef struct { uint8_t o2; int8_t semi, fine, key; uint8_t fa, fd, fs, fr, lvl, o2c1, gain; } jp_ext_t;",
+L += ["typedef struct { uint8_t o2; int8_t semi, fine, key; uint8_t fa, fd, fs, fr, lvl, o2c1, gain; int8_t shift, bass, treble; } jp_ext_t;",
       "", "static const preset_t JP_PRESETS[] = {"] + P + ["};", "#define JP_N 64u", "",
       "static const jp_ext_t JP_EXT[JP_N] = {"] + X + ["};", ""]
 open(out, "w").write("\n".join(L))

@@ -205,20 +205,21 @@ int main(void)
         ok &= song.octave == oct && TSEL->eng_req == OW_LIST[0][1];
         bad += check("PRESETS: KITS first, a sound a detent; OCT held: a category a detent, the octave as it was", ok);
     }
-    {   /* hold EDIT on SYNTH: AMP; + SELECT: FILTER ENV; KNOB 1 there: the sweep's offset; tap EDIT: the quick page */
-        set_engine_of(TSEL, 13u); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
+    {   /* (Dec 6) hold EDIT on SUPERSAW: AMP; + SELECT: FILTER ENV; KNOB 1 there: its AMOUNT; tap EDIT: the quick page */
+        set_engine_of(TSEL, ENGI_JP); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
+        int16_t a0;
         btn_down(B_EDIT); frames(600);
         ok = op.pg == OP_AMP;
         turn(EN_SELECT, 1);
         ok &= op.pg == OP_FENV;
         btn_up(B_EDIT); frames(32);
         ok &= op.pg == OP_FENV;
-        turn(EN_K1, 2);
-        ok &= TSEL->p[DP_FAMT] > 0;
+        a0 = TSEL->p[P_E0 + JP_ENV];
+        turn(EN_K1, -2);
+        ok &= TSEL->p[P_E0 + JP_ENV] != a0;
         press(B_EDIT);
         ok &= op.pg == OP_EDIT;
-        TSEL->p[DP_FAMT] = 0;
-        bad += check("hold EDIT (SYNTH): AMP, + SELECT FILTER ENV (held: no tap); its knobs; EDIT tapped: the quick page", ok);
+        bad += check("hold EDIT (SUPERSAW): AMP, + SELECT FILTER ENV (held: no tap); its AMOUNT; EDIT tapped: the quick page", ok);
     }
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
@@ -299,6 +300,9 @@ int main(void)
     i = (uint32_t)trk[0].p[P_REV];
     turn(EN_K3, 5);
     ok &= op.pg == OP_FX && trk[0].p[P_REV] == (int16_t)(i + 5);
+    trk[0].p[P_LD_PIT] = trk[0].p[P_LD_FLT] = trk[0].p[P_LD_SHP] = trk[0].p[P_LD_AMP] = 0;   /* (the sound's own LFO off:
+                                                           * a JUNO program brings its own depths) */
+    op.ldest[0] = 0;
     press(B_LFO);
     turn(EN_K4, 6);                                       /* DEPTH on PITCH */
     ok &= op.pg == OP_LFO && trk[0].p[P_LD_PIT] == 6;
@@ -317,39 +321,31 @@ int main(void)
     ok &= op.edit2 == (str_eq(ENGINES[trk[0].eng_req]->page_title[1], "-") ? 0 : 1);
     bad += check("track pages: HOME ENV FX LFO (DEST moves the depth) ARP / CHORD EDIT 1 / 2, each knob its setting", ok);
 
-    song.sel = 0;
-    set_engine_of(&trk[0], 13u);                          /* SYNTH */
-    apply_preset_to(&trk[0], 0);
-    trk[0].engine = trk[0].eng_req;
-    press(B_ENV);
-    turn(EN_K1, -8);
-    ok = trk[0].p[P_E2] == -16 && op.pg == OP_ENV;       /* (a click: 1/8 octave) */
-    {   /* the cutoff down an octave: the render quieter in the highs (a held chord), the same with 0 */
+    {   /* (Dec 6) every synth engine: ENV is CUTOFF RESO ATTACK RELEASE; AMP DECAY SUSTAIN GLIDE */
+        static const uint8_t EN[3] = {ENGI_P600, ENGI_JUNO, ENGI_JP};
         const char *lb;
-        ok &= ow_pg_id(0, &lb) == P_E2 && str_eq(lb, "CUTOFF");
+        uint32_t q;
+        ok = 1;
+        song.sel = 0;
+        for (q = 0; q < 3u; q++) {
+            set_engine_of(&trk[0], EN[q]);
+            apply_preset_to(&trk[0], 0);
+            trk[0].engine = trk[0].eng_req;
+            press(B_ENV);
+            ok &= op.pg == OP_ENV && ow_pg_id(2, &lb) == P_ATK && str_eq(lb, "ATTACK") && ow_pg_id(3, &lb) == P_REL;
+            (void)ow_pg_id(0, &lb);
+            ok &= str_eq(lb, "CUTOFF");
+            {
+                int16_t a0 = trk[0].p[P_ATK];
+                turn(EN_K3, 3);
+                ok &= trk[0].p[P_ATK] != a0;
+            }
+            op.pg = OP_AMP;
+            ok &= ow_pg_id(0, &lb) == P_DEC && ow_pg_id(1, &lb) == P_SUS;
+            op.pg = OP_ENV;
+        }
     }
-    press(B_EDIT);                                        /* SYNTH's EDIT: VOICES DETUNE SUB DRIVE, as what they are */
-    {
-        char b[16];
-        ow_sy_format(&trk[0], P_E6, b);
-        ok &= op.pg == OP_EDIT && str_eq(b, "7");         /* (SUPERSAW PAD's stack) */
-        ow_sy_format(&trk[0], P_E7, b);
-        ok &= str_eq(b, "40");                            /* DETUNE: its 20 cents, of 50 */
-        ow_sy_format(&trk[0], P_E1, b);
-        ok &= str_eq(b, "25");                            /* DRIVE: its x0.6, on 0 (x0.3) .. 100 (x4.8) */
-        turn(EN_K1, -3); turn(EN_K2, -4); turn(EN_K3, 5); turn(EN_K4, 6);
-        ok &= trk[0].p[P_E6] == 4 && trk[0].p[P_ED_FX] == 20;
-        ow_sy_format(&trk[0], P_E6, b);
-        ok &= str_eq(b, "4");
-        ow_sy_format(&trk[0], P_E7, b);
-        ok &= str_eq(b, "32");                            /* (2 a click) */
-        ow_sy_format(&trk[0], P_E1, b);
-        ok &= str_eq(b, "37");
-        press(B_ENV);
-        ow_sy_format(&trk[0], P_E2, b);                   /* (CUTOFF turned 8 clicks down above: an octave) */
-        ok &= str_eq(b, "750Hz");
-    }
-    bad += check("SYNTH: ENV is CUTOFF RESO ATTACK RELEASE, EDIT VOICES DETUNE SUB DRIVE (0 = the sound's own)", ok);
+    bad += check("PROPHET / JUNO / SUPERSAW: ENV is CUTOFF RESO ATTACK RELEASE, AMP DECAY SUSTAIN (the ADSR on each)", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();
@@ -664,7 +660,9 @@ int main(void)
         song.master_q12 = 4096;
         for (n2 = 0; n2 < ow_list_n(); n2++) {
             uint32_t e2 = ow_list_at(n2, &k2, &c2);
-            if (c2 == 5u) { set_engine_of(&trk[0], e2); apply_preset_to(&trk[0], k2); trk[0].engine = trk[0].eng_req; break; }
+            if (getenv("OW_PAGE_N") ? n2 == (uint32_t)atoi(getenv("OW_PAGE_N")) : c2 == 5u) {   /* (OW_PAGE_N: that entry) */
+                set_engine_of(&trk[0], e2); apply_preset_to(&trk[0], k2); trk[0].engine = trk[0].eng_req; break;
+            }
         }
         trk[0].p[P_REV] = 70; trk[0].p[P_DLY] = 50; trk[0].p[P_CHOR] = 60; trk[0].p[P_DIST] = 30;
         trk[0].p[P_LD_FLT] = 40;

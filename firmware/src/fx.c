@@ -201,6 +201,20 @@ static inline int32_t spk_bass(int32_t m)
     return sb_hl + (sb_hl >> 1);      /* x1.5 (#180: x3 peaked at 1.5 .. 3.5 x a full-scale kick, the limiter */
 }                                     /* pulled the mix down up to 16 dB on each hit and the buzz took over) */
 
+/* FM-1 SK (Dec 6): a track's level: its LEVEL (the mix) x its sound's own (P_SGAIN, dB: the library's balance) */
+static const uint16_t SGAIN_Q12[34] = {258, 290, 325, 365, 410, 460, 516, 579, 649, 728, 817, 917, 1029, 1154, 1295, 1453,
+                                       1631, 1830, 2053, 2303, 2584, 2900, 3254, 3651, 4096, 4596, 5157, 5786, 6492, 7284,
+                                       8173, 9170, 10289, 11544};   /* -24 .. +9 dB */
+static inline int32_t trk_lvl(const track_t *t)
+{
+    int32_t l = LEVEL_Q12[t->p[P_LEVEL] & 127], g = t->p[P_SGAIN];
+    if (g) {
+        l = (l * SGAIN_Q12[clamp(g, -24, 9) + 24]) >> 12;
+        l = l > 14000 ? 14000 : l;                      /* (mix_part's pre-shift has room for this, 8 loud voices) */
+    }
+    return l;
+}
+
 static inline void master_out(int32_t *l, int32_t *r)
 {
     int32_t al, ar, a;
@@ -978,7 +992,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 {
     int32_t *d = SPREAD_BUF(t);
     uint32_t i;
-    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
+    int32_t lvl = trk_lvl(t), pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
     int32_t pa = clamp(pan - s, -64, 63), pb = clamp(pan + s, -64, 63);
     int32_t gla = 4096 - (pa > 0 ? pa * 64 : 0), gra = 4096 + (pa < 0 ? pa * 64 : 0);
     int32_t glb = 4096 - (pb > 0 ? pb * 64 : 0), grb = 4096 + (pb < 0 ? pb * 64 : 0);
@@ -1112,11 +1126,11 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
     }
 #if FM1SK_UI
-    ow_scope((uint32_t)(t - trk) % NTRK, b, n, LEVEL_Q12[t->p[P_LEVEL] & 127]);
+    ow_scope((uint32_t)(t - trk) % NTRK, b, n, trk_lvl(t));
 #endif
     if (!T_SPREAD(t)) {                                /* (the mix's values read after the calls: none is held over
                                                          * them, no spill in the loop: the ISR's cost as before 1.5) */
-        int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+        int32_t lvl = trk_lvl(t), pan = t->p[P_PAN];
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak;
         int32_t xmax = c > d ? c : d;

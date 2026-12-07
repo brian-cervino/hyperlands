@@ -1706,22 +1706,81 @@ static uint32_t ow_lfo_dest(const track_t *t)
 /* a drone (SYNTH 2's evolving sounds): EDIT's third knob is EVOLVE (gv_voice.c gv_evolve), 0..2 = 0..200 % */
 static int ow_drone(const track_t *t)
 {
+#if !FM1SK_SY
+    (void)t;
+    return 0;
+#endif
     uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
     return t->eng_req % NENGINES == ENGI_GV && s >= SY_NSOUND && GV_PATCH[(s - SY_NSOUND) % GV_N].drone;
 }
 static float ow_evolve(const track_t *t)
 {
+#if !FM1SK_SY
+    (void)t;
+    return 0.0f;
+#endif
     uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
     float e = gv_h(GV_PATCH[(s - SY_NSOUND) % GV_N].evo) + (float)t->p[P_ED_FX] * (1.0f / 32.0f);
     return e < 0.0f ? 0.0f : e > 2.0f ? 2.0f : e;
 }
+/* (Dec 6, the user: "where do I modify ADSR on these sounds?") the community engines' ENV, AMP and FILTER ENV pages,
+ * laid out as SYNTH's: ENV CUTOFF RESO ATTACK RELEASE; AMP DECAY SUSTAIN GLIDE; FILTER ENV AMOUNT and the filter
+ * envelope (the Juno has one envelope for both: its page is AMOUNT, KEY, POLARITY, HPF). 0xFF: not this engine */
+static uint32_t ow_new_env_id(const track_t *t, uint32_t pg, uint32_t k, const char **lb)
+{
+    uint32_t e = t->eng_req % NENGINES;
+    static const char *const ENV_LB[4] = {"CUTOFF", "RESO", "ATTACK", "RELEASE"};
+    static const char *const AMP_LB[4] = {"DECAY", "SUSTAIN", "GLIDE", "-"};
+    static const char *const FENV_LB[4] = {"AMOUNT", "ATTACK", "DECAY", "SUSTAIN"};
+    static const char *const JU_FENV_LB[4] = {"AMOUNT", "KEY", "POLARITY", "HPF"};
+    uint32_t cut, res, amt;
+    k &= 3u;
+    if (e == ENGI_P600) {
+        cut = P_E0 + P6_CUT; res = P_E0 + P6_RES; amt = P_E0 + P6_FENV;
+    } else if (e == ENGI_JUNO) {
+        cut = P_E0 + JU_CUT; res = P_E0 + JU_RES; amt = P_E0 + JU_ENV;
+    } else if (e == ENGI_JP) {
+        cut = P_E0 + JP_CUT; res = P_E0 + JP_RES; amt = P_E0 + JP_ENV;
+    } else {
+        return 0xFFu;
+    }
+    if (pg == OP_ENV) {
+        static const uint8_t ID[2] = {P_ATK, P_REL};
+        *lb = ENV_LB[k];
+        return k == 0u ? cut : k == 1u ? res : ID[k - 2u];
+    }
+    if (pg == OP_AMP) {
+        static const uint8_t ID[4] = {P_DEC, P_SUS, P_GLIDE, 0xFF};
+        *lb = AMP_LB[k];
+        return ID[k];
+    }
+    if (pg == OP_FENV) {
+        if (e == ENGI_JUNO) {
+            static const uint8_t ID[3] = {JU_KBD, JU_POL, P_E0 + JU_HPF};
+            *lb = JU_FENV_LB[k];
+            return k ? ID[k - 1u] : amt;
+        }
+        {
+            static const uint8_t ID[3] = {P_FM1_ATK, P_FM1_DEC, P_FM1_SUS};   /* (P600's and the JP's F-ENV) */
+            *lb = FENV_LB[k];
+            return k ? ID[k - 1u] : amt;
+        }
+    }
+    return 0xFFu;
+}
+
 /* KNOB k's parameter on the page (0xFF none); *lb its label */
 static uint32_t ow_pg_id(uint32_t k, const char **lb)
 {
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t id = 0xFFu;
-    if (op.pg == OP_EDIT && (e == &ENG_SYNTH || e == &ENG_GV)) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
+    if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && ow_new_env_id(t, op.pg, k, lb) != 0xFFu)
+        return ow_new_env_id(t, op.pg, k, lb);
+    if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && (t->eng_req % NENGINES == ENGI_P600 ||
+        t->eng_req % NENGINES == ENGI_JUNO || t->eng_req % NENGINES == ENGI_JP))
+        return 0xFFu;                                      /* (a "-" knob of theirs: nothing) */
+    if (op.pg == OP_EDIT && FM1SK_SY && (t->eng_req % NENGINES == 13u || t->eng_req % NENGINES == ENGI_GV)) {             /* SYNTH's EDIT (Control Map): VOICES DETUNE SUB DRIVE */
         static const uint8_t ID[4] = {P_E6, P_E7, P_ED_FX, P_E1};
         static const char *const LB[4] = {"VOICES", "DETUNE", "SUB", "DRIVE"};
         *lb = (k & 3u) == 2u && ow_drone(t) ? "EVOLVE" : LB[k & 3u];   /* (a drone: how much it wanders) */
@@ -1755,7 +1814,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
  * the sound's own, SUB its level), and a click moves it far enough to hear. Stored as before (0 = the sound's own) */
 static int ow_sy_param(const track_t *t, uint32_t id)
 {
-    return (ENGINES[t->eng_req % NENGINES] == &ENG_SYNTH || ENGINES[t->eng_req % NENGINES] == &ENG_GV) &&
+    return FM1SK_SY && (t->eng_req % NENGINES == 13u || t->eng_req % NENGINES == ENGI_GV) &&
            (id == P_E1 || (id >= P_E2 && id <= P_E7) || id == P_ED_FX || id == DP_ADEC || id == DP_ASUS || id == DP_SLOPE ||
             id == DP_FAMT || id == DP_FATK || id == DP_FDEC || id == DP_FSUS);
 }
@@ -1782,6 +1841,13 @@ static void ow_pct(char *b, float v)
 typedef struct { int gv; float cut, k, A, R, uni, det, sub, drive, D, S, fA, fD, fS, fenv, f24; } ow_own_t;
 static void ow_own(const track_t *t, ow_own_t *o)
 {
+#if !FM1SK_SY
+    (void)t;
+    memset(o, 0, sizeof *o);
+    o->gv = 1;
+    o->cut = 1000.0f; o->A = o->D = o->R = o->fA = o->fD = .1f; o->drive = 1.0f;
+    return;
+#endif
     uint32_t s = sy_snd(t->eng_req % NENGINES, t->p[P_E0]);
     if (s < SY_NSOUND) {
         sy_patch_t pp, *p = &pp;
@@ -5611,7 +5677,8 @@ static void ow_glo_btn(uint32_t pressed)
         if (edown && !ow.ed_t0)
             ow.ed_t0 = fm1_ms | 1u;
         if (edown && !(ow.ed_t0 & 2u) && fm1_ms - (ow.ed_t0 & ~3u) >= 500u && !ui.menu && !ui.confirm &&
-            (en == &ENG_SYNTH || en == &ENG_GV)) {
+            ((FM1SK_SY && (TSEL->eng_req % NENGINES == 13u || TSEL->eng_req % NENGINES == ENGI_GV)) ||
+             en == &ENG_P600 || en == &ENG_JUNO || en == &ENG_JP)) {
             ow.ed_t0 |= 2u;
             ow.glo = 0;
             ow_close();

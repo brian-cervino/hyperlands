@@ -1488,6 +1488,16 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     if (t->eng_req % NENGINES == ENGI_JP)             /* FM-1 SK: the rest of a JP-8000 program (eng_jp.c) */
         jp_preset(t->p, pi);
 #endif
+#if FM1SK_UI
+    if (t->eng_req % NENGINES == ENGI_DRUM) {         /* FM-1 SK (Dec 6, the user: "INDUSTRIAL the loudest, the other kits a
+                                                       * little quiet"): each kit's level toward INDUSTRIAL's (K-weighted, a
+                                                       * beat of kick snare hats), its peaks kept under the limiter's */
+        static const int8_t KIT_DB[16] = {[4] = 8, [5] = 2, [6] = 6, [7] = 3, [8] = 1, [10] = 3, [11] = 2, [13] = 6,
+                                          [9] = 5, [12] = 0};   /* SK-ONE ANALOG 80 RHYTHM 78 ELECTRO 09 NEON 84 GLITCH POP
+                                                                 * MICRO CUTS ACOUSTIC COLD MACHINE INDUSTRIAL */
+        t->p[P_SGAIN] = pi < 16u ? KIT_DB[pi] : 0;
+    }
+#endif
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
     load_end(t);
 }
@@ -1497,8 +1507,8 @@ static void apply_preset_to(track_t *t, uint32_t pi)
 static void set_engine_of(track_t *t, uint32_t ei)
 {
 #if OW_LEAN
-    if ((OW_OFF_MASK >> (ei % NENGINES)) & 1u)          /* FM-1 SK: an engine left out of this build: SYNTH */
-        ei = 13u;
+    if ((OW_OFF_MASK >> (ei % NENGINES)) & 1u)          /* FM-1 SK: an engine left out of this build: SYNTH, (Dec 6) */
+        ei = FM1SK_SY ? 13u : ENGI_JUNO;                /* JUNO once SYNTH went too */
 #endif
     const engine_t *e = ENGINES[ei % NENGINES];
     uint32_t i;

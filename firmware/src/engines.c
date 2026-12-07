@@ -65,11 +65,15 @@ static void ow_off_render(struct track *t, voice_t *v, int32_t *out, uint32_t n,
 static const engine_t ENG_ANALOG = OW_OFF_ENGINE("-"), ENG_PHASE = OW_OFF_ENGINE("-"), ENG_LOFI = OW_OFF_ENGINE("-"),
                       ENG_FORMANT = OW_OFF_ENGINE("-"), ENG_TRIO = OW_OFF_ENGINE("-"), ENG_WHEEL = OW_OFF_ENGINE("-"),
                       ENG_PHYS = OW_OFF_ENGINE("-"), ENG_NOISE = OW_OFF_ENGINE("-");
+#if !FM1SK_SY
+static const engine_t ENG_SY_OFF = OW_OFF_ENGINE("-");   /* (SYNTH and SYNTH 2's places, Dec 6) */
+#endif
 static void phys_legacy(int16_t *e) { (void)e; }   /* (an old PHYS record: it plays SYNTH here) */
 static const char *const N_TRIO_MODE[] = {"-"}, *const N_NOISE_MODE[] = {"-"};   /* (icons.c, ui_graph.c: never shown) */
 static const param_desc_t NOISE_CLK = {"-", F_INT, 0, 0, 0, 0, 0};
 static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; return 0; }
-#define OW_OFF_MASK (1u << 0 | 1u << 2 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9 | 1u << 11)
+#define OW_OFF_MASK (1u << 0 | 1u << 2 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9 | 1u << 11 | \
+                     (FM1SK_SY ? 0u : 1u << 13 | 1u << 14))
 #else
 #define OW_OFF_MASK 0u
 #endif
@@ -116,13 +120,21 @@ static const engine_t *const ENGINES[NENGINES] = {
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
 #else
+#if FM1SK_SY
     &ENG_SYNTH,                  /* 13 FM-1 SK: SYNTH (sy_voice.c), when SLICE is not built */
+#else
+    &ENG_SY_OFF,                 /* 13 FM-1 SK: SYNTH, left out (Dec 6): a silent place */
+#endif
 #endif
 #if FELUCCA_ADPCM
     &ENG_ADPCM,                  /* 14 (ENGI_ADPCM; FELUCCA_ADPCM=0 builds without it) */
 #endif
 #if FM1SK_GV
+#if FM1SK_SY
     &ENG_GV,                     /* 14 FM-1 SK: SYNTH 2, the general voice (sy_voice.c, gv_voice.c) */
+#else
+    &ENG_SY_OFF,                 /* 14 FM-1 SK: SYNTH 2, left out (Dec 6) */
+#endif
 #endif
 #if FM1SK_P600
     &ENG_P600,                   /* 15 FM-1 SK: P600 (eng_p600.c) */
@@ -295,8 +307,9 @@ static const struct {
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
 #if OW_LEAN
-static const uint8_t TRK_DEF[NPART][3] = {{14, 45, 0}, {14, 0, 0}, {14, 1, 0}, {ENGI_DRUM, 4, 0}};   /* FM-1 SK: the bank's
-                                                                       * ANALOG DRIVE, JUNO PAD, NEON LEAD, SK-ONE */
+static const uint8_t TRK_DEF[NPART][3] = {{16, 0, 0}, {16, 9, 0}, {17, 6, 0}, {ENGI_DRUM, 4, 0}};   /* FM-1 SK (Dec 6): the
+                                                                       * library's JUNO BASS, SYNTH PAD (JUNO), JP LEAD, SK-ONE
+                                                                       * (juno_lib.h / jp_lib.h places: tools/trim_banks.py) */
 #else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
                                                                        * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */

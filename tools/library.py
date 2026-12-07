@@ -1,62 +1,69 @@
-"""FM-1 SK (Dec 3): Off World's sound library (fm1-sk/docs/FM-1 Sound Library Plan.md): PRESETS' categories, each
-its sounds in order. A sound is a SYNTH 2 sound by name ("CRYPT CHOIR"), or a factory program of another engine as
-(engine, its index in that engine's full bank, our name): "P6" the Prophet-600 (Guru-600's 255), "JU" the Juno-106
-(FM-106's 128), "JP" the JP-8000 (M-vance's 64). gen_sy_tables.py builds OW_LIST from it; the banks keep only the
-programs named here (tools/trim_banks.py), in this order.
+"""FM-1 SK: Off World's sound library (fm1-sk/docs/FM-1 Sound Library Plan.md): PRESETS' categories, each its sounds
+in order. A sound is a factory program of an engine, (engine, its index in that engine's full bank, our name[, what we
+change]): "P6" the Prophet-600 (Guru-600's 255), "JU" the Juno-106 (FM-106's 128), "JP" the JP-8000 (M-vance's 64).
+gen_sy_tables.py builds OW_LIST from it; tools/trim_banks.py keeps only these programs, in this order, with the changes:
+  oct   octaves (P6: both oscillators; JU: RANGE 16' / 8' / 4'; JP: OSC SHIFT)
+  sub   a sub-oscillator an octave down, 0..127 (P6: EXTRAS 2 SUB; JU: SUB; JP: OSC2 as a square an octave down)
+  e     {k: v}: EDIT value k (P_E0 + k) set to v
+  db    a level of our own on top of the measured balance (tools/library_gain.json, tools/level_library.py)
 
-The picks from the new engines are starting points chosen by role (the factory names and settings, rendered and
-measured, not yet heard): the user's ears on the FM-1 decide what stays. SYNTH 2 keeps its drones, choirs, noises and
-the keepers of v6.3 (NIGHT DRIVE, WALL OF SYNTH, JUNO PAD, NEON LEAD, CRYSTAL ARP, CRYPT CHOIR, the drones)."""
+v2 (Dec 6, the user's notes on v1, "Synth Sounds Feedback"): SYNTH 2 is gone; what was liked stays, what was not is
+replaced from the three engines' banks; every bass gets a sub-oscillator and its octave set for a bass's bottom. The
+picks are chosen by role from the factory banks and measured, not yet heard: the user's ears decide.
+"""
 
 LIBRARY = [
     ["DRIVE", [
-        ("P6", 37, "CUT BASS"), ("P6", 144, "YAZ BASS"), ("P6", 140, "ATTACK BASS"), ("JU", 31, "JUNO BASS"),
-        ("JU", 87, "BASS PLUCK"), ("JP", 56, "JP PULSE"), ("JP", 58, "JP DRIVE"), "ANALOG DRIVE", "EBM PULSE",
-        "ROLLING SAW", "COLD SEQ", ("P6", 228, "ACID SEQ"), "ACID LINE"]],
+        ("P6", 37, "CUT BASS", {"sub": 90}), ("P6", 144, "YAZ BASS", {"sub": 100}),
+        ("P6", 140, "ATTACK BASS", {"sub": 80}), ("P6", 141, "ROUND BASS", {"sub": 90}),
+        ("JU", 31, "JUNO BASS", {"sub": 110}), ("JU", 87, "BASS PLUCK", {"sub": 100}),
+        ("JP", 56, "JP PULSE", {"sub": 90}), ("JP", 58, "JP DRIVE", {"sub": 80}),
+        ("P6", 208, "EBM SEQ", {"sub": 80}), ("P6", 228, "ACID SEQ", {"sub": 60})]],
     ["DIRTY", [
-        ("P6", 207, "DAMAGE"), ("P6", 221, "BITE"), ("P6", 254, "RING BASS"), ("JP", 57, "JP GROWL"),
-        "FUZZ WALL", "EBM GRIND", "INDUSTRIAL GRIT", "RASP", "TAPE DRIVE"]],
+        ("P6", 221, "BITE", {"sub": 80}), ("JP", 57, "JP GROWL", {"sub": 100}), ("P6", 143, "FUNK GRIT", {"sub": 80}),
+        ("P6", 220, "KICK BASS", {"sub": 90}), ("P6", 201, "LOFI SAW", {"sub": 80})]],
     ["MELODIC", [
-        ("JU", 111, "OW BASS"), ("JU", 114, "MEOW BASS"), ("P6", 27, "FULL BASS"), ("P6", 57, "NASAL BASS"),
-        ("JP", 62, "JP HOOK"), "HOOK BASS", "PICK BASS", "CHORUS BASS", "GOTH BASS"]],
+        ("JP", 62, "JP HOOK"), ("JU", 111, "OW BASS", {"sub": 90}), ("JU", 114, "MEOW BASS", {"sub": 90}),
+        ("P6", 146, "PICK BASS", {"sub": 70}), ("JU", 30, "CHORUS BASS", {"sub": 80})]],
     ["SUB", [
-        ("P6", 148, "DEEP SQUARE"), ("P6", 203, "SUB FOUR"), ("JP", 63, "JP SUB"), ("JU", 36, "JUNO SUB"),
-        ("P6", 242, "WOBBLE BASS"), "REESE", "SUB WEIGHT", "NIGHT REESE", "HOLLOW SUB"]],
+        ("JP", 63, "JP SUB", {"sub": 127, "oct": -1}), ("JU", 36, "JUNO SUB", {"sub": 127, "oct": -1}),
+        ("P6", 148, "DEEP SQUARE", {"sub": 127, "oct": -1}), ("P6", 200, "SUB TWO", {"sub": 127, "oct": -1}),
+        ("P6", 203, "SUB FOUR", {"sub": 127, "oct": -1}), ("P6", 242, "WOBBLE BASS", {"sub": 110})]],
     ["LEAD", [
-        "NEON LEAD", ("P6", 7, "MINI LEAD"), ("P6", 17, "SYNC LEAD"), ("P6", 26, "SYNC II"), ("JU", 32, "JUNO LEAD"),
-        ("JU", 33, "JUNO LEAD II"), ("JP", 12, "JP LEAD"), ("JP", 20, "SKY LEAD"), ("JP", 27, "MONO SAW"),
-        ("P6", 241, "TRILL LEAD"), "ICE LEAD", "HOLLOW FLUTE"]],
+        ("P6", 7, "MINI LEAD"), ("P6", 17, "SYNC LEAD"), ("P6", 26, "SYNC II"), ("JU", 32, "JUNO LEAD"),
+        ("JU", 33, "JUNO LEAD II"), ("JU", 34, "JUNO LEAD III"), ("JP", 12, "JP LEAD"), ("JP", 20, "SKY LEAD"),
+        ("JP", 25, "SQUARE LEAD"), ("P6", 127, "MOOG LEAD")]],
     ["ANTHEM", [
         ("JP", 17, "FUTURE ANTHEM"), ("JP", 24, "CITY LIGHTS"), ("JP", 32, "STARLIGHT"), ("JP", 13, "SKYLINE"),
-        ("P6", 227, "JP UNISON"), ("P6", 97, "FIFTHS LEAD"), ("P6", 250, "UNI MONSTER"), "STAR LEAD", "VOX ANTHEM"]],
+        ("JP", 31, "HYMN SAW"), ("P6", 227, "JP UNISON"), ("P6", 250, "UNI MONSTER")]],
     ["HARD LEAD", [
-        ("P6", 232, "SYNC SCREAM"), ("P6", 39, "SCREAMIN"), ("P6", 59, "OBNOXIOUS"), ("JP", 22, "JP SCREAM"),
-        "FUZZ LEAD", "STEEL LEAD", "SCREECH", "BUZZ LEAD", "FM SCREAM"]],
+        ("P6", 124, "FUZZ GUITAR"), ("P6", 211, "BITTEN"), ("JP", 23, "JP RAW"), ("JP", 29, "JP BITE"),
+        ("P6", 224, "DIRTY HOLE")]],
     ["PAD", [
-        "JUNO PAD", "WALL OF SYNTH", "NIGHT DRIVE", ("JU", 47, "SYNTH PAD"), ("JU", 64, "STRING MACHINE"),
-        ("JU", 4, "MOVING STRINGS"), ("JU", 90, "DARK ENSEMBLE"), ("JU", 101, "ETHEREAL"), ("JU", 120, "LOW STRINGS"),
-        ("JP", 40, "SUPERSAW PAD"), ("JP", 42, "JP SWELL"), ("JP", 46, "JP HALO"), ("JP", 54, "JP STRINGS"),
-        ("P6", 118, "NIGHT DRIVE II"), ("P6", 119, "BLADE RUNNER"), ("P6", 194, "RETRO PAD"), ("P6", 115, "FOREVER 80S")]],
+        ("JU", 47, "SYNTH PAD"), ("JU", 64, "STRING MACHINE"), ("JU", 21, "STRINGS III"), ("JU", 90, "DARK ENSEMBLE"),
+        ("JU", 101, "ETHEREAL"), ("JU", 120, "LOW STRINGS"), ("JU", 94, "PHASE ENSEMBLE"), ("JP", 40, "SUPERSAW PAD"),
+        ("JP", 42, "JP SWELL"), ("JP", 46, "JP HALO"), ("JP", 54, "JP STRINGS"), ("JP", 45, "WALL OF SYNTH"),
+        ("JP", 48, "JP DUSK"), ("P6", 119, "BLADE RUNNER"), ("P6", 194, "RETRO PAD"), ("P6", 115, "FOREVER 80S"),
+        ("P6", 126, "PW PAD")]],
     ["STABS", [
         ("P6", 1, "DARK BRASS"), ("P6", 6, "POWERSYNTH"), ("P6", 206, "MAJMIN STAB"), ("P6", 178, "SOFT STAB"),
-        ("JU", 0, "JUNO BRASS"), ("JU", 26, "BRASS ENSEMBLE"), ("JP", 11, "JP STAB"), "STAB CLAV", "ORGAN STAB",
-        "BELL STAB"]],
+        ("JU", 0, "JUNO BRASS"), ("JU", 26, "BRASS ENSEMBLE"), ("JU", 80, "BRASS II"), ("JP", 11, "JP STAB"),
+        ("P6", 177, "NOISY STAB")]],
     ["PLUCKS", [
-        "CRYSTAL ARP", ("JP", 0, "JP PLUCK"), ("JP", 1, "JP PLUCK II"), ("JP", 38, "JP ARP"), ("JU", 49, "PLUCK SWEEP"),
-        ("JU", 75, "BRIGHT PLUCK"), ("JU", 29, "DARK PLUCK"), ("P6", 246, "ARP PULSE"), ("P6", 54, "HI PLUCKY"),
-        "SPIDER ARP", "GLASS MALLET", "WIRE PLUCK", "GLASS BELL"]],
+        ("JP", 0, "JP PLUCK"), ("JP", 1, "JP PLUCK II"), ("JP", 2, "JP PLUCK III"), ("JP", 4, "JP PLUCK IV"),
+        ("JP", 38, "JP ARP"), ("JU", 49, "PLUCK SWEEP"), ("JU", 75, "BRIGHT PLUCK"), ("JU", 29, "DARK PLUCK"),
+        ("P6", 246, "ARP PULSE"), ("P6", 243, "HARP PLUCK")]],
     ["CHOIR", [
-        "CRYPT CHOIR", "OH CHOIR", "SYNTH CHOIR", "GHOST CHOIR", "ANGEL AAH", "MONK", "CHANT", "SPECTRE", "WHISPER",
-        "HOLLOW VOX", ("JU", 6, "JUNO CHOIR"), ("P6", 162, "VOX HUMANA"), ("P6", 46, "ANGELIC")]],
+        ("JU", 6, "JUNO CHOIR"), ("P6", 162, "VOX HUMANA"), ("P6", 46, "ANGELIC"), ("P6", 82, "VOCAL HARM"),
+        ("P6", 191, "PSYCHO CHOIR"), ("P6", 164, "VOICE")]],
     ["DREAM", [
-        ("JU", 8, "DREAM ORGAN"), ("JU", 10, "COMBO ORGAN"), ("JU", 104, "TREMOLO EP"), ("P6", 30, "ORG CHORUS"),
-        ("P6", 101, "CHORUS EP"), ("P6", 73, "HARMONIUM"), "SMOKE EP", "COLD EP", "CRYPT ORGAN", "CHAPEL ORGAN",
-        "MUSIC BOX", "FROST PAD"]],
+        ("JU", 8, "DREAM ORGAN"), ("JU", 104, "TREMOLO EP"), ("JU", 66, "CHORUS VIBE"), ("P6", 30, "ORG CHORUS"),
+        ("P6", 101, "CHORUS EP"), ("P6", 73, "HARMONIUM"), ("P6", 109, "PIANET"), ("P6", 181, "SNOW BELL"),
+        ("P6", 180, "CRYSTAL")]],
     ["HARSH", [
-        "GRINDER ORGAN", "ROBOT VOX", "RING LEAD", "METAL SHRIEK", "STATIC BURST", "RUST", "CHAINS", "FACTORY",
-        "RADIO GHOST", "SHORTWAVE", ("P6", 89, "NOISE SCREAM"), ("P6", 235, "METAL PLATE"), ("JU", 59, "DUST STORM")]],
+        ("P6", 89, "NOISE SCREAM"), ("P6", 235, "METAL PLATE"), ("P6", 175, "NOISY STUFF"), ("P6", 213, "GRINDER"),
+        ("P6", 84, "METAL III")]],
     ["DRONE", [
-        "DEEP DRONE", "GLASS DRONE", "DUST CHOIR", "RING HAZE", "SHIMMER PAD", "FIFTH DRONE", "VOID", "ORGAN DRONE",
-        "WITCH CHOIR", "BOWED METAL", "HURDY DRONE", "SINGING BOWL", "RITUAL WIND", "TIDE", "THUNDER", "BELL TOLL",
-        ("P6", 239, "DRONE FIFTHS"), ("P6", 190, "COLD WIND"), ("JU", 63, "CAVERNS"), ("JU", 103, "BLIZZARD")]],
+        ("P6", 239, "DRONE FIFTHS"), ("P6", 240, "SLOW SWEEP"), ("P6", 249, "CHIME PAD"), ("P6", 60, "CATHEDRAL"),
+        ("P6", 248, "BOWED METAL"), ("JP", 51, "JP VAPOR")]],
 ]

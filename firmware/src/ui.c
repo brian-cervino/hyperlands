@@ -1493,6 +1493,8 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         fmini_preset(t->p, pi);
 #endif
 #if FM1SK_CARAVEL
+    if (t->eng_req % NENGINES == ENGI_FM6)            /* FM-1 SK: the library's level for FM6's eight (caravel_lib.h) */
+        t->p[P_SGAIN] = pi < 8u ? FM6_LIBGAIN[pi] : 0;
     if (t->eng_req % NENGINES == ENGI_DRONE)          /* FM-1 SK: the library's level for Caravel's programs */
         t->p[P_SGAIN] = pi < 16u ? DRONE_LIBGAIN[pi] : 0;
     if (t->eng_req % NENGINES == ENGI_ENSEMBLE)

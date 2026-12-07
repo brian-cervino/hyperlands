@@ -93,7 +93,7 @@ def trim():
     G = gains()
     picks = {k: [] for k in BANKS}
     index = {}
-    cav = {"DR": [0] * 16, "EN": [0] * 14}
+    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8}
     for cat, sounds in LIBRARY:
         for s in sounds:
             e, i, name = s[:3]
@@ -196,7 +196,9 @@ def trim():
         "/* SPDX-License-Identifier: GPL-3.0-only */",
         "/* the library's levels for Caravel's DRONE and ENSEMB programs, dB (P_SGAIN), by factory place: tools/trim_banks.py */",
         "static const int8_t DRONE_LIBGAIN[16] = {" + ", ".join(map(str, cav["DR"])) + "};",
-        "static const int8_t ENS_LIBGAIN[14] = {" + ", ".join(map(str, cav["EN"])) + "};", ""]))
+        "static const int8_t ENS_LIBGAIN[14] = {" + ", ".join(map(str, cav["EN"])) + "};",
+        "static const int8_t FM6_LIBGAIN[8] = {" + ", ".join(map(str, cav["F6"])) + "};   /* (FM6's eight: OW_PATCHES) */",
+        ""]))
     return index
 
 

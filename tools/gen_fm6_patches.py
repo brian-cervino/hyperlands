@@ -121,6 +121,71 @@ PATCHES = [
 ]
 
 
+# FM-1 SK (Dec 6): Off World's own FM6 patches (FM1SK_UI builds: FM6_OW_FACTORY), the six FM sounds of v1's SYNTH 2 the
+# user liked (STAR LEAD, FM SCREAM, SMOKE EP, COLD EP, MUSIC BOX, FROST PAD) rebuilt from their recipes (tools/sy_bank.json:
+# "fm" = [carrier ratio, modulator ratio, modulation index, its decay s] a pair; A D S R), and Felucca's TINE EP and BELL.
+# Algorithm 5: three pairs (OP1 <- OP2, OP3 <- OP4, OP5 <- OP6). An index i as a modulator's output level ~ 99 + 8 log2(i / 13);
+# a time t s as an EG rate ~ 99 - 10 log2(t / 0.03) (rough DX laws; tuned against v1's renders).
+import math
+
+
+def _ol(i):
+    return 0 if i <= 0 else max(0, min(99, round(99 + 8 * math.log2(i / 13.0))))
+
+
+def _rate(t):
+    return max(1, min(99, round(99 - 10 * math.log2(max(t, 0.03) / 0.03))))
+
+
+def _lvl(s):
+    return 0 if s <= 0 else max(0, min(99, round(99 + 20 * math.log10(s) / 0.75)))
+
+
+def _pair(cr, mr, idx, dec, A, D, S, R, cl=96, det=7):
+    """a carrier (ratio cr: 0.5 as 0) and its modulator (ratio mr, index idx decaying over dec s)"""
+    fc = lambda r: (0, 0) if r == 0.5 else (int(r), round((r - int(r)) * 100))
+    cfc, cff = fc(cr)
+    mfc, mff = fc(mr)
+    car = op(r=(_rate(A), _rate(D), 99, _rate(R)), l=(99, _lvl(S), _lvl(S), 0), ol=cl, fc=cfc, ff=cff, det=det, kvs=2)
+    mod = op(r=(_rate(min(A, 0.01)), _rate(dec), 99, _rate(R)), l=(99, max(0, _ol(idx) - 30), max(0, _ol(idx) - 30), 0),
+             ol=_ol(idx), fc=mfc, ff=mff, kvs=3)
+    return [car, mod]
+
+
+OFF = [op(ol=0), op(ol=0)]
+
+
+def ow_voice(name, pairs, lfo=None):
+    ops = []
+    for p in pairs:
+        ops += p
+    while len(ops) < 6:
+        ops += OFF
+    kw = {}
+    if lfo:                                       # (rate, pitch mod depth, amp mod depth)
+        kw = dict(lfs=lfo[0], lpmd=lfo[1], lamd=lfo[2], lfw=4)
+    return voice(name, 5, ops[:6], **kw)
+
+
+OW_PATCHES = [
+    ("STAR LEAD", ow_voice("STAR LEAD", [_pair(1, 1, 1.6, 3, .003, 1.2, .85, .6),
+                                         _pair(3, 3.5, 2.5, .25, .003, 1.2, .85, .6, cl=80),
+                                         _pair(0.5, 1, 0.5, 2, .003, 1.2, .85, .6, cl=80)], lfo=(38, 8, 0))),
+    ("FM SCREAM", ow_voice("FM SCREAM", [_pair(1, 1, 13, 1.5, .004, .8, .8, .25),
+                                         _pair(1, 3.01, 2, .6, .004, .8, .8, .25, cl=90, det=9)])),
+    ("SMOKE EP", ow_voice("SMOKE EP", [_pair(1, 1, 1.3, 1.2, .002, 2.6, .25, .7),
+                                       _pair(1, 7, .25, .08, .002, 2.6, .25, .7, cl=88, det=9)], lfo=(42, 0, 18))),
+    ("COLD EP", ow_voice("COLD EP", [_pair(1, 1, .9, 1.1, .002, 2.4, .2, .7),
+                                     _pair(1, 14, .12, .06, .002, 2.4, .2, .7, cl=88, det=9)], lfo=(38, 0, 15))),
+    ("MUSIC BOX", ow_voice("MUSIC BOX", [_pair(2, 7, .8, 1, .001, 2.5, 0, 1.3),
+                                         _pair(4, 1, .3, .8, .001, 2.5, 0, 1.3, cl=84)])),
+    ("FROST PAD", ow_voice("FROST PAD", [_pair(1, 2, .8, 4, 1.2, 3, .8, 2.4),
+                                         _pair(2, 7, .15, 3, 1.2, 3, .8, 2.4, cl=86, det=9)])),
+    PATCHES[0],                                   # TINE EP
+    PATCHES[1],                                   # BELL
+]
+
+
 def c_rows(b):
     return ",\n".join("     " + ", ".join(f"{x:3d}" for x in b[i:i + 16]) for i in range(0, len(b), 16))
 
@@ -131,6 +196,11 @@ def main(path):
          "static const uint8_t FM6_INIT[128] = {", c_rows(pack(INIT)), "};",
          f"static const uint8_t FM6_FACTORY[{len(PATCHES)}][128] = {{"]
     for name, v in PATCHES:
+        L += [f"    {{/* {name} */", c_rows(pack(v)) + "},"]
+    L += ["};"]
+    assert len(OW_PATCHES) == len(PATCHES)          # (FM-1 SK: the same count, so the SLOT numbers stay)
+    L += [f"static const uint8_t FM6_OW_FACTORY[{len(OW_PATCHES)}][128] = {{"]
+    for name, v in OW_PATCHES:
         L += [f"    {{/* {name} */", c_rows(pack(v)) + "},"]
     L += ["};"]
     Path(path).write_text("\n".join(L) + "\n")

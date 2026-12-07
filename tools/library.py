@@ -9,7 +9,8 @@ gen_sy_tables.py builds OW_LIST from it; tools/trim_banks.py keeps only these pr
   g     {k: v}: FMini-1 patch byte k (FG_* order: ranges, waves, tunings, levels, switches, KBD, detunes) set to v
   env   [ATK, DEC, SUS, REL] of our own (the host's law: ms = 10000 ** (v / 127)); fx [DIST, CHORUS, DELAY, REVERB]
 "FM" is FMini-1 (its 200 factory patches; Dec 6). "DR" / "EN" are Caravel's DRONE (16) and ENSEMB (14): their banks are
-small and kept whole, a sound named as its factory program (the name is the key of its level).
+small and kept whole, a sound named as its factory program (the name is the key of its level). "F6" is FM6 with Off
+World's eight patches (tools/gen_fm6_patches.py OW_PATCHES: v1's FM favourites rebuilt), by SLOT, kept whole too.
 
 v2 (Dec 6, the user's notes on v1, "Synth Sounds Feedback"): SYNTH 2 is gone; what was liked stays, what was not is
 replaced from the three engines' banks; every bass gets a sub-oscillator and its octave set for a bass's bottom. The
@@ -60,9 +61,11 @@ LIBRARY = [
         ("JU", 33, "JUNO LEAD II"), ("JU", 34, "JUNO LEAD III"), ("JP", 12, "JP LEAD"), ("JP", 20, "SKY LEAD"),
         ("JP", 25, "SQUARE LEAD"), ("P6", 127, "MOOG LEAD")]],
     ["ANTHEM", [
+        ("F6", 0, "STAR LEAD"),
         ("JP", 17, "FUTURE ANTHEM"), ("JP", 24, "CITY LIGHTS"), ("JP", 32, "STARLIGHT"), ("JP", 13, "SKYLINE"),
         ("JP", 31, "HYMN SAW"), ("P6", 227, "JP UNISON"), ("P6", 250, "UNI MONSTER")]],
     ["HARD LEAD", [
+        ("F6", 1, "FM SCREAM"),
         ("FM", 115, "ANGRY BUZZ"), ("FM", 18, "MOOG FUZZ"),
         ("P6", 124, "FUZZ GUITAR"), ("P6", 211, "BITTEN"), ("JP", 23, "JP RAW"), ("JP", 29, "JP BITE"),
         ("P6", 224, "DIRTY HOLE")]],
@@ -79,6 +82,7 @@ LIBRARY = [
         ("JU", 0, "JUNO BRASS"), ("JU", 26, "BRASS ENSEMBLE"), ("JU", 80, "BRASS II"), ("JP", 11, "JP STAB"),
         ("P6", 177, "NOISY STAB")]],
     ["PLUCKS", [
+        ("F6", 7, "BELL"),
         # SPIDER ARP (v1's, SYNTH 2, "works") on FMini-1: a narrow pulse, high emphasis, a snapping contour
         ("FM", 2, "SPIDER ARP", {"g": {0: 2, 1: 2, 2: 2, 6: 64, 7: 64, 13: 0, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, 0: 3, 1: 4, 3: 5, 4: 5, 8: 110, 9: 40, 10: 0, 11: 0, 12: 3, 16: 60},
                                  "e": {0: 60, 1: 60, 2: 40, 3: 15, 4: 58, 5: 0}, "env": [0, 69, 0, 63],
@@ -91,6 +95,7 @@ LIBRARY = [
         ("JU", 6, "JUNO CHOIR"), ("P6", 162, "VOX HUMANA"), ("P6", 46, "ANGELIC"), ("P6", 82, "VOCAL HARM"),
         ("P6", 191, "PSYCHO CHOIR"), ("P6", 164, "VOICE")]],
     ["DREAM", [
+        ("F6", 2, "SMOKE EP"), ("F6", 3, "COLD EP"), ("F6", 4, "MUSIC BOX"), ("F6", 5, "FROST PAD"), ("F6", 6, "TINE EP"),
         ("EN", 8, "GLASS SHIMMER"),
         ("JU", 8, "DREAM ORGAN"), ("JU", 104, "TREMOLO EP"), ("JU", 66, "CHORUS VIBE"), ("P6", 30, "ORG CHORUS"),
         ("P6", 101, "CHORUS EP"), ("P6", 73, "HARMONIUM"), ("P6", 109, "PIANET"), ("P6", 181, "SNOW BELL"),

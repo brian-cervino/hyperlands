@@ -35,6 +35,10 @@
  * changes) and the LFO (once a block). */
 #include "fm6_core.c"
 #include "felucca_fm6.h"         /* tools/gen_fm6_patches.py: FM6_INIT, FM6_FACTORY[] */
+#if FM1SK_UI
+#define FM6_FACTORY FM6_OW_FACTORY   /* FM-1 SK (Dec 6): Off World's eight (the six FM sounds of v1 the user liked, TINE EP,
+                                      * BELL), the same count: SLOT numbers keep their meaning */
+#endif
 
 #define ENGI_FM6 12u             /* engines.c ENGINES[] (append-only) */
 #define FM6_POLY 6               /* engine_t.poly */
@@ -426,6 +430,18 @@ static const char *const N_FM6_PATCH[] = {"F1", "F2", "F3", "F4", "F5", "F6", "F
 _Static_assert(NELEM(N_FM6_PATCH) == FM6_OWN + FM6_NBANK + 2u, "a SLOT name per value");
 
 /* {ALG, FB, MLVL, MRAT, MEG, VMOD, DTUN, SLOT}: the factory patch F1..F8 as it is, DTUN on the pad */
+#if FM1SK_UI
+static const preset_t FM6_PRESETS[] = {                  /* (FM-1 SK: FM6_OW_FACTORY's, the library's sends by role) */
+    {"STAR LEAD", {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 127, 0}, 0, 1, FX(0, 30, 30, 40), PAT(4)},
+    {"FM SCREAM", {0, 0, 0, 0, 0, 0, 0, 1}, {0, 0, 127, 0}, 0, 1, FX(60, 0, 20, 20), PAT(4)},
+    {"SMOKE EP", {0, 0, 0, 0, 0, 0, 20, 2}, {0, 0, 127, 0}, 0, 0, FX(0, 50, 15, 45), PAT(6)},
+    {"COLD EP", {0, 0, 0, 0, 0, 0, 20, 3}, {0, 0, 127, 0}, 0, 0, FX(0, 50, 15, 45), PAT(6)},
+    {"MUSIC BOX", {0, 0, 0, 0, 0, 0, 0, 4}, {0, 0, 127, 0}, 0, 0, FX(0, 0, 40, 55), PAT(7)},
+    {"FROST PAD", {0, 0, 0, 0, 0, 0, 30, 5}, {0, 0, 127, 0}, 0, 0, FX(0, 60, 15, 70), PAT(5)},
+    {"TINE EP", {0, 0, 0, 0, 0, 0, 0, 6}, {0, 0, 127, 0}, 0, 0, FX(0, 45, 25, 35), PAT(6)},
+    {"BELL", {0, 0, 0, 0, 0, 0, 0, 7}, {0, 0, 127, 0}, 0, 0, FX(0, 10, 30, 70), PAT(7)},
+};
+#else
 static const preset_t FM6_PRESETS[] = {
     {"TINE EP", {0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 127, 0}, 0, 0, FX(0, 45, 25, 35), PAT(6)},
     {"BELL", {0, 0, 0, 0, 0, 0, 0, 1}, {0, 0, 127, 0}, 0, 0, FX(0, 10, 30, 70), PAT(7)},
@@ -436,6 +452,7 @@ static const preset_t FM6_PRESETS[] = {
     {"ORGAN", {0, 0, 0, 0, 0, 0, 0, 6}, {0, 0, 127, 0}, 0, 0, FX(10, 40, 0, 30), PAT(6)},
     {"PLUCK", {0, 0, 0, 0, 0, 0, 0, 7}, {0, 0, 127, 0}, 0, 0, FX(0, 20, 35, 30), PAT(13)},
 };
+#endif
 
 static const engine_t ENG_FM6 = {
     .name = "FM6",

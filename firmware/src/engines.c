@@ -100,6 +100,9 @@ static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; retur
 #if FM1SK_FMINI
 #include "eng_fmini.c"           /* FM-1 SK: FMINI, FMini-1's monosynth (GPL-3.0, ruppert) */
 #endif
+#if FM1SK_CARAVEL
+#include "eng_caravel.c"         /* FM-1 SK: DRONE and ENSEMB, Caravel's (GPL-3.0, bonszaimusic) */
+#endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
 static const engine_t *const ENGINES[NENGINES] = {
@@ -150,6 +153,10 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
 #if FM1SK_FMINI
     &ENG_FMINI,                  /* 18 FM-1 SK: FMINI (eng_fmini.c) */
+#endif
+#if FM1SK_CARAVEL
+    &ENG_DRONE,                  /* 19 FM-1 SK: DRONE (Caravel's, eng_caravel.c) */
+    &ENG_ENSEMB,                 /* 20 FM-1 SK: ENSEMB (Caravel's ENSEMBLE) */
 #endif
 };
 
@@ -226,6 +233,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
 #if FM1SK_FMINI
     18,                          /* FMINI */
+#endif
+#if FM1SK_CARAVEL
+    19, 20,                      /* DRONE, ENSEMB */
 #endif
 };
 

@@ -317,12 +317,14 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from library import LIBRARY
     gv = {g["name"]: i for i, g in enumerate(G)}
-    ENG = {"P6": 15, "JU": 16, "JP": 17, "FM": 18}
+    ENG = {"P6": 15, "JU": 16, "JP": 17, "FM": 18, "DR": 19, "EN": 20}
     nth = {k: 0 for k in ENG}
     rows = []
     for ci, (c, sounds) in enumerate(LIBRARY):
         for snd in sounds:
-            if isinstance(snd, tuple):
+            if isinstance(snd, tuple) and snd[0] in ("DR", "EN"):   # (Caravel's: kept whole, the factory place)
+                rows.append((ci, ENG[snd[0]], snd[1]))
+            elif isinstance(snd, tuple):
                 rows.append((ci, ENG[snd[0]], nth[snd[0]]))
                 nth[snd[0]] += 1
             else:

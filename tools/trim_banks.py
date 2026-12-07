@@ -93,9 +93,13 @@ def trim():
     G = gains()
     picks = {k: [] for k in BANKS}
     index = {}
+    cav = {"DR": [0] * 16, "EN": [0] * 14}
     for cat, sounds in LIBRARY:
         for s in sounds:
             e, i, name = s[:3]
+            if e in cav:                                   # (Caravel's: whole banks, only their levels here)
+                cav[e][i] = max(-24, min(9, round(G.get(name, 0) + (s[3].get("db", 0) if len(s) > 3 else 0))))
+                continue
             opt = s[3] if len(s) > 3 else {}
             index[(e, i, name)] = len(picks[e])
             picks[e].append((i, name, cat, opt))
@@ -188,6 +192,11 @@ def trim():
         L += [""]
         open(os.path.join(SRC, out), "w").write("\n".join(L))
         print(out, len(picks[e]))
+    open(os.path.join(SRC, "caravel_lib.h"), "w").write("\n".join([
+        "/* SPDX-License-Identifier: GPL-3.0-only */",
+        "/* the library's levels for Caravel's DRONE and ENSEMB programs, dB (P_SGAIN), by factory place: tools/trim_banks.py */",
+        "static const int8_t DRONE_LIBGAIN[16] = {" + ", ".join(map(str, cav["DR"])) + "};",
+        "static const int8_t ENS_LIBGAIN[14] = {" + ", ".join(map(str, cav["EN"])) + "};", ""]))
     return index
 
 

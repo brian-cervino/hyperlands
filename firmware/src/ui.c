@@ -1492,6 +1492,12 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     if (t->eng_req % NENGINES == ENGI_FMINI)          /* FM-1 SK: the rest of an FMini-1 program (eng_fmini.c) */
         fmini_preset(t->p, pi);
 #endif
+#if FM1SK_CARAVEL
+    if (t->eng_req % NENGINES == ENGI_DRONE)          /* FM-1 SK: the library's level for Caravel's programs */
+        t->p[P_SGAIN] = pi < 16u ? DRONE_LIBGAIN[pi] : 0;
+    if (t->eng_req % NENGINES == ENGI_ENSEMBLE)
+        t->p[P_SGAIN] = pi < 14u ? ENS_LIBGAIN[pi] : 0;
+#endif
 #if FM1SK_UI
     if (t->eng_req % NENGINES == ENGI_DRUM) {         /* FM-1 SK (Dec 6, the user: "INDUSTRIAL the loudest, the other kits a
                                                        * little quiet"): each kit's level toward INDUSTRIAL's (K-weighted, a

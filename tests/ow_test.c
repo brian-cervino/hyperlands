@@ -486,6 +486,21 @@ int main(void)
         ow.pick = 0; press(B_SEQ);
     }
     bad += check("HOME: a tap seen late still goes HOME; song view: each KNOB 1 click redraws its pick; PLAY keeps the view", ok);
+    {   /* (Dec 8) REC while recording stops it all: armed on track 1, track 4 selected, REC: off (it armed track 4 before);
+         * in the song view too (REC is the song's clear only when nothing records) */
+        ui_power_on(); song.sel = 0; press(B_HOME);
+        press(B_REC); frames(400);
+        ok = song.rec == 1u;
+        song.sel = 3; frame();
+        press(B_REC); frames(400);
+        ok &= song.rec == 0u;
+        press(B_REC); frames(400);                        /* armed again (track 4) */
+        press(B_SEQ); btn_down(B_SEQ); frames(600); btn_up(B_SEQ); frames(32);
+        press(B_REC); frames(400);
+        ok &= song.rec == 0u && ow.seq_view;
+        press(B_SEQ);
+    }
+    bad += check("REC while recording stops it all (another track selected; the song view)", ok);
     {   /* (Dec 7, Notes 11) 24 drum lanes: the drum keyboard's first 24 keys (eng_drum.c OW_DKEY) in 3 banks (KNOB 2), the
          * upper keys the drum in the bank; the kit's own 8 as hits, the others as the step's notes (4 a step) */
         track_t *d = &trk[3];

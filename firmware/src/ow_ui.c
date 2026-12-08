@@ -935,7 +935,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     /* SEQ: held, the song view; let go, it stays open until a button is pressed (a rhythm picked loads then); REC and
      * OCT are the view's (REC twice: clear the song; OCT-: put it back) */
     if (ow.seq_view) {
-        if (*lytap == LAYER_REC) {
+        if (*lytap == LAYER_REC && !song.rec) {           /* (recording: REC stops it, ui_input.c rec_tap) */
             *lytap = 0;
             ow_song_clear_tap();
         }
@@ -1204,7 +1204,7 @@ static void ow_intro_frame(uint32_t t)
     static const uint8_t LYR[4] = {LY_UNDER, LY_GROUND, LY_ATMO, LY_SKY};
     static const float CX[4] = {0.5f, 0.42f, 0.62f, 0.3f}, CW[4] = {0.22f, 0.05f, 0.3f, 0.04f}, CA[4] = {1.0f, 1.4f, 0.5f, 1.1f};
     float rise = sat((float)t / 900.0f), sky[60];
-    int32_t i, j, r;
+    int32_t i, r;
     cv_begin(240, 124, 0);
     for (i = 0; i < 60; i++)
         sky[i] = 1e9f;
@@ -1229,8 +1229,18 @@ static void ow_intro_frame(uint32_t t)
     }
     {                                                      /* the name, fading in, spaced */
         int32_t pct = (int32_t)(sat(((float)t - 500.0f) / 600.0f) * 100.0f), w = ow_text_sp_w(&AF_L, "HYPERLANDS", 3);
-        if (pct > 0) {
-            ow_text_sp((240 - w) / 2, 4, &AF_L, "HYPERLANDS", ux_mix(0, 0xFFFFu, pct), 3);
+        if (pct > 0) {                                     /* (Dec 8, the user: colour) each letter along the layers' colours:
+                                                            * amber, bone, green, blue, violet */
+            static const char NM[] = "HYPERLANDS";
+            char ch[2] = {0, 0};
+            int32_t x = (240 - w) / 2;
+            for (i = 0; NM[i]; i++) {
+                int32_t f = i * 4 * 100 / 9, a = f / 100, b = a + 1 > 4 ? 4 : a + 1;
+                uint16_t c = ux_mix(LY_COL[a], LY_COL[b], f % 100);
+                ch[0] = NM[i];
+                cv_text(x, 4, &AF_L, ch, ux_mix(0, c, pct));
+                x += text_w(&AF_L, ch) + 3;
+            }
             ow_text_c(0, 240, 40, &AF_S, "BUILT ON FELUCCA", ux_mix(0, OW_RGB(0x8a, 0x96, 0xa5), pct));
         }
     }
@@ -3894,41 +3904,6 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
             }
         }
     }
-    /* a lead (Dec 8, the user: no spotlights): a string of light strung across the canyon from wall to wall, its height
-     * the note (higher notes higher), vibrating with the lead's live wave like a plucked wire (a second: a little lower) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), hit, env, ty, ys, xl, xr, wv[48], line[2 * 48], amp;
-        uint32_t m = 60, last;
-        int j;
-        if (r->kind != HK_LEAD)
-            continue;
-        hit = hw_hit(k, 4000, 240.0f, &last, &m);
-        if (hit <= 0.0f && r->lv < 0.003f) {
-            pil[k] = -1.0f;
-            continue;
-        }
-        ty = 128.0f - sat(((float)m - 48.0f) / 36.0f) * 96.0f + (float)r->nth * 12.0f;   /* (rows from the top: 32 .. 128) */
-        pil[k] = pil[k] < 0.0f ? ty : pil[k] + (ty - pil[k]) * 0.18f;
-        env = sat(lv * 1.3f + hit * 0.5f) * r->a;
-        ys = Y0 + pil[k];
-        xl = hw_rift_edge(0, pil[k]);
-        xr = hw_rift_edge(1, pil[k]);
-        hw_wave(k, wv, 48, 120);
-        amp = 2.0f + 8.0f * lv;
-        for (j = 0; j < 48; j++) {
-            float u = (float)j / 47.0f, pin = sin_turns(u * 0.5f);   /* (held at both walls) */
-            line[2 * j] = xl + (xr - xl) * u;
-            line[2 * j + 1] = ys - wv[j] * amp * pin;
-        }
-        g_layer(HLY(LY_SKY));
-        g_poly(line, 48, 0, 2.6f, AC(0.3f * env));
-        g_layer(lv > 0.6f ? HL_N : HLY(LY_SKY));
-        g_poly(line, 48, 0, 0.8f + lv * 0.6f, (lv > 0.6f ? 1.0f : AL(1.0f)) * (0.25f + 0.75f * env));
-        g_layer(HLY(LY_SKY));
-        g_glow(xl, ys, 5.0f, AL(0.5f * env));
-        g_glow(xr, ys, 5.0f, AL(0.5f * env));
-    }
     {   /* the walls: dark rock hiding what is behind, their edges, faint strata */
         int y;
         for (y = 0; y < (int)FB_H; y++) {
@@ -3953,6 +3928,43 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
         for (y = 8; y < 168; y += 9) {
             g_line(0.0f, Y0 + (float)y, hw_rift_edge(0, (float)y), Y0 + (float)y + 3.0f, 0.5f, AC(0.08f));
             g_line(240.0f, Y0 + (float)y, hw_rift_edge(1, (float)y), Y0 + (float)y + 3.0f, 0.5f, AC(0.08f));
+        }
+    }
+    /* a lead (Dec 8, the user: no spotlights, and not across the canyon where the pads rise): a string of light inside
+     * the rock, through both walls at the same height (the note: higher notes higher), pinned at the canyon's edge and
+     * vibrating with the lead's live wave like a plucked wire (a second: a little lower) */
+    for (k = 0; k < NTRK; k++) {
+        const hw_t *r = &T[k];
+        float lv = sat(r->lv * 6.0f), hit, env, ty, ys, wv[48], amp;
+        uint32_t m = 60, last;
+        int j, side;
+        if (r->kind != HK_LEAD)
+            continue;
+        hit = hw_hit(k, 4000, 240.0f, &last, &m);
+        if (hit <= 0.0f && r->lv < 0.003f) {
+            pil[k] = -1.0f;
+            continue;
+        }
+        ty = 140.0f - sat(((float)m - 48.0f) / 36.0f) * 112.0f + (float)r->nth * 10.0f;   /* (rows from the top: 28 .. 140) */
+        pil[k] = pil[k] < 0.0f ? ty : pil[k] + (ty - pil[k]) * 0.18f;
+        env = sat(lv * 1.3f + hit * 0.5f) * r->a;
+        ys = Y0 + pil[k];
+        hw_wave(k, wv, 48, 120);
+        amp = 1.5f + 5.0f * lv;
+        for (side = 0; side < 2; side++) {
+            float ed = hw_rift_edge(side, pil[k]), xa = side ? ed : 45.0f, xb = side ? 195.0f : ed, line[2 * 24];   /* (45 .. 195:
+                                                            * the screen's edges under RIFT's stretch) */
+            for (j = 0; j < 24; j++) {
+                float u = (float)j / 23.0f, pin = sin_turns(u * 0.5f);
+                line[2 * j] = xa + (xb - xa) * u;
+                line[2 * j + 1] = ys - wv[(side * 24 + j) % 48] * amp * pin;
+            }
+            g_layer(HLY(LY_SKY));
+            g_poly(line, 24, 0, 2.6f, AC(0.3f * env));
+            g_layer(lv > 0.6f ? HL_N : HLY(LY_SKY));
+            g_poly(line, 24, 0, 0.8f + lv * 0.6f, (lv > 0.6f ? 1.0f : AL(1.0f)) * (0.25f + 0.75f * env));
+            g_layer(HLY(LY_SKY));
+            g_glow(ed, ys, 4.0f, AL(0.5f * env));
         }
     }
     /* chords: a vein opens along a whole layer of the left wall; the note sets which layer */

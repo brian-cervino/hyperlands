@@ -498,15 +498,15 @@ static void hw_pylons(uint32_t now, const hw_t *T, float beat, float barMs, floa
         float lv = sat(r->lv * 7.0f), tp;
         if (r->kind != HK_PAD || lv < 0.01f)
             continue;
-        tp = hz - 22.0f - lv * 26.0f - (float)r->nth * 6.0f;
+        tp = hz - 8.0f - lv * 12.0f - (float)r->nth * 4.0f;   /* (Dec 8, the user: it took the world over: low and faint) */
         {
-            float c4[8] = {0.0f, tp, 240.0f, tp, 240.0f, hz + 6.0f, 0.0f, hz + 6.0f};
+            float c4[8] = {0.0f, tp, 240.0f, tp, 240.0f, hz + 3.0f, 0.0f, hz + 3.0f};
             g_layer(HLY(LY_ATMO));
-            g_fillv(c4, 4, tp, 0.0f, hz, AC(0.42f * lv * r->a));
+            g_fillv(c4, 4, tp, 0.0f, hz, AC(0.16f * lv * r->a));
         }
-        for (q = 0; q < 3u; q++) {                         /* its slow bands */
-            float yy = hz - 6.0f - (float)q * (6.0f + lv * 6.0f) + hw_sin(now, 1900.0f + (float)q * 500.0f, (float)q) * 2.0f;
-            g_line(0.0f, yy, 240.0f, yy, 0.7f, AC(0.25f * lv * r->a * (1.0f - (float)q * 0.25f)));
+        for (q = 0; q < 2u; q++) {                         /* its slow bands */
+            float yy = hz - 3.0f - (float)q * (4.0f + lv * 4.0f) + hw_sin(now, 1900.0f + (float)q * 500.0f, (float)q) * 1.5f;
+            g_line(0.0f, yy, 240.0f, yy, 0.6f, AC(0.22f * lv * r->a * (1.0f - (float)q * 0.35f)));
         }
         g_layer(HLY(LY_ATMO));
         g_line(0.0f, hz, 240.0f, hz, 0.8f, AL((0.25f + 0.5f * lv) * r->a));
@@ -539,6 +539,27 @@ static void hw_pylons(uint32_t now, const hw_t *T, float beat, float barMs, floa
                 }
             }
         }
+    for (q = 10; q < 12u; q++) {                           /* the foreground: from each near mast a line sweeps down past you
+                                                            * (the bass's too: its sway, its pulse) */
+        float xa = (float)PY_M[q][0], ya = py_top(q, hz), xb = q == 10u ? 92.0f : 150.0f, yb = HW_Y1 + 4.0f, line[2 * 25],
+              lv = ub >= 0 ? sat(T[ub].lv * 5.0f) : 0.0f, a = ub >= 0 ? T[ub].a : 1.0f;
+        int j;
+        for (j = 0; j <= 24; j++) {
+            float u = (float)j / 24.0f;
+            line[2 * j] = xa + (xb - xa) * u;
+            line[2 * j + 1] = ya + (yb - ya) * u * u + sin_turns(u * 0.5f) * 10.0f + (ub >= 0 ? bp[(j * 5 + (int)q * 11) % HW_NST] * 3.0f * lv : 0.0f);
+        }
+        g_layer(HLY(LY_UNDER));
+        g_poly(line, 25, 0, 1.4f, AC((0.2f + 0.5f * lv) * a));
+        if (ub >= 0) {
+            uint32_t last, m;
+            float h = hw_hit((uint32_t)ub, 1200, 300.0f, &last, &m), u = (float)(now - last) / 260.0f;
+            if (h > 0.0f && u < 1.0f) {
+                g_layer(HL_N);
+                g_glow(xa + (xb - xa) * u, ya + (yb - ya) * u * u + sin_turns(u * 0.5f) * 10.0f, 5.0f, 0.9f * (1.0f - u) * a);
+            }
+        }
+    }
     for (k = 0; k < NTRK; k++)
         if (T[k].kind == HK_DRUM) {
             float s1 = hw_spark(k) * T[k].a;
@@ -556,6 +577,14 @@ static void hw_pylons(uint32_t now, const hw_t *T, float beat, float barMs, floa
             g_glow(x, yt, 3.0f + 5.0f * s, AL(0.12f + 0.75f * kick + 0.5f * spark + 0.4f * c));
             g_layer(HL_N);
             g_rect(x - 0.8f, yt - 0.8f, 1.6f, 1.6f, 0.4f + 0.6f * kick);
+            {                                              /* the wet ground below: each light reflected, a streak toward you */
+                float yr = hz + (hz - yt) * 0.9f, l = 0.2f + 0.8f * kick + 0.5f * spark + 0.4f * c;
+                if (yr > HW_Y1 - 2.0f)
+                    yr = HW_Y1 - 2.0f;
+                g_layer(HLY(LY_GROUND));
+                g_beam(x, hz + 2.0f, x, yr, 0.8f + 1.4f * s, 0.4f, AC(0.6f * l), 0.0f, 0.8f);
+                g_glow(x, hz + (yr - hz) * 0.25f, 2.0f + 4.0f * s, AC(0.35f * l));
+            }
         }
     }
     for (k = 0; k < NTRK; k++) {                           /* chords: a row of mast tops lit together */

@@ -625,6 +625,22 @@ static int rec_tap(void)                                /* 1: the arming changed
 {
     uint8_t bit = (uint8_t)(1u << song.sel);
     uint32_t f;
+#if FM1SK_UI
+    if (song.rec) {                                   /* Hyperlands (Dec 8, the user: "the REC light doesn't go off"): REC while
+                                                       * anything records stops it all, whichever track was armed (it was
+                                                       * per track: armed on one, another selected, REC armed that one too) */
+        f = motion_guard();
+        step_record_mask = 0;
+        song.rec = 0;
+        for (uint32_t k = 0; k < NTRK; k++)
+            trk[k].rh_n = trk[k].rskip_n = 0;
+        ui.entry_open = 0;
+        motion_unguard(f);
+        ui.force = 1;
+        ui_message("REC OFF");
+        return 1;
+    }
+#endif
     if (chain_busy()) {
         ui_message("STOP TO RECORD");
         return 0;

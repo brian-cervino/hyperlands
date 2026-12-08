@@ -112,7 +112,12 @@ static void fm1_main(void)
     settings_init();
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
+#if FM1SK_UI
+    ow_intro_begin();                                   /* Hyperlands (Dec 8): its intro, in the splash's place */
+    ow_intro_frame(0);
+#else
     draw_splash();                                      /* ui_draw.c (1.1.5) */
+#endif
     if (felucca_dbg.magic != DBG_MAGIC) {
         memset(&felucca_dbg, 0, sizeof felucca_dbg);
         felucca_dbg.magic = DBG_MAGIC;
@@ -156,10 +161,19 @@ static void fm1_main(void)
         settings_save();
     }
     autosave_boot(boot_clean);                /* (1.2) the last session's music, under the splash */
+#if FM1SK_UI
+    for (ms = 0; ms < OW_INTRO_MS; ms += 10u) {   /* Hyperlands' intro (ow_ui.c), a frame every 50 ms; the pot followed */
+        fm1_delay_ms(10);
+        master_poll();
+        if (ms % 50u == 0u)
+            ow_intro_frame(ms + 50u);
+    }
+#else
     for (ms = 0; ms < 400u; ms += 10u) {      /* the splash; the pot followed (MIDI IN plays under it) */
         fm1_delay_ms(10);
         master_poll();
     }
+#endif
     kb_boot_hold = 0;
     lcd_fill(0, 0, 240, 240, T_BG);
     scrn.idle = fm1_ms;                        /* (MENU > SCREEN OFF: from here) */

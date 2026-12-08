@@ -1,9 +1,9 @@
-# Off World: the code and sounds it takes from others
+# Hyperlands: the code and sounds it takes from others
 
-Off World is built on **Felucca** by Leo Kuroshita (Hügelton Instruments), GPL-3.0. On top of it, it carries engines
+Hyperlands is built on **Felucca** by Leo Kuroshita (Hügelton Instruments), GPL-3.0. On top of it, it carries engines
 from other FM-1 firmwares, each under its own license, with its copyright and license notices kept in its files.
 
-| Engine in Off World | From | Author | License | Files |
+| Engine in Hyperlands | From | Author | License | Files |
 | --- | --- | --- | --- | --- |
 | PROPHET (Prophet-600) | [Guru-600](https://github.com/MarcGoudy/guru-600) | Marc Massé | GPL-3.0 | `firmware/src/eng_p600.c`, `p600_bank.h` |
 | JUNO (Juno-106 voice) | [FM-106](https://github.com/PatttF/fm-106) | PatttF | GPL-3.0 | `firmware/src/fm106/` (unchanged), `eng_juno.c` |
@@ -20,5 +20,5 @@ Secondary Licenses" notice). Its source, with the changes made to it (listed in 
 firmware's.
 
 The sounds of the library are programs from these engines' factory banks (changed: tools/trim_banks.py,
-tools/library.py) and Off World's own (FUZZ WALL and the others rebuilt from the prototype's recipes; MONO's drones;
+tools/library.py) and Hyperlands' own (FUZZ WALL and the others rebuilt from the prototype's recipes; MONO's drones;
 FM6's eight; OBERVAVE's seventeen, reworked from OberVave's factory programs).

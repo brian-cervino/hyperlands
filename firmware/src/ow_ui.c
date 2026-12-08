@@ -43,11 +43,14 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define OW_BLACK OW_RGB(0x01, 0x03, 0x02)                   /* (our pages' black) */
 #define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
 #define G_WORLD G_ENGGO                  /* the song's WORLD (params.c), 0 DESERT 1 FROST .. */
-#define OW_NWORLD 7                      /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER) */
+#define OW_NWORLD 11                     /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER, ORBIT, TUNNEL,
+                                          * PULSAR, PYLONS) */
 /* (Dec 7, the user: "I only really like Ether, Frost and Rift ... Desert is ok") the worlds offered, in KNOB 4's order;
  * GIANT, HORIZON, NEBULA retired (their code left out: OW_OLD_WORLDS), a song saved with one shows ETHER */
 #define OW_OLD_WORLDS 0
-static const uint8_t OW_WORLDS[4] = {6, 1, 5, 0};   /* ETHER, FROST, RIFT, DESERT */
+#define OW_NWOFFER 8u
+static const uint8_t OW_WORLDS[OW_NWOFFER] = {6, 1, 5, 0, 7, 8, 9, 10};   /* ETHER, FROST, RIFT, DESERT; (Dec 8) ORBIT, TUNNEL,
+                                                                       * PULSAR, PYLONS */
 static uint32_t ow_world(void)
 {
     uint32_t w = (uint32_t)song.g[G_ENGGO];
@@ -88,7 +91,8 @@ static struct {
     uint8_t seq_view;                    /* the song view (SEQ held) */
     int16_t dpend;                       /* drums: a hit pressed on (step), -1 none */
     uint32_t dpend_t0;
-    uint8_t pick;                        /* the song view's SEQUENCE: 0 the song as it is, 1..NGRIDS a rhythm to load */
+    uint8_t pick;                        /* the song view's SEQUENCE: 0 the song as it is, 1 NEW SEQ, 2..OW_NRHY a rhythm
+                                          * to load, then the saved songs */
     uint32_t song_clr_ms;                /* the song view: CLR armed until then (0 none) */
     /* hold HOME: mute and solo, the four volumes (a live state, not saved) */
     uint32_t home_t0;                    /* HOME pressed at (| 1), 0 up */
@@ -696,12 +700,18 @@ _Static_assert(sizeof OW_RHY / sizeof OW_RHY[0] == NGRIDS, "a kit and tempo for 
 
 /* (Dec 7, the user) the song view's order of the rhythms: the genre beats first, the SK-1's four last, before the saved
  * songs; pick 1..NGRIDS -> GRIDS' index */
-static uint32_t ow_rhy_of(uint32_t pick)
+#define OW_NRHY (NGRIDS + 1u)                              /* (Dec 8) NEW SEQ, then the rhythms */
+static uint32_t ow_rhy_of(uint32_t pick)                   /* pick 2..OW_NRHY -> GRIDS' index */
 {
     static const uint8_t ORDER[10] = {4, 5, 6, 7, 8, 9, 0, 1, 2, 3};
     _Static_assert(NGRIDS == 10u, "ORDER lists every rhythm");
-    return ORDER[(pick - 1u) % NGRIDS];
+    return ORDER[(pick - 2u) % NGRIDS];
 }
+/* (Dec 8, the user) each rhythm opens on a world of its own; the SK-1's on ETHER: GRIDS' index -> world */
+static const uint8_t OW_RHY_WORLD[10] = {6, 6, 6, 6, 10, 9, 7, 5, 0, 8};   /* SK POP SK ROCK SK BOSSA SK DISCO: ETHER;
+                                                            * EBM PYLONS, DARKWAVE PULSAR, SYNTHPOP ORBIT, INDUSTRL RIFT,
+                                                            * GATED80S DESERT, ECLASH TUNNEL */
+static const char *ow_pick_rhy_name(uint32_t pick) { return pick == 1u ? "NEW SEQ" : GRIDS[ow_rhy_of(pick)].name; }
 
 /* rhythm r into the song: onto the first drum track (none: track 4), its kit and its tempo, one bar; that track
  * selected, the others' steps cleared (SAVE held undoes the steps, as a phrase load) */
@@ -735,9 +745,28 @@ static void ow_load_rhythm(uint32_t r)
     ow.trk = song.sel;
     ow.sel = -1;
     ow.bar = 0;
+    song.g[G_ENGGO] = OW_RHY_WORLD[r % NGRIDS];           /* (Dec 8) its world */
     str_cpy(b, GRIDS[r].name, sizeof b);
     project_new_named(b);                                  /* (Dec 7) the song is named after it (HOME's top bar) */
     ui_say("LOADED ", b);
+}
+
+/* (Dec 8, the user) NEW SEQ: an empty song on ETHER: every track's steps cleared (their sounds stay; SAVE held undoes
+ * a track), the tempo as it is, one bar, named NEW SEQ (not saved anywhere yet) */
+static void ow_new_seq(void)
+{
+    uint32_t i;
+    for (i = 0; i < NTRK; i++) {
+        step_undo_take(&trk[i], 0);
+        track_defaults_steps(&trk[i]);
+        trk[i].p[P_SLEN] = 16;
+        motion_undo_done(&trk[i]);
+    }
+    song.g[G_ENGGO] = 6;                                   /* ETHER */
+    project_new_named("NEW SEQ");
+    ow.sel = -1;
+    ow.bar = 0;
+    ui_message("NEW SEQ");
 }
 
 /* (Dec 7, Notes 5) the song view: REC twice in 3 s clears every track's steps (REC is labelled; the keys are all one
@@ -784,7 +813,7 @@ static int ow_oct_taken(void) { return ow.seq_view && ow_seq_on(); }
 static void ow_song_knob(uint32_t k, int32_t s)
 {
     if (k == 0u) {                                         /* -, the rhythms, then the saved songs A..D */
-        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)(NGRIDS + OW_NSONG));
+        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)(OW_NRHY + OW_NSONG));
     } else if (k == 1u) {
         song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + s, GP[G_BPM].min, GP[G_BPM].max);
         ui.bpm_t = 40;
@@ -793,9 +822,9 @@ static void ow_song_knob(uint32_t k, int32_t s)
     } else if (k == 3u) {                                  /* WORLD: the song's (saved with it) */
     {
         uint32_t i, w = ow_world();
-        for (i = 0; i < 4u && OW_WORLDS[i] != w; i++)
+        for (i = 0; i < OW_NWOFFER && OW_WORLDS[i] != w; i++)
             ;
-        song.g[G_WORLD] = OW_WORLDS[clamp((int32_t)(i % 4u) + s, 0, 3)];
+        song.g[G_WORLD] = OW_WORLDS[clamp((int32_t)(i % OW_NWOFFER) + s, 0, (int32_t)OW_NWOFFER - 1)];
     }
     }
 }
@@ -916,15 +945,17 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     }
     pressed &= ~(1u << panel.btn[B_PLAY]);                 /* (PLAY: the transport; the view stays) */
     if (ow.seq_view && !ow.seq_t0 && pressed) {
-        if (ow.pick > NGRIDS && !chain_busy()) {           /* a saved song: loaded (unsaved changes: asked first) */
-            uint32_t sl = ow.pick - NGRIDS - 1u;
+        if (ow.pick > OW_NRHY && !chain_busy()) {          /* a saved song: loaded (unsaved changes: asked first) */
+            uint32_t sl = ow.pick - OW_NRHY - 1u;
             if (!ow_song_used(sl))
                 ui_message("EMPTY SLOT");
             else if (proj_changed())
                 confirm_open(CF_LOAD_PROJ, sl);
             else
                 ow_song_load(sl);
-        } else if (ow.pick && !chain_busy())
+        } else if (ow.pick == 1u && !chain_busy())
+            ow_new_seq();
+        else if (ow.pick && !chain_busy())
             ow_load_rhythm(ow_rhy_of(ow.pick));
         ow.pick = 0;
         ow.seq_view = 0;
@@ -1153,6 +1184,59 @@ static void ow_text_c(int32_t x0, int32_t w, int32_t y, const aafont_t *f, const
     cv_text(x0 + (w - text_w(f, s)) / 2, y, f, s, c);
 }
 
+/* ------------------------------------------------------- the intro (Dec 8) --- */
+/* Hyperlands' power-on intro (main.c, in Felucca's splash's place; the audio and MIDI start under it as before): four
+ * ridgelines in the layer colours (the bass amber, the drums bone, the pads green, the leads blue) rise from flat, the
+ * front one hiding the ones behind (as PULSAR), then HYPERLANDS fades in over them, a small credit to Felucca below.
+ * t: ms since it began, ~1400 at the end; one 240 x 124 canvas at rows 58 .. 181 (the rest black) */
+#define OW_INTRO_MS 1400u
+static void ow_intro_line(int32_t xa, int32_t ya, int32_t xb, int32_t yb, uint16_t c)   /* (a 1 px line, DDA) */
+{
+    int32_t dx = xb - xa, dy = yb - ya, n = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy), i;
+    for (i = 0; i <= n; i++) {
+        cv_pset(xa + (n ? dx * i / n : 0), ya + (n ? dy * i / n : 0), c);
+        cv_pset(xa + (n ? dx * i / n : 0), ya + (n ? dy * i / n : 0) + 1, c);   /* (2 px: it reads at a glance) */
+    }
+}
+static void ow_intro_begin(void) { lcd_fill(0, 0, 240, 240, 0); }
+static void ow_intro_frame(uint32_t t)
+{
+    static const uint8_t LYR[4] = {LY_UNDER, LY_GROUND, LY_ATMO, LY_SKY};
+    static const float CX[4] = {0.5f, 0.42f, 0.62f, 0.3f}, CW[4] = {0.22f, 0.05f, 0.3f, 0.04f}, CA[4] = {1.0f, 1.4f, 0.5f, 1.1f};
+    float rise = sat((float)t / 900.0f), sky[60];
+    int32_t i, j, r;
+    cv_begin(240, 124, 0);
+    for (i = 0; i < 60; i++)
+        sky[i] = 1e9f;
+    for (r = 0; r < 4; r++) {                              /* front (the bass) to back, each above those in front */
+        float base = 112.0f - (float)r * 9.0f, py = 0.0f;
+        int32_t px = 0, pv = 0;
+        rise = sat(((float)t - (float)r * 120.0f) / 900.0f);
+        rise = rise * rise * (3.0f - 2.0f * rise);
+        for (i = 0; i < 60; i++) {
+            float x = (float)i / 59.0f, q = (x - CX[r]) / CW[r], b = 1.0f - q * q, y;
+            b = b > 0.0f ? b * b : 0.0f;
+            b += 0.08f * (0.5f + 0.5f * sin_turns(x * 3.0f + (float)t / 900.0f + (float)r));
+            y = base - b * CA[r] * 22.0f * rise;
+            if (i && y < sky[i] - 0.3f && pv)
+                ow_intro_line(px, (int32_t)py, 24 + i * 192 / 59, (int32_t)y, ux_mix(0, LY_LIGHT[LYR[r]], 70 + 30 * (4 - r) / 4));
+            pv = y < sky[i] - 0.3f;
+            px = 24 + i * 192 / 59;
+            py = y;
+            if (y < sky[i])
+                sky[i] = y;
+        }
+    }
+    {                                                      /* the name, fading in, spaced */
+        int32_t pct = (int32_t)(sat(((float)t - 500.0f) / 600.0f) * 100.0f), w = ow_text_sp_w(&AF_L, "HYPERLANDS", 3);
+        if (pct > 0) {
+            ow_text_sp((240 - w) / 2, 4, &AF_L, "HYPERLANDS", ux_mix(0, 0xFFFFu, pct), 3);
+            ow_text_c(0, 240, 40, &AF_S, "BUILT ON FELUCCA", ux_mix(0, OW_RGB(0x8a, 0x96, 0xa5), pct));
+        }
+    }
+    cv_blit(0, 58);
+}
+
 /* the info line: the selected step's flags (synth) or the chosen drum and its hit's flags; STEP REC in red */
 static void ow_info(char *b, uint32_t n)
 {
@@ -1341,14 +1425,14 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
     uint32_t i, n = ow_nbars(), l = ow_ly_now(), now = fm1_ms, cur = song.playing ? TSEL->seq_idx / 16u : 0xFFu;
     int32_t bpm = song.g[G_BPM] > 20 ? song.g[G_BPM] : 120;
     cv_text(8, y0 + 4, &AF_S, "SEQ SETTINGS", HW_DIMT);
-    if (ow.pick > NGRIDS) {                                /* the song: the one picked (loads when a button is pressed) */
-        ow_slot_label(b, ow.pick - NGRIDS - 1u);
-        if (ow_song_name(ow.pick - NGRIDS - 1u, nm) && nm[0]) {
+    if (ow.pick > OW_NRHY) {                               /* the song: the one picked (loads when a button is pressed) */
+        ow_slot_label(b, ow.pick - OW_NRHY - 1u);
+        if (ow_song_name(ow.pick - OW_NRHY - 1u, nm) && nm[0]) {
             str_cpy(b + str_len(b), " ", 2);
             str_cpy(b + str_len(b), nm, sizeof b - str_len(b));
         }
     } else if (ow.pick)
-        str_cpy(b, GRIDS[ow_rhy_of(ow.pick)].name, sizeof b);
+        str_cpy(b, ow_pick_rhy_name(ow.pick), sizeof b);
     else {
         b[0] = 0;
         if (proj_cur_slot() < OW_NSONG) {
@@ -1397,6 +1481,30 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
                 cv_pset(cx + sx * 26 / 32768, cy + 2 + sy * 4 / 32768, ux_mix(0, LY_COL[LY_ATMO], 55));
             } else if (w == 4) {
                 cv_pset(bx + 6 + (k * 37) % (bw - 12), by + 4 + (k * 23) % (bh - 8), ux_mix(0, LY_COL[LY_ATMO], 15 + (k % 5) * 6));
+            } else if (w == 7) {                           /* (Dec 8) ORBIT: two orbits round the core */
+                cv_pset(cx + sx * 24 / 32768, cy + sy * 9 / 32768, ux_mix(0, LY_COL[LY_SKY], 40));
+                cv_pset(cx + sx * 13 / 32768, cy + sy * 5 / 32768, ux_mix(0, LY_COL[LY_UNDER], 70));
+            } else if (w == 8) {                           /* TUNNEL: rings toward you */
+                int32_t rr;
+                for (rr = 0; rr < 3; rr++) {
+                    int32_t hw2 = 6 + rr * 8 + (int32_t)(t / 60u % 8u), hh = hw2 * 2 / 3;
+                    if (k < 32)
+                        cv_pset(cx - hw2 + k * hw2 * 2 / 32, k % 2 ? cy - hh : cy + hh, ux_mix(0, LY_COL[LY_GROUND], 30 + rr * 15));
+                    else
+                        cv_pset((k % 2 ? cx - hw2 : cx + hw2), cy - hh + (k - 32) * hh * 2 / 32, ux_mix(0, LY_COL[LY_GROUND], 30 + rr * 15));
+                }
+            } else if (w == 9) {                           /* PULSAR: stacked ridgelines */
+                int32_t rr;
+                for (rr = 0; rr < 6; rr++) {
+                    int32_t x = bx + 8 + k * (bw - 16) / 64, d = x - cx, bump = d > -8 && d < 8 ? (64 - d * d) / 10 : 0;
+                    cv_pset(x, by + 12 + rr * 5 - bump * (6 - rr) / 6, ux_mix(0, LY_COL[rr == 0 ? LY_GROUND : LY_SKY], 70 - rr * 9));
+                }
+            } else if (w == 10) {                          /* PYLONS: masts and a wire */
+                int32_t x = bx + k * bw / 64, u = (x - bx) % 20;
+                cv_pset(x, by + 14 + (u * (20 - u)) / 14, ux_mix(0, LY_COL[LY_UNDER], 55));
+                cv_pset(x, by + bh - 9, ux_mix(0, LY_COL[LY_ATMO], 40));
+                if (k < 30)
+                    cv_pset(bx + 20 * (k % 3 + 1) - 10 + 0, by + 13 + k, ux_mix(0, LY_COL[LY_SKY], 45));
             } else if (w == 6) {                           /* ETHER: three small traces */
                 uint32_t r;
                 for (r = 0; r < 3u; r++)
@@ -1493,19 +1601,19 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
     }
     if (ow.seq_view) {
         lb[0] = "SEQ"; lb[1] = "TEMPO"; lb[2] = "LENGTH"; lb[3] = "WORLD";
-        if (ow.pick > NGRIDS) {                            /* a saved song: its slot and name */
+        if (ow.pick > OW_NRHY) {                           /* a saved song: its slot and name */
             char b[24];
             uint32_t l;
-            ow_slot_label(v[0], ow.pick - NGRIDS - 1u);
+            ow_slot_label(v[0], ow.pick - OW_NRHY - 1u);
             l = str_len(v[0]);
             v[0][l] = ' ';
             v[0][l + 1u] = 0;
-            if (ow_song_name(ow.pick - NGRIDS - 1u, b))
+            if (ow_song_name(ow.pick - OW_NRHY - 1u, b))
                 str_cpy(v[0] + l + 1u, b[0] ? b : "SONG", 13 - l);
             else
                 str_cpy(v[0] + l + 1u, "EMPTY", 13 - l);
         } else if (ow.pick)
-            str_cpy(v[0], GRIDS[ow_rhy_of(ow.pick)].name, 14);
+            str_cpy(v[0], ow_pick_rhy_name(ow.pick), 14);
         else {
             str_cpy(v[0], "-", 14);
             dim[0] = 1;
@@ -3786,11 +3894,13 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
             }
         }
     }
-    /* a lead: a shaft of light falls in through the slot; where it lands moves with the note (thin and hazy) */
+    /* a lead (Dec 8, the user: no spotlights): a string of light strung across the canyon from wall to wall, its height
+     * the note (higher notes higher), vibrating with the lead's live wave like a plucked wire (a second: a little lower) */
     for (k = 0; k < NTRK; k++) {
         const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), hit, env, tx, xt, xb, yb = rv - 6.0f, w;
+        float lv = sat(r->lv * 6.0f), hit, env, ty, ys, xl, xr, wv[48], line[2 * 48], amp;
         uint32_t m = 60, last;
+        int j;
         if (r->kind != HK_LEAD)
             continue;
         hit = hw_hit(k, 4000, 240.0f, &last, &m);
@@ -3798,19 +3908,26 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
             pil[k] = -1.0f;
             continue;
         }
-        tx = 100.0f + sat(((float)m - 48.0f) / 36.0f) * 40.0f;
-        pil[k] = pil[k] < 0.0f ? tx : pil[k] + (tx - pil[k]) * 0.18f;
-        env = sat(lv * 1.3f + hit * 0.5f) * (r->cat == 7u ? 0.55f + 0.45f * hw_rnd((float)(now / 45u % 100000u) + (float)k) : 1.0f);
-        xt = 112.0f + (float)r->nth * 10.0f;
-        xb = pil[k];
-        w = (r->cat == 6u ? 5.0f : 3.0f) * (r->nth ? 0.6f : 1.0f);
-        {
-            float c4[8] = {xt - w * 0.5f, Y0 + 20.0f, xt + w * 0.5f, Y0 + 20.0f, xb + w * 1.2f, yb, xb - w * 1.2f, yb};
-            g_layer(HLY(LY_SKY));
-            g_fillv(c4, 4, Y0 + 20.0f, 0.0f, yb, AC(0.35f * env * r->a));
-            g_beam(xt, Y0 + 30.0f, xb, yb, 0.6f, 0.6f, 0.0f, AL(0.55f * env * r->a), 0.5f);
-            g_glow(xb, yb, 8.0f + lv * 8.0f, AL(0.45f * env * r->a));
+        ty = 128.0f - sat(((float)m - 48.0f) / 36.0f) * 96.0f + (float)r->nth * 12.0f;   /* (rows from the top: 32 .. 128) */
+        pil[k] = pil[k] < 0.0f ? ty : pil[k] + (ty - pil[k]) * 0.18f;
+        env = sat(lv * 1.3f + hit * 0.5f) * r->a;
+        ys = Y0 + pil[k];
+        xl = hw_rift_edge(0, pil[k]);
+        xr = hw_rift_edge(1, pil[k]);
+        hw_wave(k, wv, 48, 120);
+        amp = 2.0f + 8.0f * lv;
+        for (j = 0; j < 48; j++) {
+            float u = (float)j / 47.0f, pin = sin_turns(u * 0.5f);   /* (held at both walls) */
+            line[2 * j] = xl + (xr - xl) * u;
+            line[2 * j + 1] = ys - wv[j] * amp * pin;
         }
+        g_layer(HLY(LY_SKY));
+        g_poly(line, 48, 0, 2.6f, AC(0.3f * env));
+        g_layer(lv > 0.6f ? HL_N : HLY(LY_SKY));
+        g_poly(line, 48, 0, 0.8f + lv * 0.6f, (lv > 0.6f ? 1.0f : AL(1.0f)) * (0.25f + 0.75f * env));
+        g_layer(HLY(LY_SKY));
+        g_glow(xl, ys, 5.0f, AL(0.5f * env));
+        g_glow(xr, ys, 5.0f, AL(0.5f * env));
     }
     {   /* the walls: dark rock hiding what is behind, their edges, faint strata */
         int y;
@@ -3947,6 +4064,7 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
     }
 }
 
+#include "ow_worlds2.c"                                    /* (Dec 8) ORBIT, TUNNEL, PULSAR, PYLONS */
 static void hw_world(void)
 {
     uint32_t now = fm1_ms, k, q;
@@ -4018,6 +4136,19 @@ static void hw_world(void)
     if (ow_world() == 6) {                                 /* ETHER (GIANT, HORIZON, NEBULA: retired) */
         hw.H = Y0 + 102.0f;
         hw_ether(T);
+        g_origin(0, 0);
+        return;
+    }
+    if (ow_world() >= 7) {                                 /* (Dec 8) ORBIT, TUNNEL, PULSAR, PYLONS (ow_worlds2.c) */
+        hw.H = Y0 + 102.0f;
+        if (ow_world() == 7)
+            hw_orbit(now, T, beat, barMs, e);
+        else if (ow_world() == 8)
+            hw_tunnel(now, T, beat, barMs, e);
+        else if (ow_world() == 9)
+            hw_pulsar(now, T, beat, barMs, e);
+        else
+            hw_pylons(now, T, beat, barMs, e);
         g_origin(0, 0);
         return;
     }
@@ -6004,7 +6135,7 @@ static void ow_glo_draw(void)
                 int32_t yy = 36 + (int32_t)i * 22;
                 cv_text(8, yy, &AF_S, LB[i], LY_COL[l]);
                 switch (i) {
-                case 0: str_cpy(b, "OFF WORLD " FELUCCA_VERSION, sizeof b); break;
+                case 0: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;
                 case 1: fmt_int(b, (int32_t)(ow.cpu_show % 1000u)); str_cpy(b + str_len(b), "%", 2); break;
                 case 2: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
                         fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;

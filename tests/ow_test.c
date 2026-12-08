@@ -264,9 +264,9 @@ int main(void)
 
     press(B_SEQ);
     btn_down(B_SEQ); frames(600);
-    turn(EN_K1, 1);                                       /* EBM: the first (Dec 7: the SK-1's four last) */
+    turn(EN_K1, 2);                                       /* EBM: after NEW SEQ (Dec 8), the first rhythm (Dec 7: the SK-1's four last) */
     trk[0].step[0].time = ST_NOTE; trk[0].step[0].n = 1; trk[0].step[0].note[0] = 60;   /* (a synth's step: cleared) */
-    ok = ow.pick == 1u && ow_rhy_of(7u) == 0u && str_eq(GRIDS[ow_rhy_of(10u)].name, "SK DISCO");
+    ok = ow.pick == 2u && ow_rhy_of(8u) == 0u && str_eq(GRIDS[ow_rhy_of(11u)].name, "SK DISCO") && str_eq(ow_pick_rhy_name(1u), "NEW SEQ");
     btn_up(B_SEQ); frames(32);
     ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
     press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
@@ -275,9 +275,20 @@ int main(void)
     {   /* (Dec 7, Notes 10) the song is named after the rhythm, a new song (no slot) */
         char nm[16];
         project_cur_name(nm);
-        ok &= str_eq(nm, "EBM") && proj_cur_slot() == PROJ_NO_SLOT;
+        ok &= str_eq(nm, "EBM") && proj_cur_slot() == PROJ_NO_SLOT && ow_world() == 10u;   /* (Dec 8: EBM opens on PYLONS) */
     }
     bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected, the other tracks' steps cleared; the song named after it)", ok);
+    {   /* (Dec 8) NEW SEQ: the first pick: every track's steps cleared, ETHER, named NEW SEQ; SK POP opens on ETHER too */
+        char nm[16];
+        uint32_t i;
+        song.sel = 3;
+        btn_down(B_SEQ); frames(600); turn(EN_K1, 1); btn_up(B_SEQ); frames(32); press(B_SEQ);
+        project_cur_name(nm);
+        ok = str_eq(nm, "NEW SEQ") && ow_world() == 6u;
+        for (i = 0; i < NTRK; i++) ok &= !trk[i].step[0].hit && !trk[i].step[0].n;
+        ok &= OW_RHY_WORLD[0] == 6u && OW_RHY_WORLD[3] == 6u;
+    }
+    bad += check("song view: NEW SEQ first (empty, ETHER); each rhythm its world, the SK-1's ETHER", ok);
 
     btn_down(B_REC); frames(600); tap(white(0)); btn_up(B_REC); frames(32);   /* drums: hold REC > CLEAR */
     for (i = 0, ok = 1; i < NSTEP; i++)
@@ -757,7 +768,7 @@ int main(void)
     press(B_SEQ);
     trk[0].p[P_LEVEL] = 60;                               /* (unsaved now) */
     btn_down(B_SEQ); frames(600);
-    turn(EN_K1, NGRIDS + 1);                              /* A, the saved song */
+    turn(EN_K1, OW_NRHY + 1);                             /* A, the saved song (after NEW SEQ and the rhythms) */
     btn_up(B_SEQ); frame();
     press(B_SEQ);
     ok = ui.confirm == CF_LOAD_PROJ;

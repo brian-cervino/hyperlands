@@ -276,6 +276,12 @@ int main(void)
         char nm[16];
         project_cur_name(nm);
         ok &= str_eq(nm, "EBM") && proj_cur_slot() == PROJ_NO_SLOT && ow_world() == 10u;   /* (Dec 8: EBM opens on PYLONS) */
+        {   /* (Dec 8) its bass, pad, lead on tracks 1-3 */
+            char s0[24], s1[24], s2[24];
+            sound_name(&trk[0], s0); sound_name(&trk[1], s1); sound_name(&trk[2], s2);
+            ok &= str_eq(s0, "EBM SEQ") && str_eq(s1, "HOLLOW PAD") && str_eq(s2, "SYNC SWEEP");
+            if (!ok) printf("  (beat sounds: %s / %s / %s)\n", s0, s1, s2);
+        }
     }
     bad += check("SEQ held, KNOB 1 a rhythm: the view stays open; a button closes it and it loads (its kit, tempo, the drum track selected, the other tracks' steps cleared; the song named after it)", ok);
     {   /* (Dec 8) NEW SEQ: the first pick: every track's steps cleared, ETHER, named NEW SEQ; SK POP opens on ETHER too */

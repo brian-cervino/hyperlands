@@ -249,6 +249,20 @@ static void drum_note_on(track_t *t, voice_t *v)
         L->role = (uint8_t)role;
     }
     L->st = (int8_t)st;
+#if FM1SK_UI
+    {   /* Hyperlands (Dec 8, the user: bank 2's cymbals "too alike"): the kit has one cymbal; each cymbal key its own pitch
+         * and length (L->pad: the DECY offset): the splash short and high, the rides low and tight, the crashes long */
+        static const int8_t CY[6][3] = {{49, 0, 22}, {51, -6, -4}, {52, 6, 14}, {55, 9, -26}, {57, 3, 26}, {59, -10, -10}};   /* note,
+                                                          * semitones, DECY: CRASH RIDE CHINA SPLASH CRASH 2 RIDE 2 */
+        uint32_t c;
+        L->pad = 0;
+        for (c = 0; c < 6u; c++)
+            if (v->note == (uint8_t)CY[c][0]) {
+                L->st = CY[c][1];
+                L->pad = (uint8_t)CY[c][2];
+            }
+    }
+#endif
     L->owner = (uint8_t)(i + 1u);                        /* (its last voice, if another, ends: drum_amp) */
     v->s[0] = (int32_t)lane;
     v->env_out = v->vel * 258;                           /* the hit starts at its level (no ramp from 0) */
@@ -303,7 +317,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
         n = CTL;
     r = L->role;
     dv_default(&k, r);                                   /* the knobs move every lane from its design (64) */
-    k.decay = (uint8_t)clamp(k.decay + p[P_E3] - 64, 0, 127);
+    k.decay = (uint8_t)clamp(k.decay + p[P_E3] - 64 + (int8_t)L->pad, 0, 127);   /* (FM-1 SK: a cymbal key's own length) */
     k.tone = (uint8_t)clamp(k.tone + p[P_E2] - 64, 0, 127);
     k.extra = (uint8_t)clamp(k.extra + p[P_E4] - 64, 0, 127);
     k.accent = (uint8_t)clamp(acc >> 9, 0, 127);         /* (Q16 -> 0..127) */

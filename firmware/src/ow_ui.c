@@ -715,6 +715,29 @@ static const char *ow_pick_rhy_name(uint32_t pick) { return pick == 1u ? "NEW SE
 
 /* rhythm r into the song: onto the first drum track (none: track 4), its kit and its tempo, one bar; that track
  * selected, the others' steps cleared (SAVE held undoes the steps, as a phrase load) */
+/* (Dec 8, the user: "the beats should have not just a drum kit, but also a bass, pad and lead that fits the genre")
+ * each rhythm's three sounds (the library's names), onto the other tracks in order: bass, pad, lead. GRIDS' index */
+static const char *const OW_RHY_SND[10][3] = {
+    {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"}, {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"},
+    {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"}, {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"},   /* the SK-1's four */
+    {"EBM SEQ", "HOLLOW PAD", "SYNC SWEEP"},          /* EBM */
+    {"CHORUS BASS", "DARK ENSEMBLE", "COLD LEAD"},     /* DARKWAVE */
+    {"JUNO BASS", "SYNTH PAD", "BIG HOOK"},            /* SYNTHPOP */
+    {"FUZZ WALL", "DARK SWEEP", "OB SCREAM"},          /* INDUSTRL */
+    {"ROUND BASS", "SUPERSAW PAD", "CITY LIGHTS"},     /* GATED80S */
+    {"ACID SEQ", "NEON PAD", "ANGRY BUZZ"}};           /* ECLASH */
+static void ow_lib_sound(uint32_t t, const char *nm)       /* the library's sound named nm onto track t (absent: as it is) */
+{
+    uint32_t q;
+    for (q = 0; q < OW_NLIST; q++)
+        if (str_eq(ENGINES[OW_LIST[q][1] % NENGINES]->presets[OW_LIST[q][2]].name, nm)) {
+            track_select(t);
+            if (OW_LIST[q][1] != TSEL->eng_req)
+                select_engine(OW_LIST[q][1]);
+            apply_preset(OW_LIST[q][2]);
+            return;
+        }
+}
 static void ow_load_rhythm(uint32_t r)
 {
     const engine_t *e = ENGINES[ENGI_DRUM];
@@ -732,6 +755,12 @@ static void ow_load_rhythm(uint32_t r)
             track_defaults_steps(&trk[i]);
             motion_undo_done(&trk[i]);
         }
+    {                                                      /* (Dec 8) its bass, pad, lead on the other tracks, in order */
+        uint32_t j = 0;
+        for (i = 0; i < NTRK && j < 3u; i++)
+            if (i != k)
+                ow_lib_sound(i, OW_RHY_SND[r % NGRIDS][j++]);
+    }
     track_select(k);
     if (!drum_track(TSEL))
         select_engine(ENGI_DRUM);
@@ -1199,9 +1228,12 @@ static void ow_intro_line(int32_t xa, int32_t ya, int32_t xb, int32_t yb, uint16
     }
 }
 static void ow_intro_begin(void) { lcd_fill(0, 0, 240, 240, 0); }
+/* (Dec 8, the user: "still black and white on my screen": the layers' pale tones read as white on the FM-1) its own
+ * saturated amber, green, blue, violet */
+static const uint16_t OW_INTRO_C[4] = {OW_RGB(0xff, 0x96, 0x2e), OW_RGB(0x2e, 0xe6, 0x7f), OW_RGB(0x3c, 0xa8, 0xff),
+                                       OW_RGB(0xa0, 0x64, 0xff)};
 static void ow_intro_frame(uint32_t t)
 {
-    static const uint8_t LYR[4] = {LY_UNDER, LY_GROUND, LY_ATMO, LY_SKY};
     static const float CX[4] = {0.5f, 0.42f, 0.62f, 0.3f}, CW[4] = {0.22f, 0.05f, 0.3f, 0.04f}, CA[4] = {1.0f, 1.4f, 0.5f, 1.1f};
     float rise = sat((float)t / 900.0f), sky[60];
     int32_t i, r;
@@ -1219,7 +1251,7 @@ static void ow_intro_frame(uint32_t t)
             b += 0.08f * (0.5f + 0.5f * sin_turns(x * 3.0f + (float)t / 900.0f + (float)r));
             y = base - b * CA[r] * 22.0f * rise;
             if (i && y < sky[i] - 0.3f && pv)
-                ow_intro_line(px, (int32_t)py, 24 + i * 192 / 59, (int32_t)y, ux_mix(0, LY_LIGHT[LYR[r]], 70 + 30 * (4 - r) / 4));
+                ow_intro_line(px, (int32_t)py, 24 + i * 192 / 59, (int32_t)y, ux_mix(0, OW_INTRO_C[r], 75 + 25 * (4 - r) / 4));
             pv = y < sky[i] - 0.3f;
             px = 24 + i * 192 / 59;
             py = y;
@@ -1235,8 +1267,8 @@ static void ow_intro_frame(uint32_t t)
             char ch[2] = {0, 0};
             int32_t x = (240 - w) / 2;
             for (i = 0; NM[i]; i++) {
-                int32_t f = i * 4 * 100 / 9, a = f / 100, b = a + 1 > 4 ? 4 : a + 1;
-                uint16_t c = ux_mix(LY_COL[a], LY_COL[b], f % 100);
+                int32_t f = i * 3 * 100 / 9, a = f / 100, b = a + 1 > 3 ? 3 : a + 1;
+                uint16_t c = ux_mix(OW_INTRO_C[a], OW_INTRO_C[b], f % 100);
                 ch[0] = NM[i];
                 cv_text(x, 4, &AF_L, ch, ux_mix(0, c, pct));
                 x += text_w(&AF_L, ch) + 3;
@@ -2609,14 +2641,29 @@ static void hw_ether(const hw_t *T)
 {
     const float X0 = 8.0f, W = 224.0f, top = HW_Y0 + 6.0f, rh = (HW_Y1 - HW_Y0 - 12.0f) / (float)NTRK;
     float pts[96], xy[2 * 96];
-    uint32_t k;
+    uint32_t k, now = fm1_ms;
+    static uint8_t sel_was = 0xFF;
+    static uint32_t sel_t;
     int i;
+    if (song.sel != sel_was) {                             /* (Dec 8, the user) SELECT: a pulse runs along the track chosen */
+        if (sel_was != 0xFF)
+            sel_t = now | 1u;
+        sel_was = song.sel;
+    }
     g_mode(G_MAX);
     for (k = 0; k < NTRK; k++) {
         const hw_t *r = &T[k];
         float cy = top + rh * ((float)k + 0.5f), half = rh * 0.42f, a = r->a, amp;
         if (r->kind == 0xFF)
             continue;
+        if (k == song.sel && sel_t && now - sel_t < 700u) {   /* the pulse: a bright head with a tail, left to right */
+            float u = (float)(now - sel_t) / 700.0f, x = X0 + W * u;
+            g_layer(HLY(r->ly));
+            g_beam(x - 40.0f > X0 ? x - 40.0f : X0, cy, x, cy, 1.0f, 3.0f, 0.0f, AL(1.0f - u * 0.5f), 0.8f);
+            g_glow(x, cy, 9.0f, AL(0.9f * (1.0f - u * 0.5f)));
+            g_layer(HL_N);
+            g_disc(x, cy, 1.6f, 1.0f - u * 0.5f);
+        }
         g_layer(HLY(r->ly));
         if ((ow_quiet >> k) & 1u) {                        /* (Dec 7, Notes 4) muted: a faint line */
             g_rect(X0, cy, W, 1.0f, AC(0.12f * a));
@@ -3975,7 +4022,7 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
             continue;
         HW_EACH(ev, k, 1100) {
             float age = (float)(now - ev->w) / 1100.0f, f = (1.0f - age) * sqrtfx(1.0f - age);
-            hw_stratum(0, 8.0f + (float)((int)((1.0f - sat(((float)ev->m - 48.0f) / 36.0f)) * 16.0f + 0.5f)) * 9.0f, 0.7f * f * r->a, 0.6f + f);
+            hw_stratum(0, 8.0f + (float)((int)((1.0f - sat(((float)ev->m - 48.0f) / 36.0f)) * 16.0f + 0.5f)) * 9.0f, f * r->a, 1.0f + 1.2f * f);   /* (Dec 8: stronger) */
         }
     }
     /* HARSH: a vent in the right wall spits violet sparks (a second: the left wall) */
@@ -4011,10 +4058,10 @@ static void hw_rift(uint32_t now, const hw_t *T, float beat, float barMs, float 
                   vx = side ? ed + 8.0f + hw_rnd((float)v + 3.0f) * (232.0f - ed - 8.0f) : 8.0f + hw_rnd((float)v + 3.0f) * (ed - 16.0f);
             if (r->nth % 2u)
                 vx = 240.0f - vx;
-            g_layer(HLY(LY_SKY));
-            g_glow(vx, Y0 + vy, 3.0f + l * 7.0f, AC(0.55f * l));
+            g_layer(HLY(LY_SKY));                          /* (Dec 8, the user: they were weak) */
+            g_glow(vx, Y0 + vy, 4.0f + l * 10.0f, AL(0.85f * l));
             g_layer(nl[q].hot ? HL_N : HLY(LY_SKY));
-            g_disc(vx, Y0 + vy, 0.8f + l * 1.3f, nl[q].hot ? l : AL(l));
+            g_disc(vx, Y0 + vy, 1.2f + l * 1.8f, nl[q].hot ? l : AL(l));
         }
     }
     /* drums: the snare lights a stratum on the right wall, toms on either; the kick ripples the river; hats spark on it */

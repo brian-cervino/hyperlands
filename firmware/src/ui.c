@@ -1457,6 +1457,9 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     }
     load_begin(t, UNDO_SOUND);
     panic_req |= (uint8_t)(1u << trk_index(t));       /* MONO/POLY may change: release what sounds */
+#if FM1SK_UI
+    memset(ow_dk[trk_index(t) % NPART], 0, sizeof ow_dk[0]);   /* (Hyperlands: a new sound, its drums as designed) */
+#endif
     t->user = 0;
     if (t == TSEL)
         sync_reload = 1;

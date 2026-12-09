@@ -1376,6 +1376,9 @@ static uint32_t autosave_sig(void)
     h = as_mix(h, song.mch, sizeof song.mch);           /* (1.5.5: MIDI IN TRACK's channels, the project's) */
     h = as_mix(h, &motion, sizeof motion);
     h = as_mix(h, &chain_config, sizeof chain_config);
+#if FM1SK_UI
+    h = as_mix(h, ow_dk, sizeof ow_dk);                 /* (Hyperlands: the drums' own TUNE DECAY TONE) */
+#endif
     return as_mix(h, proj_name, sizeof proj_name);
 }
 

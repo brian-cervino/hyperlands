@@ -266,7 +266,8 @@ int main(void)
     btn_down(B_SEQ); frames(600);
     turn(EN_K1, 2);                                       /* EBM: after NEW SEQ (Dec 8), the first rhythm (Dec 7: the SK-1's four last) */
     trk[0].step[0].time = ST_NOTE; trk[0].step[0].n = 1; trk[0].step[0].note[0] = 60;   /* (a synth's step: cleared) */
-    ok = ow.pick == 2u && ow_rhy_of(8u) == 0u && str_eq(GRIDS[ow_rhy_of(11u)].name, "SK DISCO") && str_eq(ow_pick_rhy_name(1u), "NEW SEQ");
+    ok = ow.pick == 2u && ow_rhy_of(12u) == 0u && str_eq(GRIDS[ow_rhy_of(15u)].name, "SK DISCO") && str_eq(ow_pick_rhy_name(1u), "NEW SEQ") &&
+         str_eq(ow_pick_rhy_name(8u), "COLDWAVE") && str_eq(ow_pick_rhy_name(11u), "WITCH");   /* (Dec 8: four genres after ECLASH) */
     btn_up(B_SEQ); frames(32);
     ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
     press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
@@ -555,9 +556,11 @@ int main(void)
     i = (uint32_t)song.g[G_RSIZE];
     turn(EN_K3, 3);
     ok &= song.g[G_RSIZE] == (int16_t)(i + 3u);
-    turn(EN_K1, 1);                                       /* DRIVE: the track's INSERT, OFF .. CRUSH */
+    turn(EN_K1, 1);                                       /* INSERT: the track's, OFF .. DUCK (Dec 8), CHORUS left out */
     turn(EN_K2, 20);
-    ok &= ow.fx_sel == 3u && trk[0].p[P_ITYPE] == OW_ITYPE_MAX;
+    ok &= ow.fx_sel == 3u && trk[0].p[P_ITYPE] == 12;
+    turn(EN_K2, -4);
+    ok &= trk[0].p[P_ITYPE] == 7;                         /* (DUCK APAN TREM RING FLANGER: 9 skipped back to 7) */
     turn(EN_K1, 1);                                       /* CIRCUIT: AMOUNT, MIX */
     turn(EN_K4, -3);
     ok &= ow.fx_sel == 4u && trk[0].p[P_SLRATE] == 6;
@@ -567,7 +570,7 @@ int main(void)
     ok &= trk[0].p[P_SLRATE] == 0;
     press(B_FX);                                          /* FX closes it: the FX page */
     ok &= !ow_fx_on() && op.pg == OP_FX;
-    bad += check("FX held: FX SETUP (effect, type, settings; DRIVE, CIRCUIT the track's), stays open; FX: the FX page", ok);
+    bad += check("FX held: FX SETUP (effect, type, settings; INSERT, CIRCUIT the track's), stays open; FX: the FX page", ok);
 
     {   /* the delay's and the chorus's TYPE, on FX SETUP's KNOB 2; PING-PONG and WIDE are stereo, MONO and CHORUS as before */
         static int32_t in[CTL], w[CTL];
@@ -1083,6 +1086,93 @@ int main(void)
         press(B_HOME);
         btn_down(B_SEQ); frames(600); turn(EN_K3, 12); screen_save(d, "ow_song_long"); turn(EN_K3, -12);
         btn_up(B_SEQ); frame();
+    }
+    {   /* (Dec 8, the user: "the load screen still B&W") the intro in colour even with Felucca's GREY palette (ux.mono) */
+        uint32_t i2, col = 0;
+        palette_set(UI_GREY_INDEX);
+        ow_intro_begin();
+        ow_intro_frame(1400u);
+        for (i2 = 58u * 240u; i2 < 182u * 240u; i2++) {
+            uint16_t c = swap16(host_screen[i2]);
+            int32_t r = (int32_t)(c >> 11) * 2, g = (int32_t)((c >> 5) & 63u), b = (int32_t)(c & 31u) * 2;
+            col += (r - g > 12 || g - r > 12 || b - g > 12 || g - b > 12);
+        }
+        ok = col > 200u && !ux.mono;
+        bad += check("intro: in colour with the GREY palette set (Dec 8)", ok);
+    }
+    {   /* (Dec 8) ENV on a drum track: the drum last played; TUNE DECAY TONE LEVEL; kept with the song, cleared by a sound */
+        uint32_t q, lane = 0, len;
+        const char *lb;
+        static uint8_t buf[3840];
+        ui_power_on();
+        track_select(3u);
+        if (!drum_track(TSEL))
+            select_engine(ENGI_DRUM);
+        press(B_ENV); frames(32);
+        for (q = 0; q < 27u && kb_map(TSEL, q) != 38u; q++)
+            ;
+        key_down(q); frame(); frame(); key_up(q); frame();
+        lane = drum_lane(38u);
+        ok = q < 27u && ow_dk_sel[3] == lane && op.pg == OP_ENV;
+        ok &= ow_pg_id(0, &lb) == OP_DTUNE && str_eq(lb, "TUNE") && ow_pg_id(3, &lb) == P_LN0 + lane;
+        turn(EN_K1, 3); turn(EN_K2, -2);
+        ok &= ow_dk[3][lane][DK_TUNE] == 3 && ow_dk[3][lane][DK_DECAY] == -4;
+        len = ows_capture(buf, sizeof buf);
+        memset(ow_dk, 0, sizeof ow_dk);
+        ok &= len > 0u && ows_restore(buf, len) == 0 && ow_dk[3][lane][DK_TUNE] == 3 && ow_dk[3][lane][DK_DECAY] == -4;
+        apply_preset_to(TSEL, TSEL->preset);
+        ok &= ow_dk[3][lane][DK_TUNE] == 0;
+        bad += check("ENV on drums: the played drum's TUNE DECAY TONE LEVEL; saved with the song; a sound load clears (Dec 8)", ok);
+    }
+    {   /* (Dec 8) INSERT: TREMOLO, DUCK, AUTO-PAN, RING run (fx.c ins_mod) */
+        static int32_t o[2u * CTL];
+        uint32_t b2, f0, kick = 0;
+        float e0 = 0.0f, e1 = 0.0f;
+        ui_power_on();
+        song.master_q12 = 4096;                           /* (MASTER up: the pot is 0 in the host) */
+        track_select(0u);
+        trk_note_on(&trk[0], 57, 110);
+        for (b2 = 0; b2 < 400u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        for (b2 = 0; b2 < 1500u; b2++) { uint32_t j; if (b2 % 100u == 0u) { trk_note_off(&trk[0], 57); trk_note_on(&trk[0], 57, 110); } memset(o, 0, sizeof o); mix_block(o, CTL); for (j = 0; j < 2u * CTL; j++) e0 += (float)o[j] * (float)o[j]; }
+        trk[0].p[P_ITYPE] = IT_TREM; trk[0].p[P_IA] = 40; trk[0].p[P_IMIX] = 127;
+        for (b2 = 0; b2 < 400u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        for (b2 = 0; b2 < 1500u; b2++) { uint32_t j; if (b2 % 100u == 0u) { trk_note_off(&trk[0], 57); trk_note_on(&trk[0], 57, 110); } memset(o, 0, sizeof o); mix_block(o, CTL); for (j = 0; j < 2u * CTL; j++) e1 += (float)o[j] * (float)o[j]; }
+        ok = e0 > 0.0f && e1 < e0 * 0.8f && e1 > e0 * 0.15f;
+        trk[0].p[P_ITYPE] = IT_DUCK; trk[0].p[P_IA] = 60;
+        for (b2 = 0; b2 < 200u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        f0 = ow_kick_gen;
+        trk_note_on(&trk[3], 36, 110);
+        for (b2 = 0; b2 < 4u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        kick = ow_kick_gen != f0 && ins[0].type == IT_DUCK && ins[0].hold > 40000;
+        trk[0].p[P_ITYPE] = IT_APAN;
+        for (b2 = 0; b2 < 800u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        f0 = (uint32_t)ins[0].fb;
+        for (b2 = 0; b2 < 300u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        ok &= kick && ins[0].type == IT_APAN && (uint32_t)ins[0].fb != f0;
+        trk[0].p[P_ITYPE] = IT_RING;
+        for (b2 = 0; b2 < 800u; b2++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        ok &= ins[0].type == IT_RING;
+        if (!ok) printf("  (insert: e0 %g e1 %g kick %u)\n", (double)e0, (double)e1, kick);
+        trk_note_off(&trk[0], 57);
+        trk[0].p[P_ITYPE] = 0;
+        bad += check("INSERT: TREMOLO moves the level, DUCK dips at a kick, AUTO-PAN sweeps, RING runs (Dec 8)", ok);
+    }
+    {   /* (Dec 8) the four new worlds draw (AURORA MERIDIAN CALDERA ASHFALL), each with something on screen */
+        uint32_t w, i2, n;
+        ok = 1;
+        for (w = 11u; w <= 14u; w++) {
+            ui_power_on();
+            song.g[G_WORLD] = (int16_t)w;
+            press(B_HOME);
+            trk_note_on(&trk[0], 45, 110); trk_note_on(&trk[1], 60, 100); trk_note_on(&trk[2], 76, 100);
+            aframes(400);
+            for (i2 = 30u * 240u, n = 0; i2 < 180u * 240u; i2++)
+                n += host_screen[i2] != 0;
+            if (ow_world() != w || n <= 800u) printf("  (world %u: %u, %u px)\n", w, ow_world(), n);
+            ok &= ow_world() == w && n > 800u;
+            trk_note_off(&trk[0], 45); trk_note_off(&trk[1], 60); trk_note_off(&trk[2], 76);
+        }
+        bad += check("worlds: AURORA MERIDIAN CALDERA ASHFALL draw (Dec 8)", ok);
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

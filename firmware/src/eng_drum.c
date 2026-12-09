@@ -230,6 +230,9 @@ static voice_t *drum_reuse(track_t *t, uint32_t note)
     return v->active && (uint32_t)v->s[0] == lane ? v : 0;
 }
 
+#if FM1SK_UI
+static volatile uint8_t ow_kick_gen;                   /* a kick began (fx.c's DUCK insert dips the other tracks) */
+#endif
 static void drum_note_on(track_t *t, voice_t *v)
 {
     drum_lane_t *K = drum_kit_of(t), *L;
@@ -270,6 +273,10 @@ static void drum_note_on(track_t *t, voice_t *v)
                                                           * a key-off before the first block (zero-length MIDI
                                                           * notes) would end a fresh voice at env 0 in env_tick */
     dv_trigger(&L->v);
+#if FM1SK_UI
+    if (lane == DV_KICK)
+        ow_kick_gen++;                                   /* (fx.c DUCK: the other tracks dip) */
+#endif
     if (lane == DV_HATC && K[DV_HATO].v.live)            /* a closed hat chokes the open one */
         dv_choke(&K[DV_HATO].v);
 }
@@ -295,6 +302,13 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
     return 32767;
 }
 
+#if FM1SK_UI
+/* Hyperlands (Dec 8, the user: "make it possible to edit the individual drums"): each kit drum's own TUNE (semitones),
+ * DECAY and TONE (offsets on the kit's), per track: ENV on a drum track (ow_ui.c). Kept with the song (ow_song.c, a
+ * block after the automation), cleared when a sound loads (ui.c apply_preset_to) */
+enum { DK_TUNE, DK_DECAY, DK_TONE };
+static int8_t ow_dk[NPART][DV_NLANE][3];
+#endif
 static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
@@ -322,6 +336,14 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     k.extra = (uint8_t)clamp(k.extra + p[P_E4] - 64, 0, 127);
     k.accent = (uint8_t)clamp(acc >> 9, 0, 127);         /* (Q16 -> 0..127) */
     k.tune = (int16_t)(L->st * 16 + (p[P_E1] - 64) * 3);   /* +-12 semitones */
+#if FM1SK_UI
+    {
+        const int8_t *dk = ow_dk[(uint32_t)(t - trk) % NPART][(uint32_t)v->s[0] & (DV_NLANE - 1u)];
+        k.tune = (int16_t)(k.tune + dk[DK_TUNE] * 16);
+        k.decay = (uint8_t)clamp((int32_t)k.decay + dk[DK_DECAY], 0, 127);
+        k.tone = (uint8_t)clamp((int32_t)k.tone + dk[DK_TONE], 0, 127);
+    }
+#endif
     if (((const uint32_t *)&k)[0] != ((const uint32_t *)&L->key)[0] ||
         ((const uint32_t *)&k)[1] != ((const uint32_t *)&L->key)[1]) {
         dv_setup(&L->c, &k);                             /* (a parameter moved) */

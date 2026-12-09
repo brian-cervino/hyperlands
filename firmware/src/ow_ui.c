@@ -43,13 +43,13 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define OW_BLACK OW_RGB(0x01, 0x03, 0x02)                   /* (our pages' black) */
 #define OW_TOP H_HEAD                    /* the content: under Felucca's top bar .. */
 #define G_WORLD G_ENGGO                  /* the song's WORLD (params.c), 0 DESERT 1 FROST .. */
-#define OW_NWORLD 11                     /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER, ORBIT, TUNNEL,
+#define OW_NWORLD 15                     /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER, ORBIT, TUNNEL,
                                           * PULSAR, PYLONS) */
 /* (Dec 7, the user: "I only really like Ether, Frost and Rift ... Desert is ok") the worlds offered, in KNOB 4's order;
  * GIANT, HORIZON, NEBULA retired (their code left out: OW_OLD_WORLDS), a song saved with one shows ETHER */
 #define OW_OLD_WORLDS 0
-#define OW_NWOFFER 8u
-static const uint8_t OW_WORLDS[OW_NWOFFER] = {6, 1, 5, 0, 7, 8, 9, 10};   /* ETHER, FROST, RIFT, DESERT; (Dec 8) ORBIT, TUNNEL,
+#define OW_NWOFFER 12u
+static const uint8_t OW_WORLDS[OW_NWOFFER] = {6, 1, 5, 0, 7, 8, 9, 10, 11, 12, 13, 14};   /* (Dec 8, later: AURORA MERIDIAN CALDERA ASHFALL) */   /* ETHER, FROST, RIFT, DESERT; (Dec 8) ORBIT, TUNNEL,
                                                                        * PULSAR, PYLONS */
 static uint32_t ow_world(void)
 {
@@ -117,10 +117,17 @@ enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AM
 #define OP_DEST 0xFEu                    /* LFO: virtual knobs (one destination, one depth) */
 #define OP_DEPTH 0xFDu
 #define OP_CMIX 0xFCu                    /* HOME, FX SETUP: the circuit's MIX (127 - P_SLRATE, its dry share) */
+#define OP_INS 0xF8u                     /* FX: the INSERT's amount (MIX), named by its type; OFF: a turn starts SOFT */
+#define OP_DTUNE 0xFBu                   /* ENV on a drum track (Dec 8): the picked drum's TUNE DECAY TONE (eng_drum.c ow_dk) */
+#define OP_DDEC 0xFAu
+#define OP_DTONE 0xF9u
+static uint8_t ow_dk_sel[NTRK];
+static const char *ow_ins_name(int32_t ty);
+static void ow_ins_type(track_t *t, int32_t s);          /* each drum track's picked drum (a kit lane, 0..7): the last key played or picked */
 static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV"};
 static const uint8_t OP_ID[OP_N][4] = {
     [OP_HOME] = {P_LEVEL, P_PAN, OP_CMIX, P_SPRD},
-    [OP_FX] = {P_CHOR, P_DLY, P_REV, P_DIST},
+    [OP_FX] = {P_CHOR, P_DLY, P_REV, OP_INS},   /* (Dec 8: KNOB 4 the INSERT's MIX, was DRIVE) */
     [OP_LFO] = {P_LWAVE, P_LSYNC, OP_DEST, OP_DEPTH},
     [OP_ARP] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE},
     [OP_CHORD] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC},
@@ -596,6 +603,7 @@ static void ow_drum_black(uint32_t p)
     step_t *s;
     if (p < NLANE) {
         ow.lane = (uint8_t)p;
+        ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)ow_lnote(ow_glane())) % DV_NLANE);
         return;
     }
     if (p == 10u) {                                        /* %: when let go */
@@ -695,7 +703,8 @@ static void ow_lengthen(uint32_t bars)
 /* the rhythms (engines.c GRIDS, SAVE > PHRASES 14..23): the kit each is written for and its tempo (the prototype's) */
 static const struct { const char *kit; uint8_t bpm; } OW_RHY[] = {
     {"SK-ONE KIT", 120}, {"SK-ONE KIT", 120}, {"SK-ONE KIT", 120}, {"SK-ONE KIT", 120}, {"COLD MACHINE", 124},
-    {"NEON 84", 134}, {"ELECTRO 09", 120}, {"INDUSTRIAL", 100}, {"NEON 84", 105}, {"ANALOG 80", 128}};
+    {"NEON 84", 134}, {"ELECTRO 09", 120}, {"INDUSTRIAL", 100}, {"NEON 84", 105}, {"ANALOG 80", 128},
+    {"COLD MACHINE", 104}, {"NEON 84", 118}, {"ACOUSTIC", 148}, {"ANALOG 80", 70}};   /* (Dec 8: COLDWAVE ITALO POSTPUNK WITCH) */
 _Static_assert(sizeof OW_RHY / sizeof OW_RHY[0] == NGRIDS, "a kit and tempo for every rhythm");
 
 /* (Dec 7, the user) the song view's order of the rhythms: the genre beats first, the SK-1's four last, before the saved
@@ -703,12 +712,14 @@ _Static_assert(sizeof OW_RHY / sizeof OW_RHY[0] == NGRIDS, "a kit and tempo for 
 #define OW_NRHY (NGRIDS + 1u)                              /* (Dec 8) NEW SEQ, then the rhythms */
 static uint32_t ow_rhy_of(uint32_t pick)                   /* pick 2..OW_NRHY -> GRIDS' index */
 {
-    static const uint8_t ORDER[10] = {4, 5, 6, 7, 8, 9, 0, 1, 2, 3};
-    _Static_assert(NGRIDS == 10u, "ORDER lists every rhythm");
+    static const uint8_t ORDER[14] = {4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 1, 2, 3};   /* (Dec 8: the four new genres
+                                                                                    * after ECLASH) */
+    _Static_assert(NGRIDS == 14u, "ORDER lists every rhythm");
     return ORDER[(pick - 2u) % NGRIDS];
 }
 /* (Dec 8, the user) each rhythm opens on a world of its own; the SK-1's on ETHER: GRIDS' index -> world */
-static const uint8_t OW_RHY_WORLD[10] = {6, 6, 6, 6, 10, 9, 7, 5, 0, 8};   /* SK POP SK ROCK SK BOSSA SK DISCO: ETHER;
+static const uint8_t OW_RHY_WORLD[14] = {6, 6, 6, 6, 10, 9, 7, 5, 0, 8, 11, 12, 13, 14};   /* (Dec 8: COLDWAVE AURORA,
+                                                            * ITALO MERIDIAN, POSTPUNK CALDERA, WITCH ASHFALL) */   /* SK POP SK ROCK SK BOSSA SK DISCO: ETHER;
                                                             * EBM PYLONS, DARKWAVE PULSAR, SYNTHPOP ORBIT, INDUSTRL RIFT,
                                                             * GATED80S DESERT, ECLASH TUNNEL */
 static const char *ow_pick_rhy_name(uint32_t pick) { return pick == 1u ? "NEW SEQ" : GRIDS[ow_rhy_of(pick)].name; }
@@ -717,7 +728,7 @@ static const char *ow_pick_rhy_name(uint32_t pick) { return pick == 1u ? "NEW SE
  * selected, the others' steps cleared (SAVE held undoes the steps, as a phrase load) */
 /* (Dec 8, the user: "the beats should have not just a drum kit, but also a bass, pad and lead that fits the genre")
  * each rhythm's three sounds (the library's names), onto the other tracks in order: bass, pad, lead. GRIDS' index */
-static const char *const OW_RHY_SND[10][3] = {
+static const char *const OW_RHY_SND[14][3] = {
     {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"}, {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"},
     {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"}, {"MINI BASS", "STRING MACHINE", "SQUARE LEAD"},   /* the SK-1's four */
     {"EBM SEQ", "HOLLOW PAD", "SYNC SWEEP"},          /* EBM */
@@ -725,7 +736,11 @@ static const char *const OW_RHY_SND[10][3] = {
     {"JUNO BASS", "SYNTH PAD", "BIG HOOK"},            /* SYNTHPOP */
     {"FUZZ WALL", "DARK SWEEP", "OB SCREAM"},          /* INDUSTRL */
     {"ROUND BASS", "SUPERSAW PAD", "CITY LIGHTS"},     /* GATED80S */
-    {"ACID SEQ", "NEON PAD", "ANGRY BUZZ"}};           /* ECLASH */
+    {"ACID SEQ", "NEON PAD", "ANGRY BUZZ"},            /* ECLASH */
+    {"SEQ BASS", "PW PAD", "MINI LEAD"},               /* COLDWAVE (Dec 8) */
+    {"OB BASS", "FOREVER 80S", "STARLIGHT"},           /* ITALO */
+    {"PICK BASS", "PHASE ENSEMBLE", "JUNO LEAD"},      /* POSTPUNK */
+    {"MOOG SUB", "DEAD CHOIR", "DARK PLUCK"}};         /* WITCH */
 static void ow_lib_sound(uint32_t t, const char *nm)       /* the library's sound named nm onto track t (absent: as it is) */
 {
     uint32_t q;
@@ -1227,7 +1242,17 @@ static void ow_intro_line(int32_t xa, int32_t ya, int32_t xb, int32_t yb, uint16
         cv_pset(xa + (n ? dx * i / n : 0), ya + (n ? dy * i / n : 0) + 1, c);   /* (2 px: it reads at a glance) */
     }
 }
-static void ow_intro_begin(void) { lcd_fill(0, 0, 240, 240, 0); }
+/* (Dec 8, the user: "still black and white" on the FM-1, even saturated): at power-on Felucca's GREY palette (the
+ * stored setting) has ux.mono set, and ux_mix (the letters, the ridgelines) and the text ramps turn every colour grey;
+ * our screens clear it (ow_theme), but the intro runs before them. It clears it first */
+static void ow_intro_begin(void)
+{
+    if (ux.mono) {
+        ux.mono = 0;
+        ux.gen++;
+    }
+    lcd_fill(0, 0, 240, 240, 0);
+}
 /* (Dec 8, the user: "still black and white on my screen": the layers' pale tones read as white on the FM-1) its own
  * saturated amber, green, blue, violet */
 static const uint16_t OW_INTRO_C[4] = {OW_RGB(0xff, 0x96, 0x2e), OW_RGB(0x2e, 0xe6, 0x7f), OW_RGB(0x3c, 0xa8, 0xff),
@@ -1547,6 +1572,20 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
                 cv_pset(x, by + bh - 9, ux_mix(0, LY_COL[LY_ATMO], 40));
                 if (k < 30)
                     cv_pset(bx + 20 * (k % 3 + 1) - 10 + 0, by + 13 + k, ux_mix(0, LY_COL[LY_SKY], 45));
+            } else if (w == 11) {                          /* (Dec 8) AURORA: curtains over a horizon */
+                int32_t x = bx + k * bw / 64, hh = 8 + (int32_t)(sine_i(ph + (uint32_t)k * 0x06000000u) + 32768) * 10 / 65536;
+                cv_pset(x, by + bh - 12 - hh, ux_mix(0, LY_COL[LY_ATMO], 35));
+                cv_pset(x, by + bh - 12 - hh / 2, ux_mix(0, LY_COL[LY_ATMO], 60));
+                cv_pset(x, by + bh - 10, ux_mix(0, LY_COL[LY_UNDER], 55));
+            } else if (w == 12) {                          /* MERIDIAN: lines to a point */
+                int32_t d = (k % 8) - 4, yy = by + 14 + (k / 8) * 3;
+                cv_pset(cx + d * (yy - by - 14) * 3 / 4, yy, ux_mix(0, LY_COL[LY_GROUND], 45));
+            } else if (w == 13) {                          /* CALDERA: a rim and its glowing bowl */
+                cv_pset(cx + sx * 26 / 32768, cy - 4 + sy * 8 / 32768, ux_mix(0, LY_COL[LY_GROUND], 45));
+                cv_pset(cx + sx * 14 / 32768, cy + 2 + sy * 4 / 32768, ux_mix(0, LY_COL[LY_UNDER], 75));
+            } else if (w == 14) {                          /* ASHFALL: flakes over drifts */
+                cv_pset(bx + 3 + (k * 37) % (bw - 6), by + 3 + (int32_t)((k * 23 + t / 90u) % (uint32_t)(bh - 14)), ux_mix(0, LY_COL[LY_GROUND], 30 + (k % 4) * 8));
+                cv_pset(bx + k * bw / 64, by + bh - 9 + (k % 16 < 8 ? k % 8 : 8 - k % 8) / 3, ux_mix(0, LY_COL[LY_GROUND], 40));
             } else if (w == 6) {                           /* ETHER: three small traces */
                 uint32_t r;
                 for (r = 0; r < 3u; r++)
@@ -2139,6 +2178,12 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t id = 0xFFu;
+    if (op.pg == OP_ENV && drum_track(t)) {                /* (Dec 8) one drum: the one last played or picked */
+        static const char *const LB[4] = {"TUNE", "DECAY", "TONE", "LEVEL"};
+        static const uint8_t ID[3] = {OP_DTUNE, OP_DDEC, OP_DTONE};
+        *lb = LB[k & 3u];
+        return (k & 3u) == 3u ? P_LN0 + ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE : ID[k & 3u];
+    }
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && ow_new_env_id(t, op.pg, k, lb) != 0xFFu)
         return ow_new_env_id(t, op.pg, k, lb);
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && (t->eng_req % NENGINES == ENGI_P600 ||
@@ -2170,6 +2215,8 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
             id = 0xFFu;
     } else {
         *lb = OP_LBL[op.pg % OP_N][k & 3u];
+        if (id == OP_INS)
+            *lb = t->p[P_ITYPE] ? ow_ins_name(t->p[P_ITYPE]) : "INSERT";
     }
     return id;
 }
@@ -2369,6 +2416,23 @@ static void ow_pg_knob(uint32_t k, int32_t s)
     }
     if (id == OP_DEPTH)
         id = OP_LD[ow_lfo_dest(t)];
+    if (id == OP_DTUNE || id == OP_DDEC || id == OP_DTONE) {   /* (Dec 8) the picked drum's: TUNE a semitone a click,
+                                                            * DECAY and TONE 2 a click (-64 .. +63 on the kit's) */
+        int8_t *v = &ow_dk[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE][id == OP_DTUNE ? DK_TUNE : id == OP_DDEC ? DK_DECAY : DK_TONE];
+        *v = (int8_t)(id == OP_DTUNE ? clamp(*v + s, -12, 12) : clamp(*v + 2 * s, -64, 63));
+        return;
+    }
+    if (id == OP_INS) {                                    /* the INSERT's MIX; OFF: up starts SOFT (hold FX: others) */
+        if (!t->p[P_ITYPE]) {
+            if (s <= 0)
+                return;
+            ow_ins_type(t, 1);
+            t->p[P_IMIX] = 0;
+        }
+        t->p[P_IMIX] = (int16_t)clamp(t->p[P_IMIX] + s * 3, 0, 127);
+        motion_capture(t, P_IMIX, t->p[P_IMIX]);
+        return;
+    }
     if (id == OP_CMIX) {
         t->p[P_SLRATE] = (int16_t)clamp(t->p[P_SLRATE] - s * 2, 0, 127);
         motion_capture(t, P_SLRATE, t->p[P_SLRATE]);
@@ -2417,6 +2481,19 @@ static void ow_pg_input(uint32_t pressed, uint32_t lay)
     }
     if (lay)
         return;
+    {   /* (Dec 8) a drum track: the key played picks the drum ENV edits */
+        static uint32_t was;
+        uint32_t now_k = fm1_in.notes, nw = now_k & ~was, q;
+        was = now_k;
+        if (nw && drum_track(TSEL))
+            for (q = 0; q < 27u; q++)
+                if ((nw >> q) & 1u) {
+                    uint32_t n = kb_map(TSEL, q);
+                    if (n <= 127u)
+                        ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)n) % DV_NLANE);
+                    break;
+                }
+    }
     for (k = 0; k < 4u; k++)
         if ((s = panel_enc(EN_K1 + k)) != 0) {
             ow_pg_knob(k, s);
@@ -4206,8 +4283,16 @@ static void hw_world(void)
             hw_tunnel(now, T, beat, barMs, e);
         else if (ow_world() == 9)
             hw_pulsar(now, T, beat, barMs, e);
-        else
+        else if (ow_world() == 10)
             hw_pylons(now, T, beat, barMs, e);
+        else if (ow_world() == 11)
+            hw_aurora(now, T, beat, barMs, e);
+        else if (ow_world() == 12)
+            hw_meridian(now, T, beat, barMs, e);
+        else if (ow_world() == 13)
+            hw_caldera(now, T, beat, barMs, e);
+        else
+            hw_ashfall(now, T, beat, barMs, e);
         g_origin(0, 0);
         return;
     }
@@ -5296,7 +5381,10 @@ static void hw_pstrip(void)
     cap[0] = 0;
     if (ui.msg_t)
         str_cpy(cap, ui.msg, sizeof cap);
-    else if (op.pg == OP_ENV) {
+    else if (op.pg == OP_ENV && drum_track(t)) {           /* (Dec 8) the drum it edits */
+        str_cpy(cap, drum_lane_name(t, ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE), sizeof cap);
+        str_cpy(cap + str_len(cap), " \xb7 PLAY A KEY TO PICK", sizeof cap - str_len(cap));
+    } else if (op.pg == OP_ENV) {
         str_cpy(cap, ow_cat_name(ow_trk_cat(t)), sizeof cap);
         str_cpy(cap + str_len(cap), " \xb7 ", 4);
         str_cpy(cap + str_len(cap), e->name, sizeof cap - str_len(cap));
@@ -5540,6 +5628,22 @@ static void ow_pg_draw(void)
             lb[k] = "";
         } else if (id == OP_DEST) {
             str_cpy(v[k], OP_LD_NAME[ow_lfo_dest(t)], 14);
+        } else if (id == OP_DTUNE || id == OP_DDEC || id == OP_DTONE) {   /* (signed: 0 = the kit's own) */
+            int32_t dv = ow_dk[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE][id == OP_DTUNE ? DK_TUNE : id == OP_DDEC ? DK_DECAY : DK_TONE];
+            if (id != OP_DTUNE)
+                dv = dv * 100 / 64;
+            v[k][0] = dv > 0 ? '+' : 0;
+            v[k][1] = 0;
+            fmt_int(v[k] + str_len(v[k]), dv);
+            if (id == OP_DTUNE && dv)
+                str_cpy(v[k] + str_len(v[k]), " ST", 14 - str_len(v[k]));
+        } else if (id == OP_INS) {
+            if (!t->p[P_ITYPE])
+                str_cpy(v[k], "OFF", 14);
+            else {
+                fmt_int(v[k], t->p[P_IMIX] * 100 / 127);
+                str_cpy(v[k] + str_len(v[k]), "%", 2);
+            }
         } else if (id == OP_CMIX) {
             fmt_int(v[k], (127 - t->p[P_SLRATE]) * 100 / 127);
             str_cpy(v[k] + str_len(v[k]), "%", 2);
@@ -6240,10 +6344,33 @@ static void ow_glo_draw(void)
 /* (Control Map "Effects"): FX held: KNOB 1 picks the effect (CHORUS DELAY REVERB: the song's, shared; DRIVE: the track's
  * INSERT), KNOB 2 its type (REVERB ROOM SPRING HALL CLOUD; DRIVE SOFT HARD FOLD FUZZ CRUSH; CHORUS and DELAY: one),
  * KNOB 3 / 4 its two settings. FX tapped: the FX page */
-static const char *const OW_FX_NAME[5] = {"CHORUS", "DELAY", "REVERB", "DRIVE", "CIRCUIT"};
+static const char *const OW_FX_NAME[5] = {"CHORUS", "DELAY", "REVERB", "INSERT", "CIRCUIT"};   /* (Dec 8: DRIVE -> INSERT) */
 static const uint8_t OW_FX_G[3][3] = {{G_CTYPE, G_CRATE, G_CDEPTH}, {G_DTYPE, G_DTIME, G_DFDBK}, {G_RTYPE, G_RSIZE, G_RDAMP}};
 static const char *const OW_FX_LBL[5][2] = {{"RATE", "DEPTH"}, {"TIME", "FEEDBACK"}, {"SIZE", "TONE"}, {"", "MIX"}, {"AMOUNT", "MIX"}};
-#define OW_ITYPE_MAX 5                     /* (N_ITYPE: OFF SOFT HARD FOLD FUZZ CRUSH; PHASR FLANG CHOR are effects) */
+/* (Dec 8, the user: "the effects slot plan with the insert option") the 4th slot, the track's INSERT: the drives, CRUSH,
+ * Felucca's PHASER and FLANGER, and ours (fx.c ins_mod): RING MOD, TREMOLO, AUTO-PAN, DUCK. Felucca's CHORUS insert is
+ * left out (the song's chorus is slot 1). In KNOB 2's order (P_ITYPE values) */
+static const uint8_t OW_INS[12] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12};
+static const char *const OW_INS_NAME[13] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASER", "FLANGER", "CHORUS",
+                                            "RING MOD", "TREMOLO", "AUTO-PAN", "DUCK"};
+static const char *ow_ins_name(int32_t ty) { return OW_INS_NAME[(uint32_t)clamp(ty, 0, 12)]; }
+static void ow_ins_type(track_t *t, int32_t s)              /* TYPE a click on, in OW_INS's order; a new type its defaults */
+{
+    uint32_t i = 0, j;
+    for (j = 0; j < 12u; j++)
+        if (OW_INS[j] == (uint8_t)t->p[P_ITYPE])
+            i = j;
+    j = (uint32_t)clamp((int32_t)i + s, 0, 11);
+    if (j == i)
+        return;
+    t->p[P_ITYPE] = OW_INS[j];
+    t->p[P_IA] = (int16_t)ins_desc(t->p[P_ITYPE], 0)->def;
+    t->p[P_IB] = (int16_t)ins_desc(t->p[P_ITYPE], 1)->def;
+    t->p[P_IC] = (int16_t)ins_desc(t->p[P_ITYPE], 2)->def;
+    if (t->p[P_ITYPE] && t->p[P_IMIX] < 32)
+        t->p[P_IMIX] = 100;
+    motion_capture(t, P_ITYPE, t->p[P_ITYPE]);
+}
 
 static int ow_fx_on(void) { return ow.fx_view && !ui.menu && !ui.confirm && !name_on(); }
 
@@ -6285,9 +6412,11 @@ static void ow_fx_knob(uint32_t k, int32_t s)
         motion_capture(TSEL, P_SLRATE, *vp);
         return;
     }
+    if (ow.fx_sel == 3u && k == 1u) {                      /* INSERT's TYPE: OW_INS's order, the type's defaults */
+        ow_ins_type(TSEL, s);
+        return;
+    }
     *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
-    if (ow.fx_sel == 3u && k == 1u && *vp > OW_ITYPE_MAX)
-        *vp = OW_ITYPE_MAX;
     if (ow.fx_sel >= 3u)
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p), *vp);
 }
@@ -6357,6 +6486,8 @@ static void ow_fx_draw(void)
             if (ow.fx_sel == 4u && k == 3u) {
                 fmt_int(v[k], (127 - *vp) * 100 / 127);
                 str_cpy(v[k] + str_len(v[k]), "%", 2);
+            } else if (ow.fx_sel == 3u && k == 1u) {
+                str_cpy(v[k], ow_ins_name(*vp), 14);
             } else {
                 param_format(d, *vp, v[k], &unit);
             }
@@ -6390,6 +6521,8 @@ static void ow_fx_draw(void)
             cv_text(12, yy + 2, &AF_S, OW_FX_NAME[e], on ? LY_COL[l] : HW_WHITE);
             if ((d = ow_fx_param(e, 0, &vp)) != 0) {
                 param_format(d, *vp, b, &unit);
+                if (e == 3u)
+                    str_cpy(b, ow_ins_name(*vp), sizeof b);
                 cv_text_r(228, yy + 2, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
             }
             cv_text(12, yy + 17, &AF_S, e >= 3u ? "THIS TRACK" : "SHARED \xb7 SONG", HW_DIMT);

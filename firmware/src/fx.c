@@ -802,7 +802,12 @@ static __attribute__((noinline)) void rev_side_mix(int32_t *l, int32_t *r, uint3
  * recordings) comes after, so its edges stay sharp (no flanger feedback or phaser ringing smears them) and a STUT
  * repeats the processed sound. State in the pool, per track (ins[], 580 B each); noinline, its own loops: the audio
  * ISR's inlined path gains one test per part (track_t ins_run) */
+#if FM1SK_UI
+enum { IT_OFF, IT_SOFT, IT_HARD, IT_FOLD, IT_FUZZ, IT_CRUSH, IT_PHASER, IT_FLANGER, IT_CHORUS, IT_RING, IT_TREM, IT_APAN, IT_DUCK,
+       IT_N };
+#else
 enum { IT_OFF, IT_SOFT, IT_HARD, IT_FOLD, IT_FUZZ, IT_CRUSH, IT_PHASER, IT_FLANGER, IT_CHORUS, IT_N };
+#endif
 #define IL_LEN 256u                     /* FLANG / CHOR: the line, samples (a power of 2: masked) */
 static const uint8_t INS_HOLD[16] = {64, 48, 40, 32, 24, 20, 16, 12, 10, 8, 6, 5, 4, 3, 2, 1};   /* CRUSH RATE */
 typedef struct {
@@ -940,6 +945,67 @@ static __attribute__((noinline)) void ins_swept(ins_t *s, const track_t *t, int3
     }
 }
 
+#if FM1SK_UI
+/* Hyperlands (Dec 8, the user: "the effects slot plan with the insert option"): four more, each A its one value, MIX the
+ * amount (the pedals' dry / wet as the others):
+ *   RING  the sound times a sine at FREQ (30 Hz .. 5.3 kHz, 16 steps): metallic, bell-like, clangy;
+ *   TREM  the level moved by a sine at a note value of the tempo (1/2 .. 1/32T): MIX 100 % from full to silent;
+ *   APAN  the sound swept left and right at a note value (mix_part's pan, a block at a time; the sound itself as it is);
+ *   DUCK  the level pulled down at every kick (any drum track's, ow_kick_gen) and let back up over RELEASE (30 .. 600
+ *         ms), a sidechain pump; MIX 100 % to silence at the kick.
+ * The phase: s->ph; APAN's sine for the mix: s->fb; DUCK's envelope (Q16): s->hold, the kick seen: s->cnt */
+static const uint32_t INS_RING_INC[16] = {2920554, 4088776, 5841109, 8177552, 11584866, 16355105, 23072380, 32612857,
+                                          46047408, 65031011, 91802760, 129575263, 182924057, 258274360, 364679892, 514796388};
+static const uint16_t INS_DUCK_K[16] = {63970, 64251, 64482, 64671, 64827, 64955, 65059, 65145, 65216, 65274, 65321, 65360,
+                                        65392, 65418, 65439, 65457};   /* the envelope's fall a block (32 samples), Q16 */
+static const uint8_t INS_SYNC[8][2] = {{2, 1}, {1, 1}, {1, 2}, {1, 3}, {1, 4}, {1, 6}, {1, 8}, {1, 12}};   /* beats: num / den */
+static uint32_t ins_sync_inc(int32_t a)                 /* the phase step a sample for A's note value */
+{
+    const uint8_t *q = INS_SYNC[clamp(a, 0, 127) >> 4];
+    uint32_t per = beat_samples() * q[0] / q[1];
+    return per ? 0xFFFFFFFFu / per : 0u;
+}
+static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
+{
+    uint32_t i, ty = s->type;
+    int32_t a = clamp(t->p[P_IA], 0, 127);
+    if (ty == IT_RING) {
+        uint32_t inc = INS_RING_INC[a >> 3];
+        for (i = 0; i < n; i++, s->ph += inc) {
+            s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
+            b[i] = pf_mix(b[i], ((b[i] >> 3) * osc_sine(s->ph)) >> 12, s->w);   /* (>> 3 first: 32 bits, no int64) */
+        }
+    } else if (ty == IT_TREM) {
+        uint32_t inc = ins_sync_inc(a);
+        for (i = 0; i < n; i++, s->ph += inc) {
+            int32_t g = 16384 + (osc_sine(s->ph) >> 1);     /* 0 .. 1, Q15 */
+            s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
+            b[i] = pf_mix(b[i], ((b[i] >> 3) * g) >> 12, s->w);   /* (32 bits) */
+        }
+    } else if (ty == IT_APAN) {
+        uint32_t inc = ins_sync_inc(a);
+        for (i = 0; i < n; i++)
+            s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
+        s->ph += inc * n;
+        s->fb = osc_sine(s->ph);                          /* (mix_part: the pan, this block) */
+    } else {                                              /* DUCK */
+        int32_t e0, e1;
+        if (s->cnt != ow_kick_gen) {
+            s->cnt = ow_kick_gen;
+            s->hold = 65536;
+        }
+        e0 = s->hold;
+        e1 = (int32_t)(((uint32_t)e0 * INS_DUCK_K[a >> 3]) >> 16);
+        s->hold = e1;
+        for (i = 0; i < n; i++) {
+            int32_t e = e0 + (e1 - e0) * (int32_t)i / (int32_t)n, g = 32767 - (e >> 1);   /* 1 - env, Q15 */
+            s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
+            b[i] = pf_mix(b[i], ((b[i] >> 3) * g) >> 12, s->w);   /* (32 bits) */
+        }
+    }
+}
+#endif
+
 /* the INSERT at rest at once (mix_part: TYPE turned OFF while the part was silent, its fade never ran) */
 static __attribute__((noinline)) void ins_rest(track_t *t)
 {
@@ -963,6 +1029,11 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
         memset(s, 0, sizeof *s);                        /* starting: no stale line or filter */
         s->type = (uint8_t)ty;
     }
+#if FM1SK_UI
+    if (s->type >= IT_RING)
+        ins_mod(s, t, b, n, tw);
+    else
+#endif
     if (s->type >= IT_PHASER)
         ins_swept(s, t, b, n, tw);
     else
@@ -1173,7 +1244,15 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     if (!T_SPREAD(t)) {                                /* (the mix's values read after the calls: none is held over
                                                          * them, no spill in the loop: the ISR's cost as before 1.5) */
         int32_t lvl = trk_lvl(t), pan = t->p[P_PAN];
-        int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
+        int32_t gl, gr;
+#if FM1SK_UI
+        if (t->ins_run && ins[(uint32_t)(t - trk) % NTRK].type == IT_APAN) {   /* (AUTO-PAN: the sweep on PAN, by MIX) */
+            const ins_t *s = &ins[(uint32_t)(t - trk) % NTRK];
+            pan = clamp(pan + (((s->fb >> 7) * (s->w >> 7)) >> 10), -64, 63);
+        }
+#endif
+        gl = 4096 - (pan > 0 ? pan * 64 : 0);
+        gr = 4096 + (pan < 0 ? pan * 64 : 0);
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak;
         int32_t xmax = c > d ? c : d;
         xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);   /* sends: loud chords at a high LEVEL */

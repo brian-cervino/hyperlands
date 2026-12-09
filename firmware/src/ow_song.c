@@ -190,6 +190,27 @@ static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const s
         b[o++] = p->motion.event[i].param;
         b[o++] = (uint8_t)p->motion.event[i].value;
     }
+#if FM1SK_UI
+    {   /* Hyperlands (Dec 8): the drums' own TUNE DECAY TONE (eng_drum.c ow_dk): 'D', a mask of the tracks that have any,
+         * then theirs (24 bytes each); none: nothing. Older records end before it (all as designed) */
+        uint32_t m = 0;
+        for (k = 0; k < NTRK; k++)
+            for (i = 0; i < sizeof ow_dk[0]; i++)
+                if (((const int8_t *)ow_dk[k])[i])
+                    m |= 1u << k;
+        if (m) {
+            if (o + 2u + 24u * NTRK > max)
+                return 0;
+            b[o++] = 'D';
+            b[o++] = (uint8_t)m;
+            for (k = 0; k < NTRK; k++)
+                if ((m >> k) & 1u) {
+                    memcpy(b + o, ow_dk[k], sizeof ow_dk[0]);
+                    o += sizeof ow_dk[0];
+                }
+        }
+    }
+#endif
     return o;
 }
 /* a record b (len bytes) -> q (the first NSTEP steps of each track; defaults for what the record has not), or, tail
@@ -281,6 +302,26 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
             memset(&q->motion, 0, sizeof q->motion);
         proj_bound(q);                                  /* (values inside their ranges; the sum) */
     }
+#if FM1SK_UI
+    if (tail) {                                         /* (the load went through: the drums' own values, or none) */
+        uint32_t m, j;
+        o += 2u + 3u * b[o + 1u];
+        memset(ow_dk, 0, sizeof ow_dk);
+        if (o + 2u <= len && b[o] == 'D') {
+            m = b[o + 1u];
+            o += 2u;
+            for (k = 0; k < NTRK; k++)
+                if ((m >> k) & 1u) {
+                    if (o + sizeof ow_dk[0] > len)
+                        break;
+                    memcpy(ow_dk[k], b + o, sizeof ow_dk[0]);
+                    for (j = 0; j < sizeof ow_dk[0]; j++)   /* (inside the knobs' ranges) */
+                        ((int8_t *)ow_dk[k])[j] = (int8_t)clamp(((int8_t *)ow_dk[k])[j], -64, 63);
+                    o += sizeof ow_dk[0];
+                }
+        }
+    }
+#endif
     return 1;
 }
 /* the music as it is now -> b (max bytes): its length, 0 too big */

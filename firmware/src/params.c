@@ -62,12 +62,24 @@ static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: t
 #endif
 static const char *const N_GO[] = {"--", "GO"};
 static const char *const N_WORLD[] = {"DESERT", "FROST", "GIANT", "HORIZON", "NEBULA", "RIFT", "ETHER", "ORBIT", "TUNNEL",
-                                       "PULSAR", "PYLONS"};   /* FM-1 SK (Dec 8: the last four) */
+                                       "PULSAR", "PYLONS", "AURORA", "MERIDIAN", "CALDERA", "ASHFALL"};   /* FM-1 SK (Dec 8: the
+                                                                                         * last eight) */
 static const char *const N_SLCR[] = {"CLEAN", "ADDRESS", "DATA", "CLOCK", "LATCH", "REVERSE", "STUTTER", "WOBBLE",
     "DROPOUT", "SHUFFLE", "CROSSTALK", "OCTAVE", "HOWL", "BIT ROT", "LOCKUP", "BLEED"};   /* FM-1 SK: the bends (bend.c) */
 static const char *const N_SLDIV[] = {"1/8", "1/16", "1/32", "8T", "16T", "32T"};   /* SL_DEN */
 /* the INSERT's types (1.5, fx.c IT_*; append-only: stored). Its three values A B C mean what the type says (ins_desc) */
+#if FM1SK_UI
+/* Hyperlands (Dec 8): FX's INSERT slot adds RING (ring mod), TREM (tremolo), APAN (auto-pan), DUCK (from the kick) */
+static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR", "RING", "TREM",
+                                      "APAN", "DUCK"};
+static const char *const N_IRING[] = {"30", "42", "60", "84", "119", "168", "237", "335", "473", "668", "943", "1.3k",
+                                      "1.9k", "2.7k", "3.7k", "5.3k", 0};
+static const char *const N_ISYNC[] = {"1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", 0};
+static const char *const N_IREL[] = {"30", "37", "45", "55", "67", "81", "99", "121", "148", "181", "221", "270", "329",
+                                     "402", "491", "599", 0};
+#else
 static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR"};
+#endif
 /* CRUSH: BITS 1..16 and RATE (the held sample's rate, fx.c INS_HOLD) over the range in 16 even parts (0-terminated) */
 static const char *const N_IBITS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
                                       "16", 0};
@@ -197,16 +209,25 @@ static const param_desc_t TP[P_COUNT] = {
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
  * LPF, the swept ones RATE DEPTH FDBK; OFF TP's own */
 #define PU(l, f, df, n, u) {l, f, 0, 127, df, n, u}
-static const param_desc_t INS_DESC[3][3] = {
+static const param_desc_t INS_DESC[][3] = {
     {PU("DRIVE", F_PCT, 64, 0, 0), PU("TONE", F_CUTOFF, 96, 0, 0), PU("LEVEL", F_DB, 96, 0, 0)},
     {PU("BITS", F_INT, 64, N_IBITS, 0), PU("RATE", F_INT, 96, N_IRATE, "Hz"), PU("LPF", F_CUTOFF, 96, 0, 0)},
     {PU("RATE", F_LFOHZ, 64, 0, 0), PU("DEPTH", F_PCT, 96, 0, 0), PU("FDBK", F_PCT, 96, 0, 0)},
+#if FM1SK_UI
+    {PU("FREQ", F_INT, 64, N_IRING, "Hz"), PU("-", F_PCT, 96, 0, 0), PU("-", F_PCT, 96, 0, 0)},
+    {PU("RATE", F_INT, 40, N_ISYNC, 0), PU("-", F_PCT, 96, 0, 0), PU("-", F_PCT, 96, 0, 0)},
+    {PU("RELEASE", F_INT, 56, N_IREL, "ms"), PU("-", F_PCT, 96, 0, 0), PU("-", F_PCT, 96, 0, 0)},
+#endif
 };
 #undef PU
 static const param_desc_t *ins_desc(int32_t type, uint32_t k)
 {
     if (type <= 0 || type >= (int32_t)NELEM(N_ITYPE))
         return &TP[P_IA + k];
+#if FM1SK_UI
+    if (type >= 9)                                      /* (RING; TREM and APAN: a note value; DUCK) */
+        return &INS_DESC[type == 9 ? 3 : type == 12 ? 5 : 4][k];
+#endif
     return &INS_DESC[type < 5 ? 0 : type == 5 ? 1 : 2][k];   /* (IT_SOFT .. IT_FUZZ, IT_CRUSH, the swept ones) */
 }
 

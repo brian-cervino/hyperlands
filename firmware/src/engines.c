@@ -341,6 +341,13 @@ static const struct {
     {"INDUSTRL", {129, 0, 0, 1, 2, 0, 5, 0, 0, 0, 33, 0, 2, 1, 4, 2}},       /* 21 INDUSTRIAL, 100 BPM */
     {"GATED80S", {9, 0, 8, 0, 10, 0, 8, 0, 9, 0, 9, 0, 10, 0, 8, 0}},        /* 22 NEON 84, 105 BPM */
     {"ECLASH", {9, 0, 24, 0, 13, 0, 24, 2, 9, 0, 24, 0, 13, 0, 24, 2}},      /* 23 ELECTROCLASH: ANALOG 80, 128 BPM */
+#if FM1SK_UI
+    /* Hyperlands (Dec 8, the user; fm1-sk/world-concepts/genre_worlds.html): four more genres */
+    {"COLDWAVE", {9, 0, 8, 0, 10, 0, 8, 0, 9, 0, 8, 0, 10, 0, 8, 0}},        /* 24 minimal wave: COLD MACHINE, 104 BPM */
+    {"ITALO", {1, 0, 16, 8, 3, 0, 16, 8, 1, 0, 16, 8, 3, 0, 16, 8}},         /* 25 dark disco: NEON 84, 118 BPM */
+    {"POSTPUNK", {9, 0, 8, 0, 10, 0, 9, 0, 9, 0, 40, 0, 10, 0, 64, 32}},     /* 26 ACOUSTIC, 148 BPM: busy toms */
+    {"WITCH", {9, 0, 8, 0, 8, 8, 8, 16, 10, 0, 9, 0, 8, 8, 8, 8}},           /* 27 witch house: ANALOG 80, 70 BPM, half time */
+#endif
 };
 #define NGRIDS (sizeof GRIDS / sizeof GRIDS[0])
 #define NFACTORY (NPATTERNS + NGRIDS)                    /* the factory phrases: PATTERNS, then GRIDS */

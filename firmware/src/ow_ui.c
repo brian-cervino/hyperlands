@@ -2483,6 +2483,8 @@ static uint32_t ow_trk_cat(const track_t *t)
 #else
     (void)t;
 #endif
+    if (t->eng_req % NENGINES == ENGI_SAMPLE && user_of(t) >= UP_SLOTS)
+        return 5u + OW_NCAT;                               /* (Dec 9) SAMPLES */
 #if FM1SK_P600
     if (t->eng_req % NENGINES == ENGI_P600 && user_of(t) >= UP_SLOTS)
         return 1u + OW_NCAT;                               /* PROPHET (the trial) */
@@ -5118,7 +5120,30 @@ static uint32_t ow_nuser(void)
 #else
 #define OW_NJP 0u
 #endif
-static uint32_t ow_list_n(void) { return OW_KITS + OW_NLIST + OW_NP6 + OW_NJU + OW_NJP + ow_nuser(); }
+/* (Dec 9, the user: "load samples onto the device") SAMPLES, after USER: each user sample slot that holds a sound
+ * (uploaded with the web editor: eng_sample.c), played by SAMPLE across the keys. Entry k: 0x80 | the slot */
+static uint32_t ow_nsmp(void)
+{
+    uint32_t k, n = 0;
+    for (k = 0; k < SMP_USER_SLOTS; k++)
+        n += usr_nz[k] != 0u;
+    return n;
+}
+static void ow_smp_name(uint32_t slot, char *b, uint32_t n)   /* "USR1", or the name it was uploaded with */
+{
+    const smp_user_hdr_t *h = (const smp_user_hdr_t *)(const void *)smp_user_xip(slot % SMP_USER_SLOTS);
+    uint32_t i;
+    for (i = 0; i < 8u && i + 1u < n && h->name[i] >= ' ' && h->name[i] < 127; i++)
+        b[i] = h->name[i] >= 'a' && h->name[i] <= 'z' ? (char)(h->name[i] - 32) : h->name[i];
+    b[i] = 0;
+    while (i && b[i - 1u] == ' ')
+        b[--i] = 0;
+    if (!b[0]) {
+        str_cpy(b, "USR", n);
+        fmt_int(b + 3, (int32_t)(slot % SMP_USER_SLOTS) + 1);
+    }
+}
+static uint32_t ow_list_n(void) { return OW_KITS + OW_NLIST + OW_NP6 + OW_NJU + OW_NJP + ow_nuser() + ow_nsmp(); }
 /* entry n: its engine (NENGINES: a user sound, *k its slot), *k its preset, *c its category (0 KITS, 1..14, 15 USER) */
 static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
 {
@@ -5165,16 +5190,28 @@ static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
             *k = u;
             return NENGINES;
         }
+    *c = 5u + OW_NCAT;                                     /* (Dec 9) SAMPLES: the user slots that hold a sound */
+    for (u = 0; u < SMP_USER_SLOTS; u++)
+        if (usr_nz[u] && !n--) {
+            *k = 0x80u | u;
+            return ENGI_SAMPLE;
+        }
+    *c = 4u + OW_NCAT;
     *k = 0;
     return NENGINES;
 }
 static uint32_t ow_cat_of(uint32_t n) { uint32_t k, c; (void)ow_list_at(n, &k, &c); return c; }
-static const char *ow_cat_name(uint32_t c) { return !c ? "KITS" : c <= OW_NCAT ? OW_CAT[c - 1u] : c == 1u + OW_NCAT ? "PROPHET" : c == 2u + OW_NCAT ? "JUNO" : c == 3u + OW_NCAT ? "SUPERSAW" : "USER"; }
+static const char *ow_cat_name(uint32_t c) { return !c ? "KITS" : c <= OW_NCAT ? OW_CAT[c - 1u] : c == 1u + OW_NCAT ? "PROPHET" : c == 2u + OW_NCAT ? "JUNO" : c == 3u + OW_NCAT ? "SUPERSAW" : c == 5u + OW_NCAT ? "SAMPLES" : "USER"; }
 static uint32_t ow_list_pos(void)                          /* the selected track's sound in the list; ow_list_n: none */
 {
     uint32_t n = ow_list_n(), i, k, c, u = user_of(TSEL);
     for (i = 0; i < n; i++) {
         uint32_t e = ow_list_at(i, &k, &c);
+        if (e == ENGI_SAMPLE && (k & 0x80u)) {             /* (a user sample: its slot is the SET) */
+            if (u >= UP_SLOTS && TSEL->eng_req == ENGI_SAMPLE && TSEL->p[P_E0] == (int16_t)(SMP_NSETS + (k & 3u)))
+                return i;
+            continue;
+        }
         if (u < UP_SLOTS ? e == NENGINES && k == u : e == TSEL->eng_req && k == TSEL->preset)
             return i;
     }
@@ -5210,6 +5247,12 @@ static void ow_presets_turn(int32_t s)
     if (e == NENGINES) {
         up_load(k);
         up_name(k, b);
+    } else if (e == ENGI_SAMPLE && (k & 0x80u)) {          /* (Dec 9) a user sample: SAMPLE, its SET the slot */
+        if (e != TSEL->eng_req)
+            select_engine(e);
+        apply_preset(0);
+        TSEL->p[P_E0] = (int16_t)(SMP_NSETS + (k & 3u));
+        ow_smp_name(k & 3u, b, sizeof b);
     } else {
         if (e != TSEL->eng_req)
             select_engine(e);
@@ -5706,60 +5749,85 @@ static void ow_fx_draw(void)
         cv_begin(240, (uint32_t)hh, OW_BLACK);
         cv_oy = -y;
         ow_text_c(0, 240, 2, &AF_S, "FX SETUP", HW_DIMT);
-        for (e = 0; e < 6u; e++) {                     /* (Dec 9: six rows, EQ the 6th) */
-            int32_t yy = 18 + (int32_t)e * 29, j, on = e == ow.fx_sel;
-            const char *unit;
-            if (on) {
-                cv_rect(0, yy, 240, 28, LY_BG[l]);
-                cv_rect(0, yy, 3, 28, LY_COL[l]);
-            }
-            cv_text(12, yy + 1, &AF_S, ow_fx_slot_name(e), on ? LY_COL[l] : HW_WHITE);
-            if (e == 5u) {                                 /* EQ: FLAT, or its three gains */
-                int16_t *g[3];
-                for (j = 0; j < 3; j++)
-                    (void)ow_fx_param(5u, (uint32_t)j, &g[j]);
-                if (!*g[0] && !*g[1] && !*g[2])
-                    str_cpy(b, "FLAT", sizeof b);
-                else {
-                    b[0] = 0;
-                    for (j = 0; j < 3; j++) {
-                        if (j)
-                            str_cpy(b + str_len(b), " \xb7 ", sizeof b - str_len(b));
-                        if (*g[j] > 0)
-                            str_cpy(b + str_len(b), "+", sizeof b - str_len(b));
-                        fmt_int(b + str_len(b), *g[j]);
+        {                                              /* (Dec 9, the user: "a little tight ... have the menu scroll"):
+                                                        * five rows of 34 px in view, the list scrolled to keep the one
+                                                        * picked in view; a mark at the edge when more is below / above */
+            uint32_t top = ow.fx_sel > 4u ? ow.fx_sel - 4u : 0u, r;
+            for (r = 0; r < 5u; r++) {
+                int32_t yy = 18 + (int32_t)r * 34, j, on;
+                const char *unit;
+                e = top + r;
+                on = e == ow.fx_sel;
+                if (on) {
+                    cv_rect(0, yy, 240, 32, LY_BG[l]);
+                    cv_rect(0, yy, 3, 32, LY_COL[l]);
+                }
+                cv_text(12, yy + 2, &AF_S, ow_fx_slot_name(e), on ? LY_COL[l] : HW_WHITE);
+                cv_text(12, yy + 17, &AF_S, e >= 3u ? "TRACK" : "SHARED", HW_DIMT);   /* (Dec 9: shorter) */
+                if (e == 5u) {                             /* EQ: FLAT, or its three gains; its curve, filled */
+                    int16_t *g[3];
+                    int32_t zc = yy + 23;
+                    uint16_t lc = on ? LY_LIGHT[l] : LY_COL[l], fc = ux_mix(on ? LY_BG[l] : OW_BLACK, LY_COL[l], 45);
+                    for (j = 0; j < 3; j++)
+                        (void)ow_fx_param(5u, (uint32_t)j, &g[j]);
+                    if (!*g[0] && !*g[1] && !*g[2])
+                        str_cpy(b, "FLAT", sizeof b);
+                    else {
+                        b[0] = 0;
+                        for (j = 0; j < 3; j++) {
+                            if (j)
+                                str_cpy(b + str_len(b), " \xb7 ", sizeof b - str_len(b));
+                            if (*g[j] > 0)
+                                str_cpy(b + str_len(b), "+", sizeof b - str_len(b));
+                            fmt_int(b + str_len(b), *g[j]);
+                        }
                     }
+                    cv_text_r(228, yy + 2, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
+                    for (j = 0; j < 112; j++) {            /* the response: LOW, MID, HIGH blended smoothly across */
+                        float u = (float)j / 111.0f, a1 = sat(u / 0.42f), a2 = sat((u - 0.58f) / 0.42f), wl, wh, db;
+                        int32_t yc, q;
+                        a1 = a1 * a1 * (3.0f - 2.0f * a1);
+                        a2 = a2 * a2 * (3.0f - 2.0f * a2);
+                        wl = 1.0f - a1;
+                        wh = a2;
+                        db = (float)*g[0] * wl + (float)*g[2] * wh + (float)*g[1] * (1.0f - wl - wh);
+                        yc = zc - (int32_t)(db * 0.75f + (db >= 0.0f ? 0.5f : -0.5f));
+                        for (q = yc < zc ? yc + 1 : zc + 1; q < (yc < zc ? zc : yc); q++)
+                            cv_pset(116 + j, q, fc);   /* (the fill between the flat line and the curve) */
+                        cv_pset(116 + j, zc, OW_RGB(0x22, 0x2a, 0x36));
+                        cv_pset(116 + j, yc, lc);
+                        cv_pset(116 + j, yc + 1, lc);
+                    }
+                    for (j = 0; j < 3; j++) {              /* a mark at each band */
+                        int32_t x = 116 + (j == 0 ? 10 : j == 1 ? 55 : 101), yc = zc - (int32_t)((float)*g[j] * 0.75f);
+                        cv_rect(x - 1, yc - 1, 3, 3, on ? HW_WHITE : LY_LIGHT[l]);
+                    }
+                    continue;
                 }
-                cv_text_r(228, yy + 1, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
-                cv_text(12, yy + 14, &AF_S, "THIS TRACK", HW_DIMT);
-                for (j = 0; j < 108; j++) {                /* its curve: the three bands' gains, blended across */
-                    float u = (float)j / 107.0f, wl = 1.0f - sat(u * 2.6f), wh = sat((u - 0.62f) * 2.6f),
-                          db = (float)*g[0] * wl + (float)*g[2] * wh + (float)*g[1] * (1.0f - wl - wh);
-                    int32_t yc = yy + 21 - (int32_t)(db * 0.55f);
-                    cv_pset(120 + j, yy + 21, OW_RGB(0x1a, 0x21, 0x2b));
-                    cv_pset(120 + j, yc, e == ow.fx_sel ? LY_LIGHT[l] : LY_COL[l]);
-                    cv_pset(120 + j, yc + 1, e == ow.fx_sel ? LY_LIGHT[l] : LY_COL[l]);
+                if ((d = ow_fx_param(e, 0, &vp)) != 0) {
+                    param_format(d, *vp, b, &unit);
+                    if (e == 3u)                           /* (its kind is the row's name: here its type, as the others') */
+                        str_cpy(b, ow_ins_name(*vp), sizeof b);
+                    cv_text_r(228, yy + 2, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
                 }
-                continue;
+                for (j = 0; j < 2; j++) {                  /* its two settings as bars */
+                    int16_t *pv;
+                    const param_desc_t *dd = ow_fx_param(e, (uint32_t)j + 1u, &pv);
+                    int32_t x = 120 + j * 56, w = 0;
+                    cv_rect(x, yy + 21, 50, 5, OW_RGB(0x10, 0x15, 0x1c));
+                    if (dd) {
+                        int32_t vv = e == 4u && j == 1 ? 127 - *pv : *pv, mn = dd->min, mx = dd->max;
+                        w = (vv - mn) * 50 / (mx - mn ? mx - mn : 1);
+                        w = w < 0 ? 0 : w > 50 ? 50 : w;
+                    }
+                    cv_rect(x, yy + 21, w, 5, e >= 3u ? LY_LIGHT[l] : LY_COL[l]);
+                }
             }
-            if ((d = ow_fx_param(e, 0, &vp)) != 0) {
-                param_format(d, *vp, b, &unit);
-                if (e == 3u)                               /* (its kind is the row's name: here its type, as the others') */
-                    str_cpy(b, ow_ins_name(*vp), sizeof b);
-                cv_text_r(228, yy + 1, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
-            }
-            cv_text(12, yy + 14, &AF_S, e >= 3u ? "THIS TRACK" : "SHARED \xb7 SONG", HW_DIMT);
-            for (j = 0; j < 2; j++) {                      /* its two settings as bars */
-                int16_t *pv;
-                const param_desc_t *dd = ow_fx_param(e, (uint32_t)j + 1u, &pv);
-                int32_t x = 120 + j * 56, w = 0;
-                cv_rect(x, yy + 19, 50, 4, OW_RGB(0x10, 0x15, 0x1c));
-                if (dd) {
-                    int32_t vv = e == 4u && j == 1 ? 127 - *pv : *pv, mn = dd->min, mx = dd->max;
-                    w = (vv - mn) * 50 / (mx - mn ? mx - mn : 1);
-                    w = w < 0 ? 0 : w > 50 ? 50 : w;
-                }
-                cv_rect(x, yy + 19, w, 4, e >= 3u ? LY_LIGHT[l] : LY_COL[l]);
+            for (r = 0; r < 3u; r++) {                     /* more below (a small arrow at the bottom), or above */
+                if (top == 0u)
+                    cv_rect(232 - (int32_t)r, 187 - (int32_t)r, 1 + 2 * (int32_t)r, 1, HW_DIMT);
+                else
+                    cv_rect(232 - (int32_t)r, 10 + (int32_t)r, 1 + 2 * (int32_t)r, 1, HW_DIMT);
             }
         }
         cv_oy = 0;

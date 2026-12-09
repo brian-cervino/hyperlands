@@ -819,6 +819,22 @@ static void sound_name(const track_t *t, char *b)
         up_name(user_of(t), b);
         return;
     }
+#if FM1SK_UI
+    if (t->eng_req == ENGI_SAMPLE && t->p[P_E0] >= (int16_t)SMP_NSETS) {   /* (Hyperlands, Dec 9: a user sample: its name) */
+        const smp_user_hdr_t *h = (const smp_user_hdr_t *)(const void *)smp_user_xip((uint32_t)(t->p[P_E0] - SMP_NSETS) % SMP_USER_SLOTS);
+        uint32_t i;
+        for (i = 0; i < 8u && h->name[i] >= ' ' && h->name[i] < 127; i++)
+            b[i] = h->name[i] >= 'a' && h->name[i] <= 'z' ? (char)(h->name[i] - 32) : h->name[i];
+        for (b[i] = 0; i && b[i - 1u] == ' '; i--)
+            b[i - 1u] = 0;
+        if (!b[0]) {
+            str_cpy(b, "USR", 8);
+            b[3] = (char)('1' + (t->p[P_E0] - SMP_NSETS) % SMP_USER_SLOTS);
+            b[4] = 0;
+        }
+        return;
+    }
+#endif
     if (t->eng_req == ENGI_FM6) {
         uint32_t tr = (uint32_t)(t - trk) % NTRK, k;
         int32_t s = fm6_slot[tr];

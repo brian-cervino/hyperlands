@@ -1429,8 +1429,24 @@ static uint32_t mix_split(void)
 }
 #endif
 
+#if FM1SK_RT && FM1SK_UI
+/* Hyperlands (Dec 9, the user: CUT and LATE in a busy loop): where the audio's time goes, measured on the device (TIMER4
+ * ticks): each track's mix_part (its voices, bend, drive, effect, EQ; on this core), the shared effects (fx_buses), and
+ * the whole block; summed over ~0.5 s, then handed to the main loop (prof_out, prof_out_n samples). GLO > INFO shows
+ * each as a share of the time there is */
+static struct { uint32_t acc[6], n; } prof __attribute__((section(".pool")));   /* (in the pool: RAM's headroom kept) */
+static volatile uint32_t prof_out[6] __attribute__((section(".pool"))), prof_out_n, prof_gen;
+#define prof_acc prof.acc
+#define prof_n prof.n
+#define PROF_T() fm1_ticks()
+#else
+#define PROF_T() 0u
+#endif
 static void mix_block(int32_t *out, uint32_t n)
 {
+#if FM1SK_RT && FM1SK_UI
+    uint32_t pt0 = PROF_T(), pt;
+#endif
     uint32_t i;
     int perf;
 #if !FELUCCA_SLICE
@@ -1459,8 +1475,15 @@ static void mix_block(int32_t *out, uint32_t n)
         m = 0;
     c1_blocks += m != 0;
     for (i = 0; i < NPART; i++)
-        if (!(m >> i & 1u))
+        if (!(m >> i & 1u)) {
+#if FM1SK_RT && FM1SK_UI
+            pt = PROF_T();
             mix_part(&trk[i], n, &mx[0]);
+            prof_acc[i] += PROF_T() - pt;
+#else
+            mix_part(&trk[i], n, &mx[0]);
+#endif
+        }
     if (m) {
         const mixsum_t *sm = &mx[1];
         if (C1_WAIT())                                  /* it stopped answering (held from now on): its parts here */
@@ -1481,7 +1504,13 @@ static void mix_block(int32_t *out, uint32_t n)
 #endif
     if (perf)
         perf_pre(mix_l, mix_r, send_d, send_r, n);
+#if FM1SK_RT && FM1SK_UI
+    pt = PROF_T();
     fx_buses(send_c, send_d, send_r, wet, n);
+    prof_acc[4] += PROF_T() - pt;
+#else
+    fx_buses(send_c, send_d, send_r, wet, n);
+#endif
     if (REV_SIDE_ON)
         rev_side_mix(mix_l, mix_r, n);                  /* HALL: stereo */
     if (fx_side_on)                                     /* FM-1 SK: PING-PONG, WIDE: stereo */
@@ -1502,4 +1531,17 @@ static void mix_block(int32_t *out, uint32_t n)
         out[2u * i] = l;
         out[2u * i + 1u] = r;
     }
+#if FM1SK_RT && FM1SK_UI
+    prof_acc[5] += PROF_T() - pt0;                      /* (the whole block) */
+    prof_n += n;
+    if (prof_n >= FS / 2u) {
+        for (i = 0; i < 6u; i++) {
+            prof_out[i] = prof_acc[i];
+            prof_acc[i] = 0;
+        }
+        prof_out_n = prof_n;
+        prof_n = 0;
+        prof_gen++;
+    }
+#endif
 }

@@ -5489,7 +5489,11 @@ static void ow_glo_draw(void)
     }
     sig = ow_hash(sig, pg | (uint32_t)(hot + 1) << 4 | (uint32_t)ui.ml.on << 8);
     if (pg == OW_GLO_N - 1u)                               /* INFO: live */
-        sig = ow_hash(sig, ow.cpu_show + (uint32_t)song.playing * 7u + ml_count() * 131u);
+        sig = ow_hash(sig, ow.cpu_show + (uint32_t)song.playing * 7u + ml_count() * 131u
+#if FM1SK_RT
+                           + prof_gen * 977u
+#endif
+        );
     if (!ui.force && sig == ow.sig_body)
         return;
     ow.sig_body = sig;
@@ -5509,6 +5513,29 @@ static void ow_glo_draw(void)
             uint32_t i, used = 0;
             for (i = 0; i < OW_NSONG; i++)
                 used += (uint32_t)ow_song_used(i);
+#if FM1SK_RT
+            {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
+                uint32_t pc[6], j, tot = prof_out_n * (FM1_TICKS_PER_US * 1000000u / FS);
+                for (j = 0; j < 6u; j++)
+                    pc[j] = tot ? (uint32_t)((float)prof_out[j] * 100.0f / (float)tot + 0.5f) : 0u;
+                cv_text(8, 162, &AF_S, "TRACKS", LY_COL[l]);
+                b[0] = 0;
+                for (j = 0; j < 4u; j++) {
+                    char c[2] = {(char)('1' + j), 0};
+                    str_cpy(b + str_len(b), c, sizeof b - str_len(b));
+                    str_cpy(b + str_len(b), ":", sizeof b - str_len(b));
+                    fmt_int(b + str_len(b), (int32_t)pc[j]);
+                    str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
+                }
+                cv_text(84, 162, &AF_S, b, HW_WHITE);
+                str_cpy(b, "FX:", sizeof b);
+                fmt_int(b + str_len(b), (int32_t)pc[4]);
+                str_cpy(b + str_len(b), "  ALL:", sizeof b - str_len(b));
+                fmt_int(b + str_len(b), (int32_t)pc[5]);
+                cv_text(8, 177, &AF_S, "SHARED", LY_COL[l]);
+                cv_text(84, 177, &AF_S, b, HW_WHITE);
+            }
+#endif
             for (i = 0; i < 6u; i++) {
                 int32_t yy = 36 + (int32_t)i * 22;
                 cv_text(8, yy, &AF_S, LB[i], LY_COL[l]);

@@ -1320,9 +1320,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
 #endif
 #if FELUCCA_CPU2
     nr = track_render(t, b, n);
-#if !(FM1SK_RT && FM1SK_UI)                             /* (Hyperlands: measured instead, c1_meas) */
     part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
-#endif
     if (nr)
 #else
     if (track_render(t, b, n))
@@ -1473,17 +1471,6 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
 #endif
 static uint32_t c1_blocks;                              /* blocks the second core took parts of (console) */
 
-#if FM1SK_RT && FM1SK_UI
-/* Hyperlands (Dec 9, the user: "the same" with the second core on or off): the split steered by each part's measured
- * time (TIMER4 ticks a block, on whichever core ran it; a slow average), not ENG_VCOST's estimate, which put the
- * cheapest part on the second core and kept the two heavy ones here. c1_mask: the last block's split (GLO > INFO) */
-static volatile uint32_t c1_mask;
-static void c1_meas(uint32_t k, uint32_t ticks)
-{
-    uint32_t c = part_cost[k % NTRK];
-    part_cost[k % NTRK] = (uint16_t)(ticks > 60000u ? 60000u : (c * 7u + ticks + 7u) >> 3);
-}
-#endif
 static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k = part k) | n << 8 */
 {
     uint32_t i, n = arg >> 8;
@@ -1491,24 +1478,13 @@ static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->c[i] = sm->d[i] = sm->v[i] = 0;
     for (i = 0; i < NPART; i++)
-        if (arg >> i & 1u) {
-#if FM1SK_RT && FM1SK_UI
-            uint32_t t0 = fm1_ticks();
+        if (arg >> i & 1u)
             mix_part(&trk[i], n, sm);
-            c1_meas(i, fm1_ticks() - t0);
-#else
-            mix_part(&trk[i], n, sm);
-#endif
-        }
 }
 
 /* which parts go to the second core: the split of the last block's costs that leaves the busier core the least; none
  * when that saves less than handing them over costs (C1_HAND) */
-#if FM1SK_RT && FM1SK_UI
-#define C1_HAND 300u                                    /* (Hyperlands: part_cost in TIMER4 ticks a block: the hand-over) */
-#else
 #define C1_HAND 40u
-#endif
 static uint32_t mix_split(void)
 {
     uint32_t m, i, best = 0, all = 0, lo;
@@ -1561,9 +1537,6 @@ static void mix_block(int32_t *out, uint32_t n)
     uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
     if (m && !C1_RUN(c1_parts, m | n << 8))
         m = 0;
-#if FM1SK_RT && FM1SK_UI
-    c1_mask = m;
-#endif
     c1_blocks += m != 0;
     for (i = 0; i < NPART; i++)
         if (!(m >> i & 1u)) {
@@ -1571,7 +1544,6 @@ static void mix_block(int32_t *out, uint32_t n)
             pt = PROF_T();
             mix_part(&trk[i], n, &mx[0]);
             prof_acc[i] += PROF_T() - pt;
-            c1_meas(i, PROF_T() - pt);
 #else
             mix_part(&trk[i], n, &mx[0]);
 #endif

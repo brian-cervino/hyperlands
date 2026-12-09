@@ -5491,7 +5491,7 @@ static void ow_glo_draw(void)
     if (pg == OW_GLO_N - 1u)                               /* INFO: live */
         sig = ow_hash(sig, ow.cpu_show + (uint32_t)song.playing * 7u + ml_count() * 131u
 #if FM1SK_RT
-                           + prof_gen * 977u + c1_mask * 31u
+                           + prof_gen * 977u
 #endif
         );
     if (!ui.force && sig == ow.sig_body)
@@ -5520,14 +5520,12 @@ static void ow_glo_draw(void)
                     pc[j] = tot ? (uint32_t)((float)prof_out[j] * 100.0f / (float)tot + 0.5f) : 0u;
                 cv_text(8, 162, &AF_S, "TRACKS", LY_COL[l]);
                 b[0] = 0;
-                for (j = 0; j < 4u; j++) {                 /* (Dec 9: each track's measured time on whichever core ran it;
-                                                            * * = the second core's) */
+                for (j = 0; j < 4u; j++) {
                     char c[2] = {(char)('1' + j), 0};
-                    uint32_t blk = CTL * (FM1_TICKS_PER_US * 1000000u / FS);
                     str_cpy(b + str_len(b), c, sizeof b - str_len(b));
                     str_cpy(b + str_len(b), ":", sizeof b - str_len(b));
-                    fmt_int(b + str_len(b), (int32_t)((uint32_t)part_cost[j] * 100u / blk));
-                    str_cpy(b + str_len(b), (c1_mask >> j) & 1u ? "* " : " ", sizeof b - str_len(b));
+                    fmt_int(b + str_len(b), (int32_t)pc[j]);
+                    str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
                 }
                 cv_text(84, 162, &AF_S, b, HW_WHITE);
                 str_cpy(b, "FX:", sizeof b);
@@ -5535,7 +5533,6 @@ static void ow_glo_draw(void)
                 str_cpy(b + str_len(b), " ALL:", sizeof b - str_len(b));
                 fmt_int(b + str_len(b), (int32_t)pc[5]);
 
-                str_cpy(b + str_len(b), fm1_cpu1_on ? " 2ND ON" : " 2ND OFF", sizeof b - str_len(b));
                 cv_text(8, 177, &AF_S, "SHARED", LY_COL[l]);
                 cv_text(84, 177, &AF_S, b, HW_WHITE);
             }

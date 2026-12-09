@@ -118,7 +118,8 @@ static inline int32_t p6_ladder(const p6lad_t *c, int32_t in, int32_t *st)
 }
 
 /* an oscillator's waves summed, at half scale each: w bit 0 saw, 1 triangle, 2 pulse of width pw */
-static inline int32_t p6_osc(uint32_t w, uint32_t ph, uint32_t inc, uint32_t pw)
+static inline __attribute__((always_inline)) int32_t p6_osc(uint32_t w, uint32_t ph, uint32_t inc, uint32_t pw)   /* (always
+                                                                    * inlined: p600_render runs from RAM, calling nothing) */
 {
     int32_t s = 0;
     if (w & 1u)
@@ -134,7 +135,7 @@ static inline int32_t p6_osc(uint32_t w, uint32_t ph, uint32_t inc, uint32_t pw)
  * waves (A's sum and B's, k), SYNC (a soft sync, k of the way), POLY-MOD's destinations and KEYBOARD (their weights),
  * on track t while its parameters are still those the morph wrote (s[]: A WAV, B WAV, SYNC, PM DS, KBD) */
 static volatile struct { const track_t *t; uint8_t a[5], b[5], s[5]; uint16_t k; } p6m;
-static int32_t p6_osc_m(uint32_t w0, uint32_t w1, int32_t k, uint32_t ph, uint32_t inc, uint32_t pw)
+static inline __attribute__((always_inline)) int32_t p6_osc_m(uint32_t w0, uint32_t w1, int32_t k, uint32_t ph, uint32_t inc, uint32_t pw)
 {
     int32_t s = p6_osc(w0, ph, inc, pw);
     return w0 == w1 || !k ? s : s + (((p6_osc(w1, ph, inc, pw) - s) * k) >> 8);
@@ -213,7 +214,9 @@ static void p600_block(track_t *t)
     m->l2 = s < 65536 ? s - 32768 : 98303 - s;
 }
 
-static void p600_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+/* (Hyperlands, Dec 9, the user's busy loop: one PROPHET bass voice ~20 % of the CPU) in RAM, as JUNO's and SUPERSAW's:
+ * run from the flash, every cache miss stalled it */
+static SK_HOT void p600_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     uint32_t wa = (uint32_t)p[P_E0 + P6_A_WAV] & 7u, wb = (uint32_t)p[P_E0 + P6_B_WAV] & 7u, i;
@@ -388,6 +391,11 @@ static void p600_preset(int16_t *p, uint32_t pi)
     p[P_ED_FLT] = 0;                                  /* the filter has its own envelope */
 }
 
+static void p600_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    SK_FAR(p600_render)(t, v, out, n, m);
+}
+
 static const engine_t ENG_P600 = {
     .name = "P600",
     .page_title = {"OSC", "FILTER"},
@@ -404,7 +412,7 @@ static const engine_t ENG_P600 = {
     .presets = P600_PRESETS,
     .npresets = P600_NSHOW,
     .note_on = p600_note_on,
-    .render = p600_render,
+    .render = p600_render_far,
     .knob = {P_E0 + P6_CUT, P_E0 + P6_RES, P_E0 + P6_FENV, P_E0 + P6_MIX},
     .poly = 4,                   /* (FM-1 SK, Dec 7: 4, the CPU: 272 .. 461 host instructions a sample a voice, the
                                     * heaviest engine; its unison programs stacked six) */                   /* (the original's six: Off World's four tracks share the CPU) */

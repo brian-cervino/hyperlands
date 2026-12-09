@@ -50,7 +50,9 @@ dv_cym_run 67
 dv_out 35
 dv_metal_mix 16
 sk_run 420
-kv_run 6829
+# (Dec 9, Hyperlands: kv_run 6829 -> 14178 counted: a layer faded under -60 dB is skipped (kv_voice.c KV_GONE), so its
+# loops appear twice in the code; measured on the host the kits cost less: ACOUSTIC's kick 491 -> 323)
+kv_run 14178
 bend_track 100406
 sy_render 32670
 gv_render 37940

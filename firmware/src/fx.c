@@ -704,6 +704,17 @@ static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int3
     }
 }
 
+#if FM1SK_UI
+/* Hyperlands (Dec 9, the user's busy loop: the shared effects ~18 % of the time, all of it running whether a track
+ * sends or not): each part sleeps while nothing is sent and its own sound has died away, and wakes at the first send.
+ * Chorus and delay (one loop): asleep once their sends are 0 and their output has stayed under FX_QUIET for longer
+ * than the delay's time (all the line holds would have come out by then). The reverb: once its send is 0 and its
+ * output has stayed under FX_QUIET for longer than its pre-delay (186 ms) and a little: OR_QUIET blocks. Asleep: no
+ * work, its output 0; its lines keep what little they hold (under FX_QUIET), so a wake sounds as if it never slept */
+#define FX_QUIET 16
+#define OR_QUIET 384u
+static uint32_t fx_cd_q, fx_rv_q;                       /* blocks of quiet so far */
+#endif
 /* process the three buses for one block; sends in, wet stereo-equal out */
 static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet,
                      uint32_t n)
@@ -716,6 +727,21 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
     if (pf.ew1 && fb < THR_FB)
         fb += mulq16(THR_FB - fb, (uint32_t)pf.ew1 << 1);   /* ECHO THROW (perform.c): more feedback while held, 0.7
                                                              * at most (the loop's gain below 1: it never runs away) */
+#if FM1SK_UI
+    int32_t cd_in = 0;
+    for (i = 0; i < n; i++)
+        cd_in |= cho_in[i] | dly_in[i];
+    {
+        if (cd_in)
+            fx_cd_q = 0;
+        else if (fx_cd_q > dl / n + 4u) {               /* asleep: nothing in, its tail long gone */
+            for (i = 0; i < n; i++)
+                wet[i] = 0;
+            fx_side_on = 0;
+            goto reverb;
+        }
+    }
+#endif
     {
         uint32_t dt = (uint32_t)song.g[G_DTYPE], ct = (uint32_t)song.g[G_CTYPE];
         dt = dt < 4u ? dt : 0u;                         /* (an old project's drum level / send there: MONO, CHORUS) */
@@ -749,8 +775,45 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         wet[i] = y;
     }
 reverb:
+#if FM1SK_UI
+    {                                                   /* (chorus and delay: their output this block, for their sleep) */
+        int32_t pk = cd_in;                             /* (a send this block: no quiet yet) */
+        if (fx_cd_q <= dl / n + 4u) {
+            for (i = 0; i < n; i++)
+                pk |= wet[i] > FX_QUIET || wet[i] < -FX_QUIET;
+            fx_cd_q = pk ? 0u : fx_cd_q + 1u;
+        }
+    }
+#endif
 #if FM1SK_REVERB
     (void)rt;
+#if FM1SK_UI
+    {
+        int32_t in = 0;
+        for (i = 0; i < n; i++)
+            in |= rev_in[i];
+        if (in)
+            fx_rv_q = 0;
+        if (fx_rv_q > OR_QUIET) {                       /* asleep: no send, its tail gone */
+            REV_SIDE_ON = 0;
+            return;
+        }
+        {
+            int32_t before[CTL], pk = 0;
+            if (!in)
+                for (i = 0; i < n; i++)
+                    before[i] = wet[i];
+            or_setup();
+            SK_FAR(ow_reverb)(rev_in, wet, n);
+            if (!in) {
+                for (i = 0; i < n; i++)
+                    pk |= wet[i] - before[i] > FX_QUIET || wet[i] - before[i] < -FX_QUIET;
+                fx_rv_q = pk ? 0u : fx_rv_q + 1u;
+            }
+            return;
+        }
+    }
+#endif
     or_setup();                                         /* FM-1 SK: the reverb's settings (when they changed) */
     SK_FAR(ow_reverb)(rev_in, wet, n);                  /* .. the prototype's reverb (ow_reverb.c, in RAM) */
 #else
@@ -1204,6 +1267,20 @@ static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
 }
 #endif
 #if FM1SK_UI
+#if FM1SK_RT && FM1SK_UI
+/* Hyperlands (Dec 9, the user: CUT and LATE in a busy loop): where the audio's time goes, measured on the device (TIMER4
+ * ticks): each track's mix_part (its voices, bend, drive, effect, EQ; on this core), the shared effects (fx_buses), and
+ * the whole block; summed over ~0.5 s, then handed to the main loop (prof_out, prof_out_n samples). GLO > INFO shows
+ * each as a share of the time there is */
+static struct { uint32_t acc[8], n; } prof __attribute__((section(".pool")));   /* (in the pool: RAM's headroom kept; 6 7:
+                                                        * the selected track's voices, its circuit) */
+static volatile uint32_t prof_out[8] __attribute__((section(".pool"))), prof_out_n, prof_gen;
+#define prof_acc prof.acc
+#define prof_n prof.n
+#define PROF_T() fm1_ticks()
+#else
+#define PROF_T() 0u
+#endif
 /* FM-1 SK (Dec 7, Next Session Notes 9; the user: "WIDTH should spread the sound: lows centre, mids and highs widened"):
  * WIDTH (P_SPRD) is a widener, not Felucca's voice SPREAD (its voices left and right in turn: a lead's notes hopped
  * between the speakers). The track's sound through a Hilbert pair (O. Niemitalo's two chains of four second-order
@@ -1429,19 +1506,6 @@ static uint32_t mix_split(void)
 }
 #endif
 
-#if FM1SK_RT && FM1SK_UI
-/* Hyperlands (Dec 9, the user: CUT and LATE in a busy loop): where the audio's time goes, measured on the device (TIMER4
- * ticks): each track's mix_part (its voices, bend, drive, effect, EQ; on this core), the shared effects (fx_buses), and
- * the whole block; summed over ~0.5 s, then handed to the main loop (prof_out, prof_out_n samples). GLO > INFO shows
- * each as a share of the time there is */
-static struct { uint32_t acc[6], n; } prof __attribute__((section(".pool")));   /* (in the pool: RAM's headroom kept) */
-static volatile uint32_t prof_out[6] __attribute__((section(".pool"))), prof_out_n, prof_gen;
-#define prof_acc prof.acc
-#define prof_n prof.n
-#define PROF_T() fm1_ticks()
-#else
-#define PROF_T() 0u
-#endif
 static void mix_block(int32_t *out, uint32_t n)
 {
 #if FM1SK_RT && FM1SK_UI
@@ -1535,7 +1599,7 @@ static void mix_block(int32_t *out, uint32_t n)
     prof_acc[5] += PROF_T() - pt0;                      /* (the whole block) */
     prof_n += n;
     if (prof_n >= FS / 2u) {
-        for (i = 0; i < 6u; i++) {
+        for (i = 0; i < 8u; i++) {
             prof_out[i] = prof_acc[i];
             prof_acc[i] = 0;
         }

@@ -1240,6 +1240,33 @@ int main(void)
         usr_nz[1] = 0;
         bad += check("PRESETS: SAMPLES lists the user sample slots that hold a sound; one plays on SAMPLE (Dec 9)", ok);
     }
+    {   /* (Dec 9) the shared effects sleep when nothing is sent and their sound has died away; an echo on its way is
+         * never cut (the delay waits longer than its time); a send wakes them */
+        static int32_t ci[CTL], di[CTL], ri[CTL], w[CTL];
+        uint32_t b2, j, dl, echo_blk = 0, got_echo = 0;
+        ui_power_on();
+        song.g[G_DFDBK] = 40; song.g[G_DMIX] = 127;
+        memset(ci, 0, sizeof ci); memset(di, 0, sizeof di); memset(ri, 0, sizeof ri);
+        for (b2 = 0; b2 < 4000u; b2++) fx_buses(ci, di, ri, w, CTL);
+        ok = fx_cd_q > delay_samples() / CTL + 4u && fx_rv_q > OR_QUIET;   /* (asleep) */
+        dl = delay_samples();
+        di[0] = 20000;                                    /* one click into the delay */
+        fx_buses(ci, di, ri, w, CTL);
+        di[0] = 0;
+        ok &= fx_cd_q == 0u;
+        for (b2 = 1; b2 < dl / CTL + 40u; b2++) {
+            fx_buses(ci, di, ri, w, CTL);
+            for (j = 0; j < CTL; j++)
+                if ((w[j] > 1000 || w[j] < -1000) && !got_echo) { got_echo = 1; echo_blk = b2; }
+        }
+        ok &= got_echo && echo_blk >= dl / CTL - 1u;     /* (the echo came, after the delay's time: not slept through) */
+        ri[0] = 20000;                                    /* the reverb wakes at a send */
+        fx_buses(ci, di, ri, w, CTL);
+        ri[0] = 0;
+        ok &= fx_rv_q == 0u;
+        if (!ok) printf("  (fx sleep: cd %u rv %u echo %u at %u of %u)\n", fx_cd_q, fx_rv_q, got_echo, echo_blk, dl / CTL);
+        bad += check("shared effects: asleep with nothing sent, an echo never cut, a send wakes them (Dec 9)", ok);
+    }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;
 }

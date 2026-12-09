@@ -5515,8 +5515,8 @@ static void ow_glo_draw(void)
                 used += (uint32_t)ow_song_used(i);
 #if FM1SK_RT
             {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
-                uint32_t pc[6], j, tot = prof_out_n * (FM1_TICKS_PER_US * 1000000u / FS);
-                for (j = 0; j < 6u; j++)
+                uint32_t pc[8], j, tot = prof_out_n * (FM1_TICKS_PER_US * 1000000u / FS);
+                for (j = 0; j < 8u; j++)
                     pc[j] = tot ? (uint32_t)((float)prof_out[j] * 100.0f / (float)tot + 0.5f) : 0u;
                 cv_text(8, 162, &AF_S, "TRACKS", LY_COL[l]);
                 b[0] = 0;
@@ -5530,8 +5530,9 @@ static void ow_glo_draw(void)
                 cv_text(84, 162, &AF_S, b, HW_WHITE);
                 str_cpy(b, "FX:", sizeof b);
                 fmt_int(b + str_len(b), (int32_t)pc[4]);
-                str_cpy(b + str_len(b), "  ALL:", sizeof b - str_len(b));
+                str_cpy(b + str_len(b), " ALL:", sizeof b - str_len(b));
                 fmt_int(b + str_len(b), (int32_t)pc[5]);
+
                 cv_text(8, 177, &AF_S, "SHARED", LY_COL[l]);
                 cv_text(84, 177, &AF_S, b, HW_WHITE);
             }

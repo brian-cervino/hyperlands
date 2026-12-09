@@ -131,6 +131,9 @@ static __attribute__((noinline)) void kv_strike(kv_voice_t *v, uint32_t kit, uin
  * for the partials, the scrape and every driven layer: metal, wood and saturation, where it is not heard and it costs
  * half */
 #define KV_SIN(ph) ((int32_t)SINE[(ph) >> 22])
+/* (Hyperlands, Dec 9, the user's busy loop: ACOUSTIC's kick and hats twice the other kits' cost) an exponential (Q20)
+ * under -60 dB: its layer is not heard in a mix; not computed from then on (it only falls) */
+#define KV_GONE 1048
 
 static inline void kv_block(kv_env_t *e, uint32_t kb)
 {
@@ -160,6 +163,13 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
 {
     int32_t t[CTL], wf[CTL];
     uint32_t k, j, hasn;
+    int gone = L->osc && L->osc != 5u && L->tau_t && s->et.a < KV_GONE && s->et.d <= 0;   /* (Dec 9: the tone faded under
+                                                         * -60 dB: its oscillators not run any more) */
+    if (gone) {
+        for (k = 0; k < m; k++)
+            t[k] = 0;
+        s->et.a += s->et.d * (int32_t)m;
+    } else
     switch (L->osc) {
     case 1: {                                            /* the swept sine (square): the pitch, then the wave */
         uint32_t ph = s->ph[0], p0 = s->pinc[0], p1 = s->pinc[1];
@@ -219,6 +229,10 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
                     e += de;
                 }
                 s->esw.a = es;
+            } else if (e < KV_GONE && de <= 0) {        /* (Hyperlands, Dec 9: a partial faded under -60 dB: not
+                                                         * computed any more; its exponential still counted down) */
+                e += de * (int32_t)m;
+                ph += pi * m;
             } else
                 for (k = 0; k < m; k++) {
                     t[k] += (((KV_SIN(ph) * a) >> 13) * (e >> 6)) >> 14;
@@ -255,7 +269,7 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
             t[k] = 0;
         break;
     }
-    if (L->osc && L->tau_t) {                            /* the tone's exponential (Q20 -> Q14) */
+    if (L->osc && L->tau_t && !gone) {                   /* the tone's exponential (Q20 -> Q14) */
         int32_t e = s->et.a, de = s->et.d;
         for (k = 0; k < m; k++) {
             t[k] = (t[k] * (e >> 6)) >> 14;
@@ -267,6 +281,11 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
         for (k = 0; k < m && i0 + k < L->swell; k++)
             t[k] = (t[k] * (((int32_t)(i0 + k) * s->rsw) >> 4)) >> 12;
     hasn = L->nenv && (L->nenv != 3 || i0 < L->ramp);
+    if (hasn && L->nenv == 2 && s->en.a < KV_GONE && s->en.d <= 0) {   /* (Dec 9) the noise faded under -60 dB: its
+                                                         * generator and bands (the cymbal's) not run any more */
+        s->en.a += s->en.d * (int32_t)m;
+        hasn = 0;
+    }
     if (hasn && L->nenv == 4) {                          /* the crackle: a spark when the walk's die says so */
         uint32_t r = s->rng;
         int32_t e = s->en.a, de = s->en.d, dens = (int32_t)L->dens;

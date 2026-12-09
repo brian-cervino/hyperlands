@@ -888,6 +888,10 @@ static void proj_kept_now(void);
 static int project_save_as(uint32_t slot, const char *name)
 {
     project_t *p = &proj_scratch;
+#if FM1SK_SONG && !defined(OWS_ALLOW_PROJECTS)
+    ui_message("USE SONGS");                          /* (Hyperlands, Dec 9: the songs area is the song store: never a project there) */
+    return 1;
+#endif
     if (transport_busy()) {                            /* a flash erase silences the audio and stalls the */
         ui_message("STOP TO SAVE");                     /* sequencer (storage_hw.c): only while stopped */
         return 1;
@@ -992,6 +996,10 @@ static int project_rename(uint32_t slot, const char *name)
         ui_message("STOP TO SAVE");
         return 1;
     }
+#if FM1SK_SONG && !defined(OWS_ALLOW_PROJECTS)
+    ui_message("USE SONGS");                          /* (Hyperlands, Dec 9: the songs area is the song store: never a project there) */
+    return 1;
+#endif
     if (!proj_import(p, &proj_slot[slot & 3u], sizeof(project_store_t))) {
         ui_message("EMPTY SLOT");
         return 1;
@@ -1025,6 +1033,10 @@ static int project_erase(uint32_t slot)
 {
     uint32_t k;
     slot &= 3u;
+#if FM1SK_SONG && !defined(OWS_ALLOW_PROJECTS)
+    ui_message("USE SONGS");                          /* (Hyperlands, Dec 9: the songs area is the song store: never a project there) */
+    return 1;
+#endif
     if (transport_busy()) {                            /* (a flash erase silences the audio: project_save_as) */
         ui_message("STOP TO ERASE");
         return 1;

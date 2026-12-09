@@ -37,6 +37,9 @@ static const uint8_t *ed_bk_object(uint32_t id, uint32_t *len)
     if (id == 0u) { *len = sizeof(project_store_t); return ED_BK_RAW; }
     if (id == 1u) { *len = sizeof ed_bk_settings; return (const uint8_t *)&ed_bk_settings; }
     if (id >= 2u && id <= 5u) {
+#if FM1SK_SONG
+        return 0;                                 /* (Hyperlands, Dec 9: the songs area is the song store now, not projects) */
+#endif
         if (project_used(id - 2u)) *len = sizeof proj_slot[0];
         return (const uint8_t *)&proj_slot[id - 2u];
     }
@@ -104,6 +107,9 @@ static uint32_t ed_bk_commit(void)
             if (!ed_bk_len) return 2;
             return project_restore_runtime(&proj_scratch) ? 2u : 0u;
         }
+#if FM1SK_SONG
+        return 2;                                   /* (Hyperlands, Dec 9: never a project into the song store's sectors) */
+#endif
         obj = OBJ_PROJECT0 + ed_bk_id - 2u;
     } else if (ed_bk_id == 1u) {
         const persist_t *p = (const persist_t *)raw;

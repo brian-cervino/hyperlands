@@ -1174,6 +1174,20 @@ int main(void)
         }
         bad += check("worlds: AURORA MERIDIAN CALDERA ASHFALL draw (Dec 8)", ok);
     }
+    {   /* (Dec 9) FX's KNOB 4 with no 4th effect: NONE; turning it starts nothing (a hint); a type chosen: an audible amount */
+        const char *lb;
+        ui_power_on();
+        track_select(0u);
+        trk[0].p[P_ITYPE] = 0;
+        press(B_FX); frames(32);
+        turn(EN_K4, 3);
+        ok = trk[0].p[P_ITYPE] == 0 && ow_pg_id(3, &lb) == OP_INS && str_eq(lb, "EFFECT") && str_eq(ow_ins_name(0), "NONE");
+        trk[0].p[P_IMIX] = 0;
+        ow_ins_type(&trk[0], 1);
+        ok &= trk[0].p[P_ITYPE] == 1 && trk[0].p[P_IMIX] >= 64 && ow_pg_id(3, &lb) == OP_INS && str_eq(lb, "DRIVE");
+        trk[0].p[P_ITYPE] = 0;
+        bad += check("FX KNOB 4: NONE starts nothing; a chosen type at an audible amount, named DRIVE (Dec 9)", ok);
+    }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;
 }

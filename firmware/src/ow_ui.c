@@ -2384,12 +2384,11 @@ static void ow_pg_knob(uint32_t k, int32_t s)
         *v = (int8_t)(id == OP_DTUNE ? clamp(*v + s, -12, 12) : clamp(*v + 2 * s, -64, 63));
         return;
     }
-    if (id == OP_INS) {                                    /* the INSERT's MIX; OFF: up starts SOFT (hold FX: others) */
+    if (id == OP_INS) {                                    /* the 4th effect's amount (MIX); none chosen: nothing starts
+                                                            * (Dec 9, the user: OFF -> "SOFT 2%" meant nothing): a hint */
         if (!t->p[P_ITYPE]) {
-            if (s <= 0)
-                return;
-            ow_ins_type(t, 1);
-            t->p[P_IMIX] = 0;
+            ui_message("HOLD FX TO CHOOSE AN EFFECT");
+            return;
         }
         t->p[P_IMIX] = (int16_t)clamp(t->p[P_IMIX] + s * 3, 0, 127);
         motion_capture(t, P_IMIX, t->p[P_IMIX]);
@@ -4812,7 +4811,7 @@ static void ow_pg_draw(void)
                 str_cpy(v[k] + str_len(v[k]), " ST", 14 - str_len(v[k]));
         } else if (id == OP_INS) {
             if (!t->p[P_ITYPE])
-                str_cpy(v[k], "OFF", 14);
+                str_cpy(v[k], "NONE", 14);
             else {
                 fmt_int(v[k], t->p[P_IMIX] * 100 / 127);
                 str_cpy(v[k] + str_len(v[k]), "%", 2);
@@ -5524,7 +5523,7 @@ static const char *const OW_FX_LBL[5][2] = {{"RATE", "DEPTH"}, {"TIME", "FEEDBAC
  * Felucca's PHASER and FLANGER, and ours (fx.c ins_mod): RING MOD, TREMOLO, AUTO-PAN, DUCK. Felucca's CHORUS insert is
  * left out (the song's chorus is slot 1). In KNOB 2's order (P_ITYPE values) */
 static const uint8_t OW_INS[12] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12};
-static const char *const OW_INS_NAME[13] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASER", "FLANGER", "CHORUS",
+static const char *const OW_INS_NAME[13] = {"NONE", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASER", "FLANGER", "CHORUS",
                                             "RING MOD", "TREMOLO", "AUTO-PAN", "DUCK"};
 static const char *ow_ins_name(int32_t ty) { return OW_INS_NAME[(uint32_t)clamp(ty, 0, 12)]; }
 /* (Dec 9, the user: "it should hold no more weight than any other effect") the 4th slot named as the other three are,

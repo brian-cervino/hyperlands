@@ -85,6 +85,11 @@
 #define FM1SK_GV (!FELUCCA_SLICE)   /* FM-1 SK: SYNTH 2 (engine 14), the general voice's sounds (gv_voice.c): an engine of its
                                   * own, as a project stores a sound number in a byte (0..127) */
 #define ENGI_GV 14u
+#define P_EQL P_SLPAT            /* Hyperlands (Dec 9): a track's EQ, LOW MID HIGH, -12..+12 dB (fx.c track_eq), in three
+                                  * places Hyperlands never uses (the SLICER's pattern; ANALOG's filter TYPE, ANALOG left
+                                  * out; the AFTERTOUCH destination, off while its amount is 0): the formats stay */
+#define P_EQM P_FTYPE
+#define P_EQH P_ATDST
 #define P_SGAIN P_ED_FX          /* FM-1 SK (Dec 6): the sound's own level, dB (-24..+9): the library's balance, set by a sound's
                                   * load (fx.c trk_lvl); the track's LEVEL stays the mix's. In P_ED_FX (unused by Felucca, SYNTH
                                   * 2's SUB once: SYNTH 2 is gone), so the formats stay as they are */

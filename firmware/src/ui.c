@@ -1369,7 +1369,7 @@ static int param_kept(uint32_t i)
      * bend (the SLICER's place, bend.c) is the sound's here, so a load resets it as it does the filter and the envelopes;
      * the track's mix (LEVEL PAN MUTE) and its part (ARP, CHORD, SCALE, the sequencer's) stay */
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
-           i == P_CHRD || i == P_VOIC || i == P_SQNT;
+           i == P_CHRD || i == P_VOIC || i == P_SQNT || i == P_EQL || i == P_EQM || i == P_EQH;   /* (Dec 9: the EQ, the mix's) */
 #else
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
            (i >= P_SLCR && i <= P_SLDEPTH) || i == P_CHRD || i == P_VOIC || i == P_SQNT;

@@ -1006,6 +1006,36 @@ static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, int32_
 }
 #endif
 
+#if FM1SK_UI
+/* Hyperlands (Dec 9, the user: "fixed three bands is fine"): a track's EQ, after its 4th effect, before its fader (as a
+ * mixer's channel): two one-pole splits, ~150 Hz and ~5 kHz, cut the sound into LOW, MID (between them: wide, around
+ * 1 kHz) and HIGH, which sum back to the sound exactly; each band's gain -12..+12 dB (P_EQL P_EQM P_EQH, core.h). All 0:
+ * nothing runs. Two floats a track */
+static float eq_s[NTRK][2];
+static uint8_t eq_was;                                  /* (the tracks it ran for last block: a start takes the sound's level) */
+static const float EQ_G[25] = {0.2512f, 0.2818f, 0.3162f, 0.3548f, 0.3981f, 0.4467f, 0.5012f, 0.5623f, 0.6310f, 0.7079f,
+                               0.7943f, 0.8913f, 1.0f, 1.1220f, 1.2589f, 1.4125f, 1.5849f, 1.7783f, 1.9953f, 2.2387f,
+                               2.5119f, 2.8184f, 3.1623f, 3.5481f, 3.9811f};   /* 10^(dB/20), -12..+12 */
+static __attribute__((noinline)) void track_eq(track_t *t, int32_t *b, uint32_t n)
+{
+    uint32_t k = (uint32_t)(t - trk) % NTRK, i;
+    float *s = eq_s[k], gl = EQ_G[clamp(t->p[P_EQL], -12, 12) + 12], gm = EQ_G[clamp(t->p[P_EQM], -12, 12) + 12],
+          gh = EQ_G[clamp(t->p[P_EQH], -12, 12) + 12];
+    if (!((eq_was >> k) & 1u))
+        s[0] = s[1] = (float)b[0];                      /* (no step from a stale state) */
+    eq_was |= (uint8_t)(1u << k);
+    for (i = 0; i < n; i++) {
+        float x = (float)b[i], lo, lp, y;
+        s[0] += (x - s[0]) * 0.02114f;                  /* ~150 Hz */
+        s[1] += (x - s[1]) * 0.5097f;                   /* ~5 kHz */
+        lo = s[0];
+        lp = s[1];
+        y = gl * lo + gm * (lp - lo) + gh * (x - lp);
+        b[i] = (int32_t)(y < -2.0e9f ? -2.0e9f : y > 2.0e9f ? 2.0e9f : y);
+    }
+}
+#endif
+
 /* the INSERT at rest at once (mix_part: TYPE turned OFF while the part was silent, its fade never ran) */
 static __attribute__((noinline)) void ins_rest(track_t *t)
 {
@@ -1235,6 +1265,12 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         track_dist(t, b, n);
         if (t->p[P_ITYPE] | t->ins_run)
             track_insert(t, b, n);                      /* the INSERT (1.5): off, nothing */
+#if FM1SK_UI
+        if (t->p[P_EQL] | t->p[P_EQM] | t->p[P_EQH])
+            track_eq(t, b, n);                          /* (Dec 9) the track's EQ */
+        else
+            eq_was &= (uint8_t)~(1u << ((uint32_t)(t - trk) % NTRK));
+#endif
         if ((pf.mute >> (t - trk)) & 1u)
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
     }

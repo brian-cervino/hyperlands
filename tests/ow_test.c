@@ -1188,6 +1188,39 @@ int main(void)
         trk[0].p[P_ITYPE] = 0;
         bad += check("FX KNOB 4: NONE starts nothing; a chosen type at an audible amount, named DRIVE (Dec 9)", ok);
     }
+    {   /* (Dec 9) EQ: FX SETUP's 6th row, LOW MID HIGH in dB; a low boost lifts a bass note, a cut lowers it; kept when a
+         * sound loads (the mix's); saved with the song */
+        static int32_t o[2u * CTL];
+        static uint8_t buf[3840];
+        uint32_t b2, len, j;
+        float e0 = 0.0f, e1 = 0.0f, e2 = 0.0f;
+        ui_power_on();
+        song.master_q12 = 4096;
+        track_select(0u);
+        press(B_FX); frames(32);
+        btn_down(B_FX); frames(700); turn(EN_K1, 5); turn(EN_K2, 6); btn_up(B_FX); frames(32);
+        ok = ow.fx_sel == 5u && trk[0].p[P_EQL] == 6 && trk[0].p[P_EQM] == 0 && trk[0].p[P_EQH] == 0;
+        for (j = 0; j < 3u; j++) {
+            float *e = j == 0u ? &e0 : j == 1u ? &e1 : &e2;
+            trk[0].p[P_EQL] = (int16_t)(j == 0u ? 0 : j == 1u ? 9 : -9);
+            for (b2 = 0; b2 < 1200u; b2++) {
+                uint32_t q;
+                if (b2 % 100u == 0u) { trk_note_off(&trk[0], 33); trk_note_on(&trk[0], 33, 110); }
+                memset(o, 0, sizeof o); mix_block(o, CTL);
+                if (b2 >= 200u) for (q = 0; q < 2u * CTL; q++) *e += (float)o[q] * (float)o[q];
+            }
+        }
+        ok &= e1 > e0 * 1.5f && e2 < e0 * 0.6f;
+        trk[0].p[P_EQL] = 5; trk[0].p[P_EQH] = -4;
+        apply_preset_to(&trk[0], trk[0].preset);
+        ok &= trk[0].p[P_EQL] == 5 && trk[0].p[P_EQH] == -4;
+        len = ows_capture(buf, sizeof buf);
+        trk[0].p[P_EQL] = 0; trk[0].p[P_EQH] = 0;
+        ok &= len > 0u && ows_restore(buf, len) == 0 && trk[0].p[P_EQL] == 5 && trk[0].p[P_EQH] == -4;
+        if (!ok) printf("  (eq: e0 %g boost %g cut %g)\n", (double)e0, (double)e1, (double)e2);
+        trk[0].p[P_EQL] = trk[0].p[P_EQM] = trk[0].p[P_EQH] = 0;
+        bad += check("EQ: FX SETUP's 6th row; LOW boosts and cuts a bass note; kept through a sound load; saved (Dec 9)", ok);
+    }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;
 }

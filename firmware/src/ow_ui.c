@@ -5516,9 +5516,10 @@ static void ow_glo_draw(void)
 /* (Control Map "Effects"): FX held: KNOB 1 picks the effect (CHORUS DELAY REVERB: the song's, shared; DRIVE: the track's
  * INSERT), KNOB 2 its type (REVERB ROOM SPRING HALL CLOUD; DRIVE SOFT HARD FOLD FUZZ CRUSH; CHORUS and DELAY: one),
  * KNOB 3 / 4 its two settings. FX tapped: the FX page */
-static const char *const OW_FX_NAME[5] = {"CHORUS", "DELAY", "REVERB", "INSERT", "CIRCUIT"};   /* (Dec 8: DRIVE -> INSERT) */
+static const char *const OW_FX_NAME[6] = {"CHORUS", "DELAY", "REVERB", "INSERT", "CIRCUIT", "EQ"};   /* (Dec 9: EQ, the 6th) */
 static const uint8_t OW_FX_G[3][3] = {{G_CTYPE, G_CRATE, G_CDEPTH}, {G_DTYPE, G_DTIME, G_DFDBK}, {G_RTYPE, G_RSIZE, G_RDAMP}};
-static const char *const OW_FX_LBL[5][2] = {{"RATE", "DEPTH"}, {"TIME", "FEEDBACK"}, {"SIZE", "TONE"}, {"", "MIX"}, {"AMOUNT", "MIX"}};
+static const char *const OW_FX_LBL[6][2] = {{"RATE", "DEPTH"}, {"TIME", "FEEDBACK"}, {"SIZE", "TONE"}, {"", "MIX"}, {"AMOUNT", "MIX"},
+                                             {"MID", "HIGH"}};
 /* (Dec 8, the user: "the effects slot plan with the insert option") the 4th slot, the track's INSERT: the drives, CRUSH,
  * Felucca's PHASER and FLANGER, and ours (fx.c ins_mod): RING MOD, TREMOLO, AUTO-PAN, DUCK. Felucca's CHORUS insert is
  * left out (the song's chorus is slot 1). In KNOB 2's order (P_ITYPE values) */
@@ -5534,7 +5535,7 @@ static const char *ow_fx_slot_name(uint32_t e)
 {
     if (e == 3u)
         return ow_ins_family(TSEL->p[P_ITYPE]);
-    return OW_FX_NAME[e % 5u];
+    return OW_FX_NAME[e % 6u];
 }
 static void ow_ins_type(track_t *t, int32_t s)              /* TYPE a click on, in OW_INS's order; a new type its defaults */
 {
@@ -5567,6 +5568,11 @@ static const param_desc_t *ow_fx_param(uint32_t e, uint32_t j, int16_t **vp)
         *vp = &song.g[id];
         return &GP[id];
     }
+    if (e == 5u) {                                         /* (Dec 9) EQ: LOW MID HIGH, dB */
+        uint32_t id = j == 0u ? P_EQL : j == 1u ? P_EQM : P_EQH;
+        *vp = &t->p[id];
+        return track_desc(t, id);
+    }
     if (e == 4u) {                                         /* CIRCUIT: the bend, its AMOUNT, its MIX (dry share) */
         uint32_t id = j == 0u ? P_SLCR : j == 1u ? P_SLDEPTH : P_SLRATE;
         *vp = &t->p[id];
@@ -5584,7 +5590,7 @@ static void ow_fx_knob(uint32_t k, int32_t s)
     int16_t *vp;
     const param_desc_t *d;
     if (k == 0u) {
-        ow.fx_sel = (uint8_t)clamp((int32_t)ow.fx_sel + s, 0, 4);
+        ow.fx_sel = (uint8_t)clamp((int32_t)ow.fx_sel + s, 0, 5);
         return;
     }
     if (!(d = ow_fx_param(ow.fx_sel, k - 1u, &vp)))
@@ -5664,8 +5670,14 @@ static void ow_fx_draw(void)
             lb[k] = k == 1u ? "TYPE" : "";
             str_cpy(v[k], "-", 14);
         } else {
-            lb[k] = k == 1u ? "TYPE" : ow.fx_sel == 3u && k == 2u ? d->label : OW_FX_LBL[ow.fx_sel % 5u][k - 2u];
-            if (ow.fx_sel == 4u && k == 3u) {
+            lb[k] = ow.fx_sel == 5u ? (k == 1u ? "LOW" : OW_FX_LBL[5][k - 2u]) : k == 1u ? "TYPE" : ow.fx_sel == 3u && k == 2u ? d->label :
+                    OW_FX_LBL[ow.fx_sel % 6u][k - 2u];
+            if (ow.fx_sel == 5u) {                         /* (EQ: signed dB) */
+                v[k][0] = *vp > 0 ? '+' : 0;
+                v[k][1] = 0;
+                fmt_int(v[k] + str_len(v[k]), *vp);
+                str_cpy(v[k] + str_len(v[k]), " dB", 14 - str_len(v[k]));
+            } else if (ow.fx_sel == 4u && k == 3u) {
                 fmt_int(v[k], (127 - *vp) * 100 / 127);
                 str_cpy(v[k] + str_len(v[k]), "%", 2);
             } else if (ow.fx_sel == 3u && k == 1u) {
@@ -5680,9 +5692,10 @@ static void ow_fx_draw(void)
             sig = ow_hash(sig, (uint8_t)v[k][e]);
         sig = ow_hash(sig, (uint32_t)(ui.hot_t && ui.hot_col == k));
     }
-    for (e = 0; e < 5u; e++)
-        if (ow_fx_param(e, 0, &vp))
-            sig = ow_hash(sig, (uint32_t)*vp);
+    for (e = 0; e < 6u; e++)
+        for (k = 0; k < 3u; k++)
+            if (ow_fx_param(e, k, &vp))
+                sig = ow_hash(sig, (uint32_t)(uint16_t)*vp);
     sig = ow_hash(sig, ow.fx_sel | (uint32_t)song.sel << 4);
     if (!ui.force && sig == ow.sig_body)
         return;
@@ -5693,32 +5706,60 @@ static void ow_fx_draw(void)
         cv_begin(240, (uint32_t)hh, OW_BLACK);
         cv_oy = -y;
         ow_text_c(0, 240, 2, &AF_S, "FX SETUP", HW_DIMT);
-        for (e = 0; e < 5u; e++) {
-            int32_t yy = 20 + (int32_t)e * 34, j, on = e == ow.fx_sel;
+        for (e = 0; e < 6u; e++) {                     /* (Dec 9: six rows, EQ the 6th) */
+            int32_t yy = 18 + (int32_t)e * 29, j, on = e == ow.fx_sel;
             const char *unit;
             if (on) {
-                cv_rect(0, yy, 240, 32, LY_BG[l]);
-                cv_rect(0, yy, 3, 32, LY_COL[l]);
+                cv_rect(0, yy, 240, 28, LY_BG[l]);
+                cv_rect(0, yy, 3, 28, LY_COL[l]);
             }
-            cv_text(12, yy + 2, &AF_S, ow_fx_slot_name(e), on ? LY_COL[l] : HW_WHITE);
+            cv_text(12, yy + 1, &AF_S, ow_fx_slot_name(e), on ? LY_COL[l] : HW_WHITE);
+            if (e == 5u) {                                 /* EQ: FLAT, or its three gains */
+                int16_t *g[3];
+                for (j = 0; j < 3; j++)
+                    (void)ow_fx_param(5u, (uint32_t)j, &g[j]);
+                if (!*g[0] && !*g[1] && !*g[2])
+                    str_cpy(b, "FLAT", sizeof b);
+                else {
+                    b[0] = 0;
+                    for (j = 0; j < 3; j++) {
+                        if (j)
+                            str_cpy(b + str_len(b), " \xb7 ", sizeof b - str_len(b));
+                        if (*g[j] > 0)
+                            str_cpy(b + str_len(b), "+", sizeof b - str_len(b));
+                        fmt_int(b + str_len(b), *g[j]);
+                    }
+                }
+                cv_text_r(228, yy + 1, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
+                cv_text(12, yy + 14, &AF_S, "THIS TRACK", HW_DIMT);
+                for (j = 0; j < 108; j++) {                /* its curve: the three bands' gains, blended across */
+                    float u = (float)j / 107.0f, wl = 1.0f - sat(u * 2.6f), wh = sat((u - 0.62f) * 2.6f),
+                          db = (float)*g[0] * wl + (float)*g[2] * wh + (float)*g[1] * (1.0f - wl - wh);
+                    int32_t yc = yy + 21 - (int32_t)(db * 0.55f);
+                    cv_pset(120 + j, yy + 21, OW_RGB(0x1a, 0x21, 0x2b));
+                    cv_pset(120 + j, yc, e == ow.fx_sel ? LY_LIGHT[l] : LY_COL[l]);
+                    cv_pset(120 + j, yc + 1, e == ow.fx_sel ? LY_LIGHT[l] : LY_COL[l]);
+                }
+                continue;
+            }
             if ((d = ow_fx_param(e, 0, &vp)) != 0) {
                 param_format(d, *vp, b, &unit);
                 if (e == 3u)                               /* (its kind is the row's name: here its type, as the others') */
                     str_cpy(b, ow_ins_name(*vp), sizeof b);
-                cv_text_r(228, yy + 2, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
+                cv_text_r(228, yy + 1, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
             }
-            cv_text(12, yy + 17, &AF_S, e >= 3u ? "THIS TRACK" : "SHARED \xb7 SONG", HW_DIMT);
+            cv_text(12, yy + 14, &AF_S, e >= 3u ? "THIS TRACK" : "SHARED \xb7 SONG", HW_DIMT);
             for (j = 0; j < 2; j++) {                      /* its two settings as bars */
                 int16_t *pv;
                 const param_desc_t *dd = ow_fx_param(e, (uint32_t)j + 1u, &pv);
                 int32_t x = 120 + j * 56, w = 0;
-                cv_rect(x, yy + 21, 50, 5, OW_RGB(0x10, 0x15, 0x1c));
+                cv_rect(x, yy + 19, 50, 4, OW_RGB(0x10, 0x15, 0x1c));
                 if (dd) {
                     int32_t vv = e == 4u && j == 1 ? 127 - *pv : *pv, mn = dd->min, mx = dd->max;
                     w = (vv - mn) * 50 / (mx - mn ? mx - mn : 1);
                     w = w < 0 ? 0 : w > 50 ? 50 : w;
                 }
-                cv_rect(x, yy + 21, w, 5, e >= 3u ? LY_LIGHT[l] : LY_COL[l]);
+                cv_rect(x, yy + 19, w, 4, e >= 3u ? LY_LIGHT[l] : LY_COL[l]);
             }
         }
         cv_oy = 0;

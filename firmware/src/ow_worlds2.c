@@ -494,35 +494,29 @@ static void hw_pylons(uint32_t now, const hw_t *T, float beat, float barMs, floa
         g_layer(HLY(LY_ATMO));
         g_glow(r->nth ? 180.0f : 60.0f, hz, 40.0f, AC(r->a * (0.1f + 0.3f * lv) * (0.75f + 0.25f * hw_sin(now, 2200.0f, (float)k))));
     }
-    for (k = 0; k < NTRK; k++) {                           /* pads, choirs: banks of green mist drifting over the ground below
-                                                            * the horizon, their own space (Dec 8, the user: "a wall of green
-                                                            * gradient ... something more organic"): soft glows in clumps,
-                                                            * each drifting and breathing on its own, ragged edges */
+    for (k = 0; k < NTRK; k++) {                           /* pads, choirs: a green cloud bank in the foreground (Dec 8, the
+                                                            * user: "an organic cloud pulse like other sounds", not separate
+                                                            * "pastries"): rows of soft puffs overlapping into one billowing
+                                                            * mass, its top edge rising and falling along it, the whole bank
+                                                            * breathing with the pad and swelling with the chord; a second
+                                                            * pad: a fainter bank further back */
         const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f);
+        float lv = sat(r->lv * 7.0f), far = r->nth ? 1.0f : 0.0f, tt = (float)(now % 200000u) / 1000.0f,
+              br = 0.75f + 0.25f * hw_sin(now, 1700.0f, (float)k);   /* (the pulse) */
+        uint32_t row;
         if (r->kind != HK_PAD || lv < 0.01f)
             continue;
         g_layer(HLY(LY_ATMO));
-        for (q = 0; q < 6u; q++) {                         /* six banks, near ones lower and larger */
-            float fq = (float)q + (float)r->nth * 6.0f, dep = (float)(q % 3u) / 2.0f,
-                  x = hw_rnd(fq * 3.7f) * 280.0f + (float)now * (0.0015f + 0.0012f * hw_rnd(fq * 1.9f)) * (q & 1u ? 1.0f : -1.0f),
-                  br = 0.55f + 0.45f * hw_sin(now, 2600.0f + 900.0f * hw_rnd(fq * 5.3f), fq), y = hz + 7.0f + dep * 16.0f;
-            int j;
-            x = x - 280.0f * (float)(int)(x / 280.0f);
-            if (x < 0.0f)
-                x += 280.0f;
-            x -= 20.0f;
-            for (j = 0; j < 6; j++) {                      /* a bank: six small glows side by side, uneven, merging into a
-                                                            * low, ragged streak (a round glow alone reads as a blob) */
-                float o = ((float)j - 2.5f) * (6.0f + 3.0f * dep) + (hw_rnd(fq * 7.1f + (float)j) - 0.5f) * 6.0f,
-                      rr = (3.0f + 3.0f * dep + 4.0f * lv) * (0.6f + 0.6f * hw_rnd(fq + (float)j * 2.3f)) * (j == 0 || j == 5 ? 0.6f : 1.0f),
-                      yy = y + (hw_rnd(fq * 2.9f + (float)j) - 0.5f) * 3.0f + 1.5f * hw_sin(now, 1900.0f, fq + (float)j);
-                if (yy - rr < hz + 1.0f)
-                    rr = yy - hz - 1.0f;
-                g_glow(x + o, yy, rr, AC((0.14f + 0.45f * lv) * br * r->a));
+        for (row = 0; row < 3u; row++) {                   /* back to front: higher and smaller, then lower and larger */
+            float fr = (float)row, y0 = hz + 10.0f + fr * 16.0f - far * 6.0f, rad0 = 7.0f + fr * 4.0f;
+            for (q = 0; q < 16u; q++) {
+                float fq = (float)q + fr * 16.0f, x = (float)q * 16.0f - 4.0f + 6.0f * sin_turns(tt * 0.02f + fq * 0.37f),
+                      bil = 0.5f + 0.5f * sin_turns(x * 0.009f + tt * (0.05f + 0.02f * fr) + fr * 0.3f),   /* the billows */
+                      rr = rad0 * (0.7f + 0.6f * bil) * (0.8f + 0.5f * lv) * (1.0f - 0.25f * far),
+                      yy = y0 - bil * (5.0f + 8.0f * lv) + 1.5f * hw_sin(now, 2300.0f + 400.0f * fr, fq);
+                g_glow(x, yy, rr, AC((0.1f + 0.38f * lv) * (0.55f + 0.45f * bil) * br * (1.0f - 0.5f * far) * r->a));
             }
         }
-        g_line(0.0f, hz, 240.0f, hz, 0.7f, AL((0.2f + 0.35f * lv) * r->a));
     }
     g_layer(HLY(LY_SKY));
     g_line(0.0f, hz, 240.0f, hz, 0.6f, AC(0.2f));

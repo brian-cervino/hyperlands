@@ -46,8 +46,7 @@ static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12
 #define OW_NWORLD 15                     /* (the worlds: DESERT, FROST, GIANT, HORIZON, NEBULA, RIFT, ETHER, ORBIT, TUNNEL,
                                           * PULSAR, PYLONS) */
 /* (Dec 7, the user: "I only really like Ether, Frost and Rift ... Desert is ok") the worlds offered, in KNOB 4's order;
- * GIANT, HORIZON, NEBULA retired (their code left out: OW_OLD_WORLDS), a song saved with one shows ETHER */
-#define OW_OLD_WORLDS 0
+ * GIANT, HORIZON, NEBULA retired (Dec 8: their code removed), a song saved with one shows ETHER */
 #define OW_NWOFFER 12u
 static const uint8_t OW_WORLDS[OW_NWOFFER] = {6, 1, 5, 0, 7, 8, 9, 10, 11, 12, 13, 14};   /* (Dec 8, later: AURORA MERIDIAN CALDERA ASHFALL) */   /* ETHER, FROST, RIFT, DESERT; (Dec 8) ORBIT, TUNNEL,
                                                                        * PULSAR, PYLONS */
@@ -234,13 +233,6 @@ static uint32_t ow_keys_mode(void)
     return (fm1_in.buttons >> panel.btn[B_SCL]) & 1u ? 2u : 0u;
 }
 
-/* the first step of the note covering step i (a TIE goes back to its NOTE), -1 none */
-static int32_t ow_note_at(const track_t *t, uint32_t i)
-{
-    while (i > 0u && t->step[i].time == ST_TIE)
-        i--;
-    return t->step[i].time == ST_NOTE && t->step[i].n ? (int32_t)i : -1;
-}
 
 static void ow_audition(uint32_t i)
 {
@@ -1536,19 +1528,13 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
         str_cpy(b + str_len(b), n > 1u ? " BARS" : " BAR", 6);
         ow_text_c(80, 80, y0 + 124, &AF_S, b, HW_WHITE);
     }
-    if (ow_world() >= 3) {                                 /* WORLD: HORIZON (the hole, its ring, the disk), NEBULA (gas, a
-                                                            * star), RIFT (the canyon, its river) */
+    if (ow_world() >= 3) {                                 /* WORLD: RIFT (the canyon, its river), ETHER and the newer ones */
         int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, k, w = (int32_t)ow_world(), cx = bx + bw / 2, cy = by + bh / 2;
         uint32_t t = now, ph = (t % 2094u) * 2051032u;
         cv_rect(bx, by, bw, bh, 0);
         for (k = 0; k < 64; k++) {
             int32_t sx = (int32_t)sine_i(((uint32_t)k << 26) + 0x40000000u), sy = (int32_t)sine_i((uint32_t)k << 26);
-            if (w == 3) {
-                cv_pset(cx + sx * 10 / 32768, cy + sy * 10 / 32768, ux_mix(0, LY_LIGHT[LY_ATMO], 50 + (int32_t)((sine_i(ph) + 32768) * 30 / 65536)));
-                cv_pset(cx + sx * 26 / 32768, cy + 2 + sy * 4 / 32768, ux_mix(0, LY_COL[LY_ATMO], 55));
-            } else if (w == 4) {
-                cv_pset(bx + 6 + (k * 37) % (bw - 12), by + 4 + (k * 23) % (bh - 8), ux_mix(0, LY_COL[LY_ATMO], 15 + (k % 5) * 6));
-            } else if (w == 7) {                           /* (Dec 8) ORBIT: two orbits round the core */
+            if (w == 7) {                           /* (Dec 8) ORBIT: two orbits round the core */
                 cv_pset(cx + sx * 24 / 32768, cy + sy * 9 / 32768, ux_mix(0, LY_COL[LY_SKY], 40));
                 cv_pset(cx + sx * 13 / 32768, cy + sy * 5 / 32768, ux_mix(0, LY_COL[LY_UNDER], 70));
             } else if (w == 8) {                           /* TUNNEL: rings toward you */
@@ -1597,34 +1583,9 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
                 cv_pset(bx + 40 - (k % 23 < 12 ? k % 23 : 23 - k % 23) / 2, by + k % 23 * 2, ux_mix(0, LY_COL[LY_GROUND], 40));
             }
         }
-        if (w == 4)
-            ow_disk(bx + 14, by + 14, 2, ux_mix(0, LY_LIGHT[LY_ATMO], 60 + (int32_t)((sine_i(ph) + 32768) * 40 / 65536)));
         if (w == 5)
             cv_rect(bx + 22, by + bh - 7, 16, 7, ux_mix(0, LY_COL[LY_UNDER], 55 + (int32_t)((sine_i(ph) + 32768) * 30 / 65536)));
         ow_text_c(158, 80, y0 + 124, &AF_S, N_WORLD[w % OW_NWORLD], HW_WHITE);
-    } else if (ow_world() == 2) {                          /* WORLD: a small live GIANT: the planet's limb, its ring, a moon */
-        int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, k, cx = bx + bw / 2, cy = by + bh + 52;
-        uint32_t t = now;
-        cv_rect(bx, by, bw, bh, 0);
-        for (k = 0; k < 96; k++) {                         /* the limb (an arc of r 72 round a centre below the box) */
-            uint32_t an = 0xB0000000u + (uint32_t)k * 0x00AAAAABu;   /* (about 0.69 .. 0.81 of a turn) */
-            int32_t x = cx + (int32_t)sine_i(an + 0x40000000u) * 72 / 32768, y = cy + (int32_t)sine_i(an) * 72 / 32768;
-            if (x >= bx && x < bx + bw && y >= by && y < by + bh) {
-                cv_pset(x, y, LY_LIGHT[LY_UNDER]);
-                if (y + 6 < by + bh)
-                    cv_pset(x, y + 6, ux_mix(0, LY_COL[LY_ATMO], 35));
-            }
-        }
-        for (k = 0; k < 64; k++) {                         /* the ring's near half */
-            int32_t x = cx + (int32_t)sine_i(((uint32_t)k << 25) + 0x40000000u) * 40 / 32768, y = by + bh - 14 + (int32_t)sine_i((uint32_t)k << 25) * 5 / 32768;
-            if (x >= bx && x < bx + bw)
-                cv_pset(x, y, ux_mix(0, LY_COL[LY_GROUND], 50));
-        }
-        {
-            uint32_t an = (t % 6981u) * 615242u;           /* a moon riding it */
-            cv_rect(cx + (int32_t)sine_i(an + 0x40000000u) * 40 / 32768 - 1, by + bh - 14 + (int32_t)sine_i(an) * 5 / 32768 - 1, 2, 2, 0xFFFFu);
-        }
-        ow_text_c(158, 80, y0 + 124, &AF_S, "GIANT", HW_WHITE);
     } else if (ow_world() == 1) {                          /* WORLD: a small live FROST: the sun, its ring, the spires */
         int32_t bx = 168, by = y0 + 76, bw = 60, bh = 46, hz = by + bh * 6 / 10, k, sx = bx + 40, sy = by + 12;
         uint32_t t = now;
@@ -2216,7 +2177,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     } else {
         *lb = OP_LBL[op.pg % OP_N][k & 3u];
         if (id == OP_INS)
-            *lb = t->p[P_ITYPE] ? ow_ins_name(t->p[P_ITYPE]) : "INSERT";
+            *lb = t->p[P_ITYPE] ? ow_ins_name(t->p[P_ITYPE]) : "EFFECT 4";
     }
     return id;
 }
@@ -2502,23 +2463,6 @@ static void ow_pg_input(uint32_t pressed, uint32_t lay)
         }
 }
 
-/* the four tracks along the bottom of HOME: number (selected boxed), muted dim, the sound's name of the selected */
-static void ow_track_strip(int32_t y)
-{
-    uint32_t k;
-    for (k = 0; k < NTRK; k++) {
-        char b[2] = {(char)('1' + k), 0};
-        int32_t x = 6 + (int32_t)k * 30;
-        uint32_t q = (ow_quiet >> k) & 1u;
-        if (k == song.sel)
-            cv_frame(x - 4, y - 2, 24, 22, T_THEME);
-        cv_text(x + 2, y, &AF_M, b, q ? T_DIM : k == song.sel ? T_TEXT : T_MID);
-        if ((ow.mute >> k) & 1u)
-            cv_rect(x - 2, y + 18, 20, 2, T_REC);
-        else if (((ow.solo >> k) & 1u))
-            cv_rect(x - 2, y + 18, 20, 2, T_OK);
-    }
-}
 
 
 /* ------------------------------------------------- HOME: the world --- */
@@ -3072,309 +3016,6 @@ static void hw_frost(uint32_t now, const hw_t *T, float beat, float barMs, float
     }
 }
 
-#if OW_OLD_WORLDS                                          /* (Dec 7: retired) */
-/* ---------------------------------------------------------------- GIANT --- */
-/* The prototype's drawGiant: a gas giant rising over the song, with rings. High sky: a lead is a fast moon (its trail
- * the melody), drones small moons; the ring: plucks and arps points on it, drums along it (the kick a shockwave across
- * the ring plane); the planet: pads its cloud bands, HARSH lightning in them, the bass its limb; chords dawn rays off
- * the limb */
-static void hw_ellarc(float cx, float cy, float rx, float ry, float t0, float t1, float w, float a)   /* (turns) */
-{
-    float pl[2 * 41];
-    int i;
-    for (i = 0; i <= 40; i++) {
-        float t = t0 + (t1 - t0) * (float)i / 40.0f;
-        pl[2 * i] = cx + rx * cos_turns(t);
-        pl[2 * i + 1] = cy + ry * sin_turns(t);
-    }
-    g_poly(pl, 41, 0, w, a);
-}
-static void hw_giant(uint32_t now, const hw_t *T, float beat, float barMs, float e)
-{
-    const float Y0 = HW_Y0, PX = 120.0f, PY = Y0 + 317.0f - 18.0f * e, PR = 215.0f, RX = PX, RY = Y0 + 104.0f - 18.0f * e;
-    uint32_t k, q;
-    const hw_ev_t *ev;
-#define RING_PT(deg, ox, oy) do { float t_ = (deg) / 360.0f; ox = RX + 150.0f * cos_turns(t_); oy = RY + 17.0f * sin_turns(t_); } while (0)
-    g_layer(HLY(LY_SKY));                                  /* far stars, above the planet */
-    g_mode(G_MAX);
-    for (k = 0; k < 90u; k++) {
-        float x = hw_rnd((float)k * 2.3f + 1.0f) * 260.0f - 10.0f, v = hw_rnd((float)k * 5.1f + 3.0f),
-              b = 0.25f + 0.75f * hw_rnd((float)k * 7.7f + 5.0f), sz = b > 0.85f ? 1.1f : 0.7f,
-              px = x + hw.arc * 30.0f * (0.3f + b * 0.2f), py = Y0 + v * (PY - PR + 8.0f - Y0);
-        px = px - 260.0f * (float)ifloor(px / 260.0f) - 10.0f;
-        g_rect(px, py, sz, sz, AC(0.5f * b * (0.75f + 0.25f * hw_sin(now, 700.0f, (float)k))));
-    }
-    /* drones: small moons whose lit edge breathes */
-    for (k = 0; k < NTRK; k++) {
-        static const float DX[4] = {196, 44, 150, 90}, DY[4] = {28, 36, 52, 22};
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f), cx, cy, rr;
-        if (r->kind != HK_DRONE)
-            continue;
-        cx = DX[r->nth & 3u] + r->x0 - 14.0f * e;
-        cy = Y0 + DY[r->nth & 3u] + 6.0f;
-        rr = (r->nth ? 10.0f : 15.0f) + lv * 3.0f;         /* (Dec 2: moons that read) */
-        g_layer(HLY(LY_ATMO));
-        g_glow(cx, cy, rr * 2.2f, AC(r->a * (0.18f + 0.4f * lv)));
-        hw_occ();
-        g_disc(cx, cy, rr, 0.0f);
-        g_mode(G_MAX);
-        g_layer(HLY(LY_ATMO));
-        g_arc(cx, cy, rr, 0.275f, 0.725f, 1.6f + lv * 2.0f, AL(r->a * (0.4f + 0.6f * lv)));
-        g_arc(cx, cy, rr + 2.5f, 0.3f, 0.7f, 0.6f, AC(r->a * (0.15f + 0.4f * lv)));
-    }
-    /* a lead: a fast moon on its orbit, its trail the melody (ANTHEM wide, HARD LEAD sparks) */
-    for (k = 0; k < NTRK; k++) {
-        static const float OFF[4] = {0.0f, 0.5f, 0.25f, 0.75f};
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), a = r->a, span = barMs * 2.0f, top = Y0 + 10.0f, bot = Y0 + 76.0f,
-              tail = span * 0.4f < 1500.0f ? span * 0.4f : 1500.0f, pts[3 * 41], ys = -1.0f, env, hit, wv[41];
-        uint32_t sp = (uint32_t)span, last = 0, has = 0, np = 0;
-        int n;
-        if (r->kind != HK_LEAD)
-            continue;
-        HW_EACH(ev, k, span * 1.2f) {
-            last = ev->w;
-            has = 1;
-        }
-        if (!has && r->lv < 0.003f)
-            continue;
-        hit = has ? 1.0f / (1.0f + (float)(now - last) / 260.0f) : 0.0f;
-        env = sat(lv * 1.4f + hit * 0.6f);
-        for (n = 0; n <= 40; n++) {
-            uint32_t t = now - (uint32_t)tail + (uint32_t)(tail * (float)n / 40.0f);
-            int m = -1;
-            float x, y;
-            HW_EACH(ev, k, span * 1.2f) if (ev->w <= t) m = ev->m;
-            if (m < 0)
-                continue;
-            y = bot - sat(((float)m - 48.0f) / 36.0f) * (bot - top);
-            ys = ys < 0.0f ? y : ys + (y - ys) * 0.3f;
-            x = 14.0f + (float)((t + (uint32_t)(OFF[r->nth & 3u] * span)) % (sp ? sp : 1u)) / span * 212.0f + r->x0;
-            if (np && x < pts[3 * (np - 1u)])
-                np = 0;
-            pts[3 * np] = x;
-            pts[3 * np + 1] = ys;
-            pts[3 * np + 2] = (float)n / 40.0f;
-            np++;
-        }
-        if (np < 2u)
-            continue;
-        if (r->cat == 7u)
-            hw_wave(k, wv, (int)np, 88);
-        g_layer(HLY(LY_SKY));
-        for (q = 1; q < np; q++) {
-            float fp = pts[3 * q - 1], f = pts[3 * q + 2], wf = r->cat == 6u ? 1.8f : 1.0f;
-            g_layer(HLY(LY_SKY));
-            g_beam(pts[3 * q - 3], pts[3 * q - 2], pts[3 * q], pts[3 * q + 1], (0.5f + 3.2f * fp * fp) * wf + 0.6f,
-                   (0.5f + 3.2f * f * f) * wf + 0.6f, AL(a * fp * sqrtfx(fp) * (0.3f + 0.7f * env)), AL(a * f * sqrtfx(f) * (0.3f + 0.7f * env)), 0.6f);
-            if (r->cat == 7u && q % 3u == 0u) {
-                g_layer(HL_N);
-                g_rect(pts[3 * q], pts[3 * q + 1] + wv[q] * (4.0f + lv * 8.0f), 1.0f, 1.0f, a * f * env * hw_rnd((float)q + (float)(now / 70u % 100000u)));
-            }
-        }
-        g_layer(HLY(LY_SKY));
-        g_glow(pts[3 * np - 3], pts[3 * np - 2], 14.0f + lv * 10.0f, AC(0.4f * a * env));
-        g_disc(pts[3 * np - 3], pts[3 * np - 2], 4.5f + lv * 2.0f, AL(0.5f * a * env));
-        g_layer(HL_N);
-        g_disc(pts[3 * np - 3], pts[3 * np - 2], 2.4f + lv * 1.6f, a * env);
-    }
-    /* the ring's far half, behind the planet */
-    g_layer(HLY(LY_GROUND));
-    hw_ellarc(RX, RY, 150.0f, 17.0f, 0.5f, 1.0f, 2.4f, AC(0.13f));
-    /* the planet: its dark body (it hides the stars and the far ring), its limb always faintly there */
-    g_layer(HLY(LY_ATMO));
-    g_mode(G_PAINT);
-    g_disc(PX, PY, PR, AC(0.035f));
-    g_mode(G_MAX);
-    g_layer(HLY(LY_UNDER));
-    g_arc(PX, PY, PR, 0.55f, 0.95f, 0.6f, AC(0.22f));
-    g_layer(HLY(LY_GROUND));
-    for (q = 0; q < 7u; q++) {                             /* slow eddies curling in the bands */
-        float ang = 0.575f + 0.35f * hw_rnd((float)q * 3.0f + 1.0f) + (float)(now % 5654867u) / 565486.7f * (q % 2u ? 1.0f : -1.0f) * 0.159f,
-              rr = PR - 14.0f - hw_rnd((float)q * 5.0f + 2.0f) * 50.0f, ex = PX + rr * cos_turns(ang), ey = PY + rr * sin_turns(ang),
-              er = 4.0f + hw_rnd((float)q + 7.0f) * 6.0f, spn = (float)(now % 600000u) / (2600.0f + (float)q * 400.0f), pl[2 * 25];
-        int j;
-        for (j = 0; j <= 24; j++) {
-            float t = (float)j / 24.0f * 1.5f + spn * 0.159f, rad = er * (1.0f - (float)j / 30.0f);
-            pl[2 * j] = ex + cos_turns(t) * rad * 1.8f;
-            pl[2 * j + 1] = ey + sin_turns(t) * rad * 0.5f;
-        }
-        g_poly(pl, 25, 0, 0.6f, AC(0.1f));
-    }
-    /* pads: the cloud bands glow and swell (a second pad: the deeper bands) */
-    for (k = 0; k < NTRK; k++) {
-        static const float D[5] = {10, 22, 36, 52, 68};
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f), a = r->a;
-        if (r->kind != HK_PAD)
-            continue;
-        for (q = 0; q < 5u; q++) {
-            float dr = D[q] + (float)r->nth * 8.0f + hw_sin(now, 1300.0f, (float)q * 1.7f) * 2.0f;
-            g_layer(HLY(LY_ATMO));
-            g_arc(PX, PY, PR - dr, 0.55f, 0.95f, 4.0f + lv * 6.0f, AC(a * (0.04f + 0.18f * lv) * (1.0f - (float)q * 0.13f)));
-            g_arc(PX, PY, PR - dr, 0.55f, 0.95f, 1.0f + lv * 2.0f * (1.0f - (float)q * 0.12f),
-                  (q % 2u ? AC(1.0f) : AL(1.0f)) * a * (0.1f + 0.6f * lv) * (1.0f - (float)q * 0.13f));   /* (Dec 2: the bands
-                                                                                     * read; a glow round each) */
-        }
-    }
-    /* HARSH: lightning cells flash inside the bands */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), a = r->a;
-        if (r->kind != HK_STORM)
-            continue;
-        HW_EACH(ev, k, 500) {
-            float age = (float)(now - ev->w) / 500.0f, f = 1.0f - age, sd = (float)(ev->w % 991u),
-                  x = 24.0f + hw_rnd(sd) * 192.0f, y = PY - PR + 20.0f + hw_rnd(sd + 1.0f) * 44.0f + (float)r->nth * 6.0f;
-            g_layer(HLY(LY_STORM));
-            g_glow(x, y, 12.0f + 8.0f * f, AC(0.55f * a * f));
-            if (age < 0.4f) {
-                float pl[10];
-                int j;
-                pl[0] = x;
-                pl[1] = y - 7.0f;
-                for (j = 1; j <= 4; j++) {
-                    pl[2 * j] = x + (hw_rnd(sd + (float)j * 5.0f) - 0.5f) * 8.0f;
-                    pl[2 * j + 1] = y - 7.0f + (float)j * 3.5f;
-                }
-                g_layer(age < 0.12f ? HL_N : HLY(LY_STORM));
-                g_poly(pl, 5, 0, 0.7f, (age < 0.12f ? 1.0f : AL(1.0f)) * a * f);
-            }
-        }
-        if (lv > 0.05f)                                    /* held: the bands flicker */
-            for (q = 0; q < 3u; q++) {
-                float sd = (float)(q * 31u + now / 90u % 100000u);
-                g_layer(HLY(LY_STORM));
-                g_glow(30.0f + hw_rnd(sd) * 180.0f, PY - PR + 26.0f + hw_rnd(sd + 2.0f) * 40.0f, 9.0f, AC(0.3f * hw_rnd(sd + 4.0f) * a * lv));
-            }
-    }
-    /* the bass: the planet's limb is its waveform (a second: a thinner line just inside) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 5.0f), a = r->a, amp = 2.0f + lv * 8.0f, pts[HW_NST], line[2 * HW_NST];
-        int j, live = r->lv > 0.012f && hw_live(k);
-        if (r->kind != HK_UNDER)
-            continue;
-        if (live)
-            hw_wave(k, pts, HW_NST, 187);
-        if (!r->nth) {
-            if (hw.st_k != k + 1u) {
-                hw.st_k = (uint8_t)(k + 1u);
-                hw.stn = 0;
-            }
-            if (live && now - hw.snap > 90u) {
-                for (j = 0; j < HW_NST; j++)
-                    hw.st[0][j] = (int8_t)(pts[j] * 100.0f);
-                hw.stn = 1;
-                hw.snap = now;
-            }
-            if (!live)
-                for (j = 0; j < HW_NST; j++)
-                    pts[j] = hw.stn ? (float)hw.st[0][j] / 100.0f : 0.0f;
-        } else if (!live)
-            for (j = 0; j < HW_NST; j++)
-                pts[j] = 0.0f;
-        for (j = 0; j < HW_NST; j++) {
-            float t = 0.56f + 0.38f * (float)j / 119.0f, rr = PR - (float)r->nth * 7.0f + pts[j] * amp;
-            line[2 * j] = PX + rr * cos_turns(t) + r->x0;
-            line[2 * j + 1] = PY + rr * sin_turns(t);
-        }
-        g_layer(HLY(LY_UNDER));
-        g_poly(line, HW_NST, 0, 4.0f + lv * 4.0f, AC(a * (0.12f + 0.2f * lv)));
-        g_layer(lv > 0.6f ? HL_N : HLY(LY_UNDER));
-        g_poly(line, HW_NST, 0, r->nth ? 0.7f : 1.0f + lv, (lv > 0.6f ? 1.0f : r->nth ? AC(1.0f) : AL(1.0f)) * a);
-    }
-    /* chords: dawn rays fanning up off the limb, one a note */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float x0 = 30.0f + r->x0, y0 = PY - sqrtfx(PR * PR - (x0 - PX) * (x0 - PX));
-        if (r->kind != HK_GROUND)
-            continue;
-        HW_EACH(ev, k, 1100) {
-            float age = (float)(now - ev->w) / 1100.0f, f = (1.0f - age) * sqrtfx(1.0f - age),
-                  ang = (-1.95f + sat(((float)ev->m - 48.0f) / 36.0f) * 0.9f) * 0.15915494f;
-            g_layer(HLY(LY_GROUND));
-            g_beam(x0, y0, x0 + cos_turns(ang) * 170.0f, y0 + sin_turns(ang) * 170.0f, 1.0f + f * 1.5f, 1.0f + f * 1.5f,
-                   AL(0.7f * f * r->a), 0.0f, 0.6f);
-        }
-    }
-    /* the ring's near half, in front of the planet */
-    g_layer(HLY(LY_GROUND));
-    hw_ellarc(RX, RY, 150.0f, 17.0f, 0.0f, 0.5f, 2.4f, AC(0.3f));
-    hw_ellarc(RX, RY, 132.0f, 14.0f, 0.0f, 0.5f, 1.0f, AC(0.14f));
-    /* drums along the ring: the kick a shockwave across its plane, the snare a flash on it, hats sparkle, toms left / right */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float a = r->a, sh = r->nth == 1u ? -30.0f : r->nth == 2u ? 30.0f : 0.0f, spark = 0.0f;
-        static const float SPAN[5] = {0, 0, 160, 420, 1200};
-        if (r->kind != HK_DRUM)
-            continue;
-        HW_EACH(ev, k, 1400) {
-            uint32_t lane = ev->lane;
-            float g = clampf((float)ev->g / 100.0f, 0.2f, 1.6f), t = (float)(now - ev->w), span, p, x, y;
-            if (lane >= 2u && lane <= 4u) {
-                if (t < SPAN[lane]) {
-                    float s = (1.0f - t / SPAN[lane]) * (lane == 4u ? 1.0f : 0.55f) * g;
-                    spark = s > spark ? s : spark;
-                }
-                continue;
-            }
-            span = lane == 0u ? 900.0f : 600.0f;
-            if (t > span)
-                continue;
-            p = 1.0f - t / span;
-            p *= sqrtfx(p);
-            if (lane == 0u) {
-                float rx = (10.0f + 130.0f * (1.0f - p)) * (g < 1.2f ? g : 1.2f);
-                g_layer(t < 45.0f ? HL_N : HLY(LY_GROUND));
-                g_ellipse(RX + sh, RY, rx, rx * 0.115f, 0.6f + p, (t < 45.0f ? 1.0f : AL(1.0f)) * a * p);
-                continue;
-            }
-            RING_PT(lane == 5u ? 150.0f : lane == 6u ? 30.0f : lane == 7u ? 70.0f : 110.0f, x, y);
-            g_layer(HLY(LY_GROUND));
-            g_glow(x + sh, y, 4.0f + 8.0f * p * g, AL(0.8f * a * p));
-        }
-        if (spark > 0.0f)
-            for (q = 0; q < 24u; q++) {
-                float tw = hw_rnd((float)q + (float)(now / 60u % 100000u)), x, y;
-                if (tw < 0.5f)
-                    continue;
-                RING_PT(5.0f + (float)q * 7.3f, x, y);
-                g_layer(HL_N);
-                g_rect(x, y, 1.0f, 1.0f, a * spark * tw);
-            }
-    }
-    /* plucks and arps: each note lights its own point on the ring (the near half, left to right; a second: the far) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float a = r->a, mem = barMs * 2.0f, dec = r->arp ? (beat * 0.9f < 520.0f ? beat * 0.9f : 520.0f) : 700.0f;
-        if (r->kind != HK_STAR)
-            continue;
-        HW_EACH(ev, k, mem) {
-            const hw_ev_t *e2;
-            int later = 0;
-            float age = (float)(now - ev->w), f = 1.0f / (1.0f + age / dec + 0.5f * (age / dec) * (age / dec)),
-                  l = a * (0.22f * (1.0f - age / mem) + 0.78f * f), s = (float)(((uint32_t)ev->m * 7u) % 12u),
-                  deg = r->nth % 2u ? 190.0f + s * (160.0f / 11.0f) : 170.0f - s * (160.0f / 11.0f), x, y;
-            HW_EACH(e2, k, mem) later |= e2->m == ev->m && e2->w > ev->w;
-            if (later)
-                continue;
-            RING_PT(deg, x, y);
-            g_layer(HLY(LY_SKY));
-            g_glow(x, y, 3.0f + l * 7.0f, AC(0.6f * l));
-            g_layer(age < 90.0f ? HL_N : HLY(LY_SKY));
-            g_disc(x, y, 0.8f + l * 1.4f, age < 90.0f ? l : AL(l));
-            if (l > 0.4f) {
-                g_layer(HLY(LY_SKY));
-                g_line(x - 6.0f * l, y, x + 6.0f * l, y, 0.5f, AL(0.5f * l));
-            }
-        }
-    }
-#undef RING_PT
-}
-
-#endif /* OW_OLD_WORLDS: GIANT */
 /* ------------------------------------------------- the worlds' shared helpers --- */
 typedef struct { uint8_t m, hot; float l; } hw_nl_t;
 /* the prototype's noteLights: each note a track played in the last two bars, how lit (an ember, flaring on the hit) */
@@ -3439,70 +3080,8 @@ static void hw_bass(uint32_t k, const hw_t *r, float *pts, uint32_t keep)
         for (j = 0; j < HW_NST; j++)
             pts[j] = hw.stn ? (float)hw.st[0][j] / 100.0f : 0.0f;
 }
-static void hw_stars(uint32_t now, float y0, float y1, float op)   /* the far stars between y0 and y1 */
-{
-    uint32_t k;
-    g_layer(HLY(LY_SKY));
-    g_mode(G_MAX);
-    for (k = 0; k < 90u; k++) {
-        float x = hw_rnd((float)k * 2.3f + 1.0f) * 260.0f - 10.0f, v = hw_rnd((float)k * 5.1f + 3.0f),
-              b = 0.25f + 0.75f * hw_rnd((float)k * 7.7f + 5.0f), sz = b > 0.85f ? 1.1f : 0.7f,
-              px = x + hw.arc * 30.0f * (0.3f + b * 0.2f);
-        px = px - 260.0f * (float)ifloor(px / 260.0f) - 10.0f;
-        g_rect(px, y0 + v * (y1 - y0), sz, sz, AC(op * b * (0.75f + 0.25f * hw_sin(now, 700.0f, (float)k))));
-    }
-}
 /* a lead's trail: n points of (x, y, f) from its notes over the last `tail` ms, placed by pos(t, the note's 0..1) */
 #define HW_TRAIL_N 41
-static uint32_t hw_trail(uint32_t k, float span, float tail, float *pts, void (*pos)(float t, float p, uint32_t nth, float *x, float *y),
-                         uint32_t nth, float x0)
-{
-    const hw_ev_t *ev;
-    uint32_t now = fm1_ms, np = 0, n;
-    float ps = -1.0f;
-    for (n = 0; n < HW_TRAIL_N; n++) {
-        uint32_t t = now - (uint32_t)tail + (uint32_t)(tail * (float)n / (float)(HW_TRAIL_N - 1));
-        int m = -1;
-        float x, y, p;
-        HW_EACH(ev, k, span * 1.2f) if (ev->w <= t) m = ev->m;
-        if (m < 0)
-            continue;
-        p = sat(((float)m - 48.0f) / 36.0f);
-        ps = ps < 0.0f ? p : ps + (p - ps) * 0.3f;
-        pos((float)(t % 0x7FFFFFu) / span, ps, nth, &x, &y);
-        x += x0;
-        if (np && x < pts[3 * (np - 1u)] - 60.0f)
-            np = 0;
-        pts[3 * np] = x;
-        pts[3 * np + 1] = y;
-        pts[3 * np + 2] = (float)n / (float)(HW_TRAIL_N - 1);
-        np++;
-    }
-    return np;
-}
-static void hw_trail_draw(const float *pts, uint32_t np, const hw_t *r, float env, float lv, float wide, uint32_t k)
-{
-    uint32_t q, now = fm1_ms;
-    float wv[HW_TRAIL_N], a = r->a;
-    if (np < 2u)
-        return;
-    if (r->cat == 7u)
-        hw_wave(k, wv, (int)np, 88);
-    for (q = 1; q < np; q++) {
-        float fp = pts[3 * q - 1], f = pts[3 * q + 2];
-        g_layer(HLY(LY_SKY));
-        g_beam(pts[3 * q - 3], pts[3 * q - 2], pts[3 * q], pts[3 * q + 1], (0.5f + 2.6f * fp * fp) * wide + 0.6f, (0.5f + 2.6f * f * f) * wide + 0.6f,
-               AL(a * fp * sqrtfx(fp) * (0.3f + 0.7f * env)), AL(a * f * sqrtfx(f) * (0.3f + 0.7f * env)), 0.6f);
-        if (r->cat == 7u && q % 3u == 0u) {
-            g_layer(HL_N);
-            g_rect(pts[3 * q], pts[3 * q + 1] + wv[q] * (4.0f + lv * 8.0f), 1.0f, 1.0f, a * f * env * hw_rnd((float)q + (float)(now / 70u % 100000u)));
-        }
-    }
-    g_layer(HLY(LY_SKY));
-    g_glow(pts[3 * np - 3], pts[3 * np - 2], 10.0f + lv * 8.0f, AC(0.4f * a * env));
-    g_layer(HL_N);
-    g_disc(pts[3 * np - 3], pts[3 * np - 2], 1.8f + lv * 1.5f, a * env);
-}
 /* drums: their hats' and cymbals' sparkle (0..1) */
 static float hw_spark(uint32_t k)
 {
@@ -3520,404 +3099,6 @@ static float hw_spark(uint32_t k)
     return s;
 }
 
-#if OW_OLD_WORLDS                                          /* (Dec 7: retired) */
-/* -------------------------------------------------------------- HORIZON --- */
-/* The prototype's drawHorizon: the edge of a black hole. Its photon ring: drones; its disk: pads (the inner rim the bass,
- * hot spots the drums); bent star arcs round it: plucks and arps; a stream spiralling in: a lead; jets: HARSH; a
- * lensing ring: chords */
-static void hw_hz_pos(float t, float p, uint32_t nth, float *x, float *y)
-{
-    static const float OFF[4] = {0.0f, 0.5f, 0.25f, 0.75f};
-    float rs = 42.0f + (1.0f - p) * 62.0f, an = t + OFF[nth & 3u];
-    *x = 120.0f + rs * cos_turns(an);
-    *y = HW_Y0 + 82.0f - 8.0f + rs * 0.5f * sin_turns(an);
-}
-static void hw_horizon(uint32_t now, const hw_t *T, float beat, float barMs, float e)
-{
-    const float cx = 120.0f, cy = HW_Y0 + 82.0f, hz = 1.0f + 0.14f * e;
-    uint32_t k, q, npad = 0;
-    float dl = 0.0f, pts[3 * HW_TRAIL_N];
-    hw_nl_t nl[16];
-    hw_stars(now, HW_Y0, HW_Y1, 0.6f);
-    /* HARSH: jets spray out of the poles on each hit, tilted apart (never one line through the ring) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), h, len, wob = hw_sin(now, 1800.0f, 0) * 0.12f;
-        int d;
-        if (r->kind != HK_STORM)
-            continue;
-        h = hw_hit(k, 900, 260.0f, 0, 0);
-        h = h > lv * 0.6f ? h : lv * 0.6f;
-        if (h < 0.02f)
-            continue;
-        len = 62.0f * (h + 0.45f < 1.0f ? h + 0.45f : 1.0f);
-        for (d = -1; d <= 1; d += 2) {
-            float tilt = ((d > 0 ? 0.55f : 1.35f) + (float)r->nth * 0.3f + wob * (float)d) * 0.15915494f, ux = sin_turns(tilt),
-                  uy = -cos_turns(tilt), x0 = cx + ux * (float)d * 30.0f, y0 = cy + uy * (float)d * 30.0f;
-            const hw_ev_t *ev;
-            g_layer(HLY(LY_STORM));
-            g_beam(x0, y0, x0 + ux * (float)d * len, y0 + uy * (float)d * len, 2.0f, 3.0f + h * 8.0f, AL(0.6f * h * r->a), 0.0f, 1.0f);
-            HW_EACH(ev, k, 900) {
-                float p = (float)(now - ev->w) / 900.0f;
-                g_disc(x0 + ux * (float)d * len * p, y0 + uy * (float)d * len * p, 1.2f, AL((1.0f - p) * 0.9f * r->a));
-            }
-        }
-    }
-    /* plucks and arps: stars bent into short arcs round the hole, a place a note */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        uint32_t n;
-        if (r->kind != HK_STAR)
-            continue;
-        n = hw_notes(k, r, barMs, beat, nl);
-        for (q = 0; q < n; q++) {
-            float l = nl[q].l, ang = ((float)(((uint32_t)nl[q].m * 7u) % 12u) * 30.0f + (float)r->nth * 15.0f - 90.0f) / 360.0f,
-                  rr = (46.0f + (float)((nl[q].m / 12u) % 3u) * 9.0f + (float)r->nth * 4.0f) * hz, sw = (0.12f + 0.1f * l) * 0.159f;
-            g_layer(nl[q].hot ? HL_N : HLY(LY_SKY));
-            hw_ellarc(cx, cy, rr, rr * 0.92f, ang - sw, ang + sw, 0.6f + l * 1.4f, nl[q].hot ? l : AL(l));
-            g_layer(HLY(LY_SKY));
-            g_glow(cx + rr * cos_turns(ang), cy + rr * 0.92f * sin_turns(ang), 3.0f + 5.0f * l, AC(0.4f * l));
-        }
-    }
-    /* pads: the disk's far side, bent up over the hole; it glows and turns faster with the pad (a second: an outer disk) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f), s = (1.0f + (float)npad * 0.35f) * hz, sp = (float)(now % 1000000u) * (0.0006f + 0.002f * lv) * (npad ? -1.0f : 1.0f);
-        if (r->kind != HK_PAD)
-            continue;
-        g_layer(HLY(LY_ATMO));
-        for (q = 0; q < 24u; q++) {
-            float a0 = 0.5f + (float)q / 48.0f, rip = 0.55f + 0.45f * sin_turns(((float)q * 0.9f + sp * 6.0f) * 0.159f);
-            hw_ellarc(cx, cy, 36.0f * s, 33.0f * s, a0, a0 + 1.0f / 48.0f + 0.002f, 2.0f + lv * 5.0f, AC(r->a * (0.1f + 0.7f * lv) * rip));
-        }
-        npad++;
-    }
-    hw_occ();                                              /* the hole */
-    g_disc(cx, cy, 27.0f * hz, 0.0f);
-    g_mode(G_MAX);
-    /* drones: the photon ring (always faintly there), breathing (a second: a wider ring) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f) * r->a;
-        if (r->kind != HK_DRONE)
-            continue;
-        if (r->nth) {
-            g_layer(HLY(LY_ATMO));
-            g_ring(cx, cy, 33.0f * hz, 0.8f + lv, AL(0.15f + 0.6f * lv));
-        } else
-            dl = lv;
-    }
-    g_layer(HLY(LY_ATMO));
-    g_ring(cx, cy, 28.5f * hz, 0.8f + dl * 1.6f, AL(0.18f + 0.8f * dl));
-    /* the disk's near side, crossing in front of the hole */
-    npad = 0;
-    for (k = 0; k < NTRK; k++) {
-        static const float E[4][4] = {{104, 15, .25f, 7}, {92, 12, .45f, 4}, {78, 10, .6f, 2}, {64, 8, .5f, 1}};
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f), s = (1.0f + (float)npad * 0.35f) * hz;
-        if (r->kind != HK_PAD)
-            continue;
-        for (q = 0; q < 4u; q++)
-            hw_ellarc(cx, cy, E[q][0] * s, E[q][1] * s, 0.0f, 0.5f, E[q][3] * (0.5f + lv * 0.7f), AC(r->a * E[q][2] * (0.15f + 0.85f * lv)));
-        npad++;
-    }
-    g_layer(HLY(LY_GROUND));
-    for (q = 0; q < 9u; q++) {                             /* plasma filaments streaming round the near side */
-        float rx = (62.0f + (float)q * 5.2f) * hz, a0 = (float)(now % 10000000u) / (1400.0f + (float)q * 260.0f) * (q % 2u ? 1.0f : 1.3f) * 0.159f + (float)q * 0.27f,
-              len = (0.5f + 0.4f * hw_rnd((float)q)) * 0.159f, fl = 0.5f + 0.5f * hw_sin(now, 170.0f, (float)q * 2.3f);
-        a0 -= (float)ifloor(a0 * 2.0f) * 0.5f;
-        hw_ellarc(cx, cy, rx, rx * 0.13f, a0, a0 + len > 0.5f ? 0.5f : a0 + len, 0.5f, AC(0.1f + 0.1f * fl));
-    }
-    /* the bass: the disk's inner rim, in front of the hole, is its waveform (a second: a ring further out) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 5.0f), bp[HW_NST], line[2 * HW_NST], rx = (58.0f + (float)r->nth * 16.0f) * hz, ry = (7.0f + (float)r->nth * 2.0f) * hz,
-              amp = 1.5f + lv * 6.0f;
-        int j;
-        if (r->kind != HK_UNDER)
-            continue;
-        hw_bass(k, r, bp, 1);
-        for (j = 0; j < HW_NST; j++) {
-            float t = 0.5f * (float)j / 119.0f;
-            line[2 * j] = cx - rx * cos_turns(t) + r->x0;
-            line[2 * j + 1] = cy + ry * sin_turns(t) + bp[j] * amp;
-        }
-        g_layer(HLY(LY_UNDER));
-        g_poly(line, HW_NST, 0, 3.0f + lv * 3.0f, AC(r->a * (0.12f + 0.2f * lv)));
-        g_layer(lv > 0.6f ? HL_N : HLY(LY_UNDER));
-        g_poly(line, HW_NST, 0, r->nth ? 0.6f : 0.9f + lv, (lv > 0.6f ? 1.0f : AL(1.0f)) * r->a);
-    }
-    /* drums: hot spots flare on the disk and are carried round it; the kick also a faint shock ring; hats sparkle */
-    for (k = 0; k < NTRK; k++) {
-        static const float BASE[8] = {.15f, .6f, 0, 0, 0, .35f, .85f, .5f};
-        const hw_t *r = &T[k];
-        const hw_ev_t *ev;
-        float sp;
-        if (r->kind != HK_DRUM)
-            continue;
-        HW_EACH(ev, k, 1400) {
-            uint32_t lane = ev->lane;
-            float g = clampf((float)ev->g / 100.0f, 0.2f, 1.6f), t = (float)(now - ev->w), span = lane == 0u ? 1000.0f : 700.0f, p, ang, rx, x, y;
-            if ((lane >= 2u && lane <= 4u) || t > span)
-                continue;
-            p = 1.0f - t / span;
-            p *= sqrtfx(sqrtfx(p)) * sqrtfx(p);            /* (~ ^1.4) */
-            ang = (BASE[lane] + (float)r->nth * 0.13f + t / 2600.0f) * 0.5f;
-            rx = (lane == 0u ? 92.0f : 78.0f) * hz;
-            x = cx - rx * cos_turns(ang);
-            y = cy + rx * (lane == 0u ? 0.13f : 0.128f) * sin_turns(ang);
-            g_layer(HLY(LY_GROUND));
-            g_glow(x, y, 3.0f + (lane == 0u ? 9.0f : 5.0f) * p * g, AL(0.9f * r->a * p));
-            g_layer(HL_N);
-            g_rect(x - 0.8f, y - 0.8f, 1.6f, 1.6f, r->a * p);
-            if (lane == 0u) {
-                g_layer(HLY(LY_GROUND));
-                g_ellipse(cx, cy, (60.0f + 70.0f * (1.0f - p)) * hz, (10.0f + 14.0f * (1.0f - p)) * hz, 0.6f, AC(0.35f * r->a * p));
-            }
-        }
-        if ((sp = hw_spark(k)) > 0.0f)
-            for (q = 0; q < 20u; q++) {
-                float tw = hw_rnd((float)q + (float)(now / 60u % 100000u)), ang = ((float)q / 20.0f + (float)(now % 300000u) / 3000.0f) * 0.5f;
-                ang -= (float)ifloor(ang);
-                if (tw < 0.5f || ang > 0.5f)
-                    continue;
-                g_layer(HL_N);
-                g_rect(cx - 96.0f * hz * cos_turns(ang), cy + 13.0f * hz * sin_turns(ang), 1.0f, 1.0f, r->a * sp * tw);
-            }
-    }
-    /* chords: arcs of a lensing ring flash, a place a note */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        const hw_ev_t *ev;
-        if (r->kind != HK_GROUND)
-            continue;
-        HW_EACH(ev, k, 1100) {
-            float age = (float)(now - ev->w) / 1100.0f, f = (1.0f - age) * sqrtfx(1.0f - age), ang = (float)(((uint32_t)ev->m * 7u) % 12u) / 12.0f;
-            g_layer(HLY(LY_GROUND));
-            g_arc(cx, cy, 62.0f * hz, ang - 0.048f, ang + 0.048f, 0.6f + f * 1.4f, AL(f * r->a));
-        }
-    }
-    /* a lead: matter spiralling in, circling every two bars, its distance the note (high = close) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), span = barMs * 2.0f, env;
-        uint32_t np;
-        if (r->kind != HK_LEAD)
-            continue;
-        env = hw_hit(k, (uint32_t)(span * 1.2f), 260.0f, 0, 0);
-        if (env <= 0.0f && r->lv < 0.003f)
-            continue;
-        env = sat(lv * 1.4f + env * 0.6f);
-        np = hw_trail(k, span, span * 0.45f < 1600.0f ? span * 0.45f : 1600.0f, pts, hw_hz_pos, r->nth, r->x0);
-        hw_trail_draw(pts, np, r, env, lv, r->cat == 6u ? 1.8f : 1.0f, k);
-    }
-}
-
-/* --------------------------------------------------------------- NEBULA --- */
-/* The prototype's drawNebula: adrift in a star nursery, no ground. The gas: pads; a cocooned star: drones; new stars:
- * plucks and arps; a pulsar's beams: a lead; shock shells: drums; filaments: chords; violet tendrils: HARSH; dust
- * pillars rising from the bottom: the bass */
-static void hw_nebula(uint32_t now, const hw_t *T, float beat, float barMs, float e)
-{
-    const float Y0 = HW_Y0, Y1 = HW_Y1;
-    static float ang[NTRK] = {-9, -9, -9, -9};
-    uint32_t k, q, anypad = 0;
-    hw_nl_t nl[16];
-    hw_stars(now, Y0, Y1, 0.45f);
-    /* pads: the gas glows with the pad and drifts (two copies drifting against each other: it billows) */
-    for (k = 0; k <= NTRK; k++) {
-        const hw_t *r = k < NTRK ? &T[k] : 0;
-        float lv, al, dx;
-        uint32_t n;
-        if (k < NTRK && r->kind != HK_PAD)
-            continue;
-        if (k == NTRK && anypad)
-            break;
-        lv = r ? sat(r->lv * 7.0f) : 0.0f;
-        al = r ? r->a * (0.3f + 1.0f * lv) : 0.25f;
-        n = r ? r->nth % 3u : 0u;
-        anypad |= r != 0;
-        dx = hw_sin(now, 7000.0f, (float)n * 2.0f) * 8.0f + 34.0f * e;
-        g_layer(HLY(LY_ATMO));
-        for (q = 0; q < 16u; q++) {                        /* (16 soft clouds: the texture's 70, on this chip) */
-            float px = hw_rnd((float)q * 3.0f + (float)n * 91.0f) * 280.0f - 20.0f + dx + hw_sin(now, 6100.0f, (float)q) * 6.0f,
-                  py = Y0 - 10.0f + hw_rnd((float)q * 7.0f + (float)n * 53.0f) * 180.0f - 10.0f * e + hw_sin(now, 6700.0f, (float)q * 0.7f) * 4.0f,
-                  rad = 30.0f + hw_rnd((float)q * 11.0f + (float)n * 17.0f) * 44.0f;
-            g_glow(px, py, rad * (1.0f + 0.12f * e), AC(al * (0.06f + hw_rnd((float)q + (float)n) * 0.08f)));   /* (gas, not balls) */
-        }
-    }
-    /* chords: gas filaments light up, a strand a note */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        const hw_ev_t *ev;
-        if (r->kind != HK_GROUND)
-            continue;
-        HW_EACH(ev, k, 1100) {
-            float age = (float)(now - ev->w) / 1100.0f, f = (1.0f - age) * sqrtfx(1.0f - age), s = (float)(((uint32_t)ev->m * 7u) % 12u),
-                  x = 20.0f + s * 18.0f + r->x0, y = Y0 + 20.0f + (float)((uint32_t)s % 3u) * 12.0f, pl[2 * 13];
-            int j;
-            for (j = 0; j <= 12; j++) {                    /* (the prototype's bezier) */
-                float t = (float)j / 12.0f, u = 1.0f - t;
-                pl[2 * j] = u * u * u * x + 3.0f * u * u * t * (x + 20.0f) + 3.0f * u * t * t * (x - 6.0f) + t * t * t * (x + 16.0f);
-                pl[2 * j + 1] = u * u * u * y + 3.0f * u * u * t * (y + 20.0f) + 3.0f * u * t * t * (y + 40.0f) + t * t * t * (y + 64.0f);
-            }
-            g_layer(HLY(LY_GROUND));
-            g_poly(pl, 13, 0, 0.5f + f * 0.8f, AL(0.7f * f * r->a));
-        }
-    }
-    /* drones: a young star breathing inside its cocoon */
-    for (k = 0; k < NTRK; k++) {
-        static const float DX[4] = {62, 184, 120, 30}, DY[4] = {50, 110, 30, 120};
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 7.0f), cx, cy;
-        if (r->kind != HK_DRONE)
-            continue;
-        cx = DX[r->nth & 3u] + r->x0 + 20.0f * e;
-        cy = Y0 + DY[r->nth & 3u];
-        g_layer(HLY(LY_ATMO));
-        g_glow(cx, cy, 18.0f + lv * 18.0f, AC(r->a * (0.16f + 0.28f * lv)));
-        g_glow(cx, cy, 7.0f + lv * 6.0f, AL(r->a * (0.3f + 0.4f * lv)));
-        g_layer(HL_N);
-        g_disc(cx, cy, 1.6f + lv * 1.2f, r->a);
-    }
-    /* HARSH: violet tendrils crackle in the lower right (a second: lower left) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), h = hw_hit(k, 600, 180.0f, 0, 0), ox = r->nth ? 44.0f : 200.0f, oy = Y0 + 112.0f, sd;
-        uint32_t b;
-        if (r->kind != HK_STORM)
-            continue;
-        h = h > lv ? h : lv;
-        if (h < 0.03f)
-            continue;
-        g_layer(HLY(LY_STORM));
-        g_glow(ox, oy, 18.0f + 10.0f * h, AC(0.35f * h * r->a));
-        sd = (float)(now / 70u % 100000u) + (float)k * 7.0f;
-        for (b = 0; b < 4u; b++) {
-            float pl[10], x = ox, y = oy;
-            pl[0] = x;
-            pl[1] = y;
-            for (q = 1; q <= 4u; q++) {
-                x += (hw_rnd(sd + (float)(b * 9u + q)) - 0.5f) * 16.0f;
-                y += (hw_rnd(sd + (float)(b * 13u + q + 3u)) - 0.5f) * 14.0f;
-                pl[2 * q] = x;
-                pl[2 * q + 1] = y;
-            }
-            g_poly(pl, 5, 0, 0.6f, AL(h * r->a));
-        }
-    }
-    /* drums: the kick a shock shell (from a different spot each hit), the snare a knot, toms left and right, hats twinkle */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        const hw_ev_t *ev;
-        float cx = 120.0f + (r->nth == 1u ? -36.0f : r->nth == 2u ? 36.0f : 0.0f), cy = Y0 + 74.0f, sp;
-        if (r->kind != HK_DRUM)
-            continue;
-        HW_EACH(ev, k, 1400) {
-            uint32_t lane = ev->lane;
-            float g = clampf((float)ev->g / 100.0f, 0.2f, 1.6f), t = (float)(now - ev->w), span = lane == 0u ? 1000.0f : 600.0f, p, sd;
-            if ((lane >= 2u && lane <= 4u) || t > span)
-                continue;
-            p = 1.0f - t / span;
-            p *= sqrtfx(sqrtfx(p)) * sqrtfx(p);
-            if (lane == 0u) {
-                float rr = (6.0f + 50.0f * (1.0f - p)) * (g < 1.2f ? g : 1.2f);
-                sd = (float)(ev->w % 983u);
-                g_layer(t < 45.0f ? HL_N : HLY(LY_GROUND));
-                g_ellipse(cx + (hw_rnd(sd) - 0.5f) * 90.0f, cy + (hw_rnd(sd + 1.0f) - 0.5f) * 50.0f, rr, rr * 0.8f, 0.4f + p * 0.6f,
-                          (t < 45.0f ? 0.55f : AL(0.55f)) * r->a * p);
-                continue;
-            }
-            sd = (float)(ev->w % 977u);
-            g_layer(HLY(LY_GROUND));
-            g_glow(lane == 5u ? 60.0f : lane == 6u ? 180.0f : 40.0f + hw_rnd(sd) * 160.0f, Y0 + 30.0f + hw_rnd(sd + 1.0f) * 90.0f, 4.0f + 9.0f * p * g, AL(0.8f * r->a * p));
-        }
-        if ((sp = hw_spark(k)) > 0.0f)
-            for (q = 0; q < 40u; q++) {
-                float tw = hw_rnd((float)q + (float)(now / 60u % 100000u));
-                if (tw < 0.55f)
-                    continue;
-                g_layer(HL_N);
-                g_rect(hw_rnd((float)q + 5.0f) * 240.0f, Y0 + hw_rnd((float)q + 9.0f) * 130.0f, 1.0f, 1.0f, r->a * sp * tw);
-            }
-    }
-    /* plucks and arps: new stars ignite, a place a note */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        uint32_t n;
-        if (r->kind != HK_STAR)
-            continue;
-        n = hw_notes(k, r, barMs, beat, nl);
-        for (q = 0; q < n; q++) {
-            float l = nl[q].l, m = (float)nl[q].m, x = 14.0f + (float)(((uint32_t)nl[q].m * 7u + r->nth * 5u) % 12u) / 11.0f * 212.0f + (float)r->nth * 7.0f,
-                  y = Y0 + 110.0f - sat((m - 48.0f) / 36.0f) * 70.0f - hw_rnd(m * 13.0f + (float)r->nth) * 24.0f;
-            g_layer(HLY(LY_SKY));
-            g_glow(x, y, 3.0f + l * 8.0f, AC(0.55f * l));
-            g_layer(nl[q].hot ? HL_N : HLY(LY_SKY));
-            g_disc(x, y, 0.7f + l * 1.5f, nl[q].hot ? l : AL(l));
-        }
-    }
-    /* a lead: a pulsar's twin beams sweep; their angle is the note (ANTHEM wide, HARD LEAD stutters) */
-    for (k = 0; k < NTRK; k++) {
-        static const float PX[4] = {184, 56, 150, 90}, PY[4] = {34, 120, 100, 40};
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 6.0f), hit, env, ta, px, py, w;
-        uint32_t m = 60, last;
-        int o;
-        if (r->kind != HK_LEAD)
-            continue;
-        hit = hw_hit(k, 4000, 240.0f, &last, &m);
-        if (hit <= 0.0f && r->lv < 0.003f) {
-            ang[k] = -9.0f;
-            continue;
-        }
-        ta = -1.3f + sat(((float)m - 48.0f) / 36.0f) * 1.6f;
-        ang[k] = ang[k] < -8.0f ? ta : ang[k] + (ta - ang[k]) * 0.15f;
-        env = sat(lv * 1.3f + hit * 0.5f) * (r->cat == 7u ? 0.55f + 0.45f * hw_rnd((float)(now / 45u % 100000u) + (float)k) : 1.0f);
-        px = PX[r->nth & 3u];
-        py = Y0 + PY[r->nth & 3u];
-        w = (r->cat == 6u ? 0.07f : 0.04f) * (0.6f + env * 0.6f) * 140.0f * 2.0f;   /* (beams that read) */
-        g_layer(HLY(LY_SKY));
-        for (o = 0; o < 2; o++) {
-            float an = (ang[k] + (o ? 3.14159f : 0.0f)) * 0.15915494f;
-            g_beam(px, py, px + cos_turns(an) * 140.0f, py + sin_turns(an) * 140.0f, 1.0f, w, AL(0.55f * env * r->a), 0.0f, 1.0f);
-        }
-        g_glow(px, py, 6.0f + lv * 5.0f, AC(0.5f * env * r->a));
-        g_layer(HL_N);
-        g_disc(px, py, 1.6f, env * r->a);
-    }
-    /* the bass: dark dust pillars rise from the bottom; their rims are its waveform (a second: a fainter rim above) */
-    for (k = 0; k < NTRK; k++) {
-        const hw_t *r = &T[k];
-        float lv = sat(r->lv * 5.0f), bp[HW_NST], line[2 * HW_NST], amp = 1.5f + lv * 7.0f;
-        int j;
-        if (r->kind != HK_UNDER)
-            continue;
-        hw_bass(k, r, bp, 1);
-        for (j = 0; j < HW_NST; j++) {
-            float fj = (float)j, d1 = (fj - 28.0f) / 12.0f, d2 = (fj - 84.0f) / 10.0f;
-            line[2 * j] = fj * (240.0f / 119.0f) + r->x0;
-            line[2 * j + 1] = Y1 - 12.0f - 26.0f / (1.0f + d1 * d1 + 0.5f * d1 * d1 * d1 * d1) - 34.0f / (1.0f + d2 * d2 + 0.5f * d2 * d2 * d2 * d2) -
-                              (float)r->nth * 12.0f - bp[j] * amp;
-        }
-        if (!r->nth) {                                     /* the pillars: dark dust, hiding the stars and gas behind */
-            int x;
-            for (x = 0; x < (int)FB_W; x++) {
-                float fj = (float)x * (119.0f / 240.0f), yb;
-                int i0 = (int)fj, y, y0;
-                i0 = i0 > 118 ? 118 : i0;
-                yb = line[2 * i0 + 1] + (line[2 * i0 + 3] - line[2 * i0 + 1]) * (fj - (float)i0);
-                y0 = ifloor(yb - Y0) + 1;
-                for (y = y0 < 0 ? 0 : y0; y < (int)FB_H; y++)
-                    g_fb[y * FB_W + x] = (uint8_t)(y - y0 < 10 ? HLY(LY_UNDER) << 5 | (10 - (y - y0)) / 5 : HL_OCC << 5);
-            }
-        }
-        g_layer(lv > 0.6f ? HL_N : HLY(LY_UNDER));
-        g_poly(line, HW_NST, 0, r->nth ? 0.6f : 0.9f + lv, (lv > 0.6f ? 1.0f : r->nth ? AC(1.0f) : AL(1.0f)) * r->a);
-    }
-}
-
-#endif /* OW_OLD_WORLDS: HORIZON, NEBULA */
 /* ----------------------------------------------------------------- RIFT --- */
 /* The prototype's drawRift: looking down into a glowing canyon. The slot of sky at the top: drones (moons); a shaft of
  * light falling in: a lead; vapour rising up the middle: pads; the walls: plucks and arps (veins), HARSH (vents), chords
@@ -4269,7 +3450,7 @@ static void hw_world(void)
         g_origin(0, 0);
         return;
     }
-    if (ow_world() == 6) {                                 /* ETHER (GIANT, HORIZON, NEBULA: retired) */
+    if (ow_world() == 6) {                                 /* ETHER */
         hw.H = Y0 + 102.0f;
         hw_ether(T);
         g_origin(0, 0);
@@ -4316,15 +3497,6 @@ static void hw_world(void)
             px = px - 260.0f * (float)ifloor(px / 260.0f) - 10.0f + cx;
             g_rect(px, py, sz, sz, AC(op * b * (0.75f + 0.25f * hw_sin(now, 700.0f, (float)k))));
         }
-    }
-    if (0 && e > 0.15f) {                                  /* zodiacal light: a faint cone before the dawn (Dec 7: out,
-                                                            * the user: "the grainy haze looks cheap and messy") */
-        float zx = 60.0f - camx * 0.5f, za = 0.08f * (e - 0.15f) / 0.85f;
-        float c4[8] = {zx - 34.0f, H, zx + 52.0f, Y0 + 14.0f, zx + 66.0f, Y0 + 18.0f, zx + 40.0f, H};
-        g_layer(HL_DAWN);
-        g_mode(G_ADD);
-        g_fillv(c4, 4, H, AC(za), Y0 + 10.0f, 0.0f);
-        g_mode(G_MAX);
     }
     /* atmosphere: a drone is an eclipse that breathes with its level; pads etc. aurora curtains as high as their level */
     for (k = 0; k < NTRK; k++) {
@@ -6354,6 +5526,14 @@ static const uint8_t OW_INS[12] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12};
 static const char *const OW_INS_NAME[13] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASER", "FLANGER", "CHORUS",
                                             "RING MOD", "TREMOLO", "AUTO-PAN", "DUCK"};
 static const char *ow_ins_name(int32_t ty) { return OW_INS_NAME[(uint32_t)clamp(ty, 0, 12)]; }
+/* (Dec 8, the user: "it should load the name of the selected insert on the FX menu and not say INSERT") the 4th slot is
+ * named by what is in it; empty: EMPTY */
+static const char *ow_fx_slot_name(uint32_t e)
+{
+    if (e == 3u)
+        return TSEL->p[P_ITYPE] ? ow_ins_name(TSEL->p[P_ITYPE]) : "EMPTY";
+    return OW_FX_NAME[e % 5u];
+}
 static void ow_ins_type(track_t *t, int32_t s)              /* TYPE a click on, in OW_INS's order; a new type its defaults */
 {
     uint32_t i = 0, j;
@@ -6477,7 +5657,7 @@ static void ow_fx_draw(void)
         v[k][0] = 0;
         if (k == 0u) {
             lb[0] = "EFFECT";
-            str_cpy(v[0], OW_FX_NAME[ow.fx_sel % 5u], 14);
+            str_cpy(v[0], ow_fx_slot_name(ow.fx_sel), 14);
         } else if (!(d = ow_fx_param(ow.fx_sel, k - 1u, &vp))) {
             lb[k] = k == 1u ? "TYPE" : "";
             str_cpy(v[k], "-", 14);
@@ -6518,11 +5698,11 @@ static void ow_fx_draw(void)
                 cv_rect(0, yy, 240, 32, LY_BG[l]);
                 cv_rect(0, yy, 3, 32, LY_COL[l]);
             }
-            cv_text(12, yy + 2, &AF_S, OW_FX_NAME[e], on ? LY_COL[l] : HW_WHITE);
+            cv_text(12, yy + 2, &AF_S, ow_fx_slot_name(e), on ? LY_COL[l] : HW_WHITE);
             if ((d = ow_fx_param(e, 0, &vp)) != 0) {
                 param_format(d, *vp, b, &unit);
-                if (e == 3u)
-                    str_cpy(b, ow_ins_name(*vp), sizeof b);
+                if (e == 3u)                               /* (its name is the row's: here its family) */
+                    str_cpy(b, !*vp ? "" : *vp <= 5 ? "DRIVE" : *vp <= 9 ? "COLOUR" : "MOVEMENT", sizeof b);
                 cv_text_r(228, yy + 2, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
             }
             cv_text(12, yy + 17, &AF_S, e >= 3u ? "THIS TRACK" : "SHARED \xb7 SONG", HW_DIMT);

@@ -122,6 +122,7 @@ enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AM
 #define OP_DTONE 0xF9u
 static uint8_t ow_dk_sel[NTRK];
 static const char *ow_ins_name(int32_t ty);
+static const char *ow_ins_family(int32_t ty);
 static void ow_ins_type(track_t *t, int32_t s);          /* each drum track's picked drum (a kit lane, 0..7): the last key played or picked */
 static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV"};
 static const uint8_t OP_ID[OP_N][4] = {
@@ -2177,7 +2178,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     } else {
         *lb = OP_LBL[op.pg % OP_N][k & 3u];
         if (id == OP_INS)
-            *lb = t->p[P_ITYPE] ? ow_ins_name(t->p[P_ITYPE]) : "EFFECT 4";
+            *lb = ow_ins_family(t->p[P_ITYPE]);   /* (Dec 9: its kind, as CHORUS DELAY REVERB beside it) */
     }
     return id;
 }
@@ -5526,12 +5527,14 @@ static const uint8_t OW_INS[12] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12};
 static const char *const OW_INS_NAME[13] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASER", "FLANGER", "CHORUS",
                                             "RING MOD", "TREMOLO", "AUTO-PAN", "DUCK"};
 static const char *ow_ins_name(int32_t ty) { return OW_INS_NAME[(uint32_t)clamp(ty, 0, 12)]; }
-/* (Dec 8, the user: "it should load the name of the selected insert on the FX menu and not say INSERT") the 4th slot is
- * named by what is in it; empty: EMPTY */
+/* (Dec 9, the user: "it should hold no more weight than any other effect") the 4th slot named as the other three are,
+ * by its kind: DRIVE (SOFT HARD FOLD FUZZ CRUSH), MOD (PHASER FLANGER RING MOD), PULSE (TREMOLO AUTO-PAN DUCK); its type
+ * beside it, as CHORUS's WIDE or DELAY's PING-PONG; nothing chosen: EFFECT, OFF */
+static const char *ow_ins_family(int32_t ty) { return ty <= 0 ? "EFFECT" : ty <= 5 ? "DRIVE" : ty <= 9 ? "MOD" : "PULSE"; }
 static const char *ow_fx_slot_name(uint32_t e)
 {
     if (e == 3u)
-        return TSEL->p[P_ITYPE] ? ow_ins_name(TSEL->p[P_ITYPE]) : "EMPTY";
+        return ow_ins_family(TSEL->p[P_ITYPE]);
     return OW_FX_NAME[e % 5u];
 }
 static void ow_ins_type(track_t *t, int32_t s)              /* TYPE a click on, in OW_INS's order; a new type its defaults */
@@ -5701,8 +5704,8 @@ static void ow_fx_draw(void)
             cv_text(12, yy + 2, &AF_S, ow_fx_slot_name(e), on ? LY_COL[l] : HW_WHITE);
             if ((d = ow_fx_param(e, 0, &vp)) != 0) {
                 param_format(d, *vp, b, &unit);
-                if (e == 3u)                               /* (its name is the row's: here its family) */
-                    str_cpy(b, !*vp ? "" : *vp <= 5 ? "DRIVE" : *vp <= 9 ? "COLOUR" : "MOVEMENT", sizeof b);
+                if (e == 3u)                               /* (its kind is the row's name: here its type, as the others') */
+                    str_cpy(b, ow_ins_name(*vp), sizeof b);
                 cv_text_r(228, yy + 2, &AF_S, b, on ? HW_WHITE : HW_DIMT, on ? LY_BG[l] : OW_BLACK);
             }
             cv_text(12, yy + 17, &AF_S, e >= 3u ? "THIS TRACK" : "SHARED \xb7 SONG", HW_DIMT);

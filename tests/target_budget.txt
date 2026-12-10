@@ -56,8 +56,15 @@ kv_run 14178
 bend_track 100406
 sy_render 32670
 gv_render 37940
-ow_reverb 2512
-fm1_alnk0_irq 17726
+# (Dec 10, Hyperlands: ow_reverb 2512 -> 2801 counted: its eight lines, four diffusers, early reflections and the
+# return to the full rate each in one pass, unrolled (more code in one loop, fewer loads and stores: the same output to
+# the bit, tests/rv_test.c); the FM-1's FX meter went from 15 to 13-14 with the same sends)
+# (Dec 10: 2801 -> 3853: the light reverb's four-line late part beside the eight-line one, GLO > INFO's A/B: one of
+# the two runs; the light one ~15 % cheaper on the host, tests/rv_test.c)
+ow_reverb 3853
+# (Dec 10: -> 22257: the master skipped on settled silence (fx.c ms_state, inlined here) and the CPU audit's
+# timers (fx.c prof, GLO > INFO; for the diagnostic builds))
+fm1_alnk0_irq 22257
 fm1_timer5_irq 62053
 click_render 30
 mod_begin 291

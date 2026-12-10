@@ -136,7 +136,7 @@ static inline __attribute__((always_inline)) void fm106_adsr_tick(fm106_adsr_t *
             e->stage = FM106_ENV_IDLE;
         } else {
             e->env14 = fm106_adsr_calc_decay(e->env14, e->rel_mul);
-            if (e->env14 <= 1u) {
+            if (e->env14 <= (ow_trim ? 16u : 1u)) {   /* (Hyperlands, Dec 10: TRIM ends at -60 dB, core.h ow_trim) */
                 e->env14 = 0;
                 e->stage = FM106_ENV_IDLE;
             }

@@ -597,7 +597,7 @@ static int32_t env_tick(track_t *t, voice_t *v)
         break;
     case 3:
         v->env -= mulq16(v->env, T_ESYNC(t)[2]);
-        if (v->env < (1 << 12)) {
+        if (v->env < (ow_trim ? (1 << 24) / 1000 : (1 << 12))) {   /* (TRIM: -60 dB, core.h ow_trim; else -72 dB) */
             v->env = 0;
             v->stage = 0;
             v->active = 0;

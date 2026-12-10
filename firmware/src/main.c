@@ -275,6 +275,9 @@ static void fm1_main(void)
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
         felucca_dbg.stage = 2;
         ui_leds();
+#if FM1SK_UI
+        if (ow_dg_frame())                              /* (Dec 9) the CPU diagnostic may skip the drawing (ow_diag.c) */
+#endif
         ui_draw();
         felucca_dbg.stage = 9;
         while (fm1_ms - m < 15u) {                               /* ~60 UI frames/s at most */

@@ -66,7 +66,11 @@ static inline uint32_t ms_src(const int16_t *p, uint32_t k) { return k < NMSLOT 
 static inline int32_t ms_dst(const int16_t *p, uint32_t k) { return k < NMSLOT ? p[P_M1DST + 3u * k] : p[P_ATDST]; }
 static inline int32_t ms_amt(const int16_t *p, uint32_t k) { return k < NMSLOT ? p[P_M1AMT + 3u * k] : p[P_ATAMT]; }
 /* the slots to look at: AFTERTOUCH's only while it routes (the matrix's own loops as before otherwise) */
+#if FM1SK_UI
+static inline uint32_t ms_n(const int16_t *p) { (void)p; return NMSLOT; }   /* (Hyperlands: no AFTERTOUCH, its slots EQ) */
+#else
 static inline uint32_t ms_n(const int16_t *p) { return NMSLOT + (p[P_ATDST] && p[P_ATAMT]); }
+#endif
 
 /* the track parameter of a per-block destination */
 static uint32_t mod_param(uint32_t d)
@@ -171,7 +175,7 @@ static __attribute__((noinline)) int32_t mod_depth(const track_t *t, int32_t lfo
         if (p[P_M1DST + 3u * k] == MD_DEPTH && p[P_M1AMT + 3u * k] && s && s < MS_N)
             g = mulq15(g, mod_gain(s == MS_LFO && p[P_LPOL] ? MS_ENV : s, mod_tsrc(t, s, lfo), p[P_M1AMT + 3u * k]));
     }
-    if (p[P_ATDST] == MD_DEPTH && p[P_ATAMT])           /* 1.8: AFTERTOUCH's */
+    if (!FM1SK_UI && p[P_ATDST] == MD_DEPTH && p[P_ATAMT])   /* 1.8: AFTERTOUCH's (Hyperlands: none, its slots EQ) */
         g = mulq15(g, mod_gain(MS_AT, mod_tsrc(t, MS_AT, lfo), p[P_ATAMT]));
     return g;
 }
@@ -219,7 +223,7 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
 {
     const int16_t *p = t->p;
     int32_t lfo, off[NMSLOT_ALL];
-    uint32_t k, j, at = p[P_ATDST] && p[P_ATAMT] && p[P_ATDST] < MD_VEL;
+    uint32_t k, j, at = !FM1SK_UI && p[P_ATDST] && p[P_ATAMT] && p[P_ATDST] < MD_VEL;
     modw_t *mw = &MOD(t);
     mw->on = 0;
     for (k = 0; k < NMSLOT; k++)                        /* (VEL and TIME: at the notes, not here) */

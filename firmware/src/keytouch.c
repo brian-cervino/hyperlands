@@ -56,7 +56,11 @@ static void kt_set(int on)
 /* the main loop, every pass: the readings on or off, and every 5 ms the pressures */
 static void kt_poll(uint32_t now)
 {
+#if FM1SK_UI
+    uint32_t k, want = 0, ch = 0;                       /* (Hyperlands: no AFTERTOUCH; P_ATSNS holds EQ LOW, core.h) */
+#else
     uint32_t k, want = trk[song.sel].p[P_ATSNS] > 0, ch = 0;
+#endif
     for (k = 0; k < KT_ROWKEYS && !want; k++)
         want = kt_p[k] != 0;
     kt_set((int)want);
@@ -65,7 +69,11 @@ static void kt_poll(uint32_t now)
     kt_ms = now;
     for (k = 0; k < KT_ROWKEYS; k++) {
         uint32_t t = kb_trk[k] % NTRK, d;
+#if FM1SK_UI
+        int32_t s = 0, d16, lean, x, p;
+#else
         int32_t s = trk[t].p[P_ATSNS], d16, lean, x, p;
+#endif
         if (!((fm1_in.notes >> k) & 1u) || !kt_dn[k] || !kb_chn[k] || !s) {
             if (!((fm1_in.notes >> k) & 1u))
                 kt_dn[k] = 0;

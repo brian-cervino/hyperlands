@@ -21,6 +21,9 @@ struct felucca_dbg {
     uint32_t prev_stage, prev_page, prev_home, prev_rst, prev_frames;   /* as found at boot */
 } felucca_dbg __attribute__((section(".noinit")));
 static volatile uint32_t audio_halves, audio_max_us;
+#if FM1SK_UI
+static volatile uint32_t ow_dg_us, ow_dg_n, ow_dg_mx;   /* Hyperlands (Dec 9): the CPU diagnostic's sums (ow_diag.c) */
+#endif
 static volatile uint32_t t5_nested_ticks;              /* TIMER4 ticks TIMER5 spent nested in this ISR (main.c) */
 static uint32_t audio_cpu_rem;                         /* keep the fractional IIR step: no low-load bias */
 
@@ -153,6 +156,12 @@ void fm1_alnk0_irq(void)                       /* via isr_alnk0 (bsp/chip/fm1_is
         us = shed_check(fm1_ticks() - t0);
         if (us > audio_max_us)
             audio_max_us = us;
+#if FM1SK_UI
+        ow_dg_us += us;                                 /* (ow_diag.c: every half, exactly) */
+        ow_dg_n++;
+        if (us > ow_dg_mx)
+            ow_dg_mx = us;
+#endif
         {
             uint32_t load = song.cpu_q8 * (CPU_AVG - 1u) + (us * 256u) / (HALF_FRAMES * 1000000u / FS) + audio_cpu_rem;
             song.cpu_q8 = load / CPU_AVG;

@@ -42,6 +42,10 @@
 #define FM1SK_UI 0               /* FM-1 SK: our pages (ow_ui.c; Phase 6: the SEQ page first). The firmware builds with 1
                                   * (tools/build.py); the host tests of Felucca's UI keep 0, tests/ow_test.c has 1 */
 #endif
+/* Hyperlands (Dec 10): TAILS (GLO > INFO, KNOB 2; not saved): 0 FULL, a released voice runs until its envelope is as
+ * far down as each engine always had it (voice.c's ADSR -72 dB, JUNO's -84 dB); 1 TRIM, until -60 dB (SUPERSAW and
+ * FM6 already end there). fm1-sk/docs/FM-1 CPU Audit.md */
+static volatile uint8_t ow_trim;
 #ifndef FM1SK_KNOBS
 #define FM1SK_KNOBS 1            /* FM-1 SK: ALGORITHM = the selected track's circuit bend, SELECT = the track (0: Felucca's
                                   * ALGORITHM = track, SELECT = tempo; Felucca's UI tests build with 0) */
@@ -85,9 +89,11 @@
 #define FM1SK_GV (!FELUCCA_SLICE)   /* FM-1 SK: SYNTH 2 (engine 14), the general voice's sounds (gv_voice.c): an engine of its
                                   * own, as a project stores a sound number in a byte (0..127) */
 #define ENGI_GV 14u
-#define P_EQL P_SLPAT            /* Hyperlands (Dec 9): a track's EQ, LOW MID HIGH, -12..+12 dB (fx.c track_eq), in three
-                                  * places Hyperlands never uses (the SLICER's pattern; ANALOG's filter TYPE, ANALOG left
-                                  * out; the AFTERTOUCH destination, off while its amount is 0): the formats stay */
+#define P_EQL P_ATSNS            /* Hyperlands (Dec 9): a track's EQ, LOW MID HIGH, -12..+12 dB (fx.c track_eq), in three
+                                  * places Hyperlands never uses, each 0 in every older song (Felucca's defaults): AFTERTOUCH's
+                                  * SENSE and DEST (Hyperlands has no AFTERTOUCH: keytouch.c, mod.c), ANALOG's filter TYPE
+                                  * (ANALOG left out); the formats stay. (Dec 10: LOW was in the SLICER's pattern until the
+                                  * user found +1 dB on every track: Felucca's default there is 1) */
 #define P_EQM P_FTYPE
 #define P_EQH P_ATDST
 #define P_SGAIN P_ED_FX          /* FM-1 SK (Dec 6): the sound's own level, dB (-24..+9): the library's balance, set by a sound's

@@ -171,11 +171,21 @@ static void or_setup(void)
  * line is longer than a block: what it gives in this one was written before it (Felucca's HALL's way). Values below
  * OR_TINY are flushed to 0 (the tail ends in silence; no denormal slows the FPU) */
 #define OR_TINY 1e-6f
+#ifndef OR_LITE_G
+#define OR_LITE_G 1.0853f                       /* (the light reverb's late part: held notes as loud as the eight lines' (+2.5 dB at 1.414: four lines ring more evenly), tests/rv_test.c) */
+#endif
+static uint8_t or_lite_was __attribute__((section(".pool")));   /* (a switch of the A/B: the lines from silence) */
 static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
-    float u[CTL], L[CTL], R[CTL], f[OR_NL][CTL];
-    float *ln = orb.line, *ap = orb.ap;
+    float u[CTL], L[CTL], R[CTL];
+    float *ap = orb.ap;
     uint32_t i, k, pw = orv.pw;
+    if (or_lite_was != (uint8_t)(1u + !(ow_ab & 1u))) {   /* (the A/B switched: both from silence, no burst) */
+        or_lite_was = (uint8_t)(1u + !(ow_ab & 1u));
+        memset(orb.line, 0, sizeof orb.line);
+        for (k = 0; k < OR_NL; k++)
+            orv.lp[k] = 0.0f;
+    }
     float t0 = orv.tl[0], t1 = orv.tl[1], ft = orv.ft;
     (void)n;                                              /* (or_setup: the caller's, fx_buses: RAM code calls nothing) */
     orv.on = 1;
@@ -190,17 +200,34 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
     }
     orv.tl[0] = t0 > OR_TINY || t0 < -OR_TINY ? t0 : 0.0f;
     orv.tl[1] = t1 > OR_TINY || t1 < -OR_TINY ? t1 : 0.0f;
-    for (i = 0; i < CTL; i++)
-        L[i] = R[i] = 0.0f;
-    if (orv.type != 3u)                                   /* the early reflections */
-        for (k = 0; k < 6u; k++) {
-            uint32_t a = pw - orv.er[0][k], b = pw - orv.er[1][k];
-            float ga = orv.ferg[0][k], gb = orv.ferg[1][k];
-            for (i = 0; i < CTL; i++) {
-                L[i] += (float)orb.pre[(a + i) & OR_PM] * ga;
-                R[i] += (float)orb.pre[(b + i) & OR_PM] * gb;
-            }
+    if (orv.type != 3u) {                                 /* the early reflections; (Dec 10) one pass, sample by sample over
+                                                           * the six taps a side: the same sums in the same order */
+        const int16_t *pre = orb.pre;
+        uint32_t a0 = pw - orv.er[0][0], a1 = pw - orv.er[0][1], a2 = pw - orv.er[0][2], a3 = pw - orv.er[0][3],
+                 a4 = pw - orv.er[0][4], a5 = pw - orv.er[0][5];
+        uint32_t b0 = pw - orv.er[1][0], b1 = pw - orv.er[1][1], b2 = pw - orv.er[1][2], b3 = pw - orv.er[1][3],
+                 b4 = pw - orv.er[1][4], b5 = pw - orv.er[1][5];
+        const float *ga = orv.ferg[0], *gb = orv.ferg[1];
+        for (i = 0; i < CTL; i++) {
+            float l = 0.0f, r = 0.0f;
+            l += (float)pre[(a0 + i) & OR_PM] * ga[0];
+            r += (float)pre[(b0 + i) & OR_PM] * gb[0];
+            l += (float)pre[(a1 + i) & OR_PM] * ga[1];
+            r += (float)pre[(b1 + i) & OR_PM] * gb[1];
+            l += (float)pre[(a2 + i) & OR_PM] * ga[2];
+            r += (float)pre[(b2 + i) & OR_PM] * gb[2];
+            l += (float)pre[(a3 + i) & OR_PM] * ga[3];
+            r += (float)pre[(b3 + i) & OR_PM] * gb[3];
+            l += (float)pre[(a4 + i) & OR_PM] * ga[4];
+            r += (float)pre[(b4 + i) & OR_PM] * gb[4];
+            l += (float)pre[(a5 + i) & OR_PM] * ga[5];
+            r += (float)pre[(b5 + i) & OR_PM] * gb[5];
+            L[i] = l;
+            R[i] = r;
         }
+    } else
+        for (i = 0; i < CTL; i++)
+            L[i] = R[i] = 0.0f;
     if (orv.type == 3u) {                                 /* CLOUD: the send spread over 130 ms, rising */
         for (i = 0; i < CTL; i++)
             u[i] = 0.0f;
@@ -242,17 +269,30 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
         for (i = 0; i < OR_HC; i++)
             u[i] = h[i];
     }
-    for (k = 0; k < 4u; k++) {                            /* the diffusers: allpasses at .6 (each longer than a block) */
-        uint32_t d = orv.ai[k];
+    {   /* the diffusers: allpasses at .6 (each longer than a block), in series; (Dec 10) one pass, sample by sample through
+         * all four: the same arithmetic in the same order */
+        float *a0 = ap, *a1 = a0 + OR_AP[0], *a2 = a1 + OR_AP[1], *a3 = a2 + OR_AP[2];
+        uint32_t d0 = orv.ai[0], d1 = orv.ai[1], d2 = orv.ai[2], d3 = orv.ai[3];
+#define OR_AP1(A, D, N) do {                                                                                   \
+            float o_ = A[D], v_ = x - o_ * .6f;                                                                \
+            A[D] = v_ > OR_TINY || v_ < -OR_TINY ? v_ : 0.0f;                                                  \
+            x = o_ + v_ * .6f;                                                                                 \
+            if (++D >= (N))                                                                                    \
+                D = 0;                                                                                         \
+        } while (0)
         for (i = 0; i < OR_HC; i++) {
-            float o = ap[d], v = u[i] - o * .6f;
-            ap[d] = v > OR_TINY || v < -OR_TINY ? v : 0.0f;
-            u[i] = o + v * .6f;
-            if (++d >= OR_AP[k])
-                d = 0;
+            float x = u[i];
+            OR_AP1(a0, d0, OR_AP[0]);
+            OR_AP1(a1, d1, OR_AP[1]);
+            OR_AP1(a2, d2, OR_AP[2]);
+            OR_AP1(a3, d3, OR_AP[3]);
+            u[i] = x;
         }
-        orv.ai[k] = (uint16_t)d;
-        ap += OR_AP[k];
+#undef OR_AP1
+        orv.ai[0] = (uint16_t)d0;
+        orv.ai[1] = (uint16_t)d1;
+        orv.ai[2] = (uint16_t)d2;
+        orv.ai[3] = (uint16_t)d3;
     }
     {
         float *hl = orv.yh[0] + 15, *hr = orv.yh[1] + 15;
@@ -261,65 +301,85 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
             hl[i] = u[i] * .25f;
             hr[i] = -u[i] * .25f;
         }
-        for (k = 0; k < OR_NL; k++) {                     /* the lines' ends (the odd ones' taps drifting), low-passed,
-                                                           * scaled */
-            uint32_t d = orv.li[k], L = OR_LEN[k];
-            float lp = orv.lp[k], a = orv.fa[k], g = orv.fg[k];
-            if (k & 1u) {                                 /* read OR_MOD + 1 +- OR_MOD samples short of the line's end,
+        /* (Dec 10, the CPU audit: one pass, sample by sample over the 8 lines: read, low-pass, the matrix, written back.
+         * The same arithmetic in the same order as the three passes before (each line longer than a block, so a sample
+         * never reads what this block wrote): the same output to the bit (tests/rv_test.c), less loading and storing) */
+        float *lb[OR_NL], lp[OR_NL], md[OR_NL], mm[OR_NL];
+        uint32_t ld[OR_NL];
+        {
+            float *base = orb.line;
+            for (k = 0; k < OR_NL; k++) {
+                lb[k] = base;
+                base += OR_LEN[k];
+                ld[k] = orv.li[k];
+                lp[k] = orv.lp[k];
+                mm[k] = md[k] = 0.0f;
+                if (k & 1u) {                             /* read OR_MOD + 1 +- OR_MOD samples short of the line's end,
                                                            * gliding sample by sample from the last block's place (a step
                                                            * a block would add tones at the block rate) */
-                float m1 = (float)OR_MOD * (1.0f + (float)sine_i(ph * (1u + ((k >> 1) & 1u)) + k * 0x2C000000u) * (1.0f / 32768.0f));
-                float m = orv.mlast[k], dm = (m1 - m) * (1.0f / (float)OR_HC);
-                for (i = 0; i < OR_HC; i++) {
-                    uint32_t mi = (uint32_t)m, q0 = d + 1u + mi, q1;
-                    float fr = m - (float)mi, o;
-                    q0 = q0 >= L ? q0 - L : q0;
-                    q1 = q0 + 1u >= L ? 0u : q0 + 1u;
-                    o = ln[q0] + (ln[q1] - ln[q0]) * fr;
-                    lp += (o - lp) * a;
-                    f[k][i] = lp * g;
-                    m += dm;
-                    if (++d >= L)
-                        d = 0;
-                }
-                orv.mlast[k] = m1;
-            } else {
-                for (i = 0; i < OR_HC; i++) {
-                    lp += (ln[d] - lp) * a;
-                    f[k][i] = lp * g;
-                    if (++d >= L)
-                        d = 0;
+                    float m1 = (float)OR_MOD * (1.0f + (float)sine_i(ph * (1u + ((k >> 1) & 1u)) + k * 0x2C000000u) * (1.0f / 32768.0f));
+                    mm[k] = orv.mlast[k];
+                    md[k] = (m1 - mm[k]) * (1.0f / (float)OR_HC);
+                    orv.mlast[k] = m1;
                 }
             }
-            orv.lp[k] = lp > OR_TINY || lp < -OR_TINY ? lp : 0.0f;
-            ln += L;
         }
-        for (i = 0; i < OR_HC; i++) {                     /* the outputs; the Householder matrix (f - 2 / N sum) + the send */
-            float f0 = f[0][i], f1 = f[1][i], f2 = f[2][i], f3 = f[3][i], f4 = f[4][i], f5 = f[5][i], f6 = f[6][i],
-                  f7 = f[7][i];
-            float sm = (f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7) * .25f, x = u[i];
+#define OR_EVEN(k) do {                                                                                        \
+            lp[k] += (lb[k][ld[k]] - lp[k]) * orv.fa[k];                                                       \
+            f##k = lp[k] * orv.fg[k];                                                                          \
+        } while (0)
+#define OR_ODD(k) do {                                                                                         \
+            uint32_t mi = (uint32_t)mm[k], q0 = ld[k] + 1u + mi, q1;                                           \
+            float fr = mm[k] - (float)mi, o;                                                                   \
+            q0 = q0 >= OR_LEN[k] ? q0 - OR_LEN[k] : q0;                                                        \
+            q1 = q0 + 1u >= OR_LEN[k] ? 0u : q0 + 1u;                                                          \
+            o = lb[k][q0] + (lb[k][q1] - lb[k][q0]) * fr;                                                      \
+            lp[k] += (o - lp[k]) * orv.fa[k];                                                                  \
+            f##k = lp[k] * orv.fg[k];                                                                          \
+            mm[k] += md[k];                                                                                    \
+        } while (0)
+#define OR_PUT(k, val) do {                                                                                    \
+            float v_ = (val);                                                                                  \
+            lb[k][ld[k]] = v_ > OR_TINY || v_ < -OR_TINY ? v_ : 0.0f;                                          \
+            if (++ld[k] >= OR_LEN[k])                                                                          \
+                ld[k] = 0;                                                                                     \
+        } while (0)
+        if (!(ow_ab & 1u)) {                              /* (Dec 10, the light reverb: GLO > INFO's A/B) four of the lines
+                                                           * (7, 17, 18, 22 ms; two drifting), Householder of 4, the outputs
+                                                           * scaled to the eight's loudness (OR_LITE_G, tests/rv_test.c) */
+            for (i = 0; i < OR_HC; i++) {
+                float f0, f3, f4, f7, sm, x = u[i];
+                OR_EVEN(0); OR_ODD(3); OR_EVEN(4); OR_ODD(7);
+                sm = (f0 + f3 + f4 + f7) * .5f;
+                hl[i] += (f0 + f3 - f4 - f7) * OR_LITE_G;
+                hr[i] += (f0 - f3 + f4 - f7) * OR_LITE_G;
+                OR_PUT(0, f0 - sm + x);
+                OR_PUT(3, f3 - sm - x);
+                OR_PUT(4, f4 - sm + x);
+                OR_PUT(7, f7 - sm - x);
+            }
+        } else
+        for (i = 0; i < OR_HC; i++) {
+            float f0, f1, f2, f3, f4, f5, f6, f7, sm, x = u[i];
+            OR_EVEN(0); OR_ODD(1); OR_EVEN(2); OR_ODD(3); OR_EVEN(4); OR_ODD(5); OR_EVEN(6); OR_ODD(7);
+            sm = (f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7) * .25f;   /* the outputs; the Householder matrix (f - 2 / N sum) + the send */
             hl[i] += f0 + f1 - f2 - f3 + f4 + f5 - f6 - f7;
             hr[i] += f0 - f1 + f2 - f3 - f4 + f5 - f6 + f7;
-            f[0][i] = f0 - sm + x;
-            f[1][i] = f1 - sm - x;
-            f[2][i] = f2 - sm + x;
-            f[3][i] = f3 - sm - x;
-            f[4][i] = f4 - sm + x;
-            f[5][i] = f5 - sm - x;
-            f[6][i] = f6 - sm + x;
-            f[7][i] = f7 - sm - x;
+            OR_PUT(0, f0 - sm + x);                       /* back into the lines (tiny values flushed) */
+            OR_PUT(1, f1 - sm - x);
+            OR_PUT(2, f2 - sm + x);
+            OR_PUT(3, f3 - sm - x);
+            OR_PUT(4, f4 - sm + x);
+            OR_PUT(5, f5 - sm - x);
+            OR_PUT(6, f6 - sm + x);
+            OR_PUT(7, f7 - sm - x);
         }
-        ln = orb.line;
-        for (k = 0; k < OR_NL; k++) {                     /* back into the lines (tiny values flushed) */
-            uint32_t d = orv.li[k];
-            for (i = 0; i < OR_HC; i++) {
-                float v = f[k][i];
-                ln[d] = v > OR_TINY || v < -OR_TINY ? v : 0.0f;
-                if (++d >= OR_LEN[k])
-                    d = 0;
-            }
-            orv.li[k] = (uint16_t)d;
-            ln += OR_LEN[k];
+#undef OR_EVEN
+#undef OR_ODD
+#undef OR_PUT
+        for (k = 0; k < OR_NL; k++) {
+            orv.li[k] = (uint16_t)ld[k];
+            orv.lp[k] = lp[k] > OR_TINY || lp[k] < -OR_TINY ? lp[k] : 0.0f;
         }
         if (orv.type == 1u) {                             /* SPRING: the flutter, a comb each side (.45 back) */
             static const uint16_t SPL[2] = {OR_SP0, OR_SP1};
@@ -340,18 +400,24 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
             }
         }
         /* back to the full rate: z[2m + 1] = y[m - 7], z[2m] = 2 sum o_k (y[m - (15 + k) / 2] + y[m - (15 - k) / 2]) */
-        for (k = 0; k < 2u; k++) {
-            float *y = orv.yh[k] + 15, *z = k ? R : L;
+        {   /* (Dec 10) both sides in one pass: the same sums in the same order */
+            const float *yl = orv.yh[0] + 15, *yr = orv.yh[1] + 15;
             for (i = 0; i < OR_HC; i++) {
-                float e = 0.0f;
+                float el = 0.0f, er = 0.0f;
                 uint32_t j;
-                for (j = 0; j < 8u; j++)
-                    e += OR_HB[j] * (y[(int32_t)i - 8 - (int32_t)j] + y[(int32_t)i - 7 + (int32_t)j]);
-                z[2u * i] += 2.0f * e;
-                z[2u * i + 1u] += y[(int32_t)i - 7];
+                for (j = 0; j < 8u; j++) {
+                    el += OR_HB[j] * (yl[(int32_t)i - 8 - (int32_t)j] + yl[(int32_t)i - 7 + (int32_t)j]);
+                    er += OR_HB[j] * (yr[(int32_t)i - 8 - (int32_t)j] + yr[(int32_t)i - 7 + (int32_t)j]);
+                }
+                L[2u * i] += 2.0f * el;
+                L[2u * i + 1u] += yl[(int32_t)i - 7];
+                R[2u * i] += 2.0f * er;
+                R[2u * i + 1u] += yr[(int32_t)i - 7];
             }
-            for (i = 0; i < 15u; i++)
-                orv.yh[k][i] = orv.yh[k][OR_HC + i];
+            for (i = 0; i < 15u; i++) {
+                orv.yh[0][i] = orv.yh[0][OR_HC + i];
+                orv.yh[1][i] = orv.yh[1][OR_HC + i];
+            }
         }
     }
     {

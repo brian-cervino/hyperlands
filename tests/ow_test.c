@@ -1267,6 +1267,164 @@ int main(void)
         if (!ok) printf("  (fx sleep: cd %u rv %u echo %u at %u of %u)\n", fx_cd_q, fx_rv_q, got_echo, echo_blk, dl / CTL);
         bad += check("shared effects: asleep with nothing sent, an echo never cut, a send wakes them (Dec 9)", ok);
     }
+    {   /* (Dec 9) the CPU diagnostic: GLO > INFO, KNOB 1; six conditions, the selected track's own chord in each */
+        uint32_t f, gates, most = 0, cond_seen = 0, nodraw = 0, drawn = 0;
+        track_t *t;
+        press(B_HOME);
+        press(B_GLO);
+        turn(EN_SELECT, (int32_t)OW_GLO_N - 1 - (int32_t)ow.glo_pg);
+        ok = ow_glo_on() && ow.glo_pg == OW_GLO_N - 1u;
+        t = TSEL;
+        turn(EN_K1, 1);
+        ok &= dg.run && dg.trk == trk_index(t);
+        for (f = 0; f < 60000u / 16u && dg.run; f++) {
+            uint32_t i, d;
+            host_ticks += 16000u;
+            fm1_ms += 16u;
+            ui_input();
+            d = ow_dg_frame();
+            if (d) {
+                ui_draw();
+                drawn++;
+            } else
+                nodraw++;
+            for (gates = 0, i = 0; i < NVOICE; i++)
+                gates += t->v[i].active && t->v[i].gate;
+            if (dg.ph == 3u && gates > most)
+                most = gates;
+            if (dg.ph == 0u && dg.i > 0u)
+                ok &= gates == 0u;                        /* the chord let go before the next condition */
+            if (dg.run)
+                cond_seen |= 1u << dg.i;
+        }
+        ok &= !dg.run && dg.done && cond_seen == 0x3Fu && nodraw > 0u && drawn > 0u;
+        if (!ok || most < 4u)
+            printf("  (diag: run %u done %u seen %x most %u drawn %u nodraw %u frames %u)\n", dg.run, dg.done, cond_seen,
+                   most, drawn, nodraw, f);
+        ok &= most >= 4u || drum_track(t);                /* the chord held (a drum track: its keys) */
+        {
+            char nm[12], b[32];
+            ow_dg_line(1, nm, b);
+            ok &= str_eq(nm, "NO DRAW") && str_eq(b, "0.0 > 0.0  +0.0");   /* (the host has no audio: zeros) */
+        }
+        frames(32);
+        bad += check("GLO > INFO: KNOB 1 runs the CPU diagnostic: 6 conditions, its own chord in each, the table after (Dec 9)", ok);
+    }
+    {   /* (Dec 10) TAILS: TRIM ends a released voice at -60 dB; FULL as before. The five sounds of the CPU audit, a C-E-G-B
+         * chord held 1 s, then how long until no voice of the track runs */
+        static const struct { uint32_t e; const char *nm; } TS[5] = {
+            {ENGI_FM6, "TINE EP"}, {ENGI_JP, "SUPERSAW PAD"}, {ENGI_OBV, "OB STRINGS"}, {ENGI_P600, "FOREVER 80S"},
+            {ENGI_JUNO, "STRINGS III"}};
+        static int32_t o[2u * CTL];
+        uint32_t x, m, b, i, k, pi, run[2];
+        ok = 1;
+        song.sel = 0;
+        song.master_q12 = 4096;
+        for (x = 0; x < 5u; x++) {
+            const engine_t *e = ENGINES[TS[x].e];
+            for (pi = 0; pi < e->npresets && !str_eq(e->presets[pi].name, TS[x].nm); pi++)
+                ;
+            ok &= pi < e->npresets;
+            if (pi >= e->npresets) {
+                printf("  (tails: %s not found)\n", TS[x].nm);
+                continue;
+            }
+            for (m = 0; m < 2u; m++) {
+                ow_trim = (uint8_t)m;
+                set_engine_of(&trk[0], TS[x].e); apply_preset_to(&trk[0], pi); trk[0].engine = trk[0].eng_req;
+                for (b = 0; b < 300u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+                for (k = 0; k < 4u; k++)
+                    trk_note_on(&trk[0], DG_NOTE[k], 100);
+                for (b = 0; b < FS / CTL; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+                for (k = 0; k < 4u; k++)
+                    trk_note_off(&trk[0], DG_NOTE[k]);
+                for (b = 0; b < 40u * FS / CTL; b++) {     /* (40 s at most) */
+                    uint32_t a = 0;
+                    memset(o, 0, sizeof o);
+                    mix_block(o, CTL);
+                    for (i = 0; i < NVOICE; i++)
+                        a += trk[0].v[i].active;
+                    if (!a)
+                        break;
+                }
+                run[m] = b;
+            }
+            printf("  tails %-13s FULL %5.2f s  TRIM %5.2f s\n", TS[x].nm, (double)run[0] * CTL / FS, (double)run[1] * CTL / FS);
+            ok &= run[1] <= run[0] && run[0] < 40u * FS / CTL;
+        }
+        ow_trim = 0;
+        bad += check("TAILS: TRIM never keeps a released voice longer than FULL; every tail ends (Dec 10)", ok);
+    }
+    {   /* (Dec 10) a bend set on a track that falls silent: idle once its input and output are a second quiet (the device
+         * ran the whole chain on silence); a new note: the bend again */
+        static int32_t o[2u * CTL];
+        uint32_t b, i, busy_after, busy_during, idle;
+        int32_t pk = 0, pk0 = 0;
+        song.master_q12 = 4096;
+        set_engine_of(&trk[0], ENGI_FM6); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        trk[0].p[P_SLCR] = 1;                               /* ADDRESS */
+        trk[0].p[P_SLDEPTH] = 100;
+        trk[0].p[P_SLRATE] = 0;
+        for (b = 0; b < 300u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        trk_note_on(&trk[0], 60, 100);
+        for (b = 0; b < 400u; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < 2u * CTL; i++) pk0 = o[i] > pk0 ? o[i] : -o[i] > pk0 ? -o[i] : pk0;
+        }
+        busy_during = (uint32_t)bend_busy(&trk[0]) || trk[0].v[0].active;
+        trk_note_off(&trk[0], 60);
+        for (b = 0, idle = 0; b < 6u * FS / CTL; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            if (!bend_busy(&trk[0]) && !trk[0].v[0].active && !idle)
+                idle = b;
+        }
+        busy_after = (uint32_t)bend_busy(&trk[0]);
+        trk_note_on(&trk[0], 60, 100);
+        for (b = 0; b < 400u; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < 2u * CTL; i++) pk = o[i] > pk ? o[i] : -o[i] > pk ? -o[i] : pk;
+        }
+        trk_note_off(&trk[0], 60);
+        trk[0].p[P_SLCR] = 0;
+        ok = busy_during && !busy_after && idle > 0u && pk > 3000 && bd[0].g > 0;   /* (the old way: 4605 here) */
+        if (!ok)
+            printf("  (bend idle: during %u after %u idle at %u peak %d (first note %d) g %d)\n", busy_during, busy_after, idle, pk, pk0, bd[0].g);
+        bad += check("a bend on a track gone silent: idle a second after (in and out quiet); a new note bends again (Dec 10)", ok);
+    }
+    {   /* (Dec 10) the light WIDTH: at 0 the track's mix is centred (L = R); up, the highs lean left and right (L != R); the
+         * Hilbert one (ow_ab bit 1) stays for an A/B. Sends 0, one track: mix_l / mix_r are the track's (fx.c) */
+        static int32_t o[2u * CTL];
+        uint32_t b, i, k;
+        int32_t same = 1, diff = 0;
+        song.master_q12 = 4096;
+        for (k = 1; k < NTRK; k++) trk[k].p[P_MUTE] = 1;
+        set_engine_of(&trk[0], ENGI_FM6); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = 0;
+        trk[0].p[P_PAN] = 0;
+        trk[0].p[P_SPRD] = 0;
+        for (b = 0; b < 12u * FS / CTL; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }   /* (the earlier tests' tails out) */
+        trk_note_on(&trk[0], 72, 110);
+        for (b = 0; b < 200u; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < CTL; i++) same &= mix_l[i] == mix_r[i];
+        }
+        trk[0].p[P_SPRD] = 100;
+        for (b = 0; b < 200u; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < CTL; i++) { int32_t d = mix_l[i] - mix_r[i]; d = d < 0 ? -d : d; diff = d > diff ? d : diff; }
+        }
+        trk_note_off(&trk[0], 72);
+        trk[0].p[P_SPRD] = 0;
+        for (k = 1; k < NTRK; k++) trk[k].p[P_MUTE] = 0;
+        ok = same && diff > 200;
+        if (!ok) printf("  (width: centred at 0 %d, L-R up to %d at 100)\n", same, diff);
+        bad += check("the light WIDTH: centred at 0, the highs spread at 100 (Dec 10)", ok);
+    }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;
 }

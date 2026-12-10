@@ -83,6 +83,10 @@ typedef struct {
     uint8_t hit_ok, rhit;               /* a hit is known; REVERSE plays the hit's chunk */
 } bend_t;
 static bend_t bd[NTRK];
+/* Hyperlands (Dec 10, the device at rest: a track with a bend set ran its whole chain on silence, ~3.5 points each, FM-1
+ * CPU Audit.md): samples since the bend's output last sounded (the pool: RAM's headroom). bend_busy lets the track go
+ * idle once its input and its output have both been silent a second: the history (~0.74 s) then holds silence only */
+static uint32_t bd_oq[NTRK] __attribute__((section(".pool")));
 static int32_t bend_raw[2][NTRK][CTL] __attribute__((section(".pool")));   /* each track's input, for BLEED */
 static volatile uint8_t bend_par;       /* the block's half of bend_raw (the other: the last block's) */
 
@@ -655,12 +659,17 @@ static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, int32_t
         s->pos += m;
         i += m;
     }
-    for (j = 0; j < n; j++) {
-        s->g += s->g < tg ? B_FADE : s->g > tg ? -B_FADE : 0;
-        s->g = clamp(s->g, 0, 32768);
-        b[j] = x[j] + b_mul(y[j] - x[j], s->g);
-        if (sd)
-            sd[j] = b_mul(sd[j], 32768 - s->g);
+    {
+        int32_t nz = 0;
+        for (j = 0; j < n; j++) {
+            s->g += s->g < tg ? B_FADE : s->g > tg ? -B_FADE : 0;
+            s->g = clamp(s->g, 0, 32768);
+            b[j] = x[j] + b_mul(y[j] - x[j], s->g);
+            nz |= b[j];
+            if (sd)
+                sd[j] = b_mul(sd[j], 32768 - s->g);
+        }
+        bd_oq[k] = nz ? 0u : bd_oq[k] + n;
     }
 }
 
@@ -673,6 +682,10 @@ static void bend_idle(track_t *t, uint32_t n)
     for (i = 0; i < n; i++)
         raw[i] = 0;
     s->quiet += n;
+    s->hw += n;                                         /* (Dec 10: the history's clock and the hit's age run on, as if the
+                                                         * silence were written: idle only after a second of it, so the
+                                                         * history, 0.37 s, holds silence anyway; ADDRESS reads by hw) */
+    s->hage += n;
     i = 0;
     while (i < n) {
         uint32_t m;
@@ -692,7 +705,9 @@ static int bend_busy(const track_t *t)
 {
     const bend_t *s = &bd[(uint32_t)(t - trk) % NTRK];
     uint32_t want = (uint32_t)t->p[P_SLCR] % B_COUNT;
-    if (s->g)
-        return want != B_CLEAN || s->quiet < FS;
-    return want == B_BLEED;
+    if (want == B_BLEED)
+        return 1;
+    if (s->g)                                           /* (Dec 10: a bend set, but silent in and out a second: idle) */
+        return s->quiet < FS || (want != B_CLEAN && bd_oq[(uint32_t)(t - trk) % NTRK] < FS);
+    return 0;
 }

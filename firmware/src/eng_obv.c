@@ -135,6 +135,8 @@ typedef struct {
     float cut, res;                             /* CUT and RES slewed (OberVave's ~23 ms) */
     float ka, kd, kr, sus;                      /* this block's filter envelope coefficients */
     uint8_t ok;
+    int32_t ekey;                               /* (Dec 10) the ATTACK DECAY RELEASE ka kd kr were made for, + 1 (0: none):
+                                                 * six exp2 a block and part, silent or not, only when they change */
 } obmem_t;
 ENG_MEM_FITS("OBERVAVE", sizeof(obmem_t));
 static obmem_t *obmem_of(const track_t *t) { return (obmem_t *)ENG_MEM((uint32_t)(t - trk) % NPART); }
@@ -184,12 +186,16 @@ static void ob_block(track_t *t)
     {   /* attack: aims at 1.3, stops at 1.0 (t = 1.466 tau); decay, release: 95 % of the way in t (3 tau); 0.5 ms .. 10 s.
          * k = 1 - e^(-CTL / (tau FS)) = 1 - 2^(-CTL / (tau FS ln 2)) */
         static const float LN = 1.0f / 0.693147f;
-        float ta = 0.0005f * sy_fexp2((float)clamp(p[OB_FA], 0, 127) * (14.2877f / 127.0f)) / 1.466f;   /* (log2 20000) */
-        float td = 0.0005f * sy_fexp2((float)clamp(p[OB_FD], 0, 127) * (14.2877f / 127.0f)) / 3.0f;
-        float tr = 0.0005f * sy_fexp2((float)clamp(p[OB_FR], 0, 127) * (14.2877f / 127.0f)) / 3.0f;
-        m->ka = 1.0f - sy_fexp2(-(float)CTL * OB_ISR / ta * LN);
-        m->kd = 1.0f - sy_fexp2(-(float)CTL * OB_ISR / td * LN);
-        m->kr = 1.0f - sy_fexp2(-(float)CTL * OB_ISR / tr * LN);
+        int32_t key = (clamp(p[OB_FA], 0, 127) | clamp(p[OB_FD], 0, 127) << 7 | clamp(p[OB_FR], 0, 127) << 14) + 1;
+        if (m->ekey != key) {
+            float ta = 0.0005f * sy_fexp2((float)clamp(p[OB_FA], 0, 127) * (14.2877f / 127.0f)) / 1.466f;   /* (log2 20000) */
+            float td = 0.0005f * sy_fexp2((float)clamp(p[OB_FD], 0, 127) * (14.2877f / 127.0f)) / 3.0f;
+            float tr = 0.0005f * sy_fexp2((float)clamp(p[OB_FR], 0, 127) * (14.2877f / 127.0f)) / 3.0f;
+            m->ka = 1.0f - sy_fexp2(-(float)CTL * OB_ISR / ta * LN);
+            m->kd = 1.0f - sy_fexp2(-(float)CTL * OB_ISR / td * LN);
+            m->kr = 1.0f - sy_fexp2(-(float)CTL * OB_ISR / tr * LN);
+            m->ekey = key;
+        }
         m->sus = (float)clamp(p[OB_FS], 0, 127) * (1.0f / 127.0f);
     }
 }

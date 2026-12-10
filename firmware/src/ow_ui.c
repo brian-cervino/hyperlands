@@ -1971,7 +1971,11 @@ static uint32_t ow_mute_leds(void)
 }
 
 static void ow_mute_draw(void);
-/* the CPU readout (development): the audio load as MENU > SYSTEM > INFO shows it, the peak of each half second */
+#include "ow_diag.c"                                        /* (Dec 9) the CPU diagnostic: GLO > INFO, KNOB 1 */
+/* the CPU readout (development): the audio load (MENU > SYSTEM > INFO's), averaged over each half second (Dec 10: it
+ * showed the half second's peak, which caught each note's start and read ~10 points high: FM-1 CPU Audit.md); with
+ * it, each track's voices running (the most in the half second: held and releasing, GLO > INFO) */
+static struct { uint32_t sum, n; uint8_t vc[NTRK], vc_pk[NTRK]; } ow_cm __attribute__((section(".pool")));
 static uint32_t ow_cpu(void)
 {
     uint32_t c = song.cpu_q8 * 100u / 256u;
@@ -1989,11 +1993,22 @@ static uint32_t ow_cpu(void)
         ow.late_t = 0;
     if (ow.cut_t && fm1_ms - ow.cut_t >= 3000u)
         ow.cut_t = 0;
-    if (c > ow.cpu_pk)
-        ow.cpu_pk = c;
+    ow_cm.sum += c;
+    ow_cm.n++;
+    {
+        uint32_t k, i, a;
+        for (k = 0; k < NTRK; k++) {
+            for (a = 0, i = 0; i < NVOICE; i++)
+                a += trk[k].v[i].active;
+            if (a > ow_cm.vc_pk[k])
+                ow_cm.vc_pk[k] = (uint8_t)a;
+        }
+    }
     if (fm1_ms - ow.cpu_t >= 500u) {
-        ow.cpu_show = ow.cpu_pk + (ow.late_t ? 2000u : ow.cut_t ? 1000u : 0u);
-        ow.cpu_pk = c;
+        ow.cpu_show = (ow_cm.sum + ow_cm.n / 2u) / (ow_cm.n ? ow_cm.n : 1u) + (ow.late_t ? 2000u : ow.cut_t ? 1000u : 0u);
+        ow_cm.sum = ow_cm.n = 0;
+        memcpy(ow_cm.vc, ow_cm.vc_pk, sizeof ow_cm.vc);
+        memset(ow_cm.vc_pk, 0, sizeof ow_cm.vc_pk);
         ow.cpu_t = fm1_ms;
     }
     return ow.cpu_show;
@@ -5354,6 +5369,23 @@ static void ow_glo_value(uint32_t pg, uint32_t k, char *b)
 }
 static void ow_glo_knob(uint32_t k, int32_t s)
 {
+    if (ow.glo_pg == OW_GLO_N - 1u && k == 0u) {           /* INFO: KNOB 1 runs the CPU diagnostic (ow_diag.c) */
+        ow_dg_start();
+        ui.force = 1;
+        return;
+    }
+    if (ow.glo_pg == OW_GLO_N - 1u && k == 1u) {           /* INFO: KNOB 2 TAILS: right TRIM, left FULL (core.h ow_trim) */
+        ow_trim = s > 0;
+        ui.force = 1;
+        return;
+    }
+    if (ow.glo_pg == OW_GLO_N - 1u && k >= 2u) {           /* (Dec 10) INFO: KNOB 3 the reverb, KNOB 4 WIDTH: right NEW,
+                                                            * left OLD, for an A/B by ear (fx.c ow_ab; not saved) */
+        uint8_t bit = k == 2u ? 1u : 2u;
+        ow_ab_v = (uint8_t)(s > 0 ? ow_ab_v & ~bit : ow_ab_v | bit);
+        ui.force = 1;
+        return;
+    }
     const ow_gi_t *g = &OW_GLO[ow.glo_pg % OW_GLO_N][k & 3u];
     switch (g->kind) {
     case GK_MENU:
@@ -5478,6 +5510,8 @@ static void ow_glo_btn(uint32_t pressed)
 static void ow_glo_draw(void)
 {
     ow_theme();                                            /* (the selected track's colour) */
+    (void)ow_cpu();                                        /* (INFO's CPU and voices kept current here too) */
+
     char v[4][14], b[32];
     uint32_t k, sig = 2166136261u, pg = ow.glo_pg % OW_GLO_N;
     int32_t y, ch = OW_BAR_Y - HW_Y0, hot = ui.hot_t ? (int32_t)ui.hot_col : -1;
@@ -5493,7 +5527,9 @@ static void ow_glo_draw(void)
 #if FM1SK_RT
                            + prof_gen * 977u
 #endif
-        );
+                           + ow_dg_sig() * 31u + (uint32_t)ow_trim * 7919u + (uint32_t)ow_ab * 6007u
+                           + ((uint32_t)ow_cm.vc[0] | (uint32_t)ow_cm.vc[1] << 4 | (uint32_t)ow_cm.vc[2] << 8 | (uint32_t)ow_cm.vc[3] << 12) * 104729u
+                           );
     if (!ui.force && sig == ow.sig_body)
         return;
     ow.sig_body = sig;
@@ -5505,16 +5541,26 @@ static void ow_glo_draw(void)
         cv_text(8, 2, &AF_M, OW_GLO_PAGE[pg], HW_WHITE);
         fmt_int(b, (int32_t)pg + 1);
         str_cpy(b + str_len(b), " / 10", 6);
-        cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : HW_DIMT, OW_BLACK);
+        if (pg == OW_GLO_N - 1u && !ui.ml.on) {           /* INFO: how to start the CPU diagnostic, or its progress */
+            if (dg.run) {
+                str_cpy(b, "TESTING ", 9);
+                fmt_int(b + str_len(b), (int32_t)dg.i + 1);
+                str_cpy(b + str_len(b), " / 6", 5);
+            } else
+                str_cpy(b, "K1 TEST  K2-4 A/B", 18);
+        }
+        cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
         for (q = 0; q < OW_GLO_N; q++)
             cv_rect(8 + (int32_t)q * 10, 24, 6, 3, q == pg ? LY_COL[l] : OW_RGB(0x10, 0x15, 0x1c));
         if (pg == OW_GLO_N - 1u) {                         /* INFO */
-            static const char *const LB[6] = {"FIRMWARE", "CPU", "SONGS", "LEARNED", "CLOCK", "MIDI IN"};
-            uint32_t i, used = 0;
+            /* (Dec 10) CPU, each track's voices and TAILS first; the CPU diagnostic's table (ow_diag.c) under them in
+             * the others' place, rows 16 px apart */
+            static const char *const LB[8] = {"CPU", "VOICES", "K2 K3 K4", "FIRMWARE", "SONGS", "TIME 1", "TIME 2", "TIME 3"};
+            uint32_t i, used = 0, tab = dg.run || dg.done;
             for (i = 0; i < OW_NSONG; i++)
                 used += (uint32_t)ow_song_used(i);
 #if FM1SK_RT
-            {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
+            if (!tab) {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
                 uint32_t pc[8], j, tot = prof_out_n * (FM1_TICKS_PER_US * 1000000u / FS);
                 for (j = 0; j < 8u; j++)
                     pc[j] = tot ? (uint32_t)((float)prof_out[j] * 100.0f / (float)tot + 0.5f) : 0u;
@@ -5537,19 +5583,72 @@ static void ow_glo_draw(void)
                 cv_text(84, 177, &AF_S, b, HW_WHITE);
             }
 #endif
-            for (i = 0; i < 6u; i++) {
-                int32_t yy = 36 + (int32_t)i * 22;
+            for (i = 0; i < (tab ? 9u : 8u); i++) {
+                int32_t yy = 36 + (int32_t)i * 16;
+                if (tab && i >= 3u) {                      /* the CPU diagnostic's table (ow_diag.c) */
+                    char nm[12];
+                    ow_dg_line(i - 3u, nm, b);
+                    cv_text(8, yy, &AF_S, nm, dg.run && i - 3u == dg.i ? HW_WHITE : LY_COL[l]);
+                    cv_text(84, yy, &AF_S, b, HW_WHITE);
+                    continue;
+                }
                 cv_text(8, yy, &AF_S, LB[i], LY_COL[l]);
                 switch (i) {
-                case 0: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;
-                case 1: fmt_int(b, (int32_t)(ow.cpu_show % 1000u)); str_cpy(b + str_len(b), "%", 2); break;
-                case 2: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
-                        fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;
-                case 3: fmt_int(b, (int32_t)ml_count()); str_cpy(b + str_len(b), " knobs", 7); break;
-                case 4: str_cpy(b, song.g[G_CLOCK] ? "FOLLOWING" : "INTERNAL", sizeof b); break;
-                default: str_cpy(b, menu_vname(MI_MIDIIN, menu_get(MI_MIDIIN)), sizeof b); break;
+                case 0:                                    /* "70%  CUT 0 0 5 0": LATE / CUT lately (3 s), the voices each
+                                                            * track lost to the overload guard since INFO opened */
+                    str_cpy(b, ow.cpu_show >= 2000u ? "LATE " : ow.cpu_show >= 1000u ? "CUT " : "", sizeof b);
+                    fmt_int(b + str_len(b), (int32_t)(ow.cpu_show % 1000u));
+                    str_cpy(b + str_len(b), "% AVERAGE", sizeof b - str_len(b));
+                    break;
+                case 1: {
+                    uint32_t j;
+                    b[0] = 0;
+                    for (j = 0; j < NTRK; j++) {
+                        char c[3] = {(char)('1' + j), ':', 0};
+                        str_cpy(b + str_len(b), c, sizeof b - str_len(b));
+                        fmt_int(b + str_len(b), (int32_t)ow_cm.vc[j]);
+                        if (j + 1u < NTRK)
+                            str_cpy(b + str_len(b), "  ", sizeof b - str_len(b));
+                    }
+                    break;
                 }
-                cv_text(84, yy, &AF_S, b, HW_WHITE);
+                case 2:                                    /* TAILS, the reverb's and WIDTH's A/B (Dec 10) */
+                    str_cpy(b, ow_trim ? "TRIM" : "FULL", sizeof b);
+                    str_cpy(b + str_len(b), ow_ab & 1u ? "  REV OLD" : "  REV NEW", sizeof b - str_len(b));
+                    str_cpy(b + str_len(b), ow_ab & 2u ? "  WID OLD" : "  WID NEW", sizeof b - str_len(b));
+                    break;
+                case 3: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;
+                case 4: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
+                        fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;
+                case 5: case 6: case 7: {                  /* (Dec 10, diagnostic: the audio block's pieces, % in tenths,
+                                                            * fx.c prof 8..15; LEARNED / CLOCK / MIDI IN for now) */
+                    static const char *const TN[3][3] = {{"EV", "DS", "IN"}, {"EQ", "MX", "WD"}, {"RN", "BD", "MS"}};
+                    static const uint8_t TI[3][3] = {{8, 16, 17}, {18, 19, 20}, {14, 15, 13}};
+                    uint32_t j;
+                    b[0] = 0;
+#if FM1SK_RT
+                    {
+                        float tot = (float)prof_out_n * (float)(FM1_TICKS_PER_US * 1000000u / FS);
+                        for (j = 0; j < 3u; j++) {
+                            uint32_t v;
+                            if (!TN[i - 5u][j][0])
+                                continue;
+                            v = tot > 0.0f ? (uint32_t)((float)prof_out[TI[i - 5u][j]] * 1000.0f / tot + 0.5f) : 0u;
+                            str_cpy(b + str_len(b), TN[i - 5u][j], sizeof b - str_len(b));
+                            str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
+                            fmt_int(b + str_len(b), (int32_t)(v / 10u));
+                            str_cpy(b + str_len(b), ".", sizeof b - str_len(b));
+                            fmt_int(b + str_len(b), (int32_t)(v % 10u));
+                            str_cpy(b + str_len(b), "  ", sizeof b - str_len(b));
+                        }
+                    }
+#else
+                    (void)TN; (void)TI; (void)j;
+#endif
+                    break;
+                }
+                }
+                cv_text(84, yy, &AF_S, b, (i == 2u && (ow_trim || ow_ab)) || (i == 0u && ow.cpu_show >= 1000u) ? OW_YELLOW : HW_WHITE);
             }
         } else {
             for (k = 0; k < 4u; k++) {                     /* each knob: K1 .. K4, what it sets, what that does */

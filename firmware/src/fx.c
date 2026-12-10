@@ -103,6 +103,12 @@ static struct {                          /* HALL's state (in the pool: no .bss) 
 #define rev_side (hl.sd)
 #define REV_SIDE_ON (hl.side)
 #else
+static volatile uint8_t ow_ab_v __attribute__((section(".pool")));   /* (Dec 10) GLO > INFO's A/B: bit 0 the old (8-line)
+                                                                      * reverb, bit 1 the old (Hilbert) WIDTH; 0: the light ones */
+#ifndef OW_AB_FORCE
+#define OW_AB_FORCE 0u                  /* (tests: 3 = both old, as the goldens were made) */
+#endif
+#define ow_ab (ow_ab_v | OW_AB_FORCE)
 #include "ow_reverb.c"            /* FM-1 SK: the prototype's reverb (in ROOM / SPRING / HALL's place) */
 #endif
 
@@ -201,6 +207,17 @@ static inline int32_t spk_bass(int32_t m)
     return sb_hl + (sb_hl >> 1);      /* x1.5 (#180: x3 peaked at 1.5 .. 3.5 x a full-scale kick, the limiter */
 }                                     /* pulled the mix down up to 16 dB on each hit and the buzz took over) */
 
+#if FM1SK_UI
+/* (Dec 10) the master's states (master_out, spk_bass): settled when a silent block leaves them all as they were (mix_block) */
+#define MS_NST 21
+static struct { uint8_t ok, lc; } ms_set __attribute__((section(".pool")));
+static void ms_state(int32_t *s)
+{
+    s[0] = dc_l; s[1] = dc_r; s[2] = dce_l; s[3] = dce_r; s[4] = lc_l1; s[5] = lc_l2; s[6] = lc_r1; s[7] = lc_r2;
+    s[8] = lce[0]; s[9] = lce[1]; s[10] = lce[2]; s[11] = lce[3]; s[12] = sb_lp1; s[13] = sb_lp2; s[14] = sb_lp3;
+    s[15] = sb_lp4; s[16] = sb_env; s[17] = sb_h1; s[18] = sb_h2; s[19] = sb_hl; s[20] = lim_env;
+}
+#endif
 /* FM-1 SK (Dec 6): a track's level: its LEVEL (the mix) x its sound's own (P_SGAIN, dB: the library's balance) */
 static const uint16_t SGAIN_Q12[34] = {258, 290, 325, 365, 410, 460, 516, 579, 649, 728, 817, 917, 1029, 1154, 1295, 1453,
                                        1631, 1830, 2053, 2303, 2584, 2900, 3254, 3651, 4096, 4596, 5157, 5786, 6492, 7284,
@@ -1272,9 +1289,12 @@ static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
  * ticks): each track's mix_part (its voices, bend, drive, effect, EQ; on this core), the shared effects (fx_buses), and
  * the whole block; summed over ~0.5 s, then handed to the main loop (prof_out, prof_out_n samples). GLO > INFO shows
  * each as a share of the time there is */
-static struct { uint32_t acc[8], n; } prof __attribute__((section(".pool")));   /* (in the pool: RAM's headroom kept; 6 7:
-                                                        * the selected track's voices, its circuit) */
-static volatile uint32_t prof_out[8] __attribute__((section(".pool"))), prof_out_n, prof_gen;
+static struct { uint32_t acc[24], n; } prof __attribute__((section(".pool")));   /* (in the pool: RAM's headroom kept)
+     * 0..3 the tracks, 4 the shared effects, 5 the whole block; (Dec 10, the 6-point rest load: FM-1 CPU Audit.md)
+     * 8 events_block, 9 bend_block, 10 perf_begin, 11 the second core's split / wait / merge, 12 the LFOs' ends,
+     * 13 the master (after the effects), 14 track_render (all parts), 15 the circuit bend (all parts); 16 DRIVE, 17 the
+     * effect slot, 18 EQ, 19 the mix and sends loop (and the scope), 20 WIDTH (all parts) */
+static volatile uint32_t prof_out[24] __attribute__((section(".pool"))), prof_out_n, prof_gen;
 #define prof_acc prof.acc
 #define prof_n prof.n
 #define PROF_T() fm1_ticks()
@@ -1290,7 +1310,23 @@ static volatile uint32_t prof_out[8] __attribute__((section(".pool"))), prof_out
  * sound through all-passes (mono safe); the lows stay in the centre. w = WIDTH / 127 x 0.8. Floating point (the FPU),
  * only while WIDTH is up */
 typedef struct { float a[4][4], b[4][4], bd, lp[3]; } wide_t;   /* per stage: x1 x2 y1 y2; the crossover */
-static wide_t wide[NTRK] __attribute__((section(".pool")));
+/* (wide_t's place: the light widener's below shares it; GLO > INFO's A/B clears it at a switch, wd_ab) */
+/* (Dec 10, the CPU audit: WIDTH measured 6.6 points in a busy loop, its 16 float all-passes a sample a track) the light
+ * widener: the same crossover (the lows stay centred) in integers; the highs through three first-order all-passes
+ * (400, 1600, 6400 Hz: each turns its band's phase over) as the side: L = x + w s, R = x - w s, so L + R is the sound
+ * itself (mono safe) and the highs lean left or right band by band (no delay line: 32 bytes a track, the pool's
+ * headroom). ow_ab bit 1 (GLO > INFO KNOB 4) picks the Hilbert pair above for an A/B by ear */
+typedef struct { int32_t lp1, lp2, x1[3], y1[3]; } wn_t;
+static union { wide_t h; wn_t l; } wdu[NTRK] __attribute__((section(".pool")));   /* (one of the two runs: the pool's headroom) */
+static uint8_t wd_ab __attribute__((section(".pool")));  /* (the A/B the states belong to, + 1) */
+static void wd_check(void)                               /* (a switch of the A/B: both from rest) */
+{
+    if (wd_ab != (uint8_t)(1u + ((ow_ab >> 1) & 1u))) {
+        wd_ab = (uint8_t)(1u + ((ow_ab >> 1) & 1u));
+        memset(wdu, 0, sizeof wdu);
+    }
+}
+static const int16_t WN_C[3] = {-30954, -26038, -11225};   /* (tan - 1) / (tan + 1), tan = tan(pi f / FS), Q15 */
 static const float WD_A[4] = {0.6923878f, 0.9360654322959f, 0.9882295226860f, 0.9987488452737f};
 static const float WD_B[4] = {0.4021921162426f, 0.8561710882420f, 0.9722909545651f, 0.9952884791278f};
 static inline __attribute__((always_inline)) float wd_chain(float (*st)[4], const float *c, float x)
@@ -1319,7 +1355,15 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
 #endif
 #if FELUCCA_CPU2
+#if FM1SK_RT && FM1SK_UI
+    {
+        uint32_t tt = PROF_T();
+        nr = track_render(t, b, n);
+        prof_acc[14] += PROF_T() - tt;
+    }
+#else
     nr = track_render(t, b, n);
+#endif
     part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
     if (nr)
 #else
@@ -1328,7 +1372,15 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         t->tail = t->p[P_ITYPE] ? 64 : 16;              /* blocks of DIST / INSERT state to run out after the last
                                                          * voice (the INSERT's: 46 ms, a flanger's feedback) */
     else if ((!t->tail || !(t->p[P_DIST] | t->p[P_ITYPE]) || !--t->tail) && !bend_busy(t)) {
+#if FM1SK_RT && FM1SK_UI
+        {
+            uint32_t tt = PROF_T();
+            bend_idle(t, n);                            /* (the bend's 16ths run on) */
+            prof_acc[15] += PROF_T() - tt;
+        }
+#else
         bend_idle(t, n);                                /* (the bend's 16ths run on) */
+#endif
         if (t->ins_run && !t->p[P_ITYPE])
             ins_rest(t);                                /* TYPE OFF while silent: no fade-out left for the next note */
         if (MOD(t).on)
@@ -1338,19 +1390,44 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     if (T_SPREAD(t))
         mix_spread(t, b, n SM_ARG(sm));
     else {
+#if FM1SK_RT && FM1SK_UI
+        {
+            uint32_t tt = PROF_T();
+            bend_track(t, b, 0, n);                     /* FM-1 SK: the circuit bend (bend.c), before DIST */
+            prof_acc[15] += PROF_T() - tt;
+        }
+#else
         bend_track(t, b, 0, n);                         /* FM-1 SK: the circuit bend (bend.c), before DIST */
+#endif
+#if FM1SK_RT && FM1SK_UI
+        uint32_t tq = PROF_T();
+#endif
         track_dist(t, b, n);
+#if FM1SK_RT && FM1SK_UI
+        prof_acc[16] += PROF_T() - tq;
+        tq = PROF_T();
+#endif
         if (t->p[P_ITYPE] | t->ins_run)
             track_insert(t, b, n);                      /* the INSERT (1.5): off, nothing */
+#if FM1SK_RT && FM1SK_UI
+        prof_acc[17] += PROF_T() - tq;
+        tq = PROF_T();
+#endif
 #if FM1SK_UI
         if (t->p[P_EQL] | t->p[P_EQM] | t->p[P_EQH])
             track_eq(t, b, n);                          /* (Dec 9) the track's EQ */
         else
             eq_was &= (uint8_t)~(1u << ((uint32_t)(t - trk) % NTRK));
 #endif
+#if FM1SK_RT && FM1SK_UI
+        prof_acc[18] += PROF_T() - tq;
+#endif
         if ((pf.mute >> (t - trk)) & 1u)
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
     }
+#if FM1SK_RT && FM1SK_UI
+    uint32_t tm = PROF_T();
+#endif
 #if FM1SK_UI
     ow_scope((uint32_t)(t - trk) % NTRK, b, n, trk_lvl(t));
 #endif
@@ -1384,9 +1461,39 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             SM(r)[i] += (x * gr) >> 12;
         }
         t->peak = pk;
+#if FM1SK_RT && FM1SK_UI
+        prof_acc[19] += PROF_T() - tm;
+        tm = PROF_T();
+#endif
 #if FM1SK_UI
-        if (t->p[P_SPRD] > 0) {                         /* WIDTH: L = A + w B, R = A - w B (above); x is in already */
-            wide_t *w = &wide[(uint32_t)(t - trk) % NTRK];
+        if (t->p[P_SPRD] > 0 && !(ow_ab & 2u)) {       /* WIDTH, the light one (wn_t above); x is in already */
+            wn_t *w;
+            wd_check();
+            w = &wdu[(uint32_t)(t - trk) % NTRK].l;
+            int32_t wq = clamp(t->p[P_SPRD], 0, 127) * 206;   /* Q15: WIDTH / 127 x 0.8 */
+            int32_t l1 = w->lp1, l2 = w->lp2;
+            for (i = 0; i < n; i++) {
+                int32_t x = ((b[i] >> 2) * lvl) >> 10, h, s;
+                uint32_t k;
+                l1 += ((x - l1) >> 5) + ((x - l1) >> 8);     /* (~250 Hz: 0.035 = 1/32 + 1/256, two poles) */
+                l2 += ((l1 - l2) >> 5) + ((l1 - l2) >> 8);
+                h = clamp(x - l2, -262143, 262143);       /* (|h| < 2^18: c (h - y1) fits 32 bits) */
+                for (k = 0; k < 3u; k++) {               /* y = c x + x1 - c y1 */
+                    int32_t y = w->x1[k] + ((WN_C[k] * ((h - w->y1[k]) >> 4)) >> 11);
+                    w->x1[k] = h;
+                    w->y1[k] = y;
+                    h = y;
+                }
+                s = ((h >> 3) * wq) >> 12;               /* w s (32 bits: no 64-bit multiply on this chip) */
+                SM(l)[i] += (s * gl) >> 12;
+                SM(r)[i] -= (s * gr) >> 12;
+            }
+            w->lp1 = l1;
+            w->lp2 = l2;
+        } else if (t->p[P_SPRD] > 0) {                  /* WIDTH (the Hilbert pair): L = A + w B, R = A - w B (above) */
+            wide_t *w;
+            wd_check();
+            w = &wdu[(uint32_t)(t - trk) % NTRK].h;
             float wq = (float)clamp(t->p[P_SPRD], 0, 127) * (0.8f / 127.0f);
             for (i = 0; i < n; i++) {
                 float x = (float)(((b[i] >> 2) * lvl) >> 10), A = w->bd, h, lo, sd;
@@ -1406,6 +1513,9 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             if (!(w->bd < 1e9f && w->bd > -1e9f && w->lp[1] < 1e9f && w->lp[1] > -1e9f))
                 memset(w, 0, sizeof *w);                /* (never: a bad number would stay) */
         }
+#if FM1SK_RT
+        prof_acc[20] += PROF_T() - tm;
+#endif
 #endif
     }
     if (pf.thr)
@@ -1530,14 +1640,32 @@ static void mix_block(int32_t *out, uint32_t n)
 #endif
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
+#if FM1SK_RT && FM1SK_UI
+    pt = PROF_T();
+    events_block(n);
+    prof_acc[8] += PROF_T() - pt;
+    pt = PROF_T();
+    bend_block();                                       /* FM-1 SK: BLEED's half of the tracks' inputs */
+    prof_acc[9] += PROF_T() - pt;
+    pt = PROF_T();
+    perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
+    prof_acc[10] += PROF_T() - pt;
+#else
     events_block(n);
     bend_block();                                       /* FM-1 SK: BLEED's half of the tracks' inputs */
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
+#endif
 #if FELUCCA_CPU2
+#if FM1SK_RT && FM1SK_UI
+    pt = PROF_T();
+#endif
     uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
     if (m && !C1_RUN(c1_parts, m | n << 8))
         m = 0;
     c1_blocks += m != 0;
+#if FM1SK_RT && FM1SK_UI
+    prof_acc[11] += PROF_T() - pt;
+#endif
     for (i = 0; i < NPART; i++)
         if (!(m >> i & 1u)) {
 #if FM1SK_RT && FM1SK_UI
@@ -1550,8 +1678,14 @@ static void mix_block(int32_t *out, uint32_t n)
         }
     if (m) {
         const mixsum_t *sm = &mx[1];
+#if FM1SK_RT && FM1SK_UI
+        pt = PROF_T();
+#endif
         if (C1_WAIT())                                  /* it stopped answering (held from now on): its parts here */
             c1_parts(m | n << 8);
+#if FM1SK_RT && FM1SK_UI
+        prof_acc[11] += PROF_T() - pt;
+#endif
         for (i = 0; i < n; i++) {
             mix_l[i] += sm->l[i];
             mix_r[i] += sm->r[i];
@@ -1560,8 +1694,14 @@ static void mix_block(int32_t *out, uint32_t n)
             send_r[i] += sm->v[i];
         }
     }
+#if FM1SK_RT && FM1SK_UI
+    pt = PROF_T();
+#endif
     for (i = 0; i < NPART; i++)                         /* the LFOs' blocks, part by part (voice.c) */
         track_lfo_end(&trk[i]);
+#if FM1SK_RT && FM1SK_UI
+    prof_acc[12] += PROF_T() - pt;
+#endif
 #else
     for (i = 0; i < NPART; i++)                         /* (one core: as 1.6) */
         mix_part(&trk[i], n);
@@ -1572,6 +1712,7 @@ static void mix_block(int32_t *out, uint32_t n)
     pt = PROF_T();
     fx_buses(send_c, send_d, send_r, wet, n);
     prof_acc[4] += PROF_T() - pt;
+    pt = PROF_T();
 #else
     fx_buses(send_c, send_d, send_r, wet, n);
 #endif
@@ -1588,6 +1729,38 @@ static void mix_block(int32_t *out, uint32_t n)
         perf_master(out, n);
         return;
     }
+#if FM1SK_UI
+    {   /* Hyperlands (Dec 10, the device at rest: ~5 points for the master on silence): a silent block once the master
+         * has settled (a silent block before left every state as it was and gave silence) is silence, skipped; any sound
+         * and it runs as always. The same output to the bit */
+        int32_t any = 0, snap[MS_NST];
+        for (i = 0; i < n; i++)
+            any |= mix_l[i] | mix_r[i] | wet[i];
+        if (!any && ms_set.ok && ms_set.lc == fx_lowcut) {
+            for (i = 0; i < 2u * n; i++)
+                out[i] = 0;
+            goto master_done;
+        }
+        if (!any)
+            ms_state(snap);
+        for (i = 0; i < n; i++) {
+            int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
+            int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
+            master_out(&l, &r);
+            out[2u * i] = l;
+            out[2u * i + 1u] = r;
+            any |= l | r;
+        }
+        ms_set.ok = 0;
+        if (!any) {
+            int32_t now[MS_NST];
+            ms_state(now);
+            ms_set.ok = !memcmp(snap, now, sizeof now);
+            ms_set.lc = fx_lowcut;
+        }
+    }
+master_done:;
+#else
     for (i = 0; i < n; i++) {
         int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
         int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
@@ -1595,11 +1768,13 @@ static void mix_block(int32_t *out, uint32_t n)
         out[2u * i] = l;
         out[2u * i + 1u] = r;
     }
+#endif
 #if FM1SK_RT && FM1SK_UI
+    prof_acc[13] += PROF_T() - pt;                      /* (the master: from after the effects) */
     prof_acc[5] += PROF_T() - pt0;                      /* (the whole block) */
     prof_n += n;
     if (prof_n >= FS / 2u) {
-        for (i = 0; i < 8u; i++) {
+        for (i = 0; i < 24u; i++) {
             prof_out[i] = prof_acc[i];
             prof_acc[i] = 0;
         }

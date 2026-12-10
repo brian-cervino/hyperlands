@@ -160,11 +160,8 @@ static const param_desc_t TP[P_COUNT] = {
     [P_PAN] = PD("PAN", F_BIPCT, -64, 63, 0),
     [P_MUTE] = PE("MUTE", N_ONOFF, 0),
     [P_SLCR] = PE("CIRC", N_SLCR, 0),   /* FM-1 SK: CIRCUIT (the bend; "bend" read as pitch bend) */
-#if FM1SK_UI
-    [P_SLPAT] = PD("LOW", F_INT, -12, 12, 0),      /* Hyperlands: EQ LOW, dB (core.h P_EQL) */
-#else
-    [P_SLPAT] = PD("PAT", F_INT, 1, 16, 1),        /* SL_PAT[] */
-#endif
+    [P_SLPAT] = PD("PAT", F_INT, 1, 16, 1),        /* SL_PAT[] (Hyperlands: unused; EQ LOW was here Dec 9-10, but every
+                                                    * older song holds Felucca's 1 in it: read as +1 dB) */
     [P_SLRATE] = PD("DRY", F_PCT, 0, 127, 0),     /* FM-1 SK: the circuit's dry share (MIX = 127 - it; ow_ui.c, bend.c):
                                                      * 0 fully bent, as every track before it */
     [P_SLDEPTH] = PD("AMT", F_PCT, 0, 127, 64),   /* FM-1 SK: the bend's AMOUNT (the prototype's 50 %) */
@@ -209,9 +206,13 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ESYNC] = PE("ESYNC", N_ONOFF, 0),          /* 1.5 (#175): OFF = ATK DEC REL in ms, as before (voice.c esync) */
     /* 1.8 AFTERTOUCH: the track's aftertouch (the keys', MIDI's) to DEST by AMT, a modulation slot of its own (mod.c);
      * DEST OFF = as before */
-    [P_ATSNS] = PE("AT", N_ATSNS, 0),
 #if FM1SK_UI
-    [P_ATDST] = PD("HIGH", F_INT, -12, 12, 0),    /* Hyperlands: EQ HIGH, dB (core.h P_EQH; AT's slot is off at ATAMT 0) */
+    [P_ATSNS] = PD("LOW", F_INT, -12, 12, 0),     /* Hyperlands (Dec 10): EQ LOW, dB (core.h P_EQL; AFTERTOUCH is off) */
+#else
+    [P_ATSNS] = PE("AT", N_ATSNS, 0),
+#endif
+#if FM1SK_UI
+    [P_ATDST] = PD("HIGH", F_INT, -12, 12, 0),    /* Hyperlands: EQ HIGH, dB (core.h P_EQH; AFTERTOUCH is off) */
 #else
     [P_ATDST] = PE("ATDST", N_MDST, 0),
 #endif

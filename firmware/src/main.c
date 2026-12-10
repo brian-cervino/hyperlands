@@ -137,6 +137,16 @@ static void fm1_main(void)
     felucca_init();
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
+#if FELUCCA_CPU2 && FM1SK_UI
+    if (!(ow_prefs & OWP_CPU2_SET)) {                  /* Hyperlands (Dec 10, the user's busy loop: dropouts gone with the
+                                                         * second core): 2ND CORE ON is its default, set once at the first
+                                                         * start of a build that has this (a FM-1 keeps Felucca's OFF from
+                                                         * before); OFF set afterwards stays */
+        ow_prefs |= OWP_CPU2_SET;
+        ui_prefs2 |= (uint8_t)(PREF_CPU2_ON >> 16);
+        settings_later();
+    }
+#endif
 #if FELUCCA_CPU2
     if (!bootguard.failed && (ui_prefs2 & (PREF_CPU2_ON >> 16))) {
         /* the second core (felucca-bsp chip/fm1_cpu1.h; fx.c mix_block hands it parts), at power-on, before the

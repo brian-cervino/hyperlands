@@ -5290,6 +5290,7 @@ enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP 
 /* CLOCK OUT, NOTES OUT, SYNC START: a byte of the settings (DIGITAL's favourites row, bytes 15.. unused: favorites.c),
  * copied each pass to fx.c ow_mout */
 #define ow_prefs (favorites.factory[ENGI_DIGITAL][31])
+#define OWP_CPU2_SET 0x80u                                 /* (Dec 10) 2ND CORE's default (ON) applied once (main.c) */
 typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
 #define OW_GLO_N 10u
 static const char *const OW_GLO_PAGE[OW_GLO_N] = {"AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL", "DISPLAY",

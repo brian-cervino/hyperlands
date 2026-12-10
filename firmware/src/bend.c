@@ -107,7 +107,7 @@ static const uint8_t MU_EXP[256] = {
     7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7};
 
 /* G.711 mu-law of x / 4 (two bits of headroom above full scale), and back */
-static inline uint8_t mu_enc(int32_t x)
+static inline __attribute__((always_inline)) uint8_t mu_enc(int32_t x)
 {
     int32_t s = clamp(x >> 2, -32635, 32635), sign = s < 0 ? 0x80 : 0, e, m;
     if (s < 0)
@@ -117,27 +117,27 @@ static inline uint8_t mu_enc(int32_t x)
     m = (s >> (e + 3)) & 0x0F;
     return (uint8_t)~(sign | (e << 4) | m);
 }
-static inline int32_t mu_dec(uint32_t c)
+static inline __attribute__((always_inline)) int32_t mu_dec(uint32_t c)
 {
     uint32_t u = ~c & 0xFFu, e = (u >> 4) & 7u;
     int32_t mag = (int32_t)((((u & 15u) << 3) + 0x84u) << e) - 0x84;
     return (u & 0x80u ? -mag : mag) * 4;
 }
-static inline uint32_t b_rnd(bend_t *s) { return s->rs = s->rs * 1664525u + 1013904223u; }
-static inline int32_t b_mul(int32_t x, int32_t k) { return ((x >> 2) * k) >> 13; }   /* x * k / 32768, |x| < 2^17 */
-static inline int32_t b_mix(int32_t x, int32_t r, int32_t e) { return x + ((((r - x) >> 3) * e) >> 12); }   /* x .. r */
+static inline __attribute__((always_inline)) uint32_t b_rnd(bend_t *s) { return s->rs = s->rs * 1664525u + 1013904223u; }
+static inline __attribute__((always_inline)) int32_t b_mul(int32_t x, int32_t k) { return ((x >> 2) * k) >> 13; }   /* x * k / 32768, |x| < 2^17 */
+static inline __attribute__((always_inline)) int32_t b_mix(int32_t x, int32_t r, int32_t e) { return x + ((((r - x) >> 3) * e) >> 12); }   /* x .. r */
 /* the replay's fades (Nov 29, the prototype's F): ~1.5 ms each side of a jump, Q15; a loop of L: its fade L / 4 at most */
 #define B_F 64
-static inline int32_t b_ramp(int32_t e, int on) { e += on ? 32768 / B_F : -32768 / B_F; return clamp(e, 0, 32768); }
-static inline int32_t b_win(uint32_t p, uint32_t L, int32_t rf, int head)
+static inline __attribute__((always_inline)) int32_t b_ramp(int32_t e, int on) { e += on ? 32768 / B_F : -32768 / B_F; return clamp(e, 0, 32768); }
+static inline __attribute__((always_inline)) int32_t b_win(uint32_t p, uint32_t L, int32_t rf, int head)
 {
     int32_t a = head ? (int32_t)p * rf : 32768, b = (int32_t)(L - p) * rf;
     return a < b ? (a < 32768 ? a : 32768) : (b < 32768 ? b : 32768);
 }
-static inline int32_t b_rf(uint32_t L) { uint32_t f = L >> 2; return 32768 / (int32_t)(f < B_F ? (f ? f : 1u) : B_F); }
+static inline __attribute__((always_inline)) int32_t b_rf(uint32_t L) { uint32_t f = L >> 2; return 32768 / (int32_t)(f < B_F ? (f ? f : 1u) : B_F); }
 
 /* the mu-law history: a 44.1 kHz sample in (pairs averaged), a position out (at least 3 behind what is written) */
-static inline void h_put(bend_t *s, uint8_t *H, int32_t x)
+static inline __attribute__((always_inline)) void h_put(bend_t *s, uint8_t *H, int32_t x)
 {
     if (s->hw & 1u)
         H[(s->hw >> 1) & BH_M] = mu_enc((s->hprev + x) >> 1);
@@ -145,16 +145,16 @@ static inline void h_put(bend_t *s, uint8_t *H, int32_t x)
         s->hprev = x;
     s->hw++;
 }
-static inline int32_t h_get(const uint8_t *H, uint32_t p)
+static inline __attribute__((always_inline)) int32_t h_get(const uint8_t *H, uint32_t p)
 {
     uint32_t k = p >> 1;
     int32_t v = mu_dec(H[k & BH_M]);
     return p & 1u ? (v + mu_dec(H[(k + 1u) & BH_M])) >> 1 : v;
 }
-static inline int32_t h_back(const bend_t *s, const uint8_t *H, uint32_t d) { return h_get(H, s->hw - (d < 3u ? 3u : d)); }
+static inline __attribute__((always_inline)) int32_t h_back(const bend_t *s, const uint8_t *H, uint32_t d) { return h_get(H, s->hw - (d < 3u ? 3u : d)); }
 
 /* the bend's state from scratch (a new bend, the buffer back from PERFORM) */
-static void bend_reset(bend_t *s, uint32_t k)
+OW_RA static void bend_reset(bend_t *s, uint32_t k)
 {
     uint32_t i, *p = (uint32_t *)(void *)sl_buf[k];
     for (i = 0; i < SL_LEN / 2u; i++)
@@ -192,7 +192,7 @@ static void perf_drop_slicer(void)       /* perform.c: the buffer was borrowed o
 {
     uint32_t k;
     for (k = 0; k < NTRK; k++)
-        bend_reset(&bd[k], k);
+        SK_FAR(bend_reset)(&bd[k], k);          /* (from the flash into RAM: a pointer, core.h OW_RA) */
 }
 
 static void slicer_start(void)           /* seq_start: the next block starts the 16ths of every track at step 0 */
@@ -207,8 +207,8 @@ static void slicer_start(void)           /* seq_start: the next block starts the
 static void bend_block(void) { bend_par ^= 1u; }   /* fx.c mix_block: a new block */
 
 /* the 16th starts: its length, and what the bends decide on it (the prototype's w % step == 0) */
-static inline int b_use_hit(const bend_t *s, uint32_t need);
-static void b_step(const track_t *t, bend_t *s, int32_t a)
+static inline __attribute__((always_inline)) int b_use_hit(const bend_t *s, uint32_t need);
+OW_RA static void b_step(const track_t *t, bend_t *s, int32_t a)
 {
     uint32_t step;
     s->idx = (uint8_t)((s->idx + 1u) & 15u);
@@ -275,7 +275,7 @@ static void b_step(const track_t *t, bend_t *s, int32_t a)
 }
 
 /* the onset detector (BIT ROT, LOCKUP): 1 at a new note */
-static inline int b_onset(bend_t *s, int32_t x)
+static inline __attribute__((always_inline)) int b_onset(bend_t *s, int32_t x)
 {
     int32_t ax = (x < 0 ? -x : x) << 8;
     s->ef += ((ax - s->ef) >> 8) * 655 >> 8;
@@ -293,7 +293,7 @@ static inline int b_onset(bend_t *s, int32_t x)
  * (LATCH, STUTTER, REVERSE, OCTAVE) catch the latest hit: a new note's place in the history and its peak are kept, and
  * when one of them fires after the sound has died to under a quarter of that peak, it replays the hit (from its start)
  * instead of the quiet tail. A sound still holding (a pad) is replayed as before */
-static inline void b_hit(bend_t *s, int32_t x)
+static inline __attribute__((always_inline)) void b_hit(bend_t *s, int32_t x)
 {
     int32_t ax;
     s->hage++;
@@ -315,14 +315,14 @@ static inline void b_hit(bend_t *s, int32_t x)
         s->hpk = s->ef;
 }
 /* the hit to replay need samples of (written already, still in the history), or 0 */
-static inline int b_use_hit(const bend_t *s, uint32_t need)
+static inline __attribute__((always_inline)) int b_use_hit(const bend_t *s, uint32_t need)
 {
     uint32_t age = s->hage;
     return s->hit_ok && age >= need && age + 4u <= BH_LIM && s->ef < (s->hpk >> 2);
 }
 
 /* m samples of the bend into y (x the input, clamped); within one 16th */
-static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t m, int32_t a)
+OW_RA static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t m, int32_t a)
 {
     uint8_t *H = (uint8_t *)(void *)sl_buf[k];
     int16_t *F = sl_buf[k];
@@ -606,7 +606,7 @@ static void b_seg(bend_t *s, uint32_t k, const int32_t *x, int32_t *y, uint32_t 
 }
 
 /* the bend on the track's block b (sd: SPREAD's side signal or 0, made mono while bent); fx.c */
-static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, int32_t *sd, uint32_t n)
+OW_RA static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, int32_t *sd, uint32_t n)
 {
     uint32_t k = (uint32_t)(t - trk) % NTRK, i = 0, j;
     bend_t *s = &bd[k];
@@ -674,7 +674,7 @@ static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, int32_t
 }
 
 /* a silent track: its 16ths run on, BLEED gets silence from it */
-static void bend_idle(track_t *t, uint32_t n)
+OW_RA static void bend_idle(track_t *t, uint32_t n)
 {
     uint32_t k = (uint32_t)(t - trk) % NTRK, i;
     bend_t *s = &bd[k];
@@ -701,7 +701,7 @@ static void bend_idle(track_t *t, uint32_t n)
 }
 
 /* a silent part must still be rendered: a bend is fading, or sounds on (its loops and tails; BLEED: the next track) */
-static int bend_busy(const track_t *t)
+OW_RA static int bend_busy(const track_t *t)
 {
     const bend_t *s = &bd[(uint32_t)(t - trk) % NTRK];
     uint32_t want = (uint32_t)t->p[P_SLCR] % B_COUNT;

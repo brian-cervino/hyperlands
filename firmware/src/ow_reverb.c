@@ -33,7 +33,8 @@
 #define OR_HC (CTL / 2u)
 static const uint16_t OR_LEN[OR_NL] = {563, 619, 683, 743, 797, 859, 919, 983};
 static const uint16_t OR_AP[4] = {71, 53, 189, 139};
-#define OR_LSUM (563 + 619 + 683 + 743 + 797 + 859 + 919 + 983)
+#define OR_LSUM (563 + 743 + 797 + 983)   /* (Dec 10: the light reverb's four lines, 0 3 4 7; the eight-line one retired) */
+#define OR_USED ((1u << 0) | (1u << 3) | (1u << 4) | (1u << 7))
 #define OR_APSUM (71 + 53 + 189 + 139)
 #define OR_MOD 6                        /* lines 1 3 5 7: their taps drift +-6 half-rate samples (the modes smeared) */
 /* the half-band filter down to the half rate and back: 31 taps (Kaiser 8), the odd ones beside the centre's .5:
@@ -174,18 +175,11 @@ static void or_setup(void)
 #ifndef OR_LITE_G
 #define OR_LITE_G 1.0853f                       /* (the light reverb's late part: held notes as loud as the eight lines' (+2.5 dB at 1.414: four lines ring more evenly), tests/rv_test.c) */
 #endif
-static uint8_t or_lite_was __attribute__((section(".pool")));   /* (a switch of the A/B: the lines from silence) */
 static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
 {
     float u[CTL], L[CTL], R[CTL];
     float *ap = orb.ap;
     uint32_t i, k, pw = orv.pw;
-    if (or_lite_was != (uint8_t)(1u + !(ow_ab & 1u))) {   /* (the A/B switched: both from silence, no burst) */
-        or_lite_was = (uint8_t)(1u + !(ow_ab & 1u));
-        memset(orb.line, 0, sizeof orb.line);
-        for (k = 0; k < OR_NL; k++)
-            orv.lp[k] = 0.0f;
-    }
     float t0 = orv.tl[0], t1 = orv.tl[1], ft = orv.ft;
     (void)n;                                              /* (or_setup: the caller's, fx_buses: RAM code calls nothing) */
     orv.on = 1;
@@ -309,8 +303,8 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
         {
             float *base = orb.line;
             for (k = 0; k < OR_NL; k++) {
-                lb[k] = base;
-                base += OR_LEN[k];
+                lb[k] = (OR_USED >> k) & 1u ? base : 0;
+                base += (OR_USED >> k) & 1u ? OR_LEN[k] : 0u;
                 ld[k] = orv.li[k];
                 lp[k] = orv.lp[k];
                 mm[k] = md[k] = 0.0f;
@@ -344,34 +338,17 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
             if (++ld[k] >= OR_LEN[k])                                                                          \
                 ld[k] = 0;                                                                                     \
         } while (0)
-        if (!(ow_ab & 1u)) {                              /* (Dec 10, the light reverb: GLO > INFO's A/B) four of the lines
-                                                           * (7, 17, 18, 22 ms; two drifting), Householder of 4, the outputs
-                                                           * scaled to the eight's loudness (OR_LITE_G, tests/rv_test.c) */
-            for (i = 0; i < OR_HC; i++) {
-                float f0, f3, f4, f7, sm, x = u[i];
-                OR_EVEN(0); OR_ODD(3); OR_EVEN(4); OR_ODD(7);
-                sm = (f0 + f3 + f4 + f7) * .5f;
-                hl[i] += (f0 + f3 - f4 - f7) * OR_LITE_G;
-                hr[i] += (f0 - f3 + f4 - f7) * OR_LITE_G;
-                OR_PUT(0, f0 - sm + x);
-                OR_PUT(3, f3 - sm - x);
-                OR_PUT(4, f4 - sm + x);
-                OR_PUT(7, f7 - sm - x);
-            }
-        } else
+        /* (Dec 10) the light late part: four of the lines (7, 17, 18, 22 ms; two drifting), Householder of 4, the outputs
+         * scaled to the eight's loudness (OR_LITE_G, tests/rv_test.c); the eight-line one retired (the user's ear) */
         for (i = 0; i < OR_HC; i++) {
-            float f0, f1, f2, f3, f4, f5, f6, f7, sm, x = u[i];
-            OR_EVEN(0); OR_ODD(1); OR_EVEN(2); OR_ODD(3); OR_EVEN(4); OR_ODD(5); OR_EVEN(6); OR_ODD(7);
-            sm = (f0 + f1 + f2 + f3 + f4 + f5 + f6 + f7) * .25f;   /* the outputs; the Householder matrix (f - 2 / N sum) + the send */
-            hl[i] += f0 + f1 - f2 - f3 + f4 + f5 - f6 - f7;
-            hr[i] += f0 - f1 + f2 - f3 - f4 + f5 - f6 + f7;
-            OR_PUT(0, f0 - sm + x);                       /* back into the lines (tiny values flushed) */
-            OR_PUT(1, f1 - sm - x);
-            OR_PUT(2, f2 - sm + x);
+            float f0, f3, f4, f7, sm, x = u[i];
+            OR_EVEN(0); OR_ODD(3); OR_EVEN(4); OR_ODD(7);
+            sm = (f0 + f3 + f4 + f7) * .5f;
+            hl[i] += (f0 + f3 - f4 - f7) * OR_LITE_G;
+            hr[i] += (f0 - f3 + f4 - f7) * OR_LITE_G;
+            OR_PUT(0, f0 - sm + x);
             OR_PUT(3, f3 - sm - x);
             OR_PUT(4, f4 - sm + x);
-            OR_PUT(5, f5 - sm - x);
-            OR_PUT(6, f6 - sm + x);
             OR_PUT(7, f7 - sm - x);
         }
 #undef OR_EVEN

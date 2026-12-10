@@ -57,6 +57,15 @@ static volatile uint8_t ow_trim;
 #else
 #define SK_HOT __attribute__((noinline))
 #endif
+/* (Dec 10, the CPU audit: two cores fetching their code from the flash at once slowed each other ~60 %, GLO > INFO's
+ * CODE probe) the per-part render path in RAM too (.ram_audio, after .ram_text: copied with it; calls allowed there,
+ * the audio never runs while the flash is off). A call into it from the flash, or out of it to the flash, through a
+ * pointer (SK_FAR) */
+#if FM1SK_RT
+#define OW_RA __attribute__((section(".ram_audio"), noinline))
+#else
+#define OW_RA
+#endif
 /* a call from the flash into RAM code: through a pointer (a direct call does not reach that far: the linker's
  * 23-bit jump); the pointer volatile, so the compiler does not turn it back into one */
 #define SK_FAR(fn) (*(__typeof__(&fn) volatile *)&(__typeof__(&fn)){fn})
@@ -472,13 +481,13 @@ static inline void mch_set(uint32_t i, uint32_t ch) { song.mch[i % NTRK] = (uint
  * (seq.c step_samples) and the SLICER (slicer.c sl_enter) both time steps with it. At 100 the even
  * steps are 1.4 x the straight length and the odd ones 0.6 x. */
 #define SWING_MAX 100
-static inline int32_t track_swing(const track_t *t)
+static inline __attribute__((always_inline)) int32_t track_swing(const track_t *t)
 {
     int32_t sw = t->p[P_SSWING] + song.g[G_SWING];
     return sw < 0 ? 0 : sw > SWING_MAX ? SWING_MAX : sw;
 }
 /* the length of step idx of a straight length `base`, swung: even steps longer, odd ones shorter */
-static inline uint32_t swing_step_len(const track_t *t, uint32_t base, uint32_t idx)
+static inline __attribute__((always_inline)) uint32_t swing_step_len(const track_t *t, uint32_t base, uint32_t idx)
 {
     int32_t sw = track_swing(t) * (int32_t)base / 250;
     return base + (uint32_t)((idx & 1u) ? -sw : sw);

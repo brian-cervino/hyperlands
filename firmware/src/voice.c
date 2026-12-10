@@ -63,10 +63,10 @@ static __attribute__((noinline)) uint32_t lfo_sync_inc(const track_t *t)   /* (n
 /* the LFO's block, in two: its phase on the part's own core, in track_render (at the RATE the matrix may have moved,
  * mod.c), and the rest after the parts (fx.c mix_block, part by part as before: lfo_rand's shared generator is drawn
  * in the same order on one core or two). Nothing reads the LFO between the two */
-static void track_lfo_adv(track_t *t)
+OW_RA static void track_lfo_adv(track_t *t)
 {
     uint32_t old = t->lfo_ph;
-    t->lfo_ph += t->p[P_LSYNC] ? lfo_sync_inc(t) : LFO_INC[t->p[P_LRATE] & 127];
+    t->lfo_ph += t->p[P_LSYNC] ? SK_FAR(lfo_sync_inc)(t) : LFO_INC[t->p[P_LRATE] & 127];   /* (from RAM: a pointer) */
     t->lfo_wrap = t->lfo_ph < old;
 }
 static void track_lfo_end(track_t *t)
@@ -86,7 +86,7 @@ static void track_lfo_end(track_t *t)
 }
 static void track_lfo_tick(track_t *t)                  /* (both at once: the tests) */
 {
-    track_lfo_adv(t);
+    SK_FAR(track_lfo_adv)(t);
     track_lfo_end(t);
 }
 #else
@@ -547,7 +547,7 @@ _Static_assert(CTL == 32, "esync_one: 4.6 CTL in Q16 is 9646899");
 static uint32_t esync_k[3];      /* ATK's step, DEC's and REL's coefficient (Q16): the part's, this block (env_tick) */
 #define T_ESYNC(t) esync_k                              /* (one core: one for the part rendering, as up to 1.6) */
 #endif
-static uint32_t esync_one(uint32_t quarter, int32_t v, uint32_t i)
+OW_RA static uint32_t esync_one(uint32_t quarter, int32_t v, uint32_t i)
 {
     uint32_t u = ESYNC_UNITS[esync_idx(v)], T = quarter * u / 96u, x, x2, x3, x4;   /* T: samples */
     if (T < CTL)
@@ -563,12 +563,12 @@ static uint32_t esync_one(uint32_t quarter, int32_t v, uint32_t i)
     x = x - x2 / 2u + x3 / 6u - x4 / 24u;
     return x < 1u ? 1u : x > 65535u ? 65535u : x;
 }
-static __attribute__((noinline)) void esync_coef(track_t *t)   /* (not inlined: its divides stay out of the
+OW_RA static __attribute__((noinline)) void esync_coef(track_t *t)   /* (not inlined: its divides stay out of the
                                                                     * audio ISR's loop over the voices) */
 {
     const int16_t *p = t->p;
     if (p[P_ESYNC]) {
-        uint32_t q = beat_samples();
+        uint32_t q = SK_FAR(beat_samples)();     /* (Dec 10: from RAM, the flash through a pointer) */
         T_ESYNC(t)[0] = esync_one(q, p[P_ATK], 0);
         T_ESYNC(t)[1] = esync_one(q, p[P_DEC], 1);
         T_ESYNC(t)[2] = esync_one(q, p[P_REL], 2);
@@ -580,7 +580,7 @@ static __attribute__((noinline)) void esync_coef(track_t *t)   /* (not inlined: 
 }
 
 /* one control tick (CTL samples) of the amplitude envelope; returns Q15 */
-static int32_t env_tick(track_t *t, voice_t *v)
+OW_RA static int32_t env_tick(track_t *t, voice_t *v)
 {
     const int16_t *p = t->p;
     int32_t sus = (int32_t)p[P_SUS] << 17;              /* Q24 */
@@ -630,13 +630,13 @@ static int32_t spread_buf[NTRK][CTL];
 #define SPREAD_BUF(t) spread_buf[C1_PI(t)]
 #define SPREAD_CLEAR(t) spread_clear(SPREAD_BUF(t))
 #define SPREAD_SUM(out, t) spread_sum(out, SPREAD_BUF(t))
-static __attribute__((noinline)) void spread_clear(int32_t *sb)
+OW_RA static __attribute__((noinline)) void spread_clear(int32_t *sb)
 {
     uint32_t i;
     for (i = 0; i < CTL; i++)
         sb[i] = 0;
 }
-static __attribute__((noinline)) void spread_sum(int32_t *out, const int32_t *sb)
+OW_RA static __attribute__((noinline)) void spread_sum(int32_t *out, const int32_t *sb)
 {
     uint32_t i;
     for (i = 0; i < CTL; i++)
@@ -649,13 +649,13 @@ static int32_t spread_buf[CTL];
 #define SPREAD_BUF(t) spread_buf
 #define SPREAD_CLEAR(t) spread_clear()
 #define SPREAD_SUM(out, t) spread_sum(out)
-static __attribute__((noinline)) void spread_clear(void)
+OW_RA static __attribute__((noinline)) void spread_clear(void)
 {
     uint32_t i;
     for (i = 0; i < CTL; i++)
         spread_buf[i] = 0;
 }
-static __attribute__((noinline)) void spread_sum(int32_t *out)
+OW_RA static __attribute__((noinline)) void spread_sum(int32_t *out)
 {
     uint32_t i;
     for (i = 0; i < CTL; i++)
@@ -666,7 +666,7 @@ static __attribute__((noinline)) void spread_sum(int32_t *out)
 /* render one block of a part into out (cleared here); returns the voices rendered */
 /* Channel bend is live performance state, outside projects/presets. Q8 semitones. */
 static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
-static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
+OW_RA static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
     const engine_t *e = ENGINES[t->engine];
     const int16_t *p = t->p;

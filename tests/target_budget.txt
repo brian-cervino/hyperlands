@@ -14,6 +14,9 @@
 # FM-1 SK (Nov 30): the app at -O2 with the FPU (tools/build.py): inlining and unrolling lengthen these static counts
 # (the audio ISR takes in what it calls); a step's real cost is the FM-1's CPU meter. kv_run, sk_run, sy_render and
 # ow_reverb run from RAM (.ram_text).
+# (Dec 10, Hyperlands: re-baselined after the per-part render path moved to RAM (core.h OW_RA: its helpers out of line
+# in .ram_audio, so bend_track, mix_part and their kin count less each and the audio ISR more); the device's own timers
+# (GLO > INFO) measure the result: fm1-sk/docs/FM-1 CPU Audit.md)
 analog_render 614
 phase_render 77
 phase_render_f 107
@@ -27,7 +30,7 @@ wheel_block 0
 grain_render 3589
 grain_block 169
 phys_render 64
-drum_render 402
+drum_render 72
 noise_render 240
 fm6_render 393
 fm6_op_run 72
@@ -53,7 +56,7 @@ sk_run 420
 # (Dec 9, Hyperlands: kv_run 6829 -> 14178 counted: a layer faded under -60 dB is skipped (kv_voice.c KV_GONE), so its
 # loops appear twice in the code; measured on the host the kits cost less: ACOUSTIC's kick 491 -> 323)
 kv_run 14178
-bend_track 100406
+bend_track 129
 sy_render 32670
 gv_render 37940
 # (Dec 10, Hyperlands: ow_reverb 2512 -> 2801 counted: its eight lines, four diffusers, early reflections and the
@@ -61,14 +64,14 @@ gv_render 37940
 # the bit, tests/rv_test.c); the FM-1's FX meter went from 15 to 13-14 with the same sends)
 # (Dec 10: 2801 -> 3853: the light reverb's four-line late part beside the eight-line one, GLO > INFO's A/B: one of
 # the two runs; the light one ~15 % cheaper on the host, tests/rv_test.c)
-ow_reverb 3853
+ow_reverb 2961
 # (Dec 10: -> 22257: the master skipped on settled silence (fx.c ms_state, inlined here) and the CPU audit's
 # timers (fx.c prof, GLO > INFO; for the diagnostic builds))
-fm1_alnk0_irq 22257
-fm1_timer5_irq 62053
+fm1_alnk0_irq 28517
+fm1_timer5_irq 32393
 click_render 30
-mod_begin 291
-mod_voice 61
+mod_begin 309
+mod_voice 30
 mod_end 6
 perf_begin 0
 perf_mute 18
@@ -79,6 +82,6 @@ perf_flanger 211
 perf_phaser 417
 perf_throw 50
 rev_side_mix 8
-track_insert 17
+track_insert 3
 ins_drive 166
 ins_swept 216

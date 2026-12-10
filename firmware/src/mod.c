@@ -73,7 +73,7 @@ static inline uint32_t ms_n(const int16_t *p) { return NMSLOT + (p[P_ATDST] && p
 #endif
 
 /* the track parameter of a per-block destination */
-static uint32_t mod_param(uint32_t d)
+OW_RA static uint32_t mod_param(uint32_t d)
 {
     static const uint8_t ID[MD_E1] = {[MD_PAN] = P_PAN, [MD_DIST] = P_DIST, [MD_CHO] = P_CHOR, [MD_DLY] = P_DLY,
                                       [MD_REV] = P_REV, [MD_RATE] = P_LRATE, [MD_VIB] = P_LD_PIT};
@@ -109,13 +109,13 @@ static int16_t mod_rand(void)    /* RAND of a note-on: xorshift32, bipolar */
     return (int16_t)(mod_seed >> 16);
 }
 
-static int32_t mod_key(uint32_t note) { return clamp(((int32_t)note - 60) * 512, -32767, 32767); }
+static inline __attribute__((always_inline)) int32_t mod_key(uint32_t note) { return clamp(((int32_t)note - 60) * 512, -32767, 32767); }
 
 /* S&H: the value of the LFO's cycle (voice.c lfo_rand; 0 before its first one ends), bipolar */
-static int32_t mod_sh(const track_t *t) { return t->lfo_rnd ? (int32_t)(t->lfo_rnd >> 16) - 32768 : 0; }
+static inline __attribute__((always_inline)) int32_t mod_sh(const track_t *t) { return t->lfo_rnd ? (int32_t)(t->lfo_rnd >> 16) - 32768 : 0; }
 
 /* source s of the track: the per-track ones, the per-voice ones of the latest note-on */
-static int32_t mod_tsrc(const track_t *t, uint32_t s, int32_t lfo)
+static inline __attribute__((always_inline)) int32_t mod_tsrc(const track_t *t, uint32_t s, int32_t lfo)
 {
     switch (s) {
     case MS_SH:
@@ -142,14 +142,14 @@ static int32_t mod_tsrc(const track_t *t, uint32_t s, int32_t lfo)
 }
 
 /* AMP: the gain (Q15, 0..32767) of source x (bipolar: as 0..1) at amount a */
-static int32_t mod_gain(uint32_t s, int32_t x, int32_t a)
+static inline __attribute__((always_inline)) int32_t mod_gain(uint32_t s, int32_t x, int32_t a)
 {
     int32_t u = MS_BIPOLAR(s) ? (x + 32768) >> 1 : x;
     return clamp(32767 - (a > 0 ? ((32767 - u) * a) >> 6 : (u * -a) >> 6), 0, 32767);
 }
 
 /* a per-voice destination d by source value x, amount a */
-static void mod_voice_add(uint32_t s, uint32_t d, int32_t x, int32_t a, int32_t *pit, int32_t *cut, int32_t *shp,
+OW_RA static void mod_voice_add(uint32_t s, uint32_t d, int32_t x, int32_t a, int32_t *pit, int32_t *cut, int32_t *shp,
                           int32_t *gain)
 {
     if (d == MD_PITCH)
@@ -165,7 +165,7 @@ static void mod_voice_add(uint32_t s, uint32_t d, int32_t x, int32_t a, int32_t 
 /* DEPTH: the track LFO's gain (Q15) from the DEPTH slots, 32767 = none (lfo: the LFO unscaled; a per-voice source
  * takes the latest note's value, as on the other per-block destinations). Its own function: mod_begin's loop stays
  * what it was */
-static __attribute__((noinline)) int32_t mod_depth(const track_t *t, int32_t lfo)
+static inline __attribute__((always_inline)) int32_t mod_depth(const track_t *t, int32_t lfo)
 {
     const int16_t *p = t->p;
     int32_t g = 32767;
@@ -219,7 +219,7 @@ static inline __attribute__((always_inline)) void mod_slot(track_t *t, modw_t *m
 
 /* before a part's block (fx.c mix_part): the per-track offsets, the per-block destinations into t->p.
  * 0 = no slot active (then nothing changed) */
-static __attribute__((noinline)) int mod_begin(track_t *t)
+OW_RA static __attribute__((noinline)) int mod_begin(track_t *t)
 {
     const int16_t *p = t->p;
     int32_t lfo, off[NMSLOT_ALL];
@@ -253,7 +253,7 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
 }
 
 /* after the part's block (when mw->on): the stored values back */
-static __attribute__((noinline)) void mod_end(track_t *t)
+OW_RA static __attribute__((noinline)) void mod_end(track_t *t)
 {
     uint32_t j;
     modw_t *mw = &MOD(t);
@@ -265,7 +265,7 @@ static __attribute__((noinline)) void mod_end(track_t *t)
 /* a voice's modulation (voice.c track_render, when mw->on), onto its vmod_t m as track_render made it:
  * pitch (the increment again, with the fine factor fine as there), cutoff and shape (clamped to what the
  * fixed routings can reach), the amplitude (and v->env_out, the next block's start). env: its envelope */
-static __attribute__((noinline)) void mod_voice(track_t *t, voice_t *v, vmod_t *m, int32_t fine)
+OW_RA static __attribute__((noinline)) void mod_voice(track_t *t, voice_t *v, vmod_t *m, int32_t fine)
 {
     const modw_t *mw = &MOD(t);
     int32_t pit = mw->pit, cut = mw->cut, shp = mw->shp, gain = mw->gain, env = m->envq15;

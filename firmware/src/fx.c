@@ -103,12 +103,6 @@ static struct {                          /* HALL's state (in the pool: no .bss) 
 #define rev_side (hl.sd)
 #define REV_SIDE_ON (hl.side)
 #else
-static volatile uint8_t ow_ab_v __attribute__((section(".pool")));   /* (Dec 10) GLO > INFO's A/B: bit 0 the old (8-line)
-                                                                      * reverb, bit 1 the old (Hilbert) WIDTH; 0: the light ones */
-#ifndef OW_AB_FORCE
-#define OW_AB_FORCE 0u                  /* (tests: 3 = both old, as the goldens were made) */
-#endif
-#define ow_ab (ow_ab_v | OW_AB_FORCE)
 #include "ow_reverb.c"            /* FM-1 SK: the prototype's reverb (in ROOM / SPRING / HALL's place) */
 #endif
 
@@ -116,7 +110,7 @@ static volatile uint8_t ow_ab_v __attribute__((section(".pool")));   /* (Dec 10)
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
  * make-up gain (straight into tanh over the full band, it would sound like a
  * broken digital fuzz). State per part (track_t dist_*). */
-static void track_dist(track_t *t, int32_t *b, uint32_t n)
+OW_RA static void track_dist(track_t *t, int32_t *b, uint32_t n)
 {
     int32_t d = t->p[P_DIST], i, g, k, mk, bias = 2400, b0;
     if (!d)
@@ -222,7 +216,7 @@ static void ms_state(int32_t *s)
 static const uint16_t SGAIN_Q12[34] = {258, 290, 325, 365, 410, 460, 516, 579, 649, 728, 817, 917, 1029, 1154, 1295, 1453,
                                        1631, 1830, 2053, 2303, 2584, 2900, 3254, 3651, 4096, 4596, 5157, 5786, 6492, 7284,
                                        8173, 9170, 10289, 11544};   /* -24 .. +9 dB */
-static inline int32_t trk_lvl(const track_t *t)
+static inline __attribute__((always_inline)) int32_t trk_lvl(const track_t *t)
 {
     int32_t l = LEVEL_Q12[t->p[P_LEVEL] & 127], g = t->p[P_SGAIN];
     if (g) {
@@ -902,16 +896,16 @@ typedef struct {
 } ins_t;
 static ins_t ins[NTRK] __attribute__((section(".pool")));
 
-static inline int32_t ins_mixq(int32_t m) { return m >= 127 ? 32768 : m <= 0 ? 0 : m * 258; }   /* MIX -> Q15 */
+static inline __attribute__((always_inline)) int32_t ins_mixq(int32_t m) { return m >= 127 ? 32768 : m <= 0 ? 0 : m * 258; }   /* MIX -> Q15 */
 /* the one-pole low-pass (topology-preserving) coefficient of cutoff index c, Q16: G = g / (1 + g), g = tan(pi fc / FS) */
-static int32_t ins_lpk(int32_t c)
+OW_RA static int32_t ins_lpk(int32_t c)
 {
     uint32_t g = SVF_G[clamp(c, 0, 127)];
     return (int32_t)((g << 16) / (4096u + g));
 }
 /* the drives' and CRUSH's shape of v (a voice's full scale 32768; v already through DRIVE): the curve the INSERT
  * graph draws too */
-static inline int32_t ins_shape(uint32_t ty, int32_t v, uint32_t sh)
+static inline __attribute__((always_inline)) int32_t ins_shape(uint32_t ty, int32_t v, uint32_t sh)
 {
     switch (ty) {
     case IT_SOFT:
@@ -931,10 +925,10 @@ static inline int32_t ins_shape(uint32_t ty, int32_t v, uint32_t sh)
         return v;
     }
 }
-static inline uint32_t ins_bits_sh(int32_t a) { return 15u - (uint32_t)(clamp(a, 0, 127) >> 3); }   /* BITS 1..16 */
+static inline __attribute__((always_inline)) uint32_t ins_bits_sh(int32_t a) { return 15u - (uint32_t)(clamp(a, 0, 127) >> 3); }   /* BITS 1..16 */
 
 /* SOFT .. FUZZ: low cut -> DRIVE -> shape -> TONE -> LEVEL -> DC blocker; CRUSH: held sample -> bits -> LPF */
-static __attribute__((noinline)) void ins_drive(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
+OW_RA static __attribute__((noinline)) void ins_drive(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
 {
     uint32_t i, ty = s->type, crush = ty == IT_CRUSH, sh = ins_bits_sh(t->p[P_IA]);
     uint32_t hold = INS_HOLD[clamp(t->p[P_IB], 0, 127) >> 3];
@@ -973,7 +967,7 @@ static __attribute__((noinline)) void ins_drive(ins_t *s, const track_t *t, int3
 }
 
 /* PHASR, FLANG, CHOR: the sweep at RATE (one LFO per track), DEPTH, FDBK */
-static __attribute__((noinline)) void ins_swept(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
+OW_RA static __attribute__((noinline)) void ins_swept(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
 {
     uint32_t i, inc = LFO_INC[clamp(t->p[P_IA], 0, 127)] / CTL, dep = (uint32_t)clamp(t->p[P_IB], 0, 127);
     int32_t c = clamp(t->p[P_IC], 0, 127);
@@ -1039,13 +1033,13 @@ static const uint32_t INS_RING_INC[16] = {2920554, 4088776, 5841109, 8177552, 11
 static const uint16_t INS_DUCK_K[16] = {63970, 64251, 64482, 64671, 64827, 64955, 65059, 65145, 65216, 65274, 65321, 65360,
                                         65392, 65418, 65439, 65457};   /* the envelope's fall a block (32 samples), Q16 */
 static const uint8_t INS_SYNC[8][2] = {{2, 1}, {1, 1}, {1, 2}, {1, 3}, {1, 4}, {1, 6}, {1, 8}, {1, 12}};   /* beats: num / den */
-static uint32_t ins_sync_inc(int32_t a)                 /* the phase step a sample for A's note value */
+OW_RA static uint32_t ins_sync_inc(int32_t a)                 /* the phase step a sample for A's note value */
 {
     const uint8_t *q = INS_SYNC[clamp(a, 0, 127) >> 4];
-    uint32_t per = beat_samples() * q[0] / q[1];
+    uint32_t per = SK_FAR(beat_samples)() * q[0] / q[1];   /* (Dec 10: from RAM, through a pointer) */
     return per ? 0xFFFFFFFFu / per : 0u;
 }
-static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
+OW_RA static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
 {
     uint32_t i, ty = s->type;
     int32_t a = clamp(t->p[P_IA], 0, 127);
@@ -1096,7 +1090,7 @@ static uint8_t eq_was;                                  /* (the tracks it ran fo
 static const float EQ_G[25] = {0.2512f, 0.2818f, 0.3162f, 0.3548f, 0.3981f, 0.4467f, 0.5012f, 0.5623f, 0.6310f, 0.7079f,
                                0.7943f, 0.8913f, 1.0f, 1.1220f, 1.2589f, 1.4125f, 1.5849f, 1.7783f, 1.9953f, 2.2387f,
                                2.5119f, 2.8184f, 3.1623f, 3.5481f, 3.9811f};   /* 10^(dB/20), -12..+12 */
-static __attribute__((noinline)) void track_eq(track_t *t, int32_t *b, uint32_t n)
+OW_RA static __attribute__((noinline)) void track_eq(track_t *t, int32_t *b, uint32_t n)
 {
     uint32_t k = (uint32_t)(t - trk) % NTRK, i;
     float *s = eq_s[k], gl = EQ_G[clamp(t->p[P_EQL], -12, 12) + 12], gm = EQ_G[clamp(t->p[P_EQM], -12, 12) + 12],
@@ -1117,14 +1111,19 @@ static __attribute__((noinline)) void track_eq(track_t *t, int32_t *b, uint32_t 
 #endif
 
 /* the INSERT at rest at once (mix_part: TYPE turned OFF while the part was silent, its fade never ran) */
-static __attribute__((noinline)) void ins_rest(track_t *t)
+OW_RA static __attribute__((noinline)) void ins_rest(track_t *t)
 {
-    memset(&ins[(uint32_t)(t - trk) % NTRK], 0, sizeof(ins_t));
+    {   /* (Dec 10: in RAM, no call out: memset by words) */
+        uint32_t *w = (uint32_t *)(void *)&ins[(uint32_t)(t - trk) % NTRK], k;
+        _Static_assert(sizeof(ins_t) % 4u == 0u, "ins_t in words");
+        for (k = 0; k < sizeof(ins_t) / 4u; k++)
+            w[k] = 0;
+    }
     t->ins_run = 0;
 }
 
 /* the track's INSERT on its block b (mix_part, mix_spread): nothing while TYPE is OFF or MIX is 0 and faded */
-static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint32_t n)
+OW_RA static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint32_t n)
 {
     ins_t *s = &ins[(uint32_t)(t - trk) % NTRK];
     int32_t ty = clamp(t->p[P_ITYPE], 0, IT_N - 1), tw;
@@ -1136,7 +1135,11 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
             t->ins_run = 0;
             return;                                     /* dry: bit for bit */
         }
-        memset(s, 0, sizeof *s);                        /* starting: no stale line or filter */
+        {   /* starting: no stale line or filter (Dec 10: in RAM, no call out: by words) */
+            uint32_t *w = (uint32_t *)(void *)s, k;
+            for (k = 0; k < sizeof *s / 4u; k++)
+                w[k] = 0;
+        }
         s->type = (uint8_t)ty;
     }
 #if FM1SK_UI
@@ -1169,7 +1172,7 @@ static int32_t send_c[CTL], send_d[CTL], send_r[CTL], wet[CTL], mix_l[CTL], mix_
  * perf_mute_sd) and passes DIST by (the spread of a distorted chord is its voices' clean difference). The sends
  * take b, mono, as before. SPRD 0, MONO or LEGATO: mix_part's own loop, bit for bit as before. The cost: a block's
  * clear and sum of spread_buf, the side and a wider mix loop, per part; per voice none (it picks its buffer) */
-static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_t n SM_DECL)
+OW_RA static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_t n SM_DECL)
 {
     int32_t *d = SPREAD_BUF(t);
     uint32_t i;
@@ -1265,7 +1268,7 @@ static struct {
     uint8_t d[NTRK];
     uint32_t e[NTRK], c[NTRK];
 } ow_sc;
-static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
+OW_RA static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
 {
     uint32_t i, at = ow_sc.at[k], e = 0, c = 0;
     for (i = ow_sc.d[k]; i < n; i += 8u, c++) {
@@ -1293,55 +1296,27 @@ static struct { uint32_t acc[24], n; } prof __attribute__((section(".pool")));  
      * 0..3 the tracks, 4 the shared effects, 5 the whole block; (Dec 10, the 6-point rest load: FM-1 CPU Audit.md)
      * 8 events_block, 9 bend_block, 10 perf_begin, 11 the second core's split / wait / merge, 12 the LFOs' ends,
      * 13 the master (after the effects), 14 track_render (all parts), 15 the circuit bend (all parts); 16 DRIVE, 17 the
-     * effect slot, 18 EQ, 19 the mix and sends loop (and the scope), 20 WIDTH (all parts) */
+     * effect slot, 18 EQ, 19 the mix and sends loop (and the scope), 20 WIDTH (all parts); 21 core 1's parts (on core 1),
+     * 22 this core waiting for core 1, 23 track_render on core 1 (14: on this core) */
 static volatile uint32_t prof_out[24] __attribute__((section(".pool"))), prof_out_n, prof_gen;
 #define prof_acc prof.acc
 #define prof_n prof.n
-#define PROF_T() fm1_ticks()
+#define PROF_T() SK_FAR(fm1_ticks)()             /* (through a pointer: RAM code reads it too, core.h OW_RA) */
 #else
 #define PROF_T() 0u
 #endif
 /* FM-1 SK (Dec 7, Next Session Notes 9; the user: "WIDTH should spread the sound: lows centre, mids and highs widened"):
  * WIDTH (P_SPRD) is a widener, not Felucca's voice SPREAD (its voices left and right in turn: a lead's notes hopped
- * between the speakers). The track's sound through a Hilbert pair (O. Niemitalo's two chains of four second-order
- * all-passes, A and B 90 degrees apart) after a ~250 Hz Linkwitz-Riley crossover (its low and high parts in phase):
- * the centre is A of the whole sound (lows and highs), the side B of the highs: L = A + w B, R = A - w B. Centre and
- * side are orthogonal at every pitch, so each note is as loud left as right (nothing moves with the notes); L + R is the
- * sound through all-passes (mono safe); the lows stay in the centre. w = WIDTH / 127 x 0.8. Floating point (the FPU),
- * only while WIDTH is up */
-typedef struct { float a[4][4], b[4][4], bd, lp[3]; } wide_t;   /* per stage: x1 x2 y1 y2; the crossover */
-/* (wide_t's place: the light widener's below shares it; GLO > INFO's A/B clears it at a switch, wd_ab) */
-/* (Dec 10, the CPU audit: WIDTH measured 6.6 points in a busy loop, its 16 float all-passes a sample a track) the light
- * widener: the same crossover (the lows stay centred) in integers; the highs through three first-order all-passes
- * (400, 1600, 6400 Hz: each turns its band's phase over) as the side: L = x + w s, R = x - w s, so L + R is the sound
- * itself (mono safe) and the highs lean left or right band by band (no delay line: 32 bytes a track, the pool's
- * headroom). ow_ab bit 1 (GLO > INFO KNOB 4) picks the Hilbert pair above for an A/B by ear */
+ * between the speakers). (Dec 10, the CPU audit: the Hilbert pair, 16 float all-passes a sample a track, measured 6.6
+ * points in a busy loop; the user preferred this one by ear, the Hilbert one retired) The light widener: a ~250 Hz
+ * crossover in integers (the lows stay centred); the highs through three first-order all-passes (400, 1600, 6400 Hz:
+ * each turns its band's phase over) as the side: L = x + w s, R = x - w s, so L + R is the sound itself (mono safe) and
+ * the highs lean left or right band by band. w = WIDTH / 127 x 0.8; 32 bytes a track */
 typedef struct { int32_t lp1, lp2, x1[3], y1[3]; } wn_t;
-static union { wide_t h; wn_t l; } wdu[NTRK] __attribute__((section(".pool")));   /* (one of the two runs: the pool's headroom) */
-static uint8_t wd_ab __attribute__((section(".pool")));  /* (the A/B the states belong to, + 1) */
-static void wd_check(void)                               /* (a switch of the A/B: both from rest) */
-{
-    if (wd_ab != (uint8_t)(1u + ((ow_ab >> 1) & 1u))) {
-        wd_ab = (uint8_t)(1u + ((ow_ab >> 1) & 1u));
-        memset(wdu, 0, sizeof wdu);
-    }
-}
+static wn_t wn[NTRK] __attribute__((section(".pool")));
 static const int16_t WN_C[3] = {-30954, -26038, -11225};   /* (tan - 1) / (tan + 1), tan = tan(pi f / FS), Q15 */
-static const float WD_A[4] = {0.6923878f, 0.9360654322959f, 0.9882295226860f, 0.9987488452737f};
-static const float WD_B[4] = {0.4021921162426f, 0.8561710882420f, 0.9722909545651f, 0.9952884791278f};
-static inline __attribute__((always_inline)) float wd_chain(float (*st)[4], const float *c, float x)
-{
-    uint32_t k;
-    for (k = 0; k < 4u; k++) {                        /* y = c (x + y[-2]) - x[-2] */
-        float y = c[k] * (x + st[k][3]) - st[k][1];
-        st[k][1] = st[k][0]; st[k][0] = x;
-        st[k][3] = st[k][2]; st[k][2] = y;
-        x = y;
-    }
-    return x;
-}
 #endif
-static void mix_part(track_t *t, uint32_t n SM_DECL)
+OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
 {
     int32_t *b = SM(b);
     uint32_t i;
@@ -1359,7 +1334,7 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     {
         uint32_t tt = PROF_T();
         nr = track_render(t, b, n);
-        prof_acc[14] += PROF_T() - tt;
+        prof_acc[sm == &mx[1] ? 23 : 14] += PROF_T() - tt;   /* (core 1's voices apart, Dec 10) */
     }
 #else
     nr = track_render(t, b, n);
@@ -1466,10 +1441,8 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
         tm = PROF_T();
 #endif
 #if FM1SK_UI
-        if (t->p[P_SPRD] > 0 && !(ow_ab & 2u)) {       /* WIDTH, the light one (wn_t above); x is in already */
-            wn_t *w;
-            wd_check();
-            w = &wdu[(uint32_t)(t - trk) % NTRK].l;
+        if (t->p[P_SPRD] > 0) {                         /* WIDTH (wn_t above); x is in already */
+            wn_t *w = &wn[(uint32_t)(t - trk) % NTRK];
             int32_t wq = clamp(t->p[P_SPRD], 0, 127) * 206;   /* Q15: WIDTH / 127 x 0.8 */
             int32_t l1 = w->lp1, l2 = w->lp2;
             for (i = 0; i < n; i++) {
@@ -1490,28 +1463,6 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
             }
             w->lp1 = l1;
             w->lp2 = l2;
-        } else if (t->p[P_SPRD] > 0) {                  /* WIDTH (the Hilbert pair): L = A + w B, R = A - w B (above) */
-            wide_t *w;
-            wd_check();
-            w = &wdu[(uint32_t)(t - trk) % NTRK].h;
-            float wq = (float)clamp(t->p[P_SPRD], 0, 127) * (0.8f / 127.0f);
-            for (i = 0; i < n; i++) {
-                float x = (float)(((b[i] >> 2) * lvl) >> 10), A = w->bd, h, lo, sd;
-                w->lp[0] += (x - w->lp[0]) * 0.0350f;   /* the crossover (~250 Hz, Linkwitz-Riley: two one-poles each
-                                                         * way, its low and high parts in phase): lo, h */
-                w->lp[1] += (w->lp[0] - w->lp[1]) * 0.0350f;
-                lo = w->lp[1];
-                h = x - w->lp[0];
-                w->lp[2] += (h - w->lp[2]) * 0.0350f;
-                h -= w->lp[2];
-                w->bd = wd_chain(w->a, WD_A, lo - h);   /* the centre (a sample late: Niemitalo's pair; lo - h, the
-                                                         * crossover's sum: all-pass) */
-                sd = wd_chain(w->b, WD_B, h) * wq;      /* the side: the highs, 90 degrees from the centre at any pitch */
-                SM(l)[i] += ((int32_t)(A - x + sd) * gl) >> 12;
-                SM(r)[i] += ((int32_t)(A - x - sd) * gr) >> 12;
-            }
-            if (!(w->bd < 1e9f && w->bd > -1e9f && w->lp[1] < 1e9f && w->lp[1] > -1e9f))
-                memset(w, 0, sizeof *w);                /* (never: a bad number would stay) */
         }
 #if FM1SK_RT
         prof_acc[20] += PROF_T() - tm;
@@ -1581,16 +1532,28 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
 #endif
 static uint32_t c1_blocks;                              /* blocks the second core took parts of (console) */
 
-static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k = part k) | n << 8 */
+OW_RA static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k = part k) | n << 8 */
 {
     uint32_t i, n = arg >> 8;
     mixsum_t *sm = &mx[1];
+#if FM1SK_RT && FM1SK_UI
+    uint32_t t0 = PROF_T();
+#endif
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->c[i] = sm->d[i] = sm->v[i] = 0;
     for (i = 0; i < NPART; i++)
         if (arg >> i & 1u)
             mix_part(&trk[i], n, sm);
+#if FM1SK_RT && FM1SK_UI
+    prof_acc[21] += PROF_T() - t0;                      /* (Dec 10: core 1's parts, on core 1) */
+#endif
 }
+#if FM1SK_UI
+/* Hyperlands (Dec 10, the CPU audit): GLO > INFO KNOB 3: 0 AUTO (the split, as always), 1 ONE (the second core idle:
+ * a one-core comparison without a power cycle). (The probes that found the two cores slowing each other through the
+ * flash's code fetches, FLASH RAM CALC CODE FLOAT WRITE, are in the audit; retired.) Not saved */
+static volatile uint8_t c1_mode __attribute__((section(".pool")));
+#endif
 
 /* which parts go to the second core: the split of the last block's costs that leaves the busier core the least; none
  * when that saves less than handing them over costs (C1_HAND) */
@@ -1660,6 +1623,10 @@ static void mix_block(int32_t *out, uint32_t n)
     pt = PROF_T();
 #endif
     uint32_t m = C1_ON() ? C1_SPLIT() & ((1u << NPART) - 1u) : 0u;
+#if FM1SK_UI
+    if (c1_mode)                                        /* (ONE: every part here) */
+        m = 0;
+#endif
     if (m && !C1_RUN(c1_parts, m | n << 8))
         m = 0;
     c1_blocks += m != 0;
@@ -1670,10 +1637,10 @@ static void mix_block(int32_t *out, uint32_t n)
         if (!(m >> i & 1u)) {
 #if FM1SK_RT && FM1SK_UI
             pt = PROF_T();
-            mix_part(&trk[i], n, &mx[0]);
+            SK_FAR(mix_part)(&trk[i], n, &mx[0]);
             prof_acc[i] += PROF_T() - pt;
 #else
-            mix_part(&trk[i], n, &mx[0]);
+            SK_FAR(mix_part)(&trk[i], n, &mx[0]);
 #endif
         }
     if (m) {
@@ -1682,9 +1649,9 @@ static void mix_block(int32_t *out, uint32_t n)
         pt = PROF_T();
 #endif
         if (C1_WAIT())                                  /* it stopped answering (held from now on): its parts here */
-            c1_parts(m | n << 8);
+            SK_FAR(c1_parts)(m | n << 8);
 #if FM1SK_RT && FM1SK_UI
-        prof_acc[11] += PROF_T() - pt;
+        prof_acc[22] += PROF_T() - pt;                  /* (Dec 10: this core waiting for the second) */
 #endif
         for (i = 0; i < n; i++) {
             mix_l[i] += sm->l[i];
@@ -1704,7 +1671,7 @@ static void mix_block(int32_t *out, uint32_t n)
 #endif
 #else
     for (i = 0; i < NPART; i++)                         /* (one core: as 1.6) */
-        mix_part(&trk[i], n);
+        SK_FAR(mix_part)(&trk[i], n);
 #endif
     if (perf)
         perf_pre(mix_l, mix_r, send_d, send_r, n);

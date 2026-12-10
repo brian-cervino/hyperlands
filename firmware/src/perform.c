@@ -377,7 +377,7 @@ static __attribute__((noinline)) int perf_begin(uint32_t n)
 }
 
 /* a track muted by its black key: its signal ramps to 0 and back (fx.c mix_part, after the SLICER) */
-static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, uint32_t n)
+OW_RA static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, uint32_t n)
 {
     uint32_t i;
     int32_t g = pf.mg[k], t = (pf.act >> (PF_M1 + k)) & 1u ? 0 : 32768;
@@ -388,7 +388,7 @@ static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, uint32_t
     pf.mg[k] = g;
 }
 /* perf_mute with SPREAD's side signal sd (fx.c mix_spread): the same ramp on both */
-static __attribute__((noinline)) void perf_mute_sd(uint32_t k, int32_t *b, int32_t *sd, uint32_t n)
+OW_RA static __attribute__((noinline)) void perf_mute_sd(uint32_t k, int32_t *b, int32_t *sd, uint32_t n)
 {
     uint32_t i;
     int32_t g = pf.mg[k], t = (pf.act >> (PF_M1 + k)) & 1u ? 0 : 32768;
@@ -421,7 +421,7 @@ static __attribute__((noinline)) void perf_pre(const int32_t *ml, const int32_t 
  * the track's own (REV / DLY) goes in at the share rw / ew, which glides from the block's start to its end a sample at
  * a time (THR_SLOPE: no click; every track the same glide). The track's REV / DLY are never changed: nothing is saved
  * or recorded, and when the key is let go the share glides back to 0 and the buses ring out as they are */
-static __attribute__((noinline)) void perf_throw(const track_t *t, const int32_t *b, int32_t *sd, int32_t *sr, uint32_t n)
+OW_RA static __attribute__((noinline)) void perf_throw(const track_t *t, const int32_t *b, int32_t *sd, int32_t *sr, uint32_t n)
 {
     uint32_t i;
     int32_t lvl = trk_lvl(t);
@@ -437,7 +437,7 @@ static __attribute__((noinline)) void perf_throw(const track_t *t, const int32_t
 }
 
 /* x towards y by w (Q15, 32768 = y) */
-static inline int32_t pf_mix(int32_t x, int32_t y, int32_t w)
+static inline __attribute__((always_inline)) int32_t pf_mix(int32_t x, int32_t y, int32_t w)
 {
     return w == 32768 ? y : x + mulq16(y - x, (uint32_t)w << 1);
 }
@@ -657,7 +657,7 @@ static uint32_t perf_lfo(uint32_t s, uint32_t n, uint32_t *inc)
     return ((pf.ph - n) % per) * *inc;
 }
 /* a triangle of the sweep's place q, 0 .. 65534 (Q16) */
-static inline uint32_t pf_tri(uint32_t q)
+static inline __attribute__((always_inline)) uint32_t pf_tri(uint32_t q)
 {
     uint32_t t = q >> 16;
     return t < 32768u ? t << 1 : (65535u - t) << 1;

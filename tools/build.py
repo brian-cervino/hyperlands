@@ -297,9 +297,16 @@ def check(img, syms, dis, rt):
     rt_calls, c1_calls, c1_insns, rt_insns = [], [], 0, 0
     c1_lo = symv_in(syms, "_c1_start")
     c1_hi = symv_in(syms, "_c1_end")
+    # (Hyperlands, Dec 10) .ram_audio, in .ram_text between _ra_start and _ra_end: the per-part render path (core.h
+    # OW_RA), which calls (the engines, its helpers); the audio never runs while the flash is off, so it is not held
+    # to the no-calls rule. Its calls stay within the RAM or go through pointers (the linker's reach does the rest)
+    ra_lo = symv_in(syms, "_ra_start")
+    ra_hi = symv_in(syms, "_ra_end")
     for ln in rt.splitlines():
         mm = LINE.match(ln)
         if not mm:
+            continue
+        if ra_lo <= int(mm.group(1), 16) < ra_hi:
             continue
         if c1_lo <= int(mm.group(1), 16) < c1_hi:
             c1_insns += 1

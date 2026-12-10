@@ -14,16 +14,20 @@
 MEMORY
 {
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
-    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x8000   /* (Hyperlands, Dec 9: + the 8 KiB kept for RAM-run debug: PROPHET's
-                                                           * render runs from RAM, eng_p600.c) */
-    RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 72K
-    POOL   (rw)  : ORIGIN = 0x01C1A000, LENGTH = 0x5A000
+    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0xB000   /* (Hyperlands, Dec 9: + the 8 KiB kept for RAM-run debug: PROPHET's
+                                                           * render runs from RAM, eng_p600.c; Dec 10: + 12 KiB from the
+                                                           * POOL, the retired 8-line reverb's lines: the per-part render
+                                                           * path, .ram_audio, core.h OW_RA. crt0's start-up words at
+                                                           * 0x01C07F20 are written before the copy, read by nothing) */
+    RAM    (rwx) : ORIGIN = 0x01C0B000, LENGTH = 72K
+    POOL   (rw)  : ORIGIN = 0x01C1D000, LENGTH = 0x57000
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
 }
 SECTIONS
 {
     .text : { KEEP(*(.text.crt0)) *(.text*) *(.rodata*) . = ALIGN(4); _etext = .; } > XIP
     .ram_text : { _rt_start = .; KEEP(*(.ram_text*)) . = ALIGN(4);
+                  _ra_start = .; KEEP(*(.ram_audio*)) . = ALIGN(4); _ra_end = .;
                   _c1_start = .; KEEP(*(.c1_text*)) . = ALIGN(4); _c1_end = .; _rt_end = .; } > RAMTEXT AT > XIP
     _rt_load = LOADADDR(.ram_text);
     .data : { . = ALIGN(4); _data_start = .; *(.data*) *(.sdata*) . = ALIGN(4); _data_end = .; } > RAM AT > XIP

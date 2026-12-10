@@ -5290,6 +5290,11 @@ enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP 
 /* CLOCK OUT, NOTES OUT, SYNC START: a byte of the settings (DIGITAL's favourites row, bytes 15.. unused: favorites.c),
  * copied each pass to fx.c ow_mout */
 #define ow_prefs (favorites.factory[ENGI_DIGITAL][31])
+#if FELUCCA_CPU2
+#define OW_C1_MODE c1_mode
+#else
+#define OW_C1_MODE 0u
+#endif
 #define OWP_CPU2_SET 0x80u                                 /* (Dec 10) 2ND CORE's default (ON) applied once (main.c) */
 typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
 #define OW_GLO_N 10u
@@ -5380,10 +5385,12 @@ static void ow_glo_knob(uint32_t k, int32_t s)
         ui.force = 1;
         return;
     }
-    if (ow.glo_pg == OW_GLO_N - 1u && k >= 2u) {           /* (Dec 10) INFO: KNOB 3 the reverb, KNOB 4 WIDTH: right NEW,
-                                                            * left OLD, for an A/B by ear (fx.c ow_ab; not saved) */
-        uint8_t bit = k == 2u ? 1u : 2u;
-        ow_ab_v = (uint8_t)(s > 0 ? ow_ab_v & ~bit : ow_ab_v | bit);
+    if (ow.glo_pg == OW_GLO_N - 1u && k >= 2u) {           /* (Dec 10) INFO: KNOB 3 the second core's mode (fx.c c1_mode:
+                                                            * right ONE, left AUTO; not saved); KNOB 4 nothing */
+#if FELUCCA_CPU2
+        if (k == 2u)
+            c1_mode = (uint8_t)(s > 0);
+#endif
         ui.force = 1;
         return;
     }
@@ -5528,7 +5535,7 @@ static void ow_glo_draw(void)
 #if FM1SK_RT
                            + prof_gen * 977u
 #endif
-                           + ow_dg_sig() * 31u + (uint32_t)ow_trim * 7919u + (uint32_t)ow_ab * 6007u
+                           + ow_dg_sig() * 31u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u
                            + ((uint32_t)ow_cm.vc[0] | (uint32_t)ow_cm.vc[1] << 4 | (uint32_t)ow_cm.vc[2] << 8 | (uint32_t)ow_cm.vc[3] << 12) * 104729u
                            );
     if (!ui.force && sig == ow.sig_body)
@@ -5548,7 +5555,7 @@ static void ow_glo_draw(void)
                 fmt_int(b + str_len(b), (int32_t)dg.i + 1);
                 str_cpy(b + str_len(b), " / 6", 5);
             } else
-                str_cpy(b, "K1 TEST  K2-4 A/B", 18);
+                str_cpy(b, "K1 TEST  K3 CORES", 18);
         }
         cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
         for (q = 0; q < OW_GLO_N; q++)
@@ -5613,18 +5620,28 @@ static void ow_glo_draw(void)
                     }
                     break;
                 }
-                case 2:                                    /* TAILS, the reverb's and WIDTH's A/B (Dec 10) */
+                case 2: {                                  /* TAILS; the second core's mode (Dec 10) */
+#if FELUCCA_CPU2
+                    static const char *const CM[2] = {"AUTO", "ONE"};
+                    uint32_t cm = c1_mode & 1u;
+#else
+                    static const char *const CM[1] = {"ONE"};
+                    uint32_t cm = 0;
+#endif
                     str_cpy(b, ow_trim ? "TRIM" : "FULL", sizeof b);
-                    str_cpy(b + str_len(b), ow_ab & 1u ? "  REV OLD" : "  REV NEW", sizeof b - str_len(b));
-                    str_cpy(b + str_len(b), ow_ab & 2u ? "  WID OLD" : "  WID NEW", sizeof b - str_len(b));
+                    str_cpy(b + str_len(b), "  CORES ", sizeof b - str_len(b));
+                    str_cpy(b + str_len(b), CM[cm], sizeof b - str_len(b));
                     break;
+                }
                 case 3: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;
                 case 4: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
                         fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;
                 case 5: case 6: case 7: {                  /* (Dec 10, diagnostic: the audio block's pieces, % in tenths,
                                                             * fx.c prof 8..15; LEARNED / CLOCK / MIDI IN for now) */
-                    static const char *const TN[3][3] = {{"EV", "DS", "IN"}, {"EQ", "MX", "WD"}, {"RN", "BD", "MS"}};
-                    static const uint8_t TI[3][3] = {{8, 16, 17}, {18, 19, 20}, {14, 15, 13}};
+                    /* (Dec 10) EV the sequencer, WT this core waiting for the second, C2 the second core's parts; MX the
+                     * mix and sends, WD WIDTH, MS the master; RN the voices here, R2 the voices on the second, BD bends */
+                    static const char *const TN[3][3] = {{"EV", "WT", "C2"}, {"MX", "WD", "MS"}, {"RN", "R2", "BD"}};
+                    static const uint8_t TI[3][3] = {{8, 22, 21}, {19, 20, 13}, {14, 23, 15}};
                     uint32_t j;
                     b[0] = 0;
 #if FM1SK_RT
@@ -5649,7 +5666,7 @@ static void ow_glo_draw(void)
                     break;
                 }
                 }
-                cv_text(84, yy, &AF_S, b, (i == 2u && (ow_trim || ow_ab)) || (i == 0u && ow.cpu_show >= 1000u) ? OW_YELLOW : HW_WHITE);
+                cv_text(84, yy, &AF_S, b, (i == 2u && (ow_trim || OW_C1_MODE)) || (i == 0u && ow.cpu_show >= 1000u) ? OW_YELLOW : HW_WHITE);
             }
         } else {
             for (k = 0; k < 4u; k++) {                     /* each knob: K1 .. K4, what it sets, what that does */

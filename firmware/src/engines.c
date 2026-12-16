@@ -44,7 +44,9 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #include "../engines/src/eng_trio.c"
 #include "../engines/src/eng_wheel.c"
 #endif
+#if !OW_LEAN
 #include "eng_grain.c"
+#endif
 #if !OW_LEAN
 #include "eng_phys.c"           /* PHYS: DaisySP physical models (phys_dsp.c, MIT) */
 #endif
@@ -65,6 +67,9 @@ static void ow_off_render(struct track *t, voice_t *v, int32_t *out, uint32_t n,
 static const engine_t ENG_ANALOG = OW_OFF_ENGINE("-"), ENG_PHASE = OW_OFF_ENGINE("-"), ENG_LOFI = OW_OFF_ENGINE("-"),
                       ENG_FORMANT = OW_OFF_ENGINE("-"), ENG_TRIO = OW_OFF_ENGINE("-"), ENG_WHEEL = OW_OFF_ENGINE("-"),
                       ENG_PHYS = OW_OFF_ENGINE("-"), ENG_NOISE = OW_OFF_ENGINE("-");
+/* (Hyperlands, Dec 16, the user: "completely ditch samples and grain": the firmware's use case kept concise) SAMPLE and
+ * GRAIN silent too; the user sample slots' flash (0xA0000..0xDBFFF) is left for the songs */
+static const engine_t ENG_SAMPLE = OW_OFF_ENGINE("-"), ENG_GRAIN = OW_OFF_ENGINE("-");
 #if !FM1SK_SY
 static const engine_t ENG_SY_OFF = OW_OFF_ENGINE("-");   /* (SYNTH and SYNTH 2's places, Dec 6) */
 #endif
@@ -72,7 +77,7 @@ static void phys_legacy(int16_t *e) { (void)e; }   /* (an old PHYS record: it pl
 static const char *const N_TRIO_MODE[] = {"-"}, *const N_NOISE_MODE[] = {"-"};   /* (icons.c, ui_graph.c: never shown) */
 static const param_desc_t NOISE_CLK = {"-", F_INT, 0, 0, 0, 0, 0};
 static int32_t drw_level(const int16_t *p, uint32_t k) { (void)p; (void)k; return 0; }
-#define OW_OFF_MASK (1u << 0 | 1u << 2 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 9 | 1u << 11 | \
+#define OW_OFF_MASK (1u << 0 | 1u << 2 | 1u << 3 | 1u << 4 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 8 | 1u << 9 | 1u << 11 | \
                      (FM1SK_SY ? 0u : 1u << 13 | 1u << 14))
 #else
 #define OW_OFF_MASK 0u
@@ -212,10 +217,17 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
         return slc_get(si) ? 0 : N_SLC_SRC[si];
     }
 #endif
+#if OW_LEAN
+    (void)si;
+    (void)e;
+    (void)code;
+    return 0;                                            /* (no sampling here) */
+#else
     if (e != &ENG_SAMPLE && e != &ENG_GRAIN)
         return 0;
     *code = (e == &ENG_GRAIN ? 32u : 1u) + si % 32u;
     return smp_set_missing(si) ? SMP_ALL_NAMES[si] : 0;
+#endif
 }
 
 /* the order the engines are shown in (PRESETS browsing and its ENG knob, the EDIT layer's keys, the editor's list):

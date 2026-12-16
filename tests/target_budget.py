@@ -56,7 +56,9 @@ LEAN = {"analog_render": 614, "phase_render": 77, "phase_render_f": 107, "lofi_r
         "px_modal_block": 192, "px_modal_run": 192, "px_memb_block": 164, "px_string_excite": 171, "px_string_run": 264,
         "px_symp_run": 252,
         # (Dec 6) SYNTH and SYNTH 2 left out too (core.h FM1SK_SY): their render loops are not in Off World's build
-        "sy_render": 0, "gv_render": 0}
+        "sy_render": 0, "gv_render": 0,
+        # (Dec 16, Hyperlands: no sampling) SAMPLE and GRAIN left out (engines.c OW_LEAN)
+        "sample_render": 1104, "grain_render": 3589, "grain_block": 169}
 if os.environ.get("TARGET_LEAN"):
     OPTIONAL.update(LEAN)
 TOL = 0.10                      # exact (no noise): small edits pass, a grown render loop does not

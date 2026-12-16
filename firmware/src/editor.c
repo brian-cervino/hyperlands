@@ -612,6 +612,14 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         for (i = 0; i < 2u; i++)                           /* then the two edit-page titles */
             ed_str(ENGINES[a[0]]->page_title[i], 8);
         break;
+#if OW_LEAN
+    case ED_SMP_BEGIN: case ED_SMP_ERASE: case ED_SMP_WRITE: case ED_SMP_END:
+        return;                                            /* (Hyperlands, Dec 16: no sampling; no reply, as without flash) */
+    case ED_SMP_INFO:
+        ed_b(0);
+        ed_b(0);
+        break;
+#else
     case ED_SMP_BEGIN:                                     /* slot -> slot, rc */
     case ED_SMP_ERASE:
         if (na < 1u || a[0] >= SMP_USER_SLOTS || !flash_ok)
@@ -666,6 +674,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             ed_b(usr_nz[i] ? (h->data_len + 1023u) / 1024u : 0u);
         }
         break;
+#endif
     case ED_UP_LIST: {                                     /* start, count -> start, count, total, per slot: used, engine, name;
                                                             * (1.2) then per slot its category (category.c CAT_*, 0 unused):
                                                             * after the entries, so an older editor stops before them */

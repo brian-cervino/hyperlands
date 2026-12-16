@@ -1272,24 +1272,12 @@ int main(void)
         trk[0].p[P_EQL] = trk[0].p[P_EQM] = trk[0].p[P_EQH] = 0;
         bad += check("EQ: FX SETUP's 6th row; LOW boosts and cuts a bass note; kept through a sound load; saved (Dec 9)", ok);
     }
-    {   /* (Dec 9) SAMPLES in PRESETS: each user sample slot that holds a sound, after USER; it plays on SAMPLE */
-        uint32_t n0, i, k, c, at = 0, found = 0;
-        char nm[24];
-        ui_power_on();
-        track_select(0u);
-        n0 = ow_list_n();
-        usr_nz[1] = 3;                                    /* (slot 2 holds a sound) */
-        ok = ow_list_n() == n0 + 1u;
-        for (i = 0; i < ow_list_n(); i++)
-            if (ow_list_at(i, &k, &c) == ENGI_SAMPLE && (k & 0x80u)) { at = i; found = k; }
-        ok &= found == (0x80u | 1u) && str_eq(ow_cat_name(ow_cat_of(at)), "SAMPLES");
-        select_engine(ENGI_SAMPLE);
-        apply_preset(0);
-        TSEL->p[P_E0] = (int16_t)(SMP_NSETS + 1u);
-        sound_name(TSEL, nm);
-        ok &= ow_list_pos() == at && str_eq(nm, "USR2");
-        usr_nz[1] = 0;
-        bad += check("PRESETS: SAMPLES lists the user sample slots that hold a sound; one plays on SAMPLE (Dec 9)", ok);
+    {   /* (Dec 16) no sampling in Hyperlands: PRESETS lists no SAMPLES, SAMPLE and GRAIN are silent places never offered */
+        uint32_t i, k, c, n = ow_list_n();
+        ok = !eng_ok(ENGI_SAMPLE) && !eng_ok(8u) && ow_nsmp() == 0u;
+        for (i = 0; i < n; i++)
+            ok &= ow_list_at(i, &k, &c) != ENGI_SAMPLE;
+        bad += check("PRESETS: no SAMPLES; SAMPLE and GRAIN left out (Dec 16)", ok);
     }
     {   /* (Dec 9) the shared effects sleep when nothing is sent and their sound has died away; an echo on its way is
          * never cut (the delay waits longer than its time); a send wakes them */

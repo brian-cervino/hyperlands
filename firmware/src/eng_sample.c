@@ -241,6 +241,7 @@ static void sample_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
     v->ph[1] = frac;
 }
 
+#if !OW_LEAN   /* (Hyperlands, Dec 16: no sampling, its place silent: engines.c) */
 static const engine_t ENG_SAMPLE = {
     .name = "SAMPLE",
     .page_title = {"SET", "TONE"},
@@ -261,3 +262,4 @@ static const engine_t ENG_SAMPLE = {
     .knob = {P_E0, P_E4, P_ATK, P_REL},
     .sampled = 1,
 };
+#endif

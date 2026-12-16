@@ -5266,6 +5266,8 @@ static uint32_t ow_nuser(void)
 #endif
 /* (Dec 9, the user: "load samples onto the device") SAMPLES, after USER: each user sample slot that holds a sound
  * (uploaded with the web editor: eng_sample.c), played by SAMPLE across the keys. Entry k: 0x80 | the slot */
+#define OW_SAMPLES (!OW_LEAN)   /* (Hyperlands, Dec 16: no sampling: no SAMPLES in PRESETS) */
+#if OW_SAMPLES
 static uint32_t ow_nsmp(void)
 {
     uint32_t k, n = 0;
@@ -5287,6 +5289,9 @@ static void ow_smp_name(uint32_t slot, char *b, uint32_t n)   /* "USR1", or the 
         fmt_int(b + 3, (int32_t)(slot % SMP_USER_SLOTS) + 1);
     }
 }
+#else
+static uint32_t ow_nsmp(void) { return 0; }
+#endif
 static uint32_t ow_list_n(void) { return OW_KITS + OW_NLIST + OW_NP6 + OW_NJU + OW_NJP + ow_nuser() + ow_nsmp(); }
 /* entry n: its engine (NENGINES: a user sound, *k its slot), *k its preset, *c its category (0 KITS, 1..14, 15 USER) */
 static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
@@ -5334,12 +5339,14 @@ static uint32_t ow_list_at(uint32_t n, uint32_t *k, uint32_t *c)
             *k = u;
             return NENGINES;
         }
+#if OW_SAMPLES
     *c = 5u + OW_NCAT;                                     /* (Dec 9) SAMPLES: the user slots that hold a sound */
     for (u = 0; u < SMP_USER_SLOTS; u++)
         if (usr_nz[u] && !n--) {
             *k = 0x80u | u;
             return ENGI_SAMPLE;
         }
+#endif
     *c = 4u + OW_NCAT;
     *k = 0;
     return NENGINES;
@@ -5391,12 +5398,14 @@ static void ow_presets_turn(int32_t s)
     if (e == NENGINES) {
         up_load(k);
         up_name(k, b);
+#if OW_SAMPLES
     } else if (e == ENGI_SAMPLE && (k & 0x80u)) {          /* (Dec 9) a user sample: SAMPLE, its SET the slot */
         if (e != TSEL->eng_req)
             select_engine(e);
         apply_preset(0);
         TSEL->p[P_E0] = (int16_t)(SMP_NSETS + (k & 3u));
         ow_smp_name(k & 3u, b, sizeof b);
+#endif
     } else {
         if (e != TSEL->eng_req)
             select_engine(e);

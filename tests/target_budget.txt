@@ -14,6 +14,9 @@
 # FM-1 SK (Nov 30): the app at -O2 with the FPU (tools/build.py): inlining and unrolling lengthen these static counts
 # (the audio ISR takes in what it calls); a step's real cost is the FM-1's CPU meter. kv_run, sk_run, sy_render and
 # ow_reverb run from RAM (.ram_text).
+# (Dec 16, Hyperlands: DRUM's room line shared (eng_drum.c kv_room_line): drum_render 72 -> 397, a block the
+# compiler placed after the function jumps back into it, which this count reads as a loop around dv_metal_run and
+# dv_run (no new per-sample work); the device's CPU meter is the measure)
 # (Dec 10, Hyperlands: re-baselined after the per-part render path moved to RAM (core.h OW_RA: its helpers out of line
 # in .ram_audio, so bend_track, mix_part and their kin count less each and the audio ISR more); the device's own timers
 # (GLO > INFO) measure the result: fm1-sk/docs/FM-1 CPU Audit.md)
@@ -30,7 +33,7 @@ wheel_block 0
 grain_render 3589
 grain_block 169
 phys_render 64
-drum_render 72
+drum_render 397
 noise_render 240
 fm6_render 393
 fm6_op_run 72

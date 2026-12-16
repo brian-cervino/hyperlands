@@ -13,6 +13,9 @@
  * held length as TIE steps (rec_note, rec_hold, rec_release). With the ARP on, the notes the arp
  * plays are recorded, not the keys held (what plays back is what was heard). A key or MIDI note plays a
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
+#if FM1SK_UI
+#include "ow_arr.c"                                      /* (Dec 16) song mode: the arrangement and its player */
+#endif
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
     (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11),   /* MAJ */
@@ -1045,6 +1048,9 @@ static void seq_release(track_t *t)
 
 static void seq_stop(void)
 {
+#if FM1SK_UI
+    ar_stop();                                  /* (Dec 16) the arrangement's player lets go */
+#endif
     uint32_t i;
     if ((ow_mout & 1u) && song.playing && !song.g[G_CLOCK])   /* (FM-1 SK: CLOCK OUT: STOP) */
         ow_rt(0xFCu);
@@ -1407,7 +1413,21 @@ static void seq_tick(track_t *t, uint32_t n)
             break;
         top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
         t->seq_pos = top ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
+#if FM1SK_UI
+        if (ar_active()) {                          /* (Dec 16) the arrangement's step (ow_arr.c) */
+            t->seq_idx = (uint16_t)ar_next((uint32_t)(t - trk) % NTRK, t, len, top);
+            if (ar.end) {                           /* (the song's end: it stops, nothing more sounds) */
+                seq_release(t);
+                break;
+            }
+        } else {
+            if (ar.on)
+                ar_release();
+            t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
+        }
+#else
         t->seq_idx = (uint16_t)((t->seq_idx + 1u) % len);
+#endif
         seq_enter(t, top, len);
         if (t->p[P_SQNT] && !t->nd_fired)
             seq_play_on(t, period);                 /* QUANTIZE ON: every step on its start, as before 1.2 */
@@ -1633,6 +1653,10 @@ static void events_block(uint32_t n)
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
     chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
+#if FM1SK_UI
+    if (ar.end && song.playing)                     /* (Dec 16: a song played to its END: STOP) */
+        seq_stop();
+#endif
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
     if (cin_flush)

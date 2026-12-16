@@ -103,6 +103,16 @@ static const engine_t ENG_FM4_GONE = {
 #endif
 
 /* ------------------------------------------------------- conversion --- */
+#if OW_LEAN
+/* (Hyperlands, Dec 16: no DIGITAL sounds to bring over: a DIGITAL record, from Felucca, loads as FM6's INIT patch;
+ * the conversion below, ~2.8 KB, left out) */
+static uint32_t fm4_convert(int16_t *p, uint8_t *v)
+{
+    (void)p;
+    fm6_unpack(FM6_INIT, v);
+    return 0;
+}
+#else
 #define FM4_MUTE (-100000)       /* the microsteps of silence */
 #ifndef FM4_FB_NOISE
 #define FM4_FB_NOISE 20          /* FDBK from here: DIGITAL's op 4 turns to noise (its feedback near 0.33 cycles) */
@@ -356,6 +366,8 @@ static uint32_t fm4_convert(int16_t *p, uint8_t *v)
         p[k] = (k - P_FM1_ATK) % 5u == 2u || (k - P_FM1_ATK) % 5u == 4u ? 127 : 0;
     return FM4_TO_FM6[near];
 }
+
+#endif
 
 /* DIGITAL preset k's values into p as a preset load sets them (ui.c apply_preset_to: the EDIT values, ENV, ENV ->
  * FLT, VOICE, the sends; the OP ENV values their defaults); the track's own values (param_kept) are the caller's */

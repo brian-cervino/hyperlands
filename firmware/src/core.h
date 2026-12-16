@@ -16,7 +16,7 @@
 #define FM1SK_SONG 0             /* FM-1 SK: songs of 1..32 bars (ow_song.c), a track TSTEP steps; the song chain off (its
                                   * RAM pays for them). The firmware and ow_test build with 1, Felucca's tests with 0 */
 #endif
-#define TSTEP (FM1SK_SONG ? 512 : NSTEP)
+#define TSTEP (FM1SK_SONG ? 1024 : NSTEP)   /* (Hyperlands, Dec 16, song mode: 64 bars a track; 32 before) */
 /* FM-1 SK: hold EDIT's AMP and FILTER ENV (ow_ui.c) on SYNTH / SYNTH 2, offsets from the sound's own (0): times x1/16 ..
  * x16 (v / 16 octaves), levels +-1 (v / 64), SLOPE 0 own / 1 12 dB / 2 24 dB. They live in the retired DIGITAL's
  * operator values (FELUCCA_FM4=0: no engine reads them; params.c param_desc_of: -64..63 on SYNTH) and ENV FLT */
@@ -466,7 +466,13 @@ typedef struct {
 #define MCH_OFF 17u
 #define MCH_N 18u                    /* channels 1..16, OMNI, OFF */
 
+#if FM1SK_SONG
+static track_t trk[NTRK] __attribute__((section(".pool")));   /* the instrument: four parts (Dec 16: 64 bars of steps
+                                                          * each, ~50 KB: in the pool, paid for by the delay line at half
+                                                          * rate, fx.c OW_DLY_HALF; zeroed at start as .bss is) */
+#else
 static track_t trk[NTRK];        /* the instrument: four parts */
+#endif
 static song_t song;
 #define TSEL (&trk[song.sel])    /* the selected track */
 /* MIDI IN TRACK: track i's channel 0..15, MCH_OMNI or MCH_OFF (song.mch), and set */

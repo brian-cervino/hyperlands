@@ -777,6 +777,10 @@ static void layer_knob(uint32_t k, int32_t s)
  * held: PLAY starts and stops there as in every layer (#183: locked, PLAY restarted and never stopped) */
 static int layer_play(void)
 {
+#if FM1SK_UI
+    if (ow_seq_play())                                  /* (Dec 16) SEQ held: SONG / SEQ (ow_ui.c) */
+        return 1;
+#endif
     if (!LY_GLO_ON || layer_open() != LAYER_GLO || !(fm1_in.buttons & ly_bit(LAYER_GLO)) || chain_busy())
         return 0;
     if (song.g[G_CLOCK] && song.playing) {

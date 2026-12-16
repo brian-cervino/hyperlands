@@ -72,6 +72,8 @@ static void ow_sel_btn(uint32_t pressed);                         /* FM-1 SK: SE
 static int ow_page_tap(uint32_t b);
 static void ow_pg_input(uint32_t pressed, uint32_t lay);
 static void ow_pg_draw(void);
+static int ow_seq_play(void);     /* (Dec 16) SEQ held + PLAY: SONG / SEQ (ow_ui.c) */
+static void ow_bank_box(void);   /* (Dec 16) OCT + PRESETS: the bank box (ow_ui.c) */
 static uint32_t ow_pg_btn(void);
 static void ow_fx_btn(uint32_t pressed);
 static int ow_fx_on(void);
@@ -90,6 +92,7 @@ static void ow_save_btn(uint32_t pressed);
 static void ow_glo_btn(uint32_t pressed);
 static void ow_presets_turn(int32_t s);
 static int ow_glo_on(void);
+static int ow_song_view_on(void);   /* (Dec 16) the song view open: SELECT turns its pages (ow_ui.c) */
 static void ow_glo_draw(void);
 static int ow_save_on(void);
 static void ow_save_draw(void);

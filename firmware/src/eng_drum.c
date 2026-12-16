@@ -66,7 +66,14 @@ typedef struct {
     uint8_t pad;
 } drum_lane_t;
 
-ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE + KV_ROOMN * sizeof(int16_t));   /* (FM-1 SK: the room line after the
+#if OW_LEAN_MEM
+/* (Hyperlands, Dec 16) one room line for every part (a few kit drums use it: two drum tracks ringing one at once share
+ * its echo), so a part's engine memory is not sized for it */
+static int16_t kv_room_line[KV_ROOMN] __attribute__((section(".pool")));
+ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE);
+#else
+ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE + KV_ROOMN * sizeof(int16_t));
+#endif   /* (FM-1 SK: the room line after the
                                                           * lanes, kv_voice.c) */
 /* 1.4.1: each part's lanes muted (bit l: lane l), the EDIT layer's black keys 1..8 (ui_layer.c EQA_DRUM): a channel
  * mute. The lane plays on as always (hits, keys, MIDI: its voice, the CPU, the choke) and drum_render drops its output,
@@ -395,7 +402,11 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     }
     if (dv_uses_metal(L->c.type) && (L->v.live || L->v.trig))
         dv_metal_run(&L->mb, mb, n);
+#if OW_LEAN_MEM
+    dv_room = kv_room_line;                              /* (Dec 16: shared by the parts) */
+#else
     dv_room = (int16_t *)(drum_kit_of(t) + DV_NLANE);    /* FM-1 SK: the part's room line (kv_voice.c) */
+#endif
 #if FM1SK_UI
     if (DV_IS_KX(L->c.type))                             /* (Hyperlands: a signature hit strikes the part's kit's) */
         dv_xkit = (uint8_t)drum_xkit(drum_kit_plays(p[P_E0]));

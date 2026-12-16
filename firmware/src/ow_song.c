@@ -15,7 +15,7 @@
 #if FM1SK_SONG
 #define OWS_MAGIC 0x3153574Fu                  /* "OWS1": a song */
 #define OWS_PACK 0x5053574Fu                   /* "OWSP": a flash object of songs */
-#define OWS_N 16u                              /* slots U01..U16 */
+#define OWS_N 32u                              /* slots U01..U32 (Dec 16: 16 before) */
 #define OWS_OBJ 4u                             /* the packs: OBJ_PROJECT0.. */
 #define OWS_REC_HDR 5u                         /* a pack's record: slot, generation (2), length (2) */
 #define OWS_PACK_HDR 5u                        /* a pack: magic (4), count */
@@ -208,6 +208,18 @@ static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const s
                 }
         }
     }
+    {                                                   /* (Dec 16) song mode: 'A', then the arrangement (ow_arr.c) */
+        uint32_t s2, any = arr.nrow || arr.mode;
+        for (s2 = 0; s2 < ARR_NSEC; s2++)
+            any |= arr.sec[s2].len;
+        if (any) {
+            if (o + 1u + sizeof arr > max)
+                return 0;
+            b[o++] = 'A';
+            memcpy(b + o, &arr, sizeof arr);
+            o += sizeof arr;
+        }
+    }
 #endif
     return o;
 }
@@ -318,6 +330,23 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
                     o += sizeof ow_dk[0];
                 }
         }
+        arr_defaults();                                 /* (Dec 16) the arrangement, or none */
+        if (o + 1u + sizeof arr <= len && b[o] == 'A') {
+            memcpy(&arr, b + o + 1u, sizeof arr);
+            for (j = 0; j < ARR_NSEC; j++) {            /* (inside the ranges) */
+                arr.sec[j].start = (uint8_t)(arr.sec[j].start < TSTEP / 16u ? arr.sec[j].start : 0u);
+                arr.sec[j].len = (uint8_t)(arr.sec[j].len <= TSTEP / 16u - arr.sec[j].start ? arr.sec[j].len : 0u);
+                arr.sec[j].name = (uint8_t)(arr.sec[j].name % ARR_NNAMES);
+            }
+            arr.nrow = (uint8_t)(arr.nrow <= ARR_NROW ? arr.nrow : 0u);
+            for (j = 0; j < ARR_NROW; j++) {
+                arr.row[j].sec %= ARR_NSEC;
+                arr.row[j].rep = (uint8_t)(arr.row[j].rep >= 1u && arr.row[j].rep <= 16u ? arr.row[j].rep : 1u);
+                arr.row[j].mute &= 15u;
+            }
+            arr.end = (uint8_t)(arr.end <= ARR_NEXT ? arr.end : ARR_STOP);
+            arr.mode = (uint8_t)(arr.mode <= ARR_SEQ ? arr.mode : ARR_SONG);
+        }
     }
 #endif
     return 1;
@@ -369,21 +398,31 @@ static uint32_t ows_pack_count(const uint8_t *p)
  * copies, the newer sector's (its sequence) is used, the older one has nothing live and is erased at power-on.
  * The index (which chunks make each slot's song) is built at power-on from the headers: in the pool (OWS2_IDX).
  * The working buffer for a whole song (capture, load) is proj_slot (15 KB, RAM, .noinit), which held the packs */
-#define OWS2_BASE 0x97000u
-#define OWS2_NSEC 8u
+/* (Hyperlands, Dec 16, song mode: 64-bar songs, 10-20 full songs) the store moved into the user-sample area freed when
+ * sampling went (0xA0000, 40 sectors, 160 KB; its last 80 KB, 0xC8000..0xDBFFF, kept for an asset pack). The first start
+ * of this firmware copies the songs of the old area (0x97000, 8 sectors) over (ows_boot_pack); the old copy stays */
+#define OWS2_BASE_OLD 0x97000u
+#define OWS2_NSEC_OLD 8u
+#define OWS2_BASE_NEW 0xA0000u
+#define OWS2_NSEC 40u                           /* (the arrays' size; ows2_nsec the area being read) */
+static uint32_t ows2_base = OWS2_BASE_NEW, ows2_nsec = OWS2_NSEC;
 #define OWS2_SEC 4096u
 #define OWS2_MAGIC 0x3253574Fu                  /* "OWS2" */
 #define OWS2_SHDR 16u                           /* a sector's header: magic, sequence, (8 spare) */
 #define OWS2_CHDR 12u                           /* a chunk's header */
 #define OWS2_TAG 0xC5u
-#define OWS2_MAXP 4u                            /* a song's chunks at most */
-#define OWS_MAX 11264u                          /* a song's record at most (the buffer: proj_slot, 15 KB: the record, then
+#define OWS2_MAXP 8u                            /* a song's chunks at most (Dec 16: 4 before) */
+#define OWS_MAX 28672u                          /* a song's record at most (the buffer: proj_slot, 15 KB: the record, then
                                                  * 4 KB for a chunk being copied) */
-typedef char ows2_buf_fits[sizeof proj_slot >= OWS_MAX + OWS2_SEC ? 1 : -1];
+#if FM1SK_UI
+typedef char ows2_buf_fits[sizeof cv_px >= OWS_MAX + OWS2_SEC ? 1 : -1];   /* (Dec 16: the screen's canvas, below) */
+#else
+static uint8_t ows2_tbuf[OWS_MAX + OWS2_SEC];          /* (without our UI: its own buffer; host tests) */
+#endif
 typedef struct {
     uint16_t gen;                               /* the song's generation (0: an empty slot) */
     uint8_t n;                                  /* its chunks */
-    uint16_t loc[OWS2_MAXP];                    /* each chunk: sector << 12 | its header's offset */
+    uint32_t loc[OWS2_MAXP];                    /* each chunk: sector << 12 | its header's offset */
     uint16_t len[OWS2_MAXP];
 } ows2_slot_t;
 static struct {
@@ -392,11 +431,19 @@ static struct {
     uint16_t used[OWS2_NSEC];                   /* its written bytes (OWS2_SEC: no more to write there) */
     uint8_t ready;
 } ows2 __attribute__((section(".pool")));
-static uint8_t *ows2_buf(void) { return (uint8_t *)(void *)proj_slot; }
+#if FM1SK_UI
+/* (Dec 16: a 64-bar song's record is up to 28 KB, past proj_slot's 15 KB) the working buffer is the screen's canvas
+ * (cv_px, 59 KB): only the main loop saves and loads, never while it draws; the screen drawn again after (ows2_done) */
+static uint8_t *ows2_buf(void) { lcd_sync(); return (uint8_t *)(void *)cv_px; }
+static void ows2_done(void) { ui.force = 1; }
+#else
+static uint8_t *ows2_buf(void) { return ows2_tbuf; }
+static void ows2_done(void) {}
+#endif
 #if FELUCCA_FLASH
-static int ows2_read(uint32_t off, void *d, uint32_t n) { return st_read(OWS2_BASE + off, d, n); }
-static int ows2_prog(uint32_t off, const void *src, uint32_t n) { return flash_ok ? st_prog(OWS2_BASE + off, src, n) : -1; }
-static int ows2_erase(uint32_t sec) { return flash_ok ? st_erase(OWS2_BASE + sec * OWS2_SEC) : -1; }
+static int ows2_read(uint32_t off, void *d, uint32_t n) { return st_read(ows2_base + off, d, n); }
+static int ows2_prog(uint32_t off, const void *src, uint32_t n) { return flash_ok ? st_prog(ows2_base + off, src, n) : -1; }
+static int ows2_erase(uint32_t sec) { return flash_ok ? st_erase(ows2_base + sec * OWS2_SEC) : -1; }
 #else                                           /* (host tests without the flash: a RAM image of the 8 sectors) */
 static uint8_t ows2_img[OWS2_NSEC * OWS2_SEC];
 static uint8_t ows2_img_ok;
@@ -447,7 +494,7 @@ static void ows2_scan(void)
     uint8_t *data = b + OWS_MAX;                    /* (4 KB after the list) */
     uint32_t q, ns = 0, i, j;
     memset(&ows2, 0, sizeof ows2);
-    for (q = 0; q < OWS2_NSEC; q++) {
+    for (q = 0; q < ows2_nsec; q++) {
         uint32_t m, sq, o;
         (void)ows2_read(q * OWS2_SEC, h, 8);
         memcpy(&m, h, 4);
@@ -496,7 +543,7 @@ static void ows2_scan(void)
                 for (k = 0; k < ns; k++)
                     if (seen[k].slot == i && seen[k].gen == e->gen && seen[k].part == p && seen[k].np == e->np &&
                         (!((got >> p) & 1u) || seen[k].seq > ows2.seq[t->loc[p] >> 12])) {
-                        t->loc[p] = (uint16_t)(seen[k].sec << 12 | seen[k].off);
+                        t->loc[p] = (uint32_t)seen[k].sec << 12 | seen[k].off;
                         t->len[p] = seen[k].len;
                         got |= 1u << p;
                     }
@@ -508,9 +555,9 @@ static void ows2_scan(void)
             }
         }
     }
-    for (q = 0; q < OWS2_NSEC; q++) {               /* (a sector with nothing live while none is erased: a copy cut short) */
+    for (q = 0; q < ows2_nsec; q++) {               /* (a sector with nothing live while none is erased: a copy cut short) */
         uint32_t erased = 0;
-        for (j = 0; j < OWS2_NSEC; j++)
+        for (j = 0; j < ows2_nsec; j++)
             erased += !ows2.seq[j] && !ows2.used[j];
         if (erased)
             break;
@@ -529,7 +576,7 @@ static void ows2_init(void)
 static uint32_t ows2_maxseq(void)
 {
     uint32_t q, m = 0;
-    for (q = 0; q < OWS2_NSEC; q++)
+    for (q = 0; q < ows2_nsec; q++)
         m = ows2.seq[q] > m ? ows2.seq[q] : m;
     return m;
 }
@@ -552,13 +599,13 @@ static uint32_t ows2_free(uint32_t q) { return ows2.seq[q] && ows2.used[q] + OWS
 static uint32_t ows2_nformatted(void)
 {
     uint32_t q, n = 0;
-    for (q = 0; q < OWS2_NSEC; q++)
+    for (q = 0; q < ows2_nsec; q++)
         n += ows2.seq[q] != 0u;
     return n;
 }
 /* a chunk into sector q at its end: header (state unwritten), data, state. *loc its place. 0 = done */
 static int ows2_put(uint32_t q, uint32_t slot, uint32_t part, uint32_t np, uint32_t gen, const uint8_t *d, uint32_t len,
-                    uint16_t *loc)
+                    uint32_t *loc)
 {
     uint8_t h[OWS2_CHDR];
     uint32_t o = ows2.used[q];
@@ -579,7 +626,7 @@ static int ows2_put(uint32_t q, uint32_t slot, uint32_t part, uint32_t np, uint3
     ows2.used[q] = (uint16_t)((o + OWS2_CHDR + len + 3u) & ~3u);
     if (ows2.used[q] > OWS2_SEC)
         ows2.used[q] = OWS2_SEC;
-    *loc = (uint16_t)(q << 12 | o);
+    *loc = q << 12 | o;
     return 0;
 }
 /* room back: the sector with the most dead bytes, its live chunks copied into the spare, then erased. 0 = done */
@@ -587,7 +634,7 @@ static int ows2_collect(void)
 {
     uint32_t q, v = OWS2_NSEC, spare = OWS2_NSEC, dead = 0, i, j;
     uint8_t *data = ows2_buf() + OWS_MAX;
-    for (q = 0; q < OWS2_NSEC; q++) {
+    for (q = 0; q < ows2_nsec; q++) {
         if (!ows2.seq[q]) {
             spare = spare == OWS2_NSEC ? q : spare;
             continue;
@@ -619,16 +666,17 @@ static int ows2_collect(void)
 static int ows2_write(uint32_t s, const uint8_t *d, uint32_t len, uint32_t gen, ows2_slot_t *t)
 {
     uint32_t done = 0, part = 0, tries = 0, q;
-    uint16_t loc[OWS2_MAXP], ln[OWS2_MAXP];
+    uint32_t loc[OWS2_MAXP];
+    uint16_t ln[OWS2_MAXP];
     uint32_t np;
     for (;;) {                                      /* enough room for it (the old copy still counted: kept until done) */
         uint32_t room = 0, best = 0, nf = ows2_nformatted();
-        for (q = 0; q < OWS2_NSEC; q++) {
+        for (q = 0; q < ows2_nsec; q++) {
             room += ows2_free(q);
             best = ows2_free(q) > best ? ows2_free(q) : best;
         }
-        if (nf < OWS2_NSEC - 1u)                    /* (sectors not yet used, the spare kept) */
-            room += (OWS2_NSEC - 1u - nf) * (OWS2_SEC - OWS2_SHDR - OWS2_CHDR);
+        if (nf < ows2_nsec - 1u)                    /* (sectors not yet used, the spare kept) */
+            room += (ows2_nsec - 1u - nf) * (OWS2_SEC - OWS2_SHDR - OWS2_CHDR);
         np = (len + (OWS2_SEC - OWS2_SHDR - OWS2_CHDR) - 1u) / (OWS2_SEC - OWS2_SHDR - OWS2_CHDR);
         if (room >= len + (np + 1u) * 64u)
             break;
@@ -637,20 +685,20 @@ static int ows2_write(uint32_t s, const uint8_t *d, uint32_t len, uint32_t gen, 
     }
     {                                               /* the plan: each chunk's sector, the room taken counted as it goes */
         uint32_t f[OWS2_NSEC], fm[OWS2_NSEC], sec[OWS2_MAXP], nf = ows2_nformatted();
-        for (q = 0; q < OWS2_NSEC; q++) {
+        for (q = 0; q < ows2_nsec; q++) {
             f[q] = ows2_free(q);
             fm[q] = ows2.seq[q] != 0u;
         }
         np = 0;
         while (done < len) {
             uint32_t best = OWS2_NSEC, fr = 0, n;
-            for (q = 0; q < OWS2_NSEC; q++)
+            for (q = 0; q < ows2_nsec; q++)
                 if (fm[q] && f[q] > fr) {
                     fr = f[q];
                     best = q;
                 }
-            if ((best == OWS2_NSEC || fr < len - done) && nf < OWS2_NSEC - 1u)
-                for (q = 0; q < OWS2_NSEC; q++)
+            if ((best == OWS2_NSEC || fr < len - done) && nf < ows2_nsec - 1u)
+                for (q = 0; q < ows2_nsec; q++)
                     if (!fm[q]) {                   /* a new sector (the spare kept): taken if it holds more */
                         if (OWS2_SEC - OWS2_SHDR - OWS2_CHDR > fr) {
                             fm[q] = 2u;
@@ -670,7 +718,7 @@ static int ows2_write(uint32_t s, const uint8_t *d, uint32_t len, uint32_t gen, 
             np++;
             done += n;
         }
-        for (q = 0; q < OWS2_NSEC; q++)            /* the new sectors made */
+        for (q = 0; q < ows2_nsec; q++)            /* the new sectors made */
             if (fm[q] == 2u && ows2_format(q))
                 return 1;
         for (part = 0, done = 0; part < np; part++) {
@@ -730,9 +778,11 @@ static void song_load(uint32_t s)
     }
     n = ows2_get(s, ows2_buf());
     if (!n || ows_restore(ows2_buf(), n)) {
+        ows2_done();
         ui_message("LOAD ERROR");
         return;
     }
+    ows2_done();
     proj_cur = (uint8_t)s;
     pat_from_set(0);
 }
@@ -752,6 +802,7 @@ static int song_save_as(uint32_t s, const char *name)
     proj_wire_gen++;
     n = ows_capture(rec, OWS_MAX);
     if (!n) {
+        ows2_done();
         ui_message("SONG TOO BIG");
         return 2;
     }
@@ -766,7 +817,9 @@ static int song_save_as(uint32_t s, const char *name)
     rc = ows2_write(s, rec, n, gen, &t);
     if (rc) {
         ui_message(rc == 2 ? "SONGS FULL" : "SAVE ERROR");
-        ows2.ready = 0;                                /* (the index again from the flash at the next use) */
+        ows2_scan();                                   /* (the index again from the flash, now: not later, mid-draw,
+                                                        * as the buffer is the screen's canvas) */
+        ows2_done();
         return 2;
     }
     ows2.s[s] = t;                                     /* (the old chunks: dead, their room back when needed) */
@@ -774,6 +827,7 @@ static int song_save_as(uint32_t s, const char *name)
     proj_cur = (uint8_t)s;
     pat_from_set(0);
     proj_kept_now();
+    ows2_done();
     ui_message("SAVED");
     return 0;
 }
@@ -787,11 +841,52 @@ static void song_room(uint32_t *used, uint32_t *total)
     for (i = 0; i < OWS_N; i++)
         for (j = 0; j < ows2.s[i].n; j++)
             *used += ows2.s[i].len[j];
-    *total = (OWS2_NSEC - 1u) * (OWS2_SEC - OWS2_SHDR - OWS2_CHDR);
+    *total = (ows2_nsec - 1u) * (OWS2_SEC - OWS2_SHDR - OWS2_CHDR);
 }
 
 /* power-on (persist_boot, for i 0..3): i 0 builds the index; if the area still holds the old packs (or Felucca's
  * projects), their songs move into the new store first (read into RAM, the sectors erased, written again) */
+/* (Dec 16) the first start after the store moved: the old area's songs written into the new one, each slot as it was
+ * (its generation kept); the old area left as it is (a copy to go back to). Nothing to do once the new area holds a
+ * song sector. The record read from the old area waits past the buffer's working part (old records: 11 KB at most) */
+static void ows_move_area(void)
+{
+#if FELUCCA_FLASH
+    uint32_t q, k, m, found = 0;
+    uint8_t *rec;
+    ows2_base = OWS2_BASE_NEW;
+    ows2_nsec = OWS2_NSEC;
+    for (q = 0; q < OWS2_NSEC; q++) {
+        (void)ows2_read(q * OWS2_SEC, &m, 4);
+        found += m == OWS2_MAGIC;
+    }
+    if (found)
+        return;
+    for (k = 0; k < OWS_N; k++) {
+        uint32_t n, g;
+        ows2_slot_t t;
+        ows2_base = OWS2_BASE_OLD;
+        ows2_nsec = OWS2_NSEC_OLD;
+        ows2_scan();
+        if (!ows2.s[k].gen)
+            continue;
+        g = ows2.s[k].gen;
+        rec = ows2_buf() + OWS_MAX + OWS2_SEC;
+        n = ows2_get(k, ows2_buf());
+        if (!n || n > sizeof cv_px - OWS_MAX - OWS2_SEC)
+            continue;
+        memcpy(rec, ows2_buf(), n);
+        ows2_base = OWS2_BASE_NEW;
+        ows2_nsec = OWS2_NSEC;
+        ows2_scan();
+        memset(&t, 0, sizeof t);
+        (void)ows2_write(k, rec, n, g, &t);
+    }
+    ows2_base = OWS2_BASE_NEW;
+    ows2_nsec = OWS2_NSEC;
+    ows2_done();
+#endif
+}
 static void ows_boot_pack(uint32_t i)
 {
 #if FELUCCA_FLASH
@@ -799,7 +894,9 @@ static void ows_boot_pack(uint32_t i)
     uint8_t h[4];
     if (i)
         return;
-    for (q = 0; q < OWS2_NSEC; q++) {
+    ows2_base = OWS2_BASE_OLD;                         /* (Dec 16: the old area first, as before; then moved over) */
+    ows2_nsec = OWS2_NSEC_OLD;
+    for (q = 0; q < ows2_nsec; q++) {
         uint32_t m;
         (void)ows2_read(q * OWS2_SEC, h, 4);
         memcpy(&m, h, 4);
@@ -836,7 +933,7 @@ static void ows_boot_pack(uint32_t i)
                 }
             }
         }
-        for (q = 0; q < OWS2_NSEC; q++)
+        for (q = 0; q < ows2_nsec; q++)
             (void)ows2_erase(q);
         memset(&ows2, 0, sizeof ows2);
         ows2.ready = 1;
@@ -856,6 +953,7 @@ static void ows_boot_pack(uint32_t i)
             }
         }
     }
+    ows_move_area();
 #endif
     ows2.ready = 0;
     ows2_init();

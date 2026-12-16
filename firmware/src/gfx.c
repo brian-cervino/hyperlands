@@ -212,8 +212,13 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
         cv_px[i] = s;
 }
 
+/* (Hyperlands, Dec 16) an overlay painted into every strip just before it goes to the screen (ow_ui.c: OCT's bank box),
+ * so a page or world drawn under it never shows through between frames */
+static void (*cv_over)(uint32_t x, uint32_t y);
 static void cv_blit(uint32_t x, uint32_t y)
 {
+    if (cv_over)
+        cv_over(x, y);
     GFX_HOOK_BLIT(x, y, 0u);
     lcd_blit(x, y, cv_w, cv_h, cv_px);
 }
@@ -221,6 +226,8 @@ static void cv_blit(uint32_t x, uint32_t y)
 /* canvas rows r0 .. cv_h-1 only, to screen row y + r0 */
 static void cv_blit_from(uint32_t x, uint32_t y, uint32_t r0)
 {
+    if (cv_over)
+        cv_over(x, y);
     GFX_HOOK_BLIT(x, y, r0);
     if (r0 < cv_h)
         lcd_blit(x, y + r0, cv_w, cv_h - r0, cv_px + r0 * cv_w);

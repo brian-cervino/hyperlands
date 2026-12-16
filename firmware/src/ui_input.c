@@ -1971,7 +1971,8 @@ static void ui_input(void)
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
 #endif
 #if FM1SK_UI
-    if ((s = glo ? sel : ow_glo_on() ? 0 : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo (GLO open: its) */
+    if ((s = glo ? sel : ow_glo_on() || ow_song_view_on() ? 0 : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo (GLO open: its;
+                                                    * the song view: its pages, Dec 16) */
 #else
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
 #endif

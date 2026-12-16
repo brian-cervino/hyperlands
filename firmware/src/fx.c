@@ -2,7 +2,12 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Effects: per-track DIST and INSERT (1.5), then sends into three
  * shared buses (chorus, tempo delay, reverb). Mono buses, stereo dry mix. */
-#define DLY_LEN 65536u           /* 1.49 s: 1/4 fits from 41 BPM, 1/4D from 61, 1/2 from 81 */
+#ifndef OW_DLY_HALF
+#define OW_DLY_HALF FM1SK_UI      /* (Hyperlands, Dec 16, the user's choice for song mode's 64 bars: the delay line at half
+                                   * the sample rate: the same 1.49 s in half the memory, the repeats darker above ~10 kHz) */
+#endif
+#define DLY_SPAN 65536u          /* the longest delay, in samples at 44.1 kHz: 1.49 s: 1/4 from 41 BPM, 1/4D from 61, 1/2 from 81 */
+#define DLY_LEN (OW_DLY_HALF ? 32768u : 65536u)   /* the line, in its own samples (half rate: 22.05 kHz) */
 #define CHO_LEN 2048u
 static int16_t dly_buf[DLY_LEN] __attribute__((section(".pool")));
 static int16_t cho_buf[CHO_LEN] __attribute__((section(".pool")));
@@ -28,6 +33,8 @@ static struct {
     uint32_t sp_ph;                      /* .. the output tap's wobble */
     int32_t dly_lp2, dub_lp;             /* FM-1 SK: PING-PONG's second line's low-pass, DUB's thinning */
     uint32_t tp_ph, tp_ph2;              /* .. TAPE's wow and flutter */
+    int32_t dly_ip, dly_xa, dly_xb;      /* (Dec 16, half rate) the last input; the line's last outputs (left, right) */
+    uint8_t dly_par;                     /* .. 0: a new sample of the line this time, 1: between two */
 } fx;
 /* FM-1 SK (Nov 30): the delay's and the chorus's TYPE (the Control Map's effects; FX SETUP, ow_ui.c), in the two inert
  * globals (G_DRLVL: DELAY TYPE MONO PING-PONG TAPE DUB; G_DRREV: CHORUS TYPE CHORUS WIDE FLANGE; 0 = as before). The
@@ -290,7 +297,7 @@ static uint32_t delay_samples(void)
 {
     uint32_t d = (uint32_t)song.g[G_DTIME];
     uint32_t s = d - 10u < 3u ? (beat_samples() * 3u) >> DIV_DOT[d - 10u] : div_samples(d);
-    return s < 16u ? 16u : s >= DLY_LEN ? DLY_LEN - 1u : s;
+    return s < 16u ? 16u : s >= DLY_SPAN ? DLY_SPAN - 1u : s;
 }
 
 #if !FM1SK_REVERB
@@ -634,6 +641,9 @@ static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int3
 {
     uint32_t i;
     fx_side_on = dt == 1u || ct == 1u;
+#if OW_DLY_HALF
+    dl = dl >> 1 > 8u ? dl >> 1 : 8u;                   /* (in the line's own samples) */
+#endif
     if (dt == 1u && dl > DLY_HALF - 1u)
         dl = DLY_HALF - 1u;                             /* (PING-PONG: half the line each) */
     if (dt == 2u)
@@ -678,6 +688,66 @@ static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int3
         }
         fx.cho_w++;
         /* the delay */
+#if OW_DLY_HALF
+        {   /* (Dec 16) at half the sample rate: every other sample the line takes the mean of two inputs and gives a new
+             * output; between, the output is the mean of its last two (linear, half a sample late) */
+            int32_t in2 = (dly_in[i] + fx.dly_ip) >> 1, oa, ob;
+            fx.dly_ip = dly_in[i];
+            if (!fx.dly_par) {
+                if (dt == 1u) {                         /* PING-PONG: in to the left line, each line feeds the other */
+                    uint32_t w = fx.dly_w & (DLY_HALF - 1u), rd = (fx.dly_w - dl) & (DLY_HALF - 1u);
+                    int32_t a = dly_buf[rd], b = dly_buf[DLY_HALF + rd];
+                    fx.dly_lp += mulq15(a - fx.dly_lp, col);
+                    fx.dly_lp2 += mulq15(b - fx.dly_lp2, col);
+                    dly_buf[w] = (int16_t)clamp((in2 >> 1) + mulq15(fx.dly_lp2, fb), -32768, 32767);
+                    dly_buf[DLY_HALF + w] = (int16_t)clamp(mulq15(fx.dly_lp, fb), -32768, 32767);
+                    oa = (fx.dly_xa + a) >> 1;
+                    ob = (fx.dly_xb + b) >> 1;
+                    fx.dly_xa = a;
+                    fx.dly_xb = b;
+                } else {
+                    if (dt == 2u) {                     /* TAPE: the read point wanders (wow ~0.6 Hz, flutter ~7 Hz) */
+                        int32_t q;
+                        fx.tp_ph += 116872u;
+                        fx.tp_ph2 += 1362000u;
+                        q = (int32_t)(dl << 8) + ((osc_sine(fx.tp_ph) * 20 + osc_sine(fx.tp_ph2) * 5 / 2) >> 7);
+                        ri = (uint32_t)q >> 8;
+                        f = q & 255;
+                        c0 = dly_buf[(fx.dly_w - ri) & (DLY_LEN - 1u)];
+                        x = c0 + (((dly_buf[(fx.dly_w - ri - 1u) & (DLY_LEN - 1u)] - c0) * f) >> 8);
+                    } else {
+                        x = dly_buf[(fx.dly_w - dl) & (DLY_LEN - 1u)];
+                    }
+                    fx.dly_lp += mulq15(x - fx.dly_lp, col);
+                    r = fx.dly_lp;
+                    if (dt == 3u) {                     /* DUB: the repeats thinned (a low cut ~300 Hz) */
+                        fx.dub_lp += mulq15(r - fx.dub_lp, 2740);
+                        r -= fx.dub_lp;
+                    }
+                    dly_buf[fx.dly_w & (DLY_LEN - 1u)] = (int16_t)clamp((in2 >> 1) + mulq15(r, fb), -32768, 32767);
+                    oa = (fx.dly_xa + x) >> 1;
+                    ob = 0;
+                    fx.dly_xa = x;
+                }
+                fx.dly_w++;
+            } else {
+                oa = fx.dly_xa;
+                ob = fx.dly_xb;
+            }
+            fx.dly_par ^= 1u;
+            if (dt == 1u) {
+                y += mulq15(oa + ob, dmix);
+                side += mulq15(oa - ob, dmix);
+            } else {
+                y += mulq15(oa << 1, dmix);
+            }
+        }
+        wet[i] = y;
+        fx_side[i] = side;
+    }
+}
+#else   /* (the full-rate delay, as before: OW_DLY_HALF 0) */
+        /* the delay */
         if (dt == 1u) {                                 /* PING-PONG: in to the left line, each line feeds the other */
             uint32_t w = fx.dly_w & (DLY_HALF - 1u), rd = (fx.dly_w - dl) & (DLY_HALF - 1u);
             int32_t a = dly_buf[rd], b = dly_buf[DLY_HALF + rd];
@@ -714,6 +784,7 @@ static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int3
         fx_side[i] = side;
     }
 }
+#endif
 
 #if FM1SK_UI
 /* Hyperlands (Dec 9, the user's busy loop: the shared effects ~18 % of the time, all of it running whether a track
@@ -777,12 +848,31 @@ static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t
         }
         fx.cho_w++;
         /* delay with a low-passed feedback */
+#if OW_DLY_HALF
+        {   /* (Dec 16) at half the sample rate, as fx_types' */
+            int32_t in2 = (dly_in[i] + fx.dly_ip) >> 1, o;
+            uint32_t dlh = dl >> 1 > 8u ? dl >> 1 : 8u;
+            fx.dly_ip = dly_in[i];
+            if (!fx.dly_par) {
+                x = dly_buf[(fx.dly_w - dlh) & (DLY_LEN - 1u)];
+                fx.dly_lp += mulq15(x - fx.dly_lp, col);
+                dly_buf[fx.dly_w & (DLY_LEN - 1u)] = (int16_t)clamp((in2 >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
+                fx.dly_w++;
+                o = (fx.dly_xa + x) >> 1;
+                fx.dly_xa = x;
+            } else
+                o = fx.dly_xa;
+            fx.dly_par ^= 1u;
+            y += mulq15(o << 1, dmix);
+        }
+#else
         x = dly_buf[(fx.dly_w - dl) & (DLY_LEN - 1u)];
         fx.dly_lp += mulq15(x - fx.dly_lp, col);
         dly_buf[fx.dly_w & (DLY_LEN - 1u)] =
             (int16_t)clamp((dly_in[i] >> 1) + mulq15(fx.dly_lp, fb), -32768, 32767);
         fx.dly_w++;
         y += mulq15(x << 1, dmix);
+#endif
         wet[i] = y;
     }
 reverb:
@@ -1270,6 +1360,17 @@ static struct {
     uint8_t d[NTRK];
     uint32_t e[NTRK], c[NTRK];
 } ow_sc;
+/* (Hyperlands, Dec 16) SCOPE's view of the mix: its left and right, every other sample, after the master */
+static struct { int16_t l[256], r[256]; uint32_t w; } ow_lr __attribute__((section(".pool")));
+static inline __attribute__((always_inline)) void ow_lr_take(const int32_t *out, uint32_t n)   /* (both of mix_block's ends) */
+{
+    uint32_t i;
+    for (i = 1; i < n; i += 2u) {
+        ow_lr.l[ow_lr.w & 255u] = (int16_t)clamp(out[2u * i], -32767, 32767);
+        ow_lr.r[ow_lr.w & 255u] = (int16_t)clamp(out[2u * i + 1u], -32767, 32767);
+        ow_lr.w++;
+    }
+}
 OW_RA static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl)
 {
     uint32_t i, at = ow_sc.at[k], e = 0, c = 0;
@@ -1702,6 +1803,9 @@ static void mix_block(int32_t *out, uint32_t n)
         scope_take_mix(n);
     if (perf) {
         perf_master(out, n);
+#if FM1SK_UI
+        ow_lr_take(out, n);
+#endif
         return;
     }
 #if FM1SK_UI
@@ -1743,6 +1847,9 @@ master_done:;
         out[2u * i] = l;
         out[2u * i + 1u] = r;
     }
+#endif
+#if FM1SK_UI
+    ow_lr_take(out, n);                                 /* (Dec 16) SCOPE's left and right */
 #endif
 #if FM1SK_RT && FM1SK_UI
     prof_acc[13] += PROF_T() - pt;                      /* (the master: from after the effects) */

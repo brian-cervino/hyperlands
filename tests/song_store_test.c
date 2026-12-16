@@ -150,7 +150,7 @@ static void fill_dense(uint32_t bars, uint32_t seed)
             trk[k].step[i].vel = (uint8_t)(1u + (i + seed) % 126u);
         }
 }
-static int ours(void) { uint32_t q, n = 0, m; for (q = 0; q < OWS2_NSEC; q++) { memcpy(&m, nor + OWS2_BASE + q * OWS2_SEC, 4); n += m == OWS2_MAGIC; } return (int)n; }
+static int ours(void) { uint32_t q, n = 0, m; for (q = 0; q < OWS2_NSEC; q++) { memcpy(&m, nor + OWS2_BASE_NEW + q * OWS2_SEC, 4); n += m == OWS2_MAGIC; } return (int)n; }
 /* the old packs (OWSP), as the firmware before Dec 9 kept them: slot s's song (bars, seed) into pack k */
 static void old_pack(uint32_t k, const uint32_t *slots, const uint32_t *bars, uint32_t n)
 {
@@ -226,9 +226,9 @@ int main(void)
     {   /* saved again and again: the dead copies' room comes back (sectors collected), the others kept */
         uint32_t e0 = erases;
         ok = 1;
-        for (i = 0; i < 60u && ok; i++) {
+        for (i = 0; i < 120u && ok; i++) {             /* (Dec 16: the store 160 KB, 28 before: more saves to fill it) */
             int rc;
-            fill(i % 2u ? 16u : 8u, i);
+            fill(i % 2u ? 32u : 16u, i);
             rc = song_save_as(9u, "AGAIN");
             if (rc) {
                 uint32_t q, live = 0;
@@ -237,19 +237,19 @@ int main(void)
             }
             ok &= !rc;
         }
-        fill(i % 2u ? 8u : 16u, i - 1u);
+        fill(i % 2u ? 16u : 32u, i - 1u);
         keep();
         power_on();
         wipe();
         song_load(9u);
-        ok &= same(i % 2u ? 8u : 16u) && erases > e0;
+        ok &= same(i % 2u ? 16u : 32u) && erases > e0;
         fill_dense(32, 1);
         keep();
         wipe();
         song_load(5u);
         ok &= same(32);
         if (!ok) printf("songs: (again: %s at %u)\n", ui.msg, i);
-        bad += check("one song saved 60 times: room collected, it and the others back after a power-on", ok);
+        bad += check("one song saved 120 times: room collected, it and the others back after a power-on", ok);
     }
 
     {   /* a power cut at each write of a save: the song before (or the new one) loads, never a mix; others kept */
@@ -306,10 +306,10 @@ int main(void)
 
     {   /* full: SONGS FULL, nothing lost (from an empty store) */
         uint32_t n = 0, k;
-        memset(nor + OWS2_BASE, 0xFF, OWS2_NSEC * OWS2_SEC);
+        memset(nor + OWS2_BASE_NEW, 0xFF, OWS2_NSEC * OWS2_SEC);
         power_on();
-        for (k = 0; k < 16u; k++) {
-            fill_dense(16, k);
+        for (k = 0; k < OWS_N; k++) {                  /* (Dec 16: 64-bar dense songs into the 160 KB store) */
+            fill_dense(64, k);
             if (song_save_as(k, "BIG"))
                 break;
             n++;
@@ -317,13 +317,13 @@ int main(void)
         ok = str_eq(ui.msg, "SONGS FULL") && n >= 6u;
         power_on();
         for (k = 0; k < n; k++) {
-            fill_dense(16, k);
+            fill_dense(64, k);
             keep();
             wipe();
             song_load(k);
-            ok &= same(16);
+            ok &= same(64);
         }
-        printf("songs: (%u dense 16-bar songs fit)\n", n);
+        printf("songs: (%u dense 64-bar songs fit)\n", n);
         bad += check("filled up: SONGS FULL, every song saved before still there", ok);
     }
 

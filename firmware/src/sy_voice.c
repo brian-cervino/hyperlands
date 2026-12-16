@@ -93,7 +93,9 @@ typedef struct {                         /* a general-voice note (gv_voice.c) */
     uint32_t t, rs;
 } gv_note_t;
 typedef union { sy_note_t a; gv_note_t g; } sy_slot_t;   /* a voice's state: either */
+#if FM1SK_SY                             /* (Dec 16: left out, its tables kept for the reverb: no state to fit) */
 ENG_MEM_FITS("SYNTH", sizeof(sy_slot_t) * SY_POLY);
+#endif
 static uint8_t sy_os2;                   /* (tests: the prototype's 2x rate; the FM-1 runs 1x: Nov 29, no difference heard) */
 static uint32_t sy_rs = 0x5EED1234u;     /* the analog life's random numbers (all parts: only feel) */
 static inline uint32_t sy_rnd(void) { return sy_rs = sy_rs * 1664525u + 1013904223u; }

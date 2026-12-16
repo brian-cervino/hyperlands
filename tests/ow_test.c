@@ -280,7 +280,7 @@ int main(void)
     {   /* (Dec 7, Notes 10) the song is named after the rhythm, a new song (no slot) */
         char nm[16];
         project_cur_name(nm);
-        ok &= str_eq(nm, "EBM") && proj_cur_slot() == PROJ_NO_SLOT && ow_world() == 10u;   /* (Dec 8: EBM opens on PYLONS) */
+        ok &= str_eq(nm, "EBM") && proj_cur_slot() == PROJ_NO_SLOT && ow_world() == 25u;   /* (Dec 16: EBM opens on IRIS) */
         {   /* (Dec 8) its bass, pad, lead on tracks 1-3 */
             char s0[24], s1[24], s2[24];
             sound_name(&trk[0], s0); sound_name(&trk[1], s1); sound_name(&trk[2], s2);
@@ -651,31 +651,88 @@ int main(void)
     ok &= perf_k[0] == -70 && !perf_band;
     key_up(blk(0)); frame();
     ok &= perf_k[0] == 0;
-    key_down(blk(4)); frame();                         /* REPEAT 1/16 */
-    ok &= (perf_held & PF_BIT(PF_R16)) != 0u;
-    key_up(blk(4)); frame();
-    ok &= !(perf_held & PF_BIT(PF_R16));
     key_down(blk(2)); frame();                         /* SWEEP: the rising high-pass */
     ok &= (perf_held & PF_BIT(PF_HPF)) != 0u;
     key_up(blk(2)); frame();
-    key_down(blk(6)); frame();                         /* HALF: half time */
-    ok &= ow_half && beat_samples() == 2u * (uint32_t)FS * 60u / (uint32_t)song.g[G_BPM];
-    key_up(blk(6)); frame();
-    ok &= !ow_half;
-    key_down(blk(3)); frame();                            /* (Dec 7) REPEAT 1/8, 1/32, FREEZE: the upper row's */
-    ok &= (perf_held & PF_BIT(PF_R8)) != 0u;
-    key_up(blk(3)); frame();
-    key_down(blk(5)); frame();
-    ok &= (perf_held & PF_BIT(PF_R32)) != 0u;
-    key_up(blk(5)); frame();
-    key_down(blk(9)); frame();
-    ok &= (perf_held & PF_BIT(PF_FRZ)) != 0u;
-    key_up(blk(9)); frame();
-    tap(white(12));                                       /* lower keys 9..16: nothing (kept for a SONG MODE) */
+    {   /* (Dec 16, song mode) the other upper keys are the song's: LOOP, REPEAT, CLICK; no playback effect starts */
+        uint32_t ck = menu_get(MI_CLICK);
+        tap(blk(6));                                     /* LOOP */
+        ok &= ar.qloop == 1u && !perf_held;
+        tap(blk(6));
+        ok &= ar.qloop == 2u;
+        ar.qloop = 0;
+        tap(blk(7));                                     /* REPEAT (Dec 16: beside LOOP) */
+        ok &= ar.extra == 1u;
+        ar.extra = 0;
+        tap(blk(9));                                     /* CLICK */
+        ok &= (menu_get(MI_CLICK) != 0u) != (ck != 0u);
+        menu_put(MI_CLICK, ck);
+        tap(blk(4));                                     /* AGAIN, no song: nothing */
+        ok &= !ar.qrow && !perf_held;
+    }
     ok &= !perf_held && !ow.mute && !ow.solo;
     btn_up(B_HOME); frames(32);
     press(B_PLAY); transport_req = 0; frames(32);         /* (closes the view) */
-    bad += check("HOME held, the upper keys: LP HP (both: a band), SWEEP, REPEAT 1/8 1/16 1/32, HALF, FREEZE while held; 9-16 free", ok);
+    bad += check("HOME held, the upper keys: LP HP (both: a band), SWEEP while held; then the song's: LOOP REPEAT CLICK (Dec 16)", ok);
+
+    {   /* (Dec 16) song mode: sections and rows play in order, REPEAT and LOOP, the END stops; the arrangement is saved
+         * with the song and comes back with it */
+        uint32_t k2, b0, b1, b2, b3;
+        ui_power_on();
+        for (k2 = 0; k2 < NTRK; k2++) trk[k2].p[P_SLEN] = 64;   /* (4 bars) */
+        song.g[G_BPM] = 120;                              /* (a bar: 2 s) */
+        arr_defaults();
+        arr.sec[0] = (arr_sec_t){0, 1, 0, 0};              /* A: bar 1 */
+        arr.sec[1] = (arr_sec_t){2, 1, 3, 0};              /* B: bar 3, CHORUS */
+        arr.row[0] = (arr_row_t){0, 2, 0, 0};              /* A x2 */
+        arr.row[1] = (arr_row_t){1, 1, 8u, 0};             /* B x1, track 4 muted */
+        arr.nrow = 2;
+        arr.end = ARR_STOP;
+        press(B_PLAY);
+        aframes(1000); b0 = trk[0].seq_idx / 16u;
+        aframes(2000); b1 = trk[0].seq_idx / 16u;
+        aframes(2000); b2 = trk[0].seq_idx / 16u;
+        ok = song.playing && b0 == 0u && b1 == 0u && b2 == 2u && (ow_quiet & 8u);
+        aframes(2000);
+        ok &= !song.playing && !(ow_quiet & 8u);           /* the END: stopped, the row's mute gone */
+        if (!ok) printf("  (bars %u %u %u, playing %d, quiet %u)\n", b0, b1, b2, song.playing, ow_quiet);
+        press(B_PLAY);                                     /* again: REPEAT once more on A, then LOOP holds B */
+        aframes(1000);
+        ar_repeat();
+        aframes(4000); b0 = trk[0].seq_idx / 16u;          /* (2nd bar: A's 2nd pass; 3rd: REPEAT's extra A) */
+        aframes(2000); b1 = trk[0].seq_idx / 16u;
+        ar_loop_toggle();
+        aframes(4000); b2 = trk[0].seq_idx / 16u;
+        ok &= b0 == 0u && b1 == 2u && b2 == 2u && song.playing;
+        ar_loop_toggle();
+        aframes(2000);
+        ok &= !song.playing;
+        if (!ok) printf("  (repeat %u, B %u, looped %u, playing %d)\n", b0, b1, b2, song.playing);
+        b3 = song_save_as(OWS_N - 1u, "ARR");
+        arr_defaults();
+        song_load(OWS_N - 1u);
+        ok &= !b3 && arr.nrow == 2u && arr.row[1].mute == 8u && arr.sec[1].start == 2u && arr.sec[1].name == 3u;
+        bad += check("song mode: rows in order, REPEAT, LOOP, the END stops; saved and loaded with the song (Dec 16)", ok);
+        if (getenv("OW_SHOTS")) {                          /* the song view's pages and a song playing */
+            const char *d = getenv("OW_SHOTS");
+            arr.sec[2] = (arr_sec_t){1, 1, 1, 0};          /* C: bar 2, VERSE */
+            arr.sec[3] = (arr_sec_t){3, 1, 11, 0};         /* D: bar 4, OUTRO */
+            arr.row[0] = (arr_row_t){0, 2, 0, 0};
+            arr.row[1] = (arr_row_t){2, 4, 0, 0};
+            arr.row[2] = (arr_row_t){1, 2, 8u, 0};
+            arr.row[3] = (arr_row_t){3, 2, 0, 0};
+            arr.nrow = 4;
+            btn_down(B_SEQ); frames(600); turn(EN_SELECT, 1); frames(64); screen_save(d, "ow_song_sections");
+            turn(EN_SELECT, 1); turn(EN_K1, 2); frames(64); screen_save(d, "ow_song_arrange");
+            btn_up(B_SEQ); frame(); press(B_SEQ); frames(32);
+            press(B_PLAY); aframes(5000);
+            press(B_HOME); aframes(200); screen_save(d, "ow_song_home");
+            btn_down(B_HOME); aframes(700); screen_save(d, "ow_song_perform");
+            btn_up(B_HOME); frames(32); press(B_PLAY); frames(32);
+        }
+        arr_defaults();
+        ui_power_on();                                    /* (the next tests: a song never saved) */
+    }
 
     song.sel = 0;
     trk[0].p[P_VOICE] = V_POLY;                           /* (ACID is mono: one voice) */
@@ -1208,10 +1265,19 @@ int main(void)
         trk[0].p[P_ITYPE] = 0;
         bad += check("INSERT: TREMOLO moves the level, DUCK dips at a kick, AUTO-PAN sweeps, RING runs (Dec 8)", ok);
     }
-    {   /* (Dec 8) the four new worlds draw (AURORA MERIDIAN CALDERA ASHFALL), each with something on screen */
-        uint32_t w, i2, n;
-        ok = 1;
-        for (w = 11u; w <= 14u; w++) {
+    {   /* (Dec 16) the five worlds draw (ETHER PULSAR CHROMA IRIS HALO; DUST out, later), each with something on screen;
+         * a song saved with a retired one (FROST) shows ETHER; the song view offers OFF and the five, nothing else */
+        static const uint8_t WS[5] = {6, 9, 16, 25, 24};   /* (ETHER PULSAR CHROMA IRIS HALO) */
+        uint32_t w, i2, n, j;
+        ok = OW_NWOFFER == 6u && OW_WORLDS[0] == OW_WOFF;
+        for (j = 1; j < OW_NWOFFER; j++)
+            ok &= OW_WORLDS[j] == WS[j - 1u];
+        song.g[G_WORLD] = 1;
+        ok &= ow_world() == 6u;
+        song.g[G_WORLD] = 26;                             /* (DUST, out: ETHER) */
+        ok &= ow_world() == 6u;
+        for (j = 0; j < 5u; j++) {
+            w = WS[j];
             ui_power_on();
             song.g[G_WORLD] = (int16_t)w;
             press(B_HOME);
@@ -1219,11 +1285,35 @@ int main(void)
             aframes(400);
             for (i2 = 30u * 240u, n = 0; i2 < 180u * 240u; i2++)
                 n += host_screen[i2] != 0;
+            if (getenv("OW_SHOTS")) {
+                char nm[24] = "ow_world_";
+                str_cpy(nm + 9, N_WORLD[w], 12);
+                screen_save(getenv("OW_SHOTS"), nm);
+            }
             if (ow_world() != w || n <= 800u) printf("  (world %u: %u, %u px)\n", w, ow_world(), n);
             ok &= ow_world() == w && n > 800u;
+            if (w == 25u) {                               /* (Dec 16, the user: the bank box flickered over the world)
+                                                           * the box's frame stays on screen through the world's frames */
+                uint32_t f, keep = 1;
+                uint16_t c0;
+                ow.bank_c = 1;
+                ow.bank_t = fm1_ms | 1u;
+                frame();
+                c0 = host_screen[(94u + 1u) * 240u + 100u];
+                for (f = 0; f < 40u; f++) {
+                    aframes(16);
+                    keep &= host_screen[(94u + 1u) * 240u + 100u] == c0 && host_screen[(94u + 30u) * 240u + 17u] == c0;
+                    ow.bank_t = fm1_ms | 1u;              /* (as if OCT were still held) */
+                }
+                if (!keep || !c0) printf("  (bank box: frame %04x, kept %u)\n", c0, keep);
+                ok &= keep && c0 != 0u;
+                if (getenv("OW_SHOTS"))
+                    screen_save(getenv("OW_SHOTS"), "ow_bank_box");
+                ow.bank_t = 0;
+            }
             trk_note_off(&trk[0], 45); trk_note_off(&trk[1], 60); trk_note_off(&trk[2], 76);
         }
-        bad += check("worlds: AURORA MERIDIAN CALDERA ASHFALL draw (Dec 8)", ok);
+        bad += check("worlds: the five draw; a retired one shows ETHER; OFF and the five offered; the bank box stays over a world (Dec 16)", ok);
     }
     {   /* (Dec 9) FX's KNOB 4 with no 4th effect: NONE; turning it starts nothing (a hint); a type chosen: an audible amount */
         const char *lb;

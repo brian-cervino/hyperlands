@@ -62,7 +62,7 @@ static const char *const N_RTYPE[] = {"ROOM", "SPRING", "HALL"};   /* G_RTYPE: t
 #endif
 static const char *const N_GO[] = {"--", "GO"};
 static const char *const N_WORLD[] = {"DESERT", "FROST", "GIANT", "HORIZON", "NEBULA", "RIFT", "ETHER", "ORBIT", "TUNNEL",
-                                       "PULSAR", "PYLONS", "AURORA", "MERIDIAN", "CALDERA", "ASHFALL", "OFF"};   /* (Dec 16: OFF,
+                                       "PULSAR", "PYLONS", "AURORA", "MERIDIAN", "CALDERA", "ASHFALL", "OFF", "CHROMA", "GRID", "WIRE", "STREAM", "SCOPE", "CYCLE", "SCORE", "RANGE", "HALO", "IRIS", "DUST", "VEIL"};   /* (Dec 16: OFF,
                                                                                          * HOME without a world: ow_ui.c OW_WOFF) */   /* FM-1 SK (Dec 8: the
                                                                                          * last eight) */
 static const char *const N_SLCR[] = {"CLEAN", "ADDRESS", "DATA", "CLOCK", "LATCH", "REVERSE", "STUTTER", "WOBBLE",

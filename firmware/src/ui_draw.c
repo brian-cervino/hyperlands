@@ -1722,6 +1722,7 @@ static void ui_draw_page(uint32_t counting)
             ow_seq_draw();
         else
             ow_pg_draw();
+        ow_bank_box();                                   /* (Dec 16) OCT + PRESETS: the bank box */
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
             ui.msg2[0] = 0;
@@ -1741,6 +1742,7 @@ static void ui_draw_page(uint32_t counting)
     if (!ow_head_own())
         draw_head();
     ow_pg_draw();
+    ow_bank_box();
     ui.force = 0;
 }
 #else

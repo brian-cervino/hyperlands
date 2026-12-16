@@ -90,10 +90,15 @@ static const uint8_t DV_SK_DRUM[8] = {0, 1, 6, 2, 3, 5, 7, 4};
  * on the lanes by role (DV_KV_DRUM: KICK SNARE, its 8th drum (clap, claves) on CLAP, the hats, LOW TOM on TOM, HI TOM on
  * RIM, the cymbal on BELL) */
 #define DV_KVTYPE(kit, lane) ((uint8_t)(0x90u + 8u * (kit) + (lane)))
-#define DV_IS_KV(t) ((uint32_t)(t) - 0x90u < 8u * KV_NKIT)
+/* Hyperlands (Dec 15): a kit's signature hit j (keys 18-23, eng_drum.c OW_XNOTE): 0xD8 + j, after the kits' lanes; the
+ * kit it belongs to is the part's (dv_xkit, drum_render sets it before the run strikes) */
+#define DV_KXTYPE(j) ((uint8_t)(0x90u + 8u * KV_NKIT + (j)))
+#define DV_IS_KV(t) ((uint32_t)(t) - 0x90u < 8u * KV_NKIT + KV_NX)
+#define DV_IS_KX(t) ((uint32_t)(t) - (0x90u + 8u * KV_NKIT) < KV_NX)
 static const uint8_t DV_KV_DRUM[8] = {0, 1, 7, 2, 3, 5, 6, 4};
 #include "kv_voice.c"
 static int16_t *dv_room;                                 /* the part's room line for kv_run (drum_render sets it) */
+static uint8_t dv_xkit;                                  /* the part's kit for a signature hit (KV_NKIT: SK-ONE) */
 
 typedef struct {
     uint8_t type;                                        /* DVT_*, or a model kit's (DV_KTYPE) */
@@ -950,7 +955,10 @@ static void dv_strike(const dv_coef_t *c, dv_voice_t *v)
         return;
     }
     if (DV_IS_KV(c->type)) {
-        kv_strike(&v->kv, (c->type - 0x90u) >> 3, DV_KV_DRUM[c->type & 7u], c->inc[1]);
+        if (DV_IS_KX(c->type))                           /* (Hyperlands: a signature hit of the part's kit) */
+            kv_strike(&v->kv, dv_xkit, 8u + (c->type - (0x90u + 8u * KV_NKIT)), c->inc[1]);
+        else
+            kv_strike(&v->kv, (c->type - 0x90u) >> 3, DV_KV_DRUM[c->type & 7u], c->inc[1]);
         return;
     }
     v->rng = DV_SEED + c->type;

@@ -71,8 +71,8 @@ static double kit_cost_of(uint32_t type0, uint32_t always)
 
 /* the prototype's other kits (kv_voice.c): kit k's drum d into OUTDIR/kv_c_<kit>_<d>.f32, as tools/kits_ref.py names
  * them. Checks as the SK voices': no full scale, the length, a retrigger the same */
-static const char *const KV_SLUG[KV_NKIT] = {"analog_80", "rhythm_78", "electro_09", "neon_84", "cold_machine",
-                                             "glitch_pop", "micro_cuts", "industrial", "acoustic"};
+static const char *const KV_SLUG[KV_NKIT + 1] = {"analog_80", "rhythm_78", "electro_09", "neon_84", "cold_machine",
+                                                 "glitch_pop", "micro_cuts", "industrial", "acoustic", "sk_one"};
 static uint32_t kv_render(uint32_t kit, uint32_t drum, float *out, uint32_t max)
 {
     static kv_voice_t v;
@@ -92,12 +92,13 @@ static uint32_t kv_render(uint32_t kit, uint32_t drum, float *out, uint32_t max)
 
 static void kv_all(const char *dir)
 {
-    static float a[FS * 2], b[FS * 2];
+    static float a[FS * 4], b[FS * 4];
     uint32_t kit, d, i;
-    for (kit = 0; kit < KV_NKIT; kit++)
-        for (d = 0; d < 8u; d++) {
-            uint32_t n = kv_render(kit, d, a, FS * 2), m = kv_render(kit, d, b, FS * 2);
-            uint32_t len = KV_DRUM[kit][d].n, clip = 0, same = n == m;
+    for (kit = 0; kit <= KV_NKIT; kit++)                   /* (Hyperlands, Dec 15: drums 8.. the kit's signature hits;
+                                                            * kit KV_NKIT: SK-ONE's, those only) */
+        for (d = kit == KV_NKIT ? 8u : 0u; d < 8u + KV_NX; d++) {
+            uint32_t n = kv_render(kit, d, a, FS * 4), m = kv_render(kit, d, b, FS * 4);
+            uint32_t len = kv_def(kit, d)->n, clip = 0, same = n == m;
             for (i = 0; i < n; i++) {
                 clip += a[i] >= 32767.0f / 32768.0f || a[i] <= -32767.0f / 32768.0f;
                 same &= a[i] == b[i];
@@ -110,7 +111,10 @@ static void kv_all(const char *dir)
             if (dir) {
                 char path[512];
                 FILE *f;
-                snprintf(path, sizeof path, "%s/kv_c_%s_%u.f32", dir, KV_SLUG[kit], d);
+                if (d < 8u)
+                    snprintf(path, sizeof path, "%s/kv_c_%s_%u.f32", dir, KV_SLUG[kit], d);
+                else
+                    snprintf(path, sizeof path, "%s/kvx_c_%s_%u.f32", dir, KV_SLUG[kit], d - 8u);
                 f = fopen(path, "wb");
                 if (f) {
                     fwrite(a, sizeof(float), len, f);

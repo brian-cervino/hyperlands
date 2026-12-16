@@ -81,11 +81,14 @@ def kits(d):
     import kits_ref
     bad = []
     print(f"{'kit drum':22} {'peak dB':>8} {'RMS dB':>7} {'band max':>9} {'band mean':>10} {'env max':>8} {'corr':>6}")
-    for kit in kits_ref.KIT_DEFS:
-        for lane in range(8):
-            s = kits_ref.slug(kit)
-            r = [v * HEADROOM for v in load(d / f"kit_{s}_{lane}.f32")]
-            c = load(d / f"kv_c_{s}_{lane}.f32")
+    todo = [(kit, lane, f"kit_{kits_ref.slug(kit)}_{lane}", f"kv_c_{kits_ref.slug(kit)}_{lane}")
+            for kit in kits_ref.KIT_DEFS for lane in range(8)]
+    todo += [(kit, f"x{j}", f"kitx_{kits_ref.slug(kit)}_{j}", f"kvx_c_{kits_ref.slug(kit)}_{j}")   # (Dec 15: the signature hits)
+             for kit in kits_ref.EXTRA_KITS for j in range(len(kits_ref.EXTRA_DEFS[kit]))]
+    for kit, lane, rf, cf in todo:
+        if True:
+            r = [v * HEADROOM for v in load(d / f"{rf}.f32")]
+            c = load(d / f"{cf}.f32")
             pk, rms, bmax, bmean, emax, corr = measure(r, c)
             # glitches (Nov 26: a sweep's envelope crossed below 0 and crackled; levels and bands did not show it): no
             # jump from one sample to the next much bigger than the prototype's own biggest

@@ -1072,7 +1072,9 @@ OW_RA static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, 
         e1 = (int32_t)(((uint32_t)e0 * INS_DUCK_K[a >> 3]) >> 16);
         s->hold = e1;
         for (i = 0; i < n; i++) {
-            int32_t e = e0 + (e1 - e0) * (int32_t)i / (int32_t)n, g = 32767 - (e >> 1);   /* 1 - env, Q15 */
+            int32_t e = e0 + (n == CTL ? (e1 - e0) * (int32_t)i / (int32_t)CTL : (e1 - e0) * (int32_t)i / (int32_t)n),
+                    g = 32767 - (e >> 1);       /* 1 - env, Q15 (Dec 15: a block of CTL, the divide by a constant: a
+                                                 * shift, the same result; any other n as before) */
             s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
             b[i] = pf_mix(b[i], ((b[i] >> 3) * g) >> 12, s->w);   /* (32 bits) */
         }
@@ -1612,11 +1614,17 @@ static void mix_block(int32_t *out, uint32_t n)
     prof_acc[9] += PROF_T() - pt;
     pt = PROF_T();
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
+    if (perf && perf_fx_idle())                         /* (Dec 15: only mutes: the plain master, perform.c) */
+        perf = 0;
     prof_acc[10] += PROF_T() - pt;
 #else
     events_block(n);
     bend_block();                                       /* FM-1 SK: BLEED's half of the tracks' inputs */
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */
+#if FM1SK_UI
+    if (perf && perf_fx_idle())                         /* (Dec 15: only mutes: the plain master, perform.c) */
+        perf = 0;
+#endif
 #endif
 #if FELUCCA_CPU2
 #if FM1SK_RT && FM1SK_UI

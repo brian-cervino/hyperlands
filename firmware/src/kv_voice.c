@@ -34,7 +34,7 @@ typedef struct {
     uint32_t pinc[8], pspan;                             /* the oscillators' increments at TUNE (the first partial's sweep) */
     int32_t rsw, rramp, rgf, ratt;                       /* 1 / the swell, the click's ramp, the gate's fade, the rise (Q16) */
     int32_t eb, cc, ch;                                  /* the clap's burst (Q15); the crush's count (Q16) and hold */
-    uint16_t widx, pad;                                  /* the line's write index (room) */
+    uint16_t widx, pad;                                  /* the line's write index (room); the rise's shift */
     union {                                              /* (a layer has one oscillator: its state only) */
         uint32_t ph[8];                                  /* sines, squares */
         struct {
@@ -81,15 +81,23 @@ static uint32_t kv_tau(uint32_t tau, uint32_t rate)
     return tau ? tau * 256u / (r ? r : 1u) : 0u;
 }
 
+/* a kit's drum: 0..7 its lanes' (KV_DRUM), 8..13 its signature hits (KV_XDRUM, Hyperlands Dec 15; kit KV_NKIT: SK-ONE's) */
+static inline const kv_drum_t *kv_def(uint32_t kit, uint32_t drum)
+{
+    return drum < 8u ? &KV_DRUM[kit < KV_NKIT ? kit : 0u][drum] : &KV_XDRUM[kit <= KV_NKIT ? kit : 0u][(drum - 8u) % KV_NX];
+}
+
 static __attribute__((noinline)) void kv_strike(kv_voice_t *v, uint32_t kit, uint32_t drum, uint32_t rate)
 {
     const kv_drum_t *d;
     uint32_t i, j;
     for (i = 0; i < sizeof *v / 4u; i++)
         ((uint32_t *)v)[i] = 0;
-    v->kit = (uint8_t)(kit < KV_NKIT ? kit : 0u);
-    v->drum = (uint8_t)(drum & 7u);
-    d = &KV_DRUM[v->kit][v->drum];
+    v->kit = (uint8_t)(kit <= KV_NKIT ? kit : 0u);
+    v->drum = (uint8_t)(drum < 8u + KV_NX ? drum : 0u);
+    if (v->kit == KV_NKIT && v->drum < 8u)
+        v->kit = 0;
+    d = kv_def(v->kit, v->drum);
     v->live = 1;
     v->n = 0;
     for (i = 0; i < d->nl; i++) {
@@ -121,7 +129,10 @@ static __attribute__((noinline)) void kv_strike(kv_voice_t *v, uint32_t kit, uin
         s->rsw = L->swell ? (int32_t)(65536u / L->swell) : 0;
         s->rramp = L->ramp ? (int32_t)(655360u / (L->ramp * 10u - 6u)) : 0;   /* (176.4 samples: 4 ms) */
         s->rgf = L->gfade ? (int32_t)(65536u / L->gfade) : 0;
-        s->ratt = L->att ? (int32_t)(65536u / L->att) : 0;
+        s->ratt = L->att ? (int32_t)(L->att >= 4096u ? (1u << 20) / L->att : 65536u / L->att) : 0;
+        s->pad = L->att >= 4096u ? 8u : 4u;              /* (Hyperlands, Dec 15: a rise over ~0.1 s in Q20, else 1 / its
+                                                          * length lost up to half and the sound jumped at its end; the
+                                                          * shorter ones as before, bit for bit) */
     }
     v->fade = (uint16_t)(v->n < d->fade ? v->n : d->fade);
     v->rfade = v->fade ? (int32_t)(65536u / v->fade) : 0;
@@ -420,7 +431,7 @@ static void kv_source(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint32_t
             int32_t g = e >> 6;
             e += de;
             if (i < L->att)
-                g = (g * (((int32_t)i * s->ratt) >> 4)) >> 12;
+                g = (g * (((int32_t)i * s->ratt) >> s->pad)) >> 12;
             if (L->post == 5)
                 y[k] = ((((y[k] + t[k]) * g) >> 14) * wf[k]) >> 14;
             else
@@ -510,7 +521,7 @@ static void kv_layer_run(const kv_layer_t *L, kv_lstate_t *s, uint32_t i0, uint3
 /* n samples (a block) of the voice into y (Q15); line: the part's line (KV_ROOMN), or 0 */
 static SK_HOT void kv_run(kv_voice_t *v, int32_t *y, uint32_t n, uint32_t pitch, int16_t *line)
 {
-    const kv_drum_t *d = &KV_DRUM[v->kit][v->drum];
+    const kv_drum_t *d = kv_def(v->kit, v->drum);
     uint32_t k, l, i0 = v->i, m;
     int32_t gain = d->gain;
     if (n > CTL)

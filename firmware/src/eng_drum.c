@@ -94,11 +94,45 @@ static const int8_t DRUM_GM[47][2] = {
 };
 /* the drum of a note (DVT_*, or a model kit's lane: DV_KTYPE) and its semitones; KICK picks the kick; a model kit
  * plays its own piece on the note's lane */
+#if FM1SK_UI
+/* Hyperlands (Dec 15, the user: "more unique drum sounds in slots 9-24 that match our genres"): on SK-ONE and the
+ * prototype's kits, keys 18-23 (TAMBOURINE SHAKER CONGA CRASH 2 BONGO RIDE 2's notes) play the kit's six signature hits
+ * (kv_voice.c KV_XDRUM, tools/kits_ref.py EXTRA_DEFS), each at its own pitch (TUNE moves it) */
+static const uint8_t OW_XNOTE[KV_NX] = {54, 70, 63, 57, 60, 59};
+/* the signature hit a note plays on the kit, or -1 (another kit, another note) */
+static int32_t drum_xhit(uint32_t kit, uint32_t note)
+{
+    uint32_t j;
+    if (kit != DK_SK1 && kit < DK_A80)
+        return -1;
+    for (j = 0; j < KV_NX; j++)
+        if (note == OW_XNOTE[j])
+            return (int32_t)j;
+    return -1;
+}
+/* the kit's row in KV_XDRUM (SK-ONE last) */
+static uint32_t drum_xkit(uint32_t kit) { return kit == DK_SK1 ? KV_NKIT : kit - DK_A80; }
+/* the name of the signature hit a note plays on the track's kit (abbr: its 4 letters), or 0 */
+static const char *drum_xname(const track_t *t, uint32_t note, int abbr)
+{
+    uint32_t kit = drum_kit_plays(t->p[P_E0]);
+    int32_t j = drum_xhit(kit, note);                  /* (a drum track's: ow_ui.c's drum lanes) */
+    if (j < 0)
+        return 0;
+    return abbr ? KV_XABBR[drum_xkit(kit)][j] : KV_XNAME[drum_xkit(kit)][j];
+}
+#endif
 static uint32_t drum_gm(const int16_t *p, uint32_t note, int32_t *st)
 {
     uint32_t n = note >= 35u && note <= 81u ? note : 36u + (note + 120u - 36u) % 12u, t = (uint32_t)DRUM_GM[n - 35u][0];
     uint32_t kit = drum_kit_plays(p[P_E0]);           /* STD, the model kits */
     *st = DRUM_GM[n - 35u][1];
+#if FM1SK_UI
+    if (drum_xhit(kit, note) >= 0) {                     /* (Hyperlands: the kit's signature hit, at its pitch) */
+        *st = 0;
+        return DV_KXTYPE(drum_xhit(kit, note));
+    }
+#endif
     if (kit == DK_SK1)                                   /* FM-1 SK: SK-ONE's own drum on the note's lane */
         return DV_SKTYPE(DV_TYPE_LANE[t]);
     if (kit >= DK_A80)                                   /* .. the prototype's kits' */
@@ -118,6 +152,14 @@ static const uint8_t DRUM_LANE_NOTE[NLANE] = {36, 38, 39, 42, 46, 45, 37, 56};
 static uint32_t drum_lane(uint32_t note)
 {
     uint32_t n = note >= 35u && note <= 81u ? note : 36u + (note + 120u - 36u) % 12u;
+#if FM1SK_UI
+    if (note == 54u)                                     /* (Hyperlands, Dec 15: keys 18 and 19 play signature hits, not
+                                                          * hats: on RIM and CLAP, so they neither cut a closed hat nor
+                                                          * choke an open one) */
+        return DV_RIM;
+    if (note == 70u)
+        return DV_CLAP;
+#endif
     return DV_TYPE_LANE[DRUM_GM[n - 35u][0]];
 }
 
@@ -259,7 +301,7 @@ static void drum_note_on(track_t *t, voice_t *v)
                                                           * semitones, DECY: CRASH RIDE CHINA SPLASH CRASH 2 RIDE 2 */
         uint32_t c;
         L->pad = 0;
-        for (c = 0; c < 6u; c++)
+        for (c = 0; c < 6u && !DV_IS_KX(role); c++)   /* (a signature hit: its own pitch and length) */
             if (v->note == (uint8_t)CY[c][0]) {
                 L->st = CY[c][1];
                 L->pad = (uint8_t)CY[c][2];
@@ -354,6 +396,10 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     if (dv_uses_metal(L->c.type) && (L->v.live || L->v.trig))
         dv_metal_run(&L->mb, mb, n);
     dv_room = (int16_t *)(drum_kit_of(t) + DV_NLANE);    /* FM-1 SK: the part's room line (kv_voice.c) */
+#if FM1SK_UI
+    if (DV_IS_KX(L->c.type))                             /* (Hyperlands: a signature hit strikes the part's kit's) */
+        dv_xkit = (uint8_t)drum_xkit(drum_kit_plays(p[P_E0]));
+#endif
     dv_run(&L->c, &L->v, mb, y, n);
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> ((uint32_t)v->s[0] & (DV_NLANE - 1u))) & 1u)
         return;                                          /* (a muted lane rings on unheard) */

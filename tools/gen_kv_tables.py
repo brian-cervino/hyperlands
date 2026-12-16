@@ -249,6 +249,22 @@ def main():
         drums.append(row)
         names.append([NAME5[s] for s in SHORT[kit]])
         abbr.append(SHORT[kit])
+    xdrums = []                                          # Hyperlands (Dec 15): each kit's six signature hits, SK-ONE last
+    for kit in kits_ref.EXTRA_KITS:
+        row = []
+        for name, ab, peak, rec in kits_ref.EXTRA_DEFS[kit]:
+            ls, gs = drum(rec)
+            raw = kits_ref.render(rec)
+            n = len(raw)
+            assert n == max(l["nout"] for l in ls), (kit, name, n, [l["nout"] for l in ls])
+            p = max(abs(v) for v in raw)
+            row.append(dict(layer=len(layers), nl=len(ls), lg=gs + [0] * (2 - len(gs)), n=n,
+                            fade=min(n, math.floor(n * .02) + 8), gain=round(peak / p * HEADROOM * 2 * 4096)))
+            layers += ls
+        xdrums.append(row)
+    for row in drums + xdrums:
+        for d in row:
+            assert d["gain"] < 32768 and d["n"] < 2 ** 32, d
     L.append("typedef struct { uint8_t kind; int16_t a1, a2, a3, k; } kv_filt_t;")
     L.append("""typedef struct {
     uint8_t osc, nenv, post, fall, nf, bursts, sq, imp, np, crsh, stn, room, psw, nbank;
@@ -292,6 +308,19 @@ typedef struct {
                                                                     d["n"], d["fade"]))
         L.append("    },")
     L.append("};")
+    L.append(f"#define KV_NX {len(xdrums[0])}")
+    L.append(f"static const kv_drum_t KV_XDRUM[{len(xdrums)}][KV_NX] = {{   /* the signature hits: the kits' order, SK-ONE last */")
+    for k, row in enumerate(xdrums):
+        L.append(f"    {{   /* {kits_ref.EXTRA_KITS[k]} */")
+        for d in row:
+            L.append("        {%d, %d, 0, {%d, %d}, %d, %du, %d}," % (d["layer"], d["nl"], d["lg"][0], d["lg"][1], d["gain"],
+                                                                    d["n"], d["fade"]))
+        L.append("    },")
+    L.append("};")
+    L.append(f"static const char *const KV_XNAME[{len(xdrums)}][KV_NX] = {{" + ", ".join(
+        "{" + ", ".join(f'"{e[0]}"' for e in kits_ref.EXTRA_DEFS[k]) + "}" for k in kits_ref.EXTRA_KITS) + "};")
+    L.append(f"static const char *const KV_XABBR[{len(xdrums)}][KV_NX] = {{" + ", ".join(
+        "{" + ", ".join(f'"{e[1]}"' for e in kits_ref.EXTRA_DEFS[k]) + "}" for k in kits_ref.EXTRA_KITS) + "};")
     taps = [[.007, .5], [.013, .38], [.021, .3], [.034, .22], [.047, .16], [.063, .1]]
     L.append("static const uint16_t KV_TAP_N[KV_TAPS] = {" + ", ".join(str(math.floor(t * SR)) for t, _ in taps) + "};")
     L.append("static const int16_t KV_TAP_G[KV_TAPS] = {" + ", ".join(str(round(g * 4096)) for _, g in taps) + "};")

@@ -235,12 +235,16 @@ int main(void)
     tap(white(6));                                        /* (Dec 7) solo 3 too: 2 and 3 sound */
     ok &= ow.solo == 6u && ow_quiet == 0x9u;
     tap(white(6));
-    {   /* (Dec 7, Notes 6) KNOB 3: the selected sound's third knob (its engine's), not a volume */
+    {   /* (Dec 10: swapped with HOME's) KNOB 1 VOLUME, KNOB 3 CIRCUIT's MIX of the selected track; the sound's own
+         * four are on HOME now */
         uint32_t id = ENGINES[TSEL->eng_req % NENGINES]->knob[2];
-        int16_t was = TSEL->p[id], lv = trk[2].p[P_LEVEL];
-        turn(EN_K3, 2);
-        ok &= TSEL->p[id] != was && trk[2].p[P_LEVEL] == lv;
-        TSEL->p[id] = was;
+        int16_t was = TSEL->p[id], lv = TSEL->p[P_LEVEL], dry = TSEL->p[P_SLRATE];
+        turn(EN_K3, -2);
+        ok &= TSEL->p[id] == was && TSEL->p[P_SLRATE] == dry + 4;
+        turn(EN_K1, -3);
+        ok &= TSEL->p[P_LEVEL] < lv;
+        TSEL->p[P_SLRATE] = dry;
+        TSEL->p[P_LEVEL] = lv;
     }
     btn_up(B_HOME); frames(32);
     ok &= ow_mute_on() && !ui.menu && ow.on && ow_quiet == 0xDu;   /* let go: the view stays open */
@@ -250,7 +254,7 @@ int main(void)
     ok &= ow_mute_on();
     press(B_SEQ); frames(32);                             /* another button closes it (and does its job) */
     ok &= !ow_mute_on() && ow.on;
-    bad += check("HOME held: 1-4 mute, 5-8 solo (several), KNOB 3 the sound's; let go: stays open (its keys silent; PLAY keeps it), a button closes it", ok);
+    bad += check("HOME held: 1-4 mute, 5-8 solo (several), KNOB 1 VOLUME, KNOB 3 CIRCUIT; let go: stays open (its keys silent; PLAY keeps it), a button closes it", ok);
 
     btn_down(B_HOME); frames(1600); btn_up(B_HOME); frames(32);
     ok = !ui.menu && ow_mute_on();                       /* (no MENU: GLO's pages; the mute view latched) */
@@ -333,8 +337,13 @@ int main(void)
     song.sel = 0;                                         /* ANALOG: ENV = CUTOFF RESO ATTACK RELEASE */
     press(B_HOME);
     ok = op.pg == OP_HOME;
-    turn(EN_K1, -3); turn(EN_K3, -2);                     /* CIRCUIT MIX 100 -> 94 % (its dry share 4) */
-    ok &= trk[0].p[P_LEVEL] < TP[P_LEVEL].def && trk[0].p[P_SLRATE] == 4;
+    {   /* (Dec 10) HOME: the sound's own four (its engine's knob[]); VOLUME and CIRCUIT moved to PERFORM */
+        const engine_t *e = ENGINES[trk[0].eng_req];
+        int16_t was = trk[0].p[e->knob[0]], lv = trk[0].p[P_LEVEL];
+        turn(EN_K1, 3);
+        ok &= trk[0].p[e->knob[0]] != was && trk[0].p[P_LEVEL] == lv && trk[0].p[P_SLRATE] == 0;
+        trk[0].p[e->knob[0]] = was;
+    }
     press(B_ENV);
     {
         const engine_t *e = ENGINES[trk[0].eng_req];
@@ -1087,6 +1096,48 @@ int main(void)
         btn_down(B_SEQ); frames(600); turn(EN_K3, 12); screen_save(d, "ow_song_long"); turn(EN_K3, -12);
         btn_up(B_SEQ); frame();
     }
+    {   /* (Dec 15) the signature hits: keys 18-23 on SK-ONE and the prototype's kits, named; RIM / CLAP for 54 / 70 */
+        int16_t pk[P_COUNT];
+        track_t tk;
+        uint32_t j;
+        memset(pk, 0, sizeof pk);
+        memset(&tk, 0, sizeof tk);
+        ok = 1;
+        for (j = 0; j < KV_NX; j++) {
+            int32_t st = 9;
+            pk[P_E0] = DK_IND;
+            ok &= drum_gm(pk, OW_XNOTE[j], &st) == DV_KXTYPE(j) && st == 0;
+            pk[P_E0] = DK_SK1;
+            ok &= drum_gm(pk, OW_XNOTE[j], &st) == DV_KXTYPE(j);
+            pk[P_E0] = DK_80;                                   /* (Felucca's own kits: as before) */
+            ok &= !DV_IS_KX(drum_gm(pk, OW_XNOTE[j], &st));
+        }
+        tk.p[P_E0] = DK_IND;
+        ok &= str_eq(drum_xname(&tk, 54, 0), "ANVIL") && str_eq(drum_xname(&tk, 59, 1), "AIR") && !drum_xname(&tk, 56, 0);
+        ok &= drum_lane(54) == DV_RIM && drum_lane(70) == DV_CLAP && drum_lane(56) == DV_BELL;
+        bad += check("drums: keys 18-23 play the kit's signature hits, named; other kits as before (Dec 15)", ok);
+    }
+    {   /* (Dec 15, Dec 16) WORLD OFF (hold SEQ, KNOB 4 left of ETHER): HOME draws the track rows, not the world */
+        int16_t was = song.g[G_WORLD];
+        press(B_HOME); frames(10);
+        song.g[G_WORLD] = 6;
+        btn_down(B_SEQ); frames(600); turn(EN_K4, -1); btn_up(B_SEQ); frame();
+        press(B_HOME); frames(10);
+        ui.force = 1; frames(10);
+        ok = OW_HOMEOFF();
+        {
+            uint32_t i2, lit = 0;
+            for (i2 = 20u * 240u; i2 < 200u * 240u; i2++)
+                lit += host_screen[i2] != 0;
+            ok &= lit > 2000u;
+        }
+        if (getenv("OW_SHOTS"))
+            screen_save(getenv("OW_SHOTS"), "ow_home_off");
+        song.g[G_WORLD] = was;
+        ui.force = 1; frames(10);
+        ok &= !OW_HOMEOFF();
+        bad += check("WORLD OFF (hold SEQ, KNOB 4): HOME shows the tracks as rows (Dec 15, Dec 16)", ok);
+    }
     {   /* (Dec 8, the user: "the load screen still B&W") the intro in colour even with Felucca's GREY palette (ux.mono) */
         uint32_t i2, col = 0;
         palette_set(UI_GREY_INDEX);
@@ -1095,10 +1146,10 @@ int main(void)
         for (i2 = 58u * 240u; i2 < 182u * 240u; i2++) {
             uint16_t c = swap16(host_screen[i2]);
             int32_t r = (int32_t)(c >> 11) * 2, g = (int32_t)((c >> 5) & 63u), b = (int32_t)(c & 31u) * 2;
-            col += (r - g > 12 || g - r > 12 || b - g > 12 || g - b > 12);
+            col += r - b >= 6;                                    /* (Dec 15: bone, the user's pick: warm, not grey) */
         }
         ok = col > 200u && !ux.mono;
-        bad += check("intro: in colour with the GREY palette set (Dec 8)", ok);
+        bad += check("intro: in bone (warm, not grey) with the GREY palette set (Dec 8, Dec 15)", ok);
     }
     {   /* (Dec 8) ENV on a drum track: the drum last played; TUNE DECAY TONE LEVEL; kept with the song, cleared by a sound */
         uint32_t q, lane = 0, len;
@@ -1424,6 +1475,92 @@ int main(void)
         ok = same && diff > 200;
         if (!ok) printf("  (width: centred at 0 %d, L-R up to %d at 100)\n", same, diff);
         bad += check("the light WIDTH: centred at 0, the highs spread at 100 (Dec 10)", ok);
+    }
+    {   /* (Dec 15) ARP on a sequenced track: a step's chord is arpeggiated (one note at a time), and a new chord starts
+         * the pattern from its first note (the user's "restart"); a chord tied over steps keeps running */
+        static const uint8_t C[3] = {60, 64, 67}, F[3] = {65, 69, 72};
+        static int32_t o[2u * CTL];
+        track_t *t = &trk[0];
+        uint32_t i, b, nseen = 0, last = 0, at_f = 0, first_f = 0, chords = 0, k;
+        uint8_t seen[64];
+        song.master_q12 = 4096;
+        transport_req = 0; song.playing = 0;
+        set_engine_of(t, ENGI_FM6); apply_preset_to(t, 0); t->engine = t->eng_req;
+        for (i = 0; i < 64u; i++)
+            put_step(t, i, 0, C, ST_REST, 0);
+        put_step(t, 0, 3, C, ST_NOTE, 0);
+        for (i = 1; i < 4u; i++) put_step(t, i, 0, C, ST_TIE, 0);
+        put_step(t, 4, 3, F, ST_NOTE, 0);
+        for (i = 5; i < 8u; i++) put_step(t, i, 0, F, ST_TIE, 0);
+        t->p[P_SLEN] = 8;
+        t->p[P_AMODE] = AM_UP;
+        for (k = 1; k < NTRK; k++) trk[k].p[P_MUTE] = 1;
+        transport_req = 1;
+        for (b = 0; b < 2u * FS / CTL && nseen < 64u; b++) {
+            uint32_t g = 0;
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < NVOICE; i++) g += t->v[i].active && t->v[i].gate;
+            chords |= g > 1u;
+            if (t->arp_note && t->arp_note != last) {
+                last = t->arp_note;
+                seen[nseen++] = (uint8_t)last;
+                if (!at_f && (last == 65 || last == 69 || last == 72)) { at_f = nseen; first_f = last; }
+            }
+        }
+        transport_req = 2; song.playing = 0;
+        for (b = 0; b < 200u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        t->p[P_AMODE] = 0;
+        for (k = 1; k < NTRK; k++) trk[k].p[P_MUTE] = 0;
+        ok = nseen >= 6u && seen[0] == 60 && seen[1] == 64 && seen[2] == 67 && at_f && first_f == 65 && !chords;
+        if (!ok) {
+            printf("  (arp seq: chords %u, notes", chords);
+            for (i = 0; i < nseen && i < 16u; i++) printf(" %u", seen[i]);
+            printf(")\n");
+        }
+        bad += check("ARP on a sequenced chord: one note at a time, a new chord from its first note (Dec 15)", ok);
+    }
+    {   /* (Dec 15) mutes alone do not run PERFORM's FX layer over the mix (perform.c perf_fx_idle); a held effect does */
+        static int32_t o[2u * CTL];
+        uint32_t b;
+        int idle_mutes, idle_fx;
+        song.master_q12 = 4096;
+        ow_quiet = 0xE;
+        for (b = 0; b < 400u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        idle_mutes = perf_begin(CTL) && perf_fx_idle();
+        perf_held |= PF_BIT(PF_LPF);
+        for (b = 0; b < 50u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        idle_fx = perf_begin(CTL) && perf_fx_idle();
+        perf_held &= ~PF_BIT(PF_LPF);
+        ow_quiet = 0;
+        for (b = 0; b < 2000u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        ok = idle_mutes && !idle_fx;
+        if (!ok) printf("  (perf idle: mutes %d, an effect %d)\n", idle_mutes, idle_fx);
+        bad += check("mutes alone keep PERFORM's FX layer off the mix; a held effect runs it (Dec 15)", ok);
+    }
+    {   /* (Dec 15) SEQ follows the playing bar once the panel rests a second; a key held keeps the view where it is */
+        uint32_t was_len;
+        press(B_SEQ);
+        frames(32);
+        was_len = (uint32_t)TSEL->p[P_SLEN];
+        TSEL->p[P_SLEN] = 32;
+        ow.bar = 0;
+        song.playing = 1;
+        TSEL->seq_idx = 20;                               /* (the playhead in bar 2) */
+        frames(1200);
+        ok = ow.bar == 1u;
+        key_down(white(2));
+        TSEL->seq_idx = 3;                                /* bar 1 again, a key held: the view stays */
+        frames(500);
+        ok &= ow.bar == 1u;
+        key_up(white(2));
+        frames(1200);
+        ok &= ow.bar == 0u;
+        song.playing = 0;
+        TSEL->seq_idx = 0;
+        TSEL->p[P_SLEN] = (int16_t)was_len;
+        if (!ok) printf("  (follow: bar %u)\n", ow.bar);
+        bad += check("SEQ follows the playing bar when the panel rests; a held key keeps the view (Dec 15)", ok);
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

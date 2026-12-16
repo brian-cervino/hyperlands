@@ -229,6 +229,43 @@ static void arp_remove(track_t *t, uint32_t note)
     t->nheld = (uint8_t)k;
 }
 
+#if FM1SK_UI
+/* Hyperlands (Dec 15, the user: "arpeggios don't work in the sequencer: a step just plays its chord"): with ARP on, a
+ * step's notes are the ARP's held notes for the step's length (seq_on_out / seq_off_out). The sequencer lets the last
+ * step's notes go before it starts the next, so each new chord starts the pattern from its first note (arp_add's
+ * restart: the user's choice, "restart"); a chord tied over steps keeps running. Not keys: ARP HOLD's key count
+ * (arp_phys) and the keyboard's own maps are left alone, and a step's notes always end with it */
+static void arp_seq_on(track_t *t, uint32_t note)
+{
+    uint32_t i;
+    for (i = 0; i < t->nheld; i++)
+        if (t->held[i] == note)
+            return;
+    if (t->nheld < 16u) {
+        held_key[trk_index(t)][t->nheld] = 0;
+        held_dt[trk_index(t)][t->nheld] = 0;
+        t->held[t->nheld++] = (uint8_t)note;
+    }
+    if (t->nheld == 1u) {
+        t->arp_pos = 0xFFFFFFF;                     /* fire on this block, from the first note */
+        t->arp_idx = 0xFFFFFFFFu;
+    }
+}
+static void arp_seq_off(track_t *t, uint32_t note)
+{
+    uint32_t i, k = 0;
+    uint8_t *hk = held_key[trk_index(t)];
+    int8_t *dt = held_dt[trk_index(t)];
+    for (i = 0; i < t->nheld; i++)
+        if (t->held[i] != note) {
+            hk[k] = hk[i];
+            dt[k] = dt[i];
+            t->held[k++] = t->held[i];
+        }
+    t->nheld = (uint8_t)k;
+}
+#endif
+
 static void rec_note(track_t *t, uint32_t note, uint32_t vel);
 static void rec_release(track_t *t, uint32_t note);
 static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
@@ -977,12 +1014,21 @@ static void seq_start(void)
 /* FM-1 SK: GLO NOTES OUT ON: the sequencer's notes out too, each track on its channel */
 static void seq_on_out(track_t *t, uint32_t note, uint32_t vel)
 {
+#if FM1SK_UI
+    if (t->p[P_AMODE] && !drum_track(t))           /* (Dec 15) ARP on: the step's notes are the ARP's */
+        arp_seq_on(t, note);
+    else
+#endif
     trk_note_on(t, note, vel);
     if (!(ow_mout & 2u) && FM1SK_UI)
         midi_out_event(0x09u | (0x90u | trk_midi_ch(trk_index(t))) << 8 | note << 16 | vel << 24);
 }
 static void seq_off_out(track_t *t, uint32_t note)
 {
+#if FM1SK_UI
+    if (t->p[P_AMODE] && !drum_track(t))
+        arp_seq_off(t, note);                       /* (and below: a note started before ARP went on ends too) */
+#endif
     trk_note_off(t, note);
     if (!(ow_mout & 2u) && FM1SK_UI)
         midi_out_event(0x08u | (0x80u | trk_midi_ch(trk_index(t))) << 8 | note << 16);

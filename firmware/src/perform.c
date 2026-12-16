@@ -376,6 +376,21 @@ static __attribute__((noinline)) int perf_begin(uint32_t n)
     return 1;
 }
 
+#if FM1SK_UI
+/* Hyperlands (Dec 15, the user: a busy loop clicked and went LATE only while three tracks were muted): a mute is a bit
+ * of this layer, so with any track muted the whole FX layer ran over the mix every sample (perf_pre, perf_block), each
+ * stage passing the sound through. 1 = only mutes (and nothing fading): fx.c mix_block then takes the plain master;
+ * the mutes stay where they act, per track (perf_mute). The same output to the bit (every stage here at rest) */
+static int perf_fx_idle(void)
+{
+    int idle = !(pf.act & ~PF_MUTE) && !(pf.act0 & ~PF_MUTE) && pf.mode == BM_NONE && !pf.w && !pf.td && !pf.la &&
+               !pf.ha && !pf.cw && !pf.fw && !pf.fn && !pf.pw && !pf.thr && !perf_k[0] && !perf_k[1] && !perf_k[2] &&
+               !perf_k[3] && !pf.hfb && !perf_band && pf.lc >= PF_TOP && pf.hc <= 0;
+    if (idle)                                       /* (perf_block's own end: it does not run) */
+        pf.busy = pf.act || pf.mute;
+    return idle;
+}
+#endif
 /* a track muted by its black key: its signal ramps to 0 and back (fx.c mix_part, after the SLICER) */
 OW_RA static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, uint32_t n)
 {

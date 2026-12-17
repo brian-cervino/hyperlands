@@ -387,6 +387,9 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "songs (FM-1 SK): the song store (32 bars, chunks, power cuts, collection, the move from packs), the autosave" "$OUT/song_store_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/backup_test" tests/backup_test.c -lm
     run "full backup: CRC before writes, stale runtime, USB reset / timeout, malformed objects, older projects" "$OUT/backup_test"
+    # Hyperlands (Dec 16): the songs in the full backup (ids 40..71): list, read across chunks, restore, checks first
+    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/song_backup_test" tests/song_backup_test.c -lm
+    run "song backup (Hyperlands): 32 song slots listed, read byte for byte, restored after CRC and magic checks" "$OUT/song_backup_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/fm6bank_test" tests/fm6bank_test.c -lm
     run "FM6 voice bank (1.4.1): write / read, power cuts, CRC, SLOT B1..B32, stored SLOT values as before" "$OUT/fm6bank_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test" tests/editor_test.c -lm

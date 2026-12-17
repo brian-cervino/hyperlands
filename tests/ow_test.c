@@ -734,6 +734,25 @@ int main(void)
         arr_defaults();
         ui_power_on();                                    /* (the next tests: a song never saved) */
     }
+    {   /* (Dec 16, song extras) SEQ held + PLAY: what PLAY plays, SONG / SEQ; nothing starts, nothing opens: from HOME
+         * the screen stays on HOME (SEQ's press had opened ours), on the SEQ page it stays there; a SEQ tap after works */
+        uint32_t m0;
+        ui_power_on();
+        press(B_HOME); frames(32);
+        m0 = arr.mode;
+        btn_down(B_SEQ); frames(8); press(B_PLAY); frames(8); btn_up(B_SEQ); aframes(300);
+        ok = arr.mode != m0 && !song.playing && !ow_seq_on() && !ow.seq_view && op.pg == OP_HOME;
+        if (!ok) printf("  (seq+play from HOME: mode %u->%u playing %d seq %d view %u pg %u)\n", m0, arr.mode, song.playing, ow_seq_on(), ow.seq_view, op.pg);
+        press(B_SEQ); frames(32);                         /* (a plain tap: the SEQ page) */
+        ok &= ow_seq_on() && !ow.seq_view;
+        btn_down(B_SEQ); frames(8); press(B_PLAY); frames(8); btn_up(B_SEQ); aframes(300);
+        ok &= arr.mode == m0 && !song.playing && ow_seq_on() && !ow.seq_view;
+        btn_down(B_SEQ); frames(8); press(B_PLAY); frames(700); btn_up(B_SEQ); frames(32);   /* (held long after: no view) */
+        ok &= arr.mode != m0 && !ow.seq_view && ow_seq_on();
+        arr.mode = (uint8_t)m0;
+        bad += check("SEQ held + PLAY: SONG / SEQ, nothing plays or opens, the page stays; a SEQ tap after works (song extras)", ok);
+        ui_power_on();
+    }
     {   /* (Dec 16, round 2) a row's FILL: the drums fill into the row's last bar, the crash on the next row's first bar
          * (the player's bar, ar_peek), then the steps come back; END NEXT SONG: the next saved song loads and plays */
         uint32_t k2, dk, n0;

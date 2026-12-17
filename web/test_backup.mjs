@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
 // fm1backup.js against a simulated device: 7-bit packing, CRC, manifest checks, a full capture,
 // validation before the first write, restore order (live music last) and abort on a failed chunk.
-import { BACKUP_IDS, BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc, bkManifest, readBackup, captureBackup, restoreBackup } from "./fm1backup.js";
+import { BACKUP_IDS, BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc, bkManifest, readBackup, captureBackup, restoreBackup, SONG_ID0, readSongs, captureSongs, restoreSongs } from "./fm1backup.js";
 
 let fails = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(72)} ${c ? "ok" : "FAIL"}`); if (!c) fails++; };
@@ -20,8 +20,8 @@ function device(objs, opt = {}) {
   const d = { objs: new Map(objs), log: [], staged: null };
   d.request = async ([cmd, a]) => {
     if (cmd === BACKUP_CMD.LIST) {
-      const out = [1, 0, BACKUP_IDS.length];
-      for (const id of BACKUP_IDS) { const v = d.objs.get(id) || new Uint8Array(0); out.push(id, ...bkU32(v.length), ...bkU32(v.length ? bkCrc(v) : 0)); }
+      const ids = opt.ids || BACKUP_IDS, out = [1, 0, ids.length];
+      for (const id of ids) { const v = d.objs.get(id) || new Uint8Array(0); out.push(id, ...bkU32(v.length), ...bkU32(v.length ? bkCrc(v) : 0)); }
       return out;
     }
     if (cmd === BACKUP_CMD.GET) {
@@ -99,6 +99,29 @@ ok([0, 1, 2, 6].every((id) => target.objs.get(id).every((v, i) => v === objs.fin
   const to103b = device([]);
   await restoreBackup(to103b.request, newFile);
   ok(to103b.objs.get(9).every((v, i) => v === patches[i]), "backup: a 1.0.3 archive restores id 9");
+}
+{   /* Hyperlands (Dec 16): the 32 songs, ids 40..71: songs alone to a file and back, and in the full backup */
+  const HL = [...BACKUP_IDS, ...Array.from({ length: 32 }, (_, i) => SONG_ID0 + i)];
+  const song = (n, seed) => { const v = rnd(n, seed); v.set([0x4f, 0x57, 0x53, 0x31], 0); return v; };
+  const s5 = song(9000, 21), s10 = song(400, 22);
+  const hl = device([[1, rnd(1200, 3)], [SONG_ID0 + 4, s5], [SONG_ID0 + 9, s10]], { ids: HL, maxId: 71 });
+  const sf = await captureSongs(hl.request, "dev-test");
+  ok(sf.format === "hyperlands-songs" && sf.songs.map((x) => x.slot).join() === "5,10" &&
+     readSongs(JSON.stringify(sf)).songs[0].bytes.every((v, i) => v === s5[i]), "songs: U05 and U10 saved to a file, byte for byte");
+  const to = device([], { ids: HL, maxId: 71 });
+  await restoreSongs(to.request, sf);
+  ok(to.log.join() === `${SONG_ID0 + 4},${SONG_ID0 + 9}` && to.objs.get(SONG_ID0 + 9).every((v, i) => v === s10[i]), "songs: restored into the same slots, nothing else written");
+  const badS = JSON.parse(JSON.stringify(sf)); badS.songs[1].crc ^= 1;
+  const to2 = device([], { ids: HL, maxId: 71 });
+  ok(await athrows(() => restoreSongs(to2.request, badS)) && !to2.log.length, "songs: a damaged file is refused before any write");
+  const notSong = JSON.parse(JSON.stringify(sf)); notSong.songs[1].data = btoa("x".repeat(400)); notSong.songs[1].crc = bkCrc(new TextEncoder().encode("x".repeat(400)));
+  ok(throws(() => readSongs(notSong)), "songs: bytes that are not a song are refused");
+  ok(await athrows(() => captureSongs(device(objs).request, "1.8")), "songs: firmware without songs in its backup says so");
+  const full = await captureBackup(hl.request, "dev-test");   // (no runtime object: a song past 4 bars)
+  ok(full.objects.length === HL.length && readBackup(full).objects.length === HL.length, "full backup: 45 objects, the songs in it, no runtime object allowed");
+  const to3 = device([], { ids: HL, maxId: 71 });
+  await restoreBackup(to3.request, full);
+  ok(to3.objs.get(SONG_ID0 + 4).every((v, i) => v === s5[i]) && !to3.log.includes(0), "full backup: the songs restore; the missing runtime is skipped");
 }
 const failing = device([], { failChunk: 2 });
 ok(await athrows(() => restoreBackup(failing.request, file)) && failing.log.includes("abort 2") && !failing.log.includes(0), "backup: a refused chunk aborts that object and stops before the live music");

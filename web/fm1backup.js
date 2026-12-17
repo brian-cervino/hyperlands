@@ -6,7 +6,11 @@
 export const BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34];
 const BACKUP_IDS_V2 = BACKUP_IDS.filter((id) => id !== 9);              // 1.0..1.0.2, and their archives
 const BACKUP_IDS_V1 = BACKUP_IDS_V2.filter((id) => id !== 8);           // firmware before FM6, and its archives
-const idsOf = (n) => [BACKUP_IDS, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
+// Hyperlands (Dec 16): its 32 songs follow, ids 40..71 (slots U01..U32: each song's record as the FM-1 stores it)
+export const SONG_ID0 = 40, SONG_SLOTS = 32;
+const BACKUP_IDS_HL = [...BACKUP_IDS, ...Array.from({ length: SONG_SLOTS }, (_, i) => SONG_ID0 + i)];
+const isSample = (id) => id >= 32 && id < SONG_ID0;
+const idsOf = (n) => [BACKUP_IDS_HL, BACKUP_IDS, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
 export const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
 const BACKUP_CHUNK = 256;
 export const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
@@ -72,7 +76,7 @@ export function readBackup(file) {
       throw new Error("Invalid backup object");
     const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
     if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
-    if (o.id >= 32 && o.size) {
+    if (isSample(o.id) && o.size) {
       if (o.size < 512) throw new Error("Short sample backup");
       const view = new DataView(bytes.buffer), length = view.getUint32(16, true), count = bytes[6];
       if (view.getUint32(0, true) !== 0x504d5346 || view.getUint16(4, true) !== 1 || !count || count > 16 ||
@@ -86,7 +90,8 @@ export function readBackup(file) {
     }
     return { ...o, bytes };
   });
-  if (!objects[0].size || !objects[1].size) throw new Error("Backup is missing the current music or settings");
+  // (Hyperlands: a song longer than Felucca's 4 bars has no runtime object: the songs, ids 40..71, carry the music)
+  if ((!objects[0].size && ids !== BACKUP_IDS_HL) || !objects[1].size) throw new Error("Backup is missing the current music or settings");
   return { ...file, objects };
 }
 export async function captureBackup(request, firmware, onProgress = () => {}) {
@@ -115,7 +120,8 @@ export async function restoreBackup(request, file, onProgress = () => {}) {
   const put = async (args) => { const a = await ask([BACKUP_CMD.PUT, args]); bkCheck(a[2]); return a; };
   // Restore live music last. Other objects commit individually; a disconnect can leave a partial restore.
   for (const o of [...archive.objects.slice(2), archive.objects[1], archive.objects[0]]) {
-    if (o.id >= 32) {
+    if (o.id === 0 && !o.size) continue;   // (Hyperlands: no runtime object in the archive)
+    if (isSample(o.id)) {
       const slot = o.id - 32;
       const check = (a) => { if (a[0] !== slot) throw new Error("Unexpected sample reply"); bkCheck(a.at(-1)); };
       if (!o.size) check(await ask([14, [slot]]));
@@ -145,6 +151,72 @@ export async function restoreBackup(request, file, onProgress = () => {}) {
         await put([2, o.id]);
       } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
     }
+  }
+  return archive;
+}
+
+// Hyperlands (Dec 16): the songs alone, U01..U32, to a file and back (the installer page's "Your songs").
+// File: { format: "hyperlands-songs", version: 1, firmware, created, songs: [{ slot (1..32), size, crc, data }] }
+// (only the slots with a song). Restoring writes each song into its slot; slots not in the file are left as they are.
+const SONG_MAX = 28672;
+async function getObject(request, o, onPiece) {
+  const bytes = new Uint8Array(o.size);
+  for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+    const size = Math.min(BACKUP_CHUNK, o.size - off);
+    const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+    bkCheck(a[1]);
+    if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+    bytes.set(bkUnpack(a.slice(9), size), off);
+    onPiece(size);
+  }
+  if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+  return bytes;
+}
+export function readSongs(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  if (!file || file.format !== "hyperlands-songs" || file.version !== 1 || !Array.isArray(file.songs))
+    throw new Error("Not a Hyperlands songs file");
+  const seen = new Set();
+  const songs = file.songs.map((o) => {
+    if (!o || !Number.isInteger(o.slot) || o.slot < 1 || o.slot > SONG_SLOTS || seen.has(o.slot) ||
+        !Number.isInteger(o.size) || o.size < 24 || o.size > SONG_MAX || !Number.isInteger(o.crc) || o.crc < 0 ||
+        o.crc > 0xffffffff || typeof o.data !== "string") throw new Error("Invalid song in the file");
+    seen.add(o.slot);
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error(`Song U${String(o.slot).padStart(2, "0")}: checksum mismatch`);
+    if (new DataView(bytes.buffer).getUint32(0, true) !== 0x3153574f) throw new Error("Not a Hyperlands song");
+    return { ...o, bytes };
+  });
+  return { ...file, songs };
+}
+export async function captureSongs(request, firmware, onProgress = () => {}) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (manifest.length !== SONG_SLOTS) throw new Error("This firmware cannot back up songs. Install the current Hyperlands build first.");
+  const total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  const songs = [];
+  for (const o of manifest.filter((o) => o.size)) {
+    const bytes = await getObject(request, o, (n) => { done += n; onProgress(done, total); });
+    songs.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: bkBase64(bytes) });
+  }
+  const file = { format: "hyperlands-songs", version: 1, firmware, created: new Date().toISOString(), songs };
+  readSongs(file); return file;
+}
+export async function restoreSongs(request, file, onProgress = () => {}) {
+  const archive = readSongs(file);   // every byte checked before the first write
+  const total = archive.songs.reduce((n, o) => n + o.size, 0); let done = 0;
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); bkCheck(a[2]); return a; };
+  for (const o of archive.songs) {
+    const id = SONG_ID0 + o.slot - 1;
+    await put([0, id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+        const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+        await put([1, id, ...bkU32(off), ...bkPack(chunk)]);
+        done += chunk.length; onProgress(done, total);
+      }
+      await put([2, id]);
+    } catch (e) { await put([3, id]).catch(() => {}); throw e; }
   }
   return archive;
 }

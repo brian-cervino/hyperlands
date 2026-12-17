@@ -37,6 +37,11 @@
   <p class="small"><span data-t="brick"></span>
     <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener" style="color:inherit">FM-1-transporter</a></p>
   <p><button id="go" disabled data-t="install"></button></p>
+  <section style="margin-top:24px">
+    <p><b data-t="songsTitle"></b><br><span class="small" data-t="songsHelp"></span></p>
+    <p><button id="songs-save" data-t="songsSave"></button>
+      <button id="songs-load" data-t="songsLoad"></button><input id="songs-file" type="file" accept=".json,application/json" hidden></p>
+  </section>
   <details style="margin-top:24px">
     <summary data-t="stockTitle"></summary>
     <p class="small" data-t="back"></p>
@@ -64,6 +69,11 @@ const TEXT = {
     intro: "FM-1 を USB で接続してください。（Chrome か Edge で使えます）",
     warn: "書き込み中は USB を抜かないでください。",
     install: "インストール", other: "English",
+    songsTitle: "ソング", songsHelp: "U01〜U32 のソングをこのパソコンにファイルで保存し、あとで戻せます。再生を止めて、USB を接続したままにしてください。",
+    songsSave: "ソングを保存", songsLoad: "ソングを戻す", songsSaving: "ソングを保存中 ", songsSaved: "ソングを保存しました: ",
+    songsRestoring: "ソングを戻しています ", songsRestored: "ソングを戻しました: ", songsNone: "保存されたソングがありません。",
+    songsConfirm: "ファイルのソングを FM-1 の同じスロットに書き込みますか？ そのスロットの今のソングは置き換えられます。ファイルにないスロットはそのままです。",
+    songsOld: "この FM-1 のファームウェアはソングの保存に対応していません。先に最新のビルドをインストールしてください。",
     editor: "エディタ（インストール後、パソコンから音色やシーケンスを編集）",
     direct: "USB ケーブルはパソコンに直接つないでください。Probe や Transporter などの機材は不要です。",
     brick: "万一インストールに失敗して起動しなくなった場合は、復旧に Transporter が必要です:",
@@ -95,6 +105,11 @@ const TEXT = {
     intro: "Connect the FM-1 by USB. (Works in Chrome or Edge.)",
     warn: "Do not unplug the USB cable while writing.",
     install: "Install", other: "日本語",
+    songsTitle: "Your songs", songsHelp: "Save songs U01–U32 to a file on this computer, and put them back later. Stop playback and keep USB connected.",
+    songsSave: "Save songs", songsLoad: "Restore songs", songsSaving: "Saving songs ", songsSaved: "Songs saved: ",
+    songsRestoring: "Restoring songs ", songsRestored: "Songs restored: ", songsNone: "There are no saved songs on the FM-1.",
+    songsConfirm: "Write the file's songs into the same slots on the FM-1? The songs in those slots now are replaced. Slots not in the file stay as they are.",
+    songsOld: "This FM-1's firmware cannot back up songs. Install the current build first.",
     editor: "Editor (after installing: edit sounds and sequences from the computer)",
     direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
     brick: "If an install fails and the FM-1 no longer starts, recovering it needs a Transporter:",
@@ -141,7 +156,8 @@ let image = null;
 const meta = /*META*/;
 
 let writing = false, stock = null, stockFileEpoch = 0;
-const lockInstaller = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on; };
+const lockInstaller = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
+  $("songs-save").disabled = on; $("songs-load").disabled = on; };
 window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
 
 (async () => {
@@ -247,6 +263,52 @@ $("stock-go").addEventListener("click", async () => {
     if (e.code && TEXT[lang][e.code]) sayK(e.code,e.detail || ""); else sayK("error",e.message);
     log(String(e.stack || e));
   } finally { if (link) link.close(); lockInstaller(false); }
+});
+
+// Hyperlands (Dec 16): "Your songs": U01..U32 to a file and back (fm1backup.js captureSongs / restoreSongs)
+async function songLink() {
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch (e) { sayK("denied"); return null; }
+  const up = new Updater(midi, log);
+  const device = await up.find((id) => id.model === "FM-1");
+  if (!device) { sayK("notfound"); return null; }
+  const input = device.link.input, output = device.link.output; device.link.close();
+  const link = new BackupConnection(input, output);
+  const info = archiveInfo(await link.request([1, []]));
+  if (!info.supported) { link.close(); sayK("songsOld"); return null; }
+  return { link, info };
+}
+const songCount = (f) => f.songs.map((s) => "U" + String(s.slot).padStart(2, "0")).join(" ");
+$("songs-save").addEventListener("click", async () => {
+  if (writing) return;
+  lockInstaller(true); let c = null;
+  try {
+    c = await songLink(); if (!c) return;
+    const file = await captureSongs((r, o) => c.link.request(r, o), c.info.version,
+      (done, total) => { sayK("songsSaving", `${Math.round(done / Math.max(1, total) * 100)}%`); $("bar").value = done / Math.max(1, total) * 100; });
+    if (!file.songs.length) { sayK("songsNone"); return; }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = `Hyperlands-songs-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    sayK("songsSaved", songCount(file));
+  } catch (e) { if (e.message === "This firmware cannot back up songs. Install the current Hyperlands build first.") sayK("songsOld"); else sayK("error", e.message); log(String(e.stack || e)); }
+  finally { if (c) c.link.close(); lockInstaller(false); }
+});
+$("songs-load").addEventListener("click", () => { if (!writing) $("songs-file").click(); });
+$("songs-file").addEventListener("change", async () => {
+  const f = $("songs-file").files[0]; $("songs-file").value = "";
+  if (!f || writing) return;
+  let file;
+  try { file = readSongs(await f.text()); } catch (e) { sayK("error", e.message); return; }
+  if (!confirm(t("songsConfirm") + "\n\n" + songCount(file))) return;
+  lockInstaller(true); let c = null;
+  try {
+    c = await songLink(); if (!c) return;
+    await restoreSongs((r, o) => c.link.request(r, o), file,
+      (done, total) => { sayK("songsRestoring", `${Math.round(done / Math.max(1, total) * 100)}%`); $("bar").value = done / Math.max(1, total) * 100; });
+    sayK("songsRestored", songCount(file));
+  } catch (e) { sayK("error", e.message); log(String(e.stack || e)); }
+  finally { if (c) c.link.close(); lockInstaller(false); }
 });
 </script>
 </body>

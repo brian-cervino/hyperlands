@@ -73,6 +73,8 @@ static int ow_page_tap(uint32_t b);
 static void ow_pg_input(uint32_t pressed, uint32_t lay);
 static void ow_pg_draw(void);
 static int ow_seq_play(void);     /* (Dec 16) SEQ held + PLAY: SONG / SEQ (ow_ui.c) */
+static void ow_seq_press_open(void);   /* (Dec 16) SEQ pressed on another page: ours, the page before kept (ow_ui.c) */
+static void ow_seq_tap(void);          /* (Dec 16) SEQ let go as a tap: ours, unless it was SEQ + PLAY (ow_ui.c) */
 static void ow_bank_box(void);   /* (Dec 16) OCT + PRESETS: the bank box (ow_ui.c) */
 static uint32_t ow_pg_btn(void);
 static void ow_fx_btn(uint32_t pressed);

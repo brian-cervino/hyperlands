@@ -16,6 +16,11 @@
 #define FM1SK_SONG 0             /* FM-1 SK: songs of 1..32 bars (ow_song.c), a track TSTEP steps; the song chain off (its
                                   * RAM pays for them). The firmware and ow_test build with 1, Felucca's tests with 0 */
 #endif
+#if FM1SK_SONG
+static uint8_t ow_bk_hold;               /* (Dec 16) a song restore staged in the screen's canvas: no drawing (editor_backup.c,
+                                          * ui_draw.c) */
+static uint32_t ow_bk_ms;                /* (its last request: 15 s without one, the screen draws again) */
+#endif
 #define TSTEP (FM1SK_SONG ? 1024 : NSTEP)   /* (Hyperlands, Dec 16, song mode: 64 bars a track; 32 before) */
 /* FM-1 SK: hold EDIT's AMP and FILTER ENV (ow_ui.c) on SYNTH / SYNTH 2, offsets from the sound's own (0): times x1/16 ..
  * x16 (v / 16 octaves), levels +-1 (v / 64), SLOPE 0 own / 1 12 dB / 2 24 dB. They live in the retired DIGITAL's

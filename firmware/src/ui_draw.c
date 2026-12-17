@@ -1638,6 +1638,15 @@ static void style_apply(void)
 static void ui_draw_page(uint32_t counting);
 static void ui_draw(void)
 {
+#if FM1SK_SONG
+    if (ow_bk_hold) {                                   /* (Dec 16) a song arriving over USB fills the canvas: the screen
+                                                         * waits (editor_backup.c); 15 s with no more of it, it draws */
+        if (fm1_ms - ow_bk_ms <= 15000u)
+            return;
+        ow_bk_hold = 0;
+        ui.force = 1;
+    }
+#endif
     static uint8_t counting;
     style_apply();
     ui.frame++;

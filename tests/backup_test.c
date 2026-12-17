@@ -168,6 +168,7 @@ static uint32_t get(uint32_t id, uint32_t off, uint32_t count)
     return rep[1];
 }
 
+#ifndef BACKUP_NO_MAIN
 int main(void)
 {
     int bad = 0;
@@ -423,3 +424,4 @@ int main(void)
     printf("backup test %s\n", bad ? "FAILED" : "passed");
     return bad != 0;
 }
+#endif

@@ -878,6 +878,24 @@ static void ow_song_undo(void)
     ow_sclr_len = 0;
     ow.sel = -1;
 }
+/* (Dec 16) SEQ + PLAY leaves you where you were: the page SEQ's press came from (it opens ours at once), and SEQ's
+ * release then no tap */
+static struct { uint8_t from, opened, combo; } ow_sq;
+static void ow_seq_press_open(void)
+{
+    ow_sq.from = op.pg;                                    /* (a track page, or 0: HOME) */
+    ow_sq.opened = 1;
+    ow_sq.combo = 0;
+    ow_open();
+}
+static void ow_seq_tap(void)
+{
+    if (ow_sq.combo) {
+        ow_sq.combo = 0;
+        return;
+    }
+    ow_open();
+}
 /* (Dec 16, the user: PLAYS was lost among the row knobs) SEQ held, PLAY: what PLAY plays, SONG (the arrangement) or SEQ
  * (all the bars round); ui_input.c's PLAY asks first (layer_play). 1: taken */
 static int ow_seq_play(void)
@@ -887,10 +905,14 @@ static int ow_seq_play(void)
         return 0;
     arr.mode = arr.mode == ARR_SEQ ? ARR_SONG : ARR_SEQ;
     ui_message(arr.mode == ARR_SEQ ? "PLAYS SEQ: ALL BARS" : arr_has() ? "PLAYS SONG" : "PLAYS SONG: NO ROWS YET");
-    if (!ow.seq_view && ow_seq_on()) {                     /* (the view opens: the hold was a hold, not a tap) */
-        ow.seq_view = 1;
-        ui.force = 1;
+    ow.seq_t0 = 0;                                         /* (Dec 16, the user: it opened the song view: now nothing opens;
+                                                            * the page SEQ's press left comes back, SEQ's release is no tap) */
+    ow_sq.combo = 1;
+    if (ow_sq.opened && !ow.seq_view) {
+        ow_close();
+        op.pg = ow_sq.from;
     }
+    ow_sq.opened = 0;
     return 1;
 }
 /* the song view takes OCT (ui_input.c: OCT- its undo, no octave change while it is open) */
@@ -1075,7 +1097,11 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         }
     } else if (pressed & bseq) {
         ow.seq_t0 = fm1_ms | 1u;
+        if (!ow_sq.opened)                                 /* (pressed on our page: a new gesture) */
+            ow_sq.combo = 0;
     }
+    if (!(fm1_in.buttons & bseq))
+        ow_sq.opened = 0;                                  /* (Dec 16: SEQ up: the press's page no longer comes back) */
     if (ow.seq_t0 && !(fm1_in.buttons & bseq)) {
         ow.seq_t0 = 0;                                     /* (the view, if it opened, stays) */
     } else if (ow.seq_t0 && !ow.seq_view && fm1_ms - (ow.seq_t0 & ~1u) >= OW_SEQ_MS) {

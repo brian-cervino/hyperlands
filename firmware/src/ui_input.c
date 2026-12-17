@@ -1468,7 +1468,7 @@ static int page_tap(uint32_t b)
     uint32_t f;
 #if FM1SK_UI
     if (b == B_SEQ) {                                   /* FM-1 SK: SEQ is our page (ow_ui.c) */
-        ow_open();
+        ow_seq_tap();
         return 1;
     }
     if (ow_page_tap(b))                                 /* .. ENV FX LFO EDIT ARP: our track pages */
@@ -1846,7 +1846,7 @@ static void ui_input(void)
 #if FM1SK_UI
     if (((pressed >> panel.btn[B_SEQ]) & 1u) && !ow_seq_on() && !lay)   /* SEQ from any page: ours at once, so a hold
                                                          * is its song view (Felucca's SEQ TOOLS layer is not ours) */
-        ow_open();
+        ow_seq_press_open();
     if (ow_seq_on())                                    /* our SEQ page: the keys, KNOB 1..4, SEQ held, REC (ow_ui.c) */
         ow_seq_input(pressed, &notes, lkeys, &lytap, lay);
     else if (ow_pg_on())                                /* our track pages: KNOB 1..4 */

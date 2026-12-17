@@ -733,6 +733,69 @@ int main(void)
         arr_defaults();
         ui_power_on();                                    /* (the next tests: a song never saved) */
     }
+    {   /* (Dec 16, round 2) a row's FILL: the drums fill into the row's last bar, the crash on the next row's first bar
+         * (the player's bar, ar_peek), then the steps come back; END NEXT SONG: the next saved song loads and plays */
+        uint32_t k2, dk, n0;
+        static step_t keep[TSTEP];
+        ui_power_on();
+        dk = ow_drum_trk();
+        ok = dk < NTRK;
+        for (k2 = 0; k2 < NTRK; k2++) trk[k2].p[P_SLEN] = 64;   /* (4 bars) */
+        if (dk < NTRK) {
+            track_t *t = &trk[dk];
+            for (k2 = 0; k2 < 64u; k2 += 4u) grid_hit(t, k2, 0, 1);
+            memcpy(keep, t->step, sizeof keep);
+        }
+        song.g[G_BPM] = 120;
+        arr_defaults();
+        arr.sec[0] = (arr_sec_t){0, 1, 1, 0};              /* A: bar 1 */
+        arr.sec[1] = (arr_sec_t){2, 1, 3, 0};              /* B: bar 3 */
+        arr.row[0] = (arr_row_t){0, 2, 0, ARR_FFILL};      /* A x2, FILL */
+        arr.row[1] = (arr_row_t){1, 1, 0, 0};
+        arr.nrow = 2;
+        arr.end = ARR_STOP;
+        press(B_PLAY);
+        aframes(1000);
+        ok &= !fl.st && ar_peek(1) == 0u && ar_peek(2) == 2u;   /* (A's first pass: no fill yet; then A, then B) */
+        aframes(2000);                                     /* (A's 2nd pass: its last bar) */
+        if (!(fl.st && fl.at == 8u && fl.d == 32u)) printf("  (row fill: st %u at %u d %u)\n", fl.st, fl.at, fl.d);
+        ok &= fl.st != 0u && fl.at == 8u && fl.d == 32u;
+        aframes(2500);                                     /* (B: the crash, then the steps back) */
+        ok &= !fl.st && dk < NTRK && !memcmp(keep, trk[dk].step, sizeof keep);
+        aframes(2000);
+        ok &= !song.playing;
+        bad += check("song mode: a row's FILL in its last bar, the crash on the next row's bar, the steps back (round 2)", ok);
+
+        arr.end = ARR_NEXT;                                /* END NEXT SONG: U31 then U32 */
+        ok = !song_save_as(OWS_N - 2u, "ONE");
+        arr.end = ARR_STOP;
+        ok &= !song_save_as(OWS_N - 1u, "TWO");
+        song_load(OWS_N - 2u);
+        ok &= arr.end == ARR_NEXT && arr.row[0].flags == ARR_FFILL && proj_cur_slot() == OWS_N - 2u;
+        if (!ok) printf("  (next: saved/loaded: end %u flags %u slot %u)\n", arr.end, arr.row[0].flags, proj_cur_slot());
+        press(B_PLAY);
+        for (n0 = 0; n0 < 60u && proj_cur_slot() != OWS_N - 1u; n0++)
+            aframes(250);
+        aframes(500);
+        if (proj_cur_slot() != OWS_N - 1u || !song.playing) printf("  (next song: slot %u playing %d)\n", proj_cur_slot(), song.playing);
+        ok &= proj_cur_slot() == OWS_N - 1u && song.playing && arr.end == ARR_STOP;
+        if (getenv("OW_SHOTS")) {
+            const char *d = getenv("OW_SHOTS");
+            aframes(1500);
+            press(B_HOME); aframes(200); screen_save(d, "ow_song2_home");
+            btn_down(B_HOME); aframes(700); screen_save(d, "ow_song2_perform");
+            btn_up(B_HOME); frames(32);
+            btn_down(B_SEQ); frames(600); turn(EN_SELECT, 1); frames(8); turn(EN_SELECT, 1); frames(64); screen_save(d, "ow_song2_arrange");
+            btn_up(B_SEQ); frame(); press(B_SEQ); frames(32);
+        }
+        press(B_PLAY); aframes(200);                      /* (the transport acts in the audio pass) */
+        if (song.playing) printf("  (next: still playing after PLAY)\n");
+        ok &= !song.playing;
+        bad += check("song mode: END NEXT SONG loads the next saved song and plays it (round 2)", ok);
+        arr_defaults();
+        fl.kind = 0;                                      /* (the fills' turn back at SNARE ROLL for the SEL tests) */
+        ui_power_on();
+    }
 
     song.sel = 0;
     trk[0].p[P_VOICE] = V_POLY;                           /* (ACID is mono: one voice) */

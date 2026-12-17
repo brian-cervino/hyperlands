@@ -17,7 +17,9 @@
 enum { ARR_SONG, ARR_SEQ };                              /* arr.mode (zero: SONG, the default) */
 enum { ARR_STOP, ARR_TOP, ARR_NEXT };                    /* arr.end */
 typedef struct { uint8_t start, len, name, pad; } arr_sec_t;   /* bars (0-based start, 1..64 long; len 0: unused) */
-typedef struct { uint8_t sec, rep, mute, flags; } arr_row_t;   /* sec 0..7, rep 1..16, mute bit k: track k muted */
+typedef struct { uint8_t sec, rep, mute, flags; } arr_row_t;   /* sec 0..7, rep 1..16, mute bit k: track k muted;
+                                                                * flags: ARR_FFILL */
+#define ARR_FFILL 1u                                     /* (Dec 16, round 2) the drums fill into the row's last bar */
 typedef struct {
     arr_sec_t sec[ARR_NSEC];
     arr_row_t row[ARR_NROW];
@@ -41,6 +43,8 @@ static struct {
     volatile uint8_t qloop;                              /* LOOP pressed: 1 on, 2 off (at the next bar line) */
     volatile uint8_t end;                                /* the song ended (STOP): the sequencer stops */
     volatile uint8_t mute;                               /* the playing row's mutes */
+    volatile uint8_t autofill;                           /* (round 2) a row's FILL is due: its last bar began */
+    volatile uint8_t gonext;                             /* (round 2) END NEXT: the song ended, the next one loads */
 } ar;
 
 static int arr_has(void) { return arr.nrow > 0u; }
@@ -99,8 +103,11 @@ static void ar_bar(int first)
                 ar.rep = 0;
                 if (++ar.row >= arr.nrow) {
                     ar.row = 0;
-                    if (arr.end != ARR_TOP)              /* STOP (NEXT: a setlist, later; it stops) */
+                    if (arr.end != ARR_TOP)              /* STOP; NEXT: it stops, the next song loads and plays
+                                                          * (ow_ui.c ow_next_poll) */
                         ar.end = 1;
+                    if (arr.end == ARR_NEXT)
+                        ar.gonext = 1;
                 }
             }
         }
@@ -113,6 +120,56 @@ static void ar_bar(int first)
     ar.mbar = (uint8_t)(s->start + (s->len ? ar.sbar % s->len : 0u));
     ar.mute = arr_song() ? arr.row[ar.row % ARR_NROW].mute : 0u;
     ow_quiet = (uint8_t)(ow_qbase | ar.mute);
+    if (arr_song() && !ar.loop && !ar.extra && !ar.end) {  /* (round 2) the row's last bar, its last pass: its FILL */
+        const arr_row_t *r = &arr.row[ar.row % ARR_NROW];
+        if ((r->flags & ARR_FFILL) && ar.sbar + 1u >= (s->len ? s->len : 1u) && ar.rep + 1u >= (r->rep ? r->rep : 1u))
+            ar.autofill = 1;
+    }
+}
+/* (round 2) the material bar the player will play n bars from now (0: this one), as things stand (the queued jump,
+ * LOOP and REPEAT counted; a STOP at the end: the first row's, as FROM TOP) */
+static uint32_t ar_peek(uint32_t n)
+{
+    uint32_t row = ar.row, rp = ar.rep, sb = ar.sbar, ex = ar.extra, lp = ar.loop, qr = ar.qrow, ql = ar.qloop;
+    const arr_sec_t *s;
+    while (n--) {
+        uint32_t len;
+        if (ql) {
+            lp = ql == 1u;
+            ql = 0;
+        }
+        s = arr_sec(lp && !arr_song() ? ar.lsec : arr.row[row % ARR_NROW].sec);
+        len = s->len ? s->len : 1u;
+        if (qr) {
+            row = qr - 1u;
+            qr = 0;
+            rp = 0;
+            sb = 0;
+        } else if (++sb >= len) {
+            sb = 0;
+            if (lp)
+                ;
+            else if (ex)
+                ex--;
+            else if (arr_song() && ++rp >= (arr.row[row % ARR_NROW].rep ? arr.row[row % ARR_NROW].rep : 1u)) {
+                rp = 0;
+                if (++row >= arr.nrow)
+                    row = 0;
+            }
+        }
+    }
+    s = arr_sec(lp && !arr_song() ? ar.lsec : arr.row[row % ARR_NROW].sec);
+    return (uint32_t)s->start + (s->len ? sb % s->len : 0u);
+}
+/* (round 2) the bars played so far in the arrangement (REPEAT's extra passes not counted), for the timelines */
+static uint32_t ar_done(void)
+{
+    uint32_t i, d = 0;
+    if (!ar.on || !arr_song())
+        return 0;
+    for (i = 0; i < ar.row && i < arr.nrow; i++)
+        d += (uint32_t)arr_sec(arr.row[i].sec)->len * (arr.row[i].rep ? arr.row[i].rep : 1u);
+    return d + (uint32_t)ar.rep * arr_sec(arr.row[ar.row % ARR_NROW].sec)->len + ar.sbar;
 }
 /* the player has the tracks: SONG playing, or a LOOP */
 static int ar_active(void) { return song.playing && (arr_song() || ar.loop || ar.qloop == 1u); }
@@ -170,6 +227,7 @@ static void ar_stop(void)                                /* the transport stoppe
     ar.extra = 0;
     ar.end = 0;
     ar.mute = 0;
+    ar.autofill = 0;
     ow_quiet = ow_qbase;
 }
 /* the player gives the tracks back (SEQ, LOOP off): each goes on from where it is, as before */

@@ -343,6 +343,7 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
                 arr.row[j].sec %= ARR_NSEC;
                 arr.row[j].rep = (uint8_t)(arr.row[j].rep >= 1u && arr.row[j].rep <= 16u ? arr.row[j].rep : 1u);
                 arr.row[j].mute &= 15u;
+                arr.row[j].flags &= ARR_FFILL;         /* (round 2: FILL, the one flag) */
             }
             arr.end = (uint8_t)(arr.end <= ARR_NEXT ? arr.end : ARR_STOP);
             arr.mode = (uint8_t)(arr.mode <= ARR_SEQ ? arr.mode : ARR_SONG);

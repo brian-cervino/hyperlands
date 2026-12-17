@@ -550,7 +550,32 @@ static struct {
     uint8_t hist[SP_ROWS][SP_B], head, ready;
     uint32_t frame;
 } sp __attribute__((section(".pool")));
-static uint32_t sp_layer(uint32_t b) { return b < 9u ? LY_UNDER : b < 16u ? LY_GROUND : b < 28u ? LY_ATMO : b < 40u ? LY_SKY : LY_STORM; }
+/* (Dec 16, later, the user: the colours "don't match the sound being played") a band's colour: the family of the track
+ * that usually sounds there, from the tracks playing, low to high (BASS, PAD, KEYS, TEXTURE, LEAD, DRUMS on top); no
+ * track sounding: the old fixed bands. sp_order, once a frame */
+static uint8_t sp_fam[LY_N], sp_nfam;
+static void sp_order(void)
+{
+    static const uint8_t REG[LY_N] = {LY_UNDER, LY_ATMO, LY_KEYS, LY_STORM, LY_SKY, LY_GROUND};
+    uint32_t r, k, have = 0;
+    for (k = 0; k < NTRK; k++)
+        if (!((ow_quiet >> k) & 1u))
+            have |= 1u << ow_layer(ow_trk_cat(&trk[k]));
+    sp_nfam = 0;
+    for (r = 0; r < LY_N; r++)
+        if ((have >> REG[r]) & 1u)
+            sp_fam[sp_nfam++] = REG[r];
+}
+static uint32_t sp_layer(uint32_t b)
+{
+    float u;
+    uint32_t i;
+    if (!sp_nfam)
+        return b < 9u ? LY_UNDER : b < 16u ? LY_GROUND : b < 28u ? LY_ATMO : b < 40u ? LY_SKY : LY_STORM;
+    u = (float)(b < SP_B ? b : SP_B - 1u) / (float)SP_B;
+    i = (uint32_t)(u * (0.6f + 0.4f * u) * (float)sp_nfam);   /* (the low end a little wider: the bass's) */
+    return sp_fam[i < sp_nfam ? i : sp_nfam - 1u];
+}
 static float sp_lg2(float x)                               /* log2, cheap (the float's own exponent and mantissa) */
 {
     union { float f; uint32_t i; } u;
@@ -563,6 +588,7 @@ static void sp_update(void)
     if (sp.frame == hw.frame)                              /* (once a frame, whichever world asks) */
         return;
     sp.frame = hw.frame;
+    sp_order();
     if (!sp.ready) {
         for (i = 0; i < SP_N / 2; i++) {
             sp.tc[i] = cos_turns(-(float)i / (float)SP_N);

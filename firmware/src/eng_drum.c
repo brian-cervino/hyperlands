@@ -66,13 +66,25 @@ typedef struct {
     uint8_t pad;
 } drum_lane_t;
 
+/* (Hyperlands, Dec 17, the user: "hi hats and cymbals all sound the same"; a crash cut by the ride, a tom fill choking
+ * itself) the part's voices ring on 10 lanes: the 8 (the grid's, the kits' tables) and two more, a second cymbal (CRASH,
+ * CHINA, SPLASH, CRASH 2: the ride rings on under them) and a second tom (the low ones: a fill rings). The two borrow
+ * their partner's LEVEL, mute and per-drum TUNE / DECAY / TONE (DK_PAR), so songs and the grid are as they were */
+#if FM1SK_UI
+#define DK_NL 10u
+#define DV_CYM2 8u
+#define DV_TOM2 9u
+#else
+#define DK_NL DV_NLANE
+#endif
+static uint32_t dk_par(uint32_t l) { return l == 8u ? DV_BELL : l == 9u ? DV_TOM : l % DV_NLANE; }
 #if OW_LEAN_MEM
 /* (Hyperlands, Dec 16) one room line for every part (a few kit drums use it: two drum tracks ringing one at once share
  * its echo), so a part's engine memory is not sized for it */
 static int16_t kv_room_line[KV_ROOMN] __attribute__((section(".pool")));
-ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE);
+ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DK_NL);
 #else
-ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DV_NLANE + KV_ROOMN * sizeof(int16_t));
+ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DK_NL + KV_ROOMN * sizeof(int16_t));
 #endif   /* (FM-1 SK: the room line after the
                                                           * lanes, kv_voice.c) */
 /* 1.4.1: each part's lanes muted (bit l: lane l), the EDIT layer's black keys 1..8 (ui_layer.c EQA_DRUM): a channel
@@ -105,7 +117,10 @@ static const int8_t DRUM_GM[47][2] = {
 /* Hyperlands (Dec 15, the user: "more unique drum sounds in slots 9-24 that match our genres"): on SK-ONE and the
  * prototype's kits, keys 18-23 (TAMBOURINE SHAKER CONGA CRASH 2 BONGO RIDE 2's notes) play the kit's six signature hits
  * (kv_voice.c KV_XDRUM, tools/kits_ref.py EXTRA_DEFS), each at its own pitch (TUNE moves it) */
-static const uint8_t OW_XNOTE[KV_NX] = {54, 70, 63, 57, 60, 59};
+static const uint8_t OW_XNOTE[KV_NX] = {54, 70, 63, 57, 60, 59, 44, 49, 51, 53, 55, 40};   /* (Dec 17: and the kit's own
+                                                          * PEDAL HAT, CRASH, RIDE, RIDE BELL, SPLASH, SNARE 2: designed
+                                                          * for the kit, not its hat, cymbal or snare at another pitch) */
+typedef char ow_xnote_n[KV_NX == 12 ? 1 : -1];
 /* the signature hit a note plays on the kit, or -1 (another kit, another note) */
 static int32_t drum_xhit(uint32_t kit, uint32_t note)
 {
@@ -168,6 +183,19 @@ static uint32_t drum_lane(uint32_t note)
         return DV_CLAP;
 #endif
     return DV_TYPE_LANE[DRUM_GM[n - 35u][0]];
+}
+/* (Dec 17) the voice lane a note rings on: the grid's lane (drum_lane), but CRASH CHINA SPLASH CRASH 2 on the second
+ * cymbal lane and the low toms on the second tom lane (DK_NL). Only striking uses it: the grid keeps its 8 */
+static uint32_t drum_vlane(uint32_t note)
+{
+#if FM1SK_UI
+    uint32_t n = note >= 35u && note <= 81u ? note : 36u + (note + 120u - 36u) % 12u;
+    if (n == 49u || n == 52u || n == 55u || n == 57u)
+        return DV_CYM2;
+    if (n == 41u || n == 43u || n == 45u)
+        return DV_TOM2;
+#endif
+    return drum_lane(note);
 }
 
 /* KIT's swaps of lanes 6..8 (1 TOM -> CONGA, 2 RIM -> CLAVE, 4 BELL -> CYM) */
@@ -263,7 +291,7 @@ static drum_lane_t *drum_lane_of(track_t *t, const voice_t *v)
     uint32_t i = (uint32_t)(v - t->v);
     if (!K || i >= NVOICE)
         return 0;
-    L = &K[(uint32_t)v->s[0] & (DV_NLANE - 1u)];
+    L = &K[(uint32_t)v->s[0] % DK_NL];
     return L->owner == i + 1u ? L : 0;
 }
 
@@ -271,7 +299,7 @@ static drum_lane_t *drum_lane_of(track_t *t, const voice_t *v)
 static voice_t *drum_reuse(track_t *t, uint32_t note)
 {
     drum_lane_t *K = drum_kit_of(t);
-    uint32_t lane = drum_lane(note), owner = K ? K[lane].owner : 0;
+    uint32_t lane = drum_vlane(note), owner = K ? K[lane].owner : 0;
     voice_t *v;
     if (!owner || owner > NVOICE)
         return 0;
@@ -290,8 +318,8 @@ static void drum_note_on(track_t *t, voice_t *v)
     if (!K || i >= NVOICE)
         return;
     role = drum_gm(t->p, v->note, &st);
-    lane = drum_lane(v->note);
-    L = &K[(uint32_t)v->s[0] & (DV_NLANE - 1u)];
+    lane = drum_vlane(v->note);
+    L = &K[(uint32_t)v->s[0] % DK_NL];
     if (L->owner == i + 1u)                              /* this voice played another lane: it stops there */
         L->owner = 0;
     L = &K[lane];
@@ -364,7 +392,7 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
     drum_lane_t *L = drum_lane_of(t, v);
     dv_param_t k;
     int32_t y[CTL], mb[CTL], acc = clamp(p[P_E5] * v->vel * 4, 0, 65536), drv = p[P_E7], g = 0, mk = 0;   /* acc Q16 */
-    int32_t lv = clamp(p[P_LN0 + ((uint32_t)v->s[0] & (DV_NLANE - 1u))], 0, 127);
+    int32_t lv = clamp(p[P_LN0 + dk_par((uint32_t)v->s[0])], 0, 127);
     uint32_t i, r;
     vmod_t ml;                                           /* (only its amplitude ramp is read: voice_amp) */
     if (!L)
@@ -387,7 +415,7 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
     k.tune = (int16_t)(L->st * 16 + (p[P_E1] - 64) * 3);   /* +-12 semitones */
 #if FM1SK_UI
     {
-        const int8_t *dk = ow_dk[(uint32_t)(t - trk) % NPART][(uint32_t)v->s[0] & (DV_NLANE - 1u)];
+        const int8_t *dk = ow_dk[(uint32_t)(t - trk) % NPART][dk_par((uint32_t)v->s[0])];
         k.tune = (int16_t)(k.tune + dk[DK_TUNE] * 16);
         k.decay = (uint8_t)clamp((int32_t)k.decay + dk[DK_DECAY], 0, 127);
         k.tone = (uint8_t)clamp((int32_t)k.tone + dk[DK_TONE], 0, 127);
@@ -405,14 +433,14 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
 #if OW_LEAN_MEM
     dv_room = kv_room_line;                              /* (Dec 16: shared by the parts) */
 #else
-    dv_room = (int16_t *)(drum_kit_of(t) + DV_NLANE);    /* FM-1 SK: the part's room line (kv_voice.c) */
+    dv_room = (int16_t *)(drum_kit_of(t) + DK_NL);    /* FM-1 SK: the part's room line (kv_voice.c) */
 #endif
 #if FM1SK_UI
     if (DV_IS_KX(L->c.type))                             /* (Hyperlands: a signature hit strikes the part's kit's) */
         dv_xkit = (uint8_t)drum_xkit(drum_kit_plays(p[P_E0]));
 #endif
     dv_run(&L->c, &L->v, mb, y, n);
-    if ((drum_mute[(uint32_t)(t - trk) % NPART] >> ((uint32_t)v->s[0] & (DV_NLANE - 1u))) & 1u)
+    if ((drum_mute[(uint32_t)(t - trk) % NPART] >> dk_par((uint32_t)v->s[0])) & 1u)
         return;                                          /* (a muted lane rings on unheard) */
     if (drv > 0) {                                       /* DRV: x1..x4 into the soft clip, the level kept (Q12) */
         g = 4096 + drv * 3 * 4096 / 127;
@@ -514,5 +542,5 @@ static const engine_t ENG_DRUM = {
     .poly = DV_NLANE,
     .oneshot = 1,
     .keys = drum_keys,
-    .mem = sizeof(drum_lane_t) * DV_NLANE,
+    .mem = sizeof(drum_lane_t) * DK_NL,
 };

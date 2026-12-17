@@ -967,7 +967,7 @@ static void keyboard_block(void)
 #define KT_KEYS 20u              /* the keys on the analog rows, F3 .. C5 (the top seven: none) */
 static volatile uint8_t kt_p[KT_KEYS], kt_seq;
 static uint8_t kt_done, kt_at[NTRK];
-static __attribute__((noinline)) void kt_block(void)
+static OW_RF void kt_block(void)
 {
     uint8_t m[NTRK] = {0};
     uint32_t k, i;
@@ -1621,7 +1621,7 @@ static void events_block(uint32_t n)
     }
     keyboard_block();
     if (kt_seq != kt_done)
-        kt_block();
+        SK_FAR(kt_block)();
     while (mi_r != mi_w) {                            /* USB-MIDI (and TRS) in */
         uint32_t at = mi_r % MQ, pkt = midi_in_q[at], status = (pkt >> 8) & 0xFFu;
         uint32_t st = status & 0xF0u, ch = status & 0x0Fu;

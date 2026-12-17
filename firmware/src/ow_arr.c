@@ -259,5 +259,7 @@ static void ar_jump_sec(uint32_t s)
     ar.qloop = 1;
 }
 static void ar_loop_toggle(void) { ar.qloop = ar.loop || ar.qloop == 1u ? 2u : 1u; }
-static void ar_repeat(void) { if (ar.extra < 16u) ar.extra++; }
+/* REPEAT: this section once more; pressed again, off (Dec 16, the user: "can't turn off REPEAT once you hit the button",
+ * stuck when the song isn't playing). Stopping clears it too (ar_stop) */
+static void ar_repeat(void) { ar.extra = ar.extra ? 0u : 1u; }
 static void ar_again(void) { if (arr_song()) ar.qrow = (uint8_t)(ar.row + 1u); }

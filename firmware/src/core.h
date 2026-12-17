@@ -63,8 +63,12 @@ static volatile uint8_t ow_trim;
  * pointer (SK_FAR) */
 #if FM1SK_RT
 #define OW_RA __attribute__((section(".ram_audio"), noinline))
+#define OW_RF __attribute__((section(".ram_audio"), noinline, flatten))   /* (Dec 16, the rest of the sound's code: every
+                                                            * helper inlined into it, as SK_HOT; calls to the flash through
+                                                            * SK_FAR) */
 #else
 #define OW_RA
+#define OW_RF
 #endif
 /* a call from the flash into RAM code: through a pointer (a direct call does not reach that far: the linker's
  * 23-bit jump); the pointer volatile, so the compiler does not turn it back into one */

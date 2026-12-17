@@ -4812,8 +4812,8 @@ static void hw_home_off(void)
                 right = 180;
             }
             cv_free_text(44, y + 5, &AF_M, nm[i], lt, LY_BG[li], right - 44);
-            if (t->p[P_SLCR])
-                bd[nb++] = "CIRC";
+            if (t->p[P_SLCR])                              /* (Dec 16, the user: "CIRC" said nothing) the circuit's name */
+                bd[nb++] = N_SLCR[t->p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])];
             if ((ow_hold >> i) & 1u)
                 bd[nb++] = "HLD";
             if (t->p[P_AMODE])

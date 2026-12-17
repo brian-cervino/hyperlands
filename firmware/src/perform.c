@@ -536,7 +536,7 @@ static inline void hb_tap(uint32_t ph, int32_t *l, int32_t *r)
 }
 /* OCT UP / DN on one sample: yl / yr the harmonized mix (see the top). noinline: perf_block's loop keeps its
  * code layout (target_budget.py: a block placed out of line looks like a loop round the per-sample code) */
-static __attribute__((noinline)) void perf_harm(int32_t l, int32_t r, int32_t *yl, int32_t *yr)
+static OW_RF void perf_harm(int32_t l, int32_t r, int32_t *yl, int32_t *yr)
 {
     int32_t wa = (32768 - osc_sine(pf.hph + 0x40000000u)) >> 1, al, ar, bl, br, sl_, sr_;   /* A's share, Q15 */
     hb_tap(pf.hph, &al, &ar);
@@ -637,7 +637,7 @@ static inline void perf_buf(int32_t *pl, int32_t *pr)
             on = 1;
         }
     } else if (pf.mode == BM_HARM) {
-        perf_harm(l, r, &yl, &yr);
+        SK_FAR(perf_harm)(l, r, &yl, &yr);
         on = 2;                                     /* (KNOB 4 is the shimmer: the level stays full) */
     }
     pf.tw = on && pf.src != PF_N ? on == 2 ? 32768 : 32768 - perf_k[3] * 327 : 0;
@@ -646,7 +646,7 @@ static inline void perf_buf(int32_t *pl, int32_t *pr)
         *pl = pf_mix(l, yl, pf.w);
         *pr = pf_mix(r, yr, pf.w);
     } else if (pf.src == PF_N) {                    /* faded out: the next one, or the buffer back */
-        perf_buf_done();
+        SK_FAR(perf_buf_done)();
     }
 }
 
@@ -695,7 +695,7 @@ static inline int32_t fl_side(uint32_t c, int32_t x, uint32_t q)
     return pf_mix(x, mulq16((x >> 1) + v, 55706u), pf.fw);   /* (x + delayed) / 2 * 0.85 (v: stored at half) */
 }
 /* after CRUSH, while held or fading: FLANGER (noinline, its own loop: the audio ISR's code stays as it was) */
-static __attribute__((noinline)) void perf_flanger(int32_t *bl, int32_t *br, uint32_t n)
+static OW_RF void perf_flanger(int32_t *bl, int32_t *br, uint32_t n)
 {
     uint32_t i, c, inc, q = perf_lfo(16u, n, &inc);
     int32_t tw = pf.act & PF_BIT(PF_FLG) ? perf_mod_depth() : 0, *const b[2] = {bl, br};
@@ -745,7 +745,7 @@ static inline int32_t ph_side(uint32_t c, int32_t x, int32_t a)
 }
 /* after FLANGER, while held or fading: PHASER (noinline, as FLANGER). The coefficients a block at a time (at its
  * middle: 2.9 ms at most, the sweep moves 1 % in frequency meanwhile) */
-static __attribute__((noinline)) void perf_phaser(int32_t *bl, int32_t *br, uint32_t n)
+static OW_RF void perf_phaser(int32_t *bl, int32_t *br, uint32_t n)
 {
     uint32_t i, c, inc, q = perf_lfo(8u, n, &inc) + (n >> 1) * inc;
     int32_t tw = pf.act & PF_BIT(PF_PHS) ? perf_mod_depth() : 0, *const b[2] = {bl, br};
@@ -763,7 +763,7 @@ static __attribute__((noinline)) void perf_phaser(int32_t *bl, int32_t *br, uint
 }
 
 /* after the master level: the buffer effect, LPF, HPF, CRUSH on l / r (stereo, Q15) */
-static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint32_t n)
+static OW_RF void perf_block(int32_t *bl, int32_t *br, uint32_t n)
 {
     uint32_t i, a = pf.act0, sh, hold;
     int32_t c = perf_k[1], lt, ht, ct;
@@ -773,13 +773,13 @@ static __attribute__((noinline)) void perf_block(int32_t *bl, int32_t *br, uint3
     sh = 4u + (uint32_t)pf.cc * 7u / 100u;
     hold = sh - 3u;
     if (pf.split)
-        perf_switch(a);
+        SK_FAR(perf_switch)(a);
     pf.hfb += clamp(perf_k[3] * HB_FB - pf.hfb, -512, 512);   /* OCT UP / DN's shimmer glides (~40 ms) */
     for (i = 0; i < n; i++) {
         int32_t l = bl[i], r = br[i];
         if (i == pf.split) {
             a = pf.act;
-            perf_switch(a);
+            SK_FAR(perf_switch)(a);
         }
         if (pf.mode != BM_NONE)
             perf_buf(&l, &r);

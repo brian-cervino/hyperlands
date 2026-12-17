@@ -130,7 +130,7 @@ static SK_HOT void ju_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
 }
 
 /* the HPF over the part (FM-106: after the voices, before its chorus) */
-static uint32_t ju_post(track_t *t, int32_t *out, uint32_t n)
+static OW_RF uint32_t ju_post(track_t *t, int32_t *out, uint32_t n)
 {
     fm106_hpf_t *h = &jumem_of(t)->hpf;
     uint32_t i;
@@ -149,7 +149,7 @@ static uint32_t ju_post(track_t *t, int32_t *out, uint32_t n)
     return 0;
 }
 
-static void ju_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static OW_RF void ju_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     SK_FAR(ju_render)(t, v, out, n, m);
 }

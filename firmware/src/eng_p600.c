@@ -391,7 +391,7 @@ static void p600_preset(int16_t *p, uint32_t pi)
     p[P_ED_FLT] = 0;                                  /* the filter has its own envelope */
 }
 
-static void p600_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static OW_RF void p600_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     SK_FAR(p600_render)(t, v, out, n, m);
 }

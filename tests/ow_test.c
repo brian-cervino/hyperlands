@@ -663,7 +663,8 @@ int main(void)
         ar.qloop = 0;
         tap(blk(7));                                     /* REPEAT (Dec 16: beside LOOP) */
         ok &= ar.extra == 1u;
-        ar.extra = 0;
+        tap(blk(7));                                     /* (again: off; Dec 16, the user) */
+        ok &= ar.extra == 0u;
         tap(blk(9));                                     /* CLICK */
         ok &= (menu_get(MI_CLICK) != 0u) != (ck != 0u);
         menu_put(MI_CLICK, ck);

@@ -635,7 +635,7 @@ static void __attribute__((unused)) rev_test_reset(void)
 }
 
 /* FM-1 SK: the buses with a TYPE other than the first (fx_buses' own loop is MONO and CHORUS, as before) */
-static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int32_t *dly_in, int32_t *wet, uint32_t n,
+static OW_RF void fx_types(const int32_t *cho_in, const int32_t *dly_in, int32_t *wet, uint32_t n,
                                                uint32_t dl, int32_t fb, int32_t col, int32_t dmix, int32_t cdepth,
                                                uint32_t cinc, uint32_t dt, uint32_t ct)
 {
@@ -798,10 +798,10 @@ static __attribute__((noinline)) void fx_types(const int32_t *cho_in, const int3
 static uint32_t fx_cd_q, fx_rv_q;                       /* blocks of quiet so far */
 #endif
 /* process the three buses for one block; sends in, wet stereo-equal out */
-static void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet,
+static OW_RF void fx_buses(const int32_t *cho_in, const int32_t *dly_in, const int32_t *rev_in, int32_t *wet,
                      uint32_t n)
 {
-    uint32_t i, dl = delay_samples();
+    uint32_t i, dl = SK_FAR(delay_samples)();   /* (Dec 16: fx_buses in RAM, this in the flash) */
     int32_t fb = song.g[G_DFDBK] * 230, col = 2000 + song.g[G_DCOLOR] * 240;
     int32_t dmix = song.g[G_DMIX] * 258;
     int32_t cdepth = song.g[G_CDEPTH] * 6, rt;
@@ -904,7 +904,7 @@ reverb:
             if (!in)
                 for (i = 0; i < n; i++)
                     before[i] = wet[i];
-            or_setup();
+            SK_FAR(or_setup)();
             SK_FAR(ow_reverb)(rev_in, wet, n);
             if (!in) {
                 for (i = 0; i < n; i++)
@@ -915,7 +915,7 @@ reverb:
         }
     }
 #endif
-    or_setup();                                         /* FM-1 SK: the reverb's settings (when they changed) */
+    SK_FAR(or_setup)();                                 /* FM-1 SK: the reverb's settings (when they changed) */
     SK_FAR(ow_reverb)(rev_in, wet, n);                  /* .. the prototype's reverb (ow_reverb.c, in RAM) */
 #else
     rt = song.g[G_RTYPE];
@@ -1605,7 +1605,7 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
         mix_l[i] = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
         mix_r[i] = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
     }
-    perf_block(mix_l, mix_r, n);
+    SK_FAR(perf_block)(mix_l, mix_r, n);
     for (i = 0; i < n; i++) {
         int32_t l = mix_l[i], r = mix_r[i];
         master_out(&l, &r);
@@ -1682,6 +1682,22 @@ static uint32_t mix_split(void)
 }
 #endif
 
+/* (Dec 16, the CPU audit's two cores) the master, sample by sample, from RAM: the mix and the wet to out (stereo
+ * pairs), any sound in it as the return */
+static OW_RF int32_t mix_master(int32_t *out, uint32_t n, int32_t mg)
+{
+    uint32_t i;
+    int32_t any = 0;
+    for (i = 0; i < n; i++) {
+        int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
+        int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
+        master_out(&l, &r);
+        out[2u * i] = l;
+        out[2u * i + 1u] = r;
+        any |= l | r;
+    }
+    return any;
+}
 static void mix_block(int32_t *out, uint32_t n)
 {
 #if FM1SK_RT && FM1SK_UI
@@ -1786,11 +1802,11 @@ static void mix_block(int32_t *out, uint32_t n)
         perf_pre(mix_l, mix_r, send_d, send_r, n);
 #if FM1SK_RT && FM1SK_UI
     pt = PROF_T();
-    fx_buses(send_c, send_d, send_r, wet, n);
+    SK_FAR(fx_buses)(send_c, send_d, send_r, wet, n);
     prof_acc[4] += PROF_T() - pt;
     pt = PROF_T();
 #else
-    fx_buses(send_c, send_d, send_r, wet, n);
+    SK_FAR(fx_buses)(send_c, send_d, send_r, wet, n);
 #endif
     if (REV_SIDE_ON)
         rev_side_mix(mix_l, mix_r, n);                  /* HALL: stereo */
@@ -1822,14 +1838,7 @@ static void mix_block(int32_t *out, uint32_t n)
         }
         if (!any)
             ms_state(snap);
-        for (i = 0; i < n; i++) {
-            int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
-            int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
-            master_out(&l, &r);
-            out[2u * i] = l;
-            out[2u * i + 1u] = r;
-            any |= l | r;
-        }
+        any |= SK_FAR(mix_master)(out, n, mg);          /* (Dec 16: the master's loop in RAM) */
         ms_set.ok = 0;
         if (!any) {
             int32_t now[MS_NST];

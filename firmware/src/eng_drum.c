@@ -358,7 +358,7 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 enum { DK_TUNE, DK_DECAY, DK_TONE };
 static int8_t ow_dk[NPART][DV_NLANE][3];
 #endif
-static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     drum_lane_t *L = drum_lane_of(t, v);
@@ -395,7 +395,7 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
 #endif
     if (((const uint32_t *)&k)[0] != ((const uint32_t *)&L->key)[0] ||
         ((const uint32_t *)&k)[1] != ((const uint32_t *)&L->key)[1]) {
-        dv_setup(&L->c, &k);                             /* (a parameter moved) */
+        SK_FAR(dv_setup)(&L->c, &k);                             /* (a parameter moved) */
         L->key = k;
         if (dv_uses_metal(L->c.type))
             dv_metal_tune(&L->mb, &L->c);

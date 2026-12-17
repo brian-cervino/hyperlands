@@ -23,7 +23,7 @@ static const uint16_t CLICK_GAIN[3] = {1024, 2048, 4096};   /* LOW MID HIGH, Q12
 static struct { int32_t s, c, k, env, g; } clk;
 
 /* add the click to one block of DAC samples (stereo Q15, after the master): out of line, a loop only while it sounds */
-static __attribute__((noinline)) void click_render(int32_t *out, uint32_t n)
+static OW_RF void click_render(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int32_t s, c, k, env, g;

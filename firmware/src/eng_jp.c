@@ -310,7 +310,7 @@ static SK_HOT void jp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
 
 /* TONE (the JP's, after the voices): a first-order low shelf at 200 Hz and a high shelf at 3 kHz, +-12 dB over the
  * byte's range (the JT's law has moving outer corners; this keeps the shape, at a fixed pair of corners) */
-static uint32_t jp_post(track_t *t, int32_t *out, uint32_t n)
+static OW_RF uint32_t jp_post(track_t *t, int32_t *out, uint32_t n)
 {
     jpmem_t *mm = (jpmem_t *)ENG_MEM((uint32_t)(t - trk) % NPART);
     int32_t b = clamp(t->p[JP_BASS], -64, 63), tr = clamp(t->p[JP_TREB], -64, 63);
@@ -343,7 +343,7 @@ static uint32_t jp_post(track_t *t, int32_t *out, uint32_t n)
     return 0;
 }
 
-static void jp_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static OW_RF void jp_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     SK_FAR(jp_render)(t, v, out, n, m);
 }

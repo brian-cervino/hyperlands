@@ -167,7 +167,7 @@ static void ob_note_on(track_t *t, voice_t *v)
 }
 
 /* once a block and part: the knobs' slews, the filter envelope's coefficients (OberVave's RC laws at this block) */
-static void ob_block(track_t *t)
+static OW_RF void ob_block(track_t *t)
 {
     obmem_t *m = obmem_of(t);
     const int16_t *p = t->p;
@@ -374,7 +374,7 @@ static SK_HOT void ob_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
     }
 }
 
-static void ob_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static OW_RF void ob_render_far(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     SK_FAR(ob_render)(t, v, out, n, m);
 }

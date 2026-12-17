@@ -72,7 +72,7 @@ static int32_t fmini_mn[NTRK];                    /* the modulation noise of thi
 
 /* once a block and part, before its voices: the ISR's copy of the patch, the noise (one source for all the part's
  * voices, white or pink: Kellet's filter) and the modulation noise */
-static void fmini_block(track_t *t)
+static OW_RF void fmini_block(track_t *t)
 {
     uint32_t tr = (uint32_t)(t - trk), i;
     const uint8_t *g;
@@ -82,7 +82,11 @@ static void fmini_block(track_t *t)
         uint32_t k = (uint32_t)clamp(t->p[P_E7], 0, (int32_t)FMINI_NLIB - 1);
         if (!fmini_eff[tr].ok || fmini_eff[tr].gen != (uint8_t)k) {
             fmini_eff[tr].gen = (uint8_t)k;
-            memcpy(fmini_eff[tr].p, FMINI_FACTORY[k], FG_SIZE);
+            {                                          /* (Dec 16: in RAM, no call to the flash's memcpy) */
+                uint32_t j;
+                for (j = 0; j < FG_SIZE; j++)
+                    fmini_eff[tr].p[j] = FMINI_FACTORY[k][j];
+            }
             fmini_eff[tr].ok = 1;
         }
     }
@@ -168,7 +172,7 @@ static inline int32_t fm_blep(uint32_t ph, uint32_t d, uint32_t lo, uint32_t hi)
     return 0;
 }
 
-static void fmini_wave(uint32_t w, uint32_t *php, uint32_t inc, int32_t g, int32_t *mix, uint32_t n, int32_t keep)
+static OW_RF void fmini_wave(uint32_t w, uint32_t *php, uint32_t inc, int32_t g, int32_t *mix, uint32_t n, int32_t keep)
 {
     uint32_t ph = *php, i, d = inc >> 15;
     uint32_t lo = d ? inc : 0u, hi = d ? 0xFFFFFFFFu - inc : 0xFFFFFFFFu;   /* d == 0: no residual at all (dsp.c blep) */
@@ -293,7 +297,7 @@ static inline int32_t fmini_mulr(int32_t a, uint32_t k)
  * the contour up to 6.3 octaves through the CA-72's AMOUNT taper (FMINI_CNTR); EMPHASIS is the dial 0 .. 10 (FMINI_K) with the hardware's passband loss (FMINI_TRIM). With
  * the mixer silent and EMPHASIS past 8 the ladder sings a sine at the singing pitch, 1 V/oct over the keyboard.
  * Q formats: signals +-32768 (tanh(1)); the states Q8 (a quiet ladder at a low cutoff moves less than a LSB a sample); G Q16; the prediction's coefficients c Q14; k Q12. */
-static void fmini_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+static OW_RF void fmini_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
     const uint8_t *g = fmini_eff[(uint32_t)(t - trk) % NTRK].p;

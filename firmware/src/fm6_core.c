@@ -92,7 +92,7 @@ static const int32_t FM6_STATICS[77] = {
     1984, 1896, 1808, 1411, 1367, 1234, 1146, 926, 837, 837, 705, 573, 573, 529, 441, 441};
 
 /* stage ix (0..3; 4 = done) of an envelope whose rates and levels are op[FP_R1..], op[FP_L1..] */
-static void fm6_env_advance(fm6_env_t *e, const uint8_t *op, uint32_t ix)
+static OW_RF void fm6_env_advance(fm6_env_t *e, const uint8_t *op, uint32_t ix)
 {
     int32_t lv, actual, qrate;
     e->ix = (uint8_t)ix;
@@ -124,7 +124,7 @@ static void fm6_env_init(fm6_env_t *e, const uint8_t *op, int32_t outlevel, int3
     e->rscale = (uint8_t)rate_scaling;
     e->level = 0;
     e->down = 1;
-    fm6_env_advance(e, op, 0);
+    SK_FAR(fm6_env_advance)(e, op, 0);
 }
 
 static int32_t fm6_env_get(fm6_env_t *e, const uint8_t *op)
@@ -133,7 +133,7 @@ static int32_t fm6_env_get(fm6_env_t *e, const uint8_t *op)
         e->statc -= FM6_N;
         if (e->statc <= 0) {
             e->statc = 0;
-            fm6_env_advance(e, op, e->ix + 1u);
+            SK_FAR(fm6_env_advance)(e, op, e->ix + 1u);
         }
     }
     if (e->ix < 3u || (e->ix < 4u && !e->down)) {
@@ -145,13 +145,13 @@ static int32_t fm6_env_get(fm6_env_t *e, const uint8_t *op)
             e->level += (((17 << 24) - e->level) >> 24) * e->inc;
             if (e->level >= e->target) {
                 e->level = e->target;
-                fm6_env_advance(e, op, e->ix + 1u);
+                SK_FAR(fm6_env_advance)(e, op, e->ix + 1u);
             }
         } else {
             e->level -= e->inc;
             if (e->level <= e->target) {
                 e->level = e->target;
-                fm6_env_advance(e, op, e->ix + 1u);
+                SK_FAR(fm6_env_advance)(e, op, e->ix + 1u);
             }
         }
     }
@@ -162,7 +162,7 @@ static void fm6_env_key(fm6_env_t *e, const uint8_t *op, int down)
 {
     if (e->down != (uint8_t)down) {
         e->down = (uint8_t)down;
-        fm6_env_advance(e, op, down ? 0u : 3u);
+        SK_FAR(fm6_env_advance)(e, op, down ? 0u : 3u);
     }
 }
 
@@ -332,7 +332,7 @@ typedef struct {                 /* msfa FmOpParams */
         out[i] STORE (int32_t)(((int64_t)fm6_sin(PH) * g) >> 15);               \
         phase = (int32_t)((uint32_t)phase + (uint32_t)freq);                    \
     }
-static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
+static OW_RF void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
                                                  int32_t g1, int32_t g2, int add)
 {
     int32_t dg = (g2 - g1 + (FM6_N >> 1)) >> FM6_LG_N, g = g1;
@@ -348,7 +348,7 @@ static __attribute__((noinline)) void fm6_op_run(int32_t *out, const int32_t *in
 }
 
 /* the operator with feedback (fb: its last two outputs) */
-static __attribute__((noinline)) void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
+static OW_RF void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g1, int32_t g2,
                                                 int32_t *fb, int32_t shift, int add)
 {
     int32_t dg = (g2 - g1 + (FM6_N >> 1)) >> FM6_LG_N, g = g1, y0 = fb[0], y = fb[1];
@@ -391,11 +391,11 @@ static int fm6_core_render(int32_t *out, fm6_op_t *op, uint32_t alg, int32_t *fb
                 add = 0;
             if (inbus == 0u || !has[inbus]) {
                 if ((f & 0xc0u) == 0xc0u && fb_shift < 16)
-                    fm6_op_fb(o, op[k].phase, op[k].freq, g1, g2, fb, fb_shift, add);
+                    SK_FAR(fm6_op_fb)(o, op[k].phase, op[k].freq, g1, g2, fb, fb_shift, add);
                 else
-                    fm6_op_run(o, 0, op[k].phase, op[k].freq, g1, g2, add);
+                    SK_FAR(fm6_op_run)(o, 0, op[k].phase, op[k].freq, g1, g2, add);
             } else {
-                fm6_op_run(o, fm6_bus[inbus - 1u], op[k].phase, op[k].freq, g1, g2, add);
+                SK_FAR(fm6_op_run)(o, fm6_bus[inbus - 1u], op[k].phase, op[k].freq, g1, g2, add);
             }
             has[outbus] = 1;
         } else if (!add) {

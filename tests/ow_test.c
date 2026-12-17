@@ -7,6 +7,8 @@
 #define FM1SK_KNOBS 1
 #define UI_TEST_NO_MAIN 1
 #include "ui_test.c"
+#include <unistd.h>
+#include <sys/wait.h>
 
 static uint32_t blk(uint32_t b) { return key_at(1, b); }
 static void tap(uint32_t k) { key_down(k); frame(); key_up(k); frame(); }
@@ -1347,6 +1349,69 @@ int main(void)
         trk_note_off(&trk[0], 57);
         trk[0].p[P_ITYPE] = 0;
         bad += check("INSERT: TREMOLO moves the level, DUCK dips at a kick, AUTO-PAN sweeps, RING runs (Dec 8)", ok);
+    }
+    {   /* (Dec 17) STEREO VOICES: WIDTH up, a chord on a POLY synth is spread left and right, a unison stack too, while
+         * L + R (the mix before the master) stays the sound without WIDTH, sample for sample; a MONO lead gets no voice
+         * spread. The engines' phases run free, so the two are played from one state: the process forks, the child
+         * plays WIDTH 0 and sends its L + R, the parent plays WIDTH 110 */
+        static const uint8_t CH[3] = {57, 64, 69};
+        static int32_t o[2u * CTL], mine[400 * CTL], theirs[400 * CTL];
+        uint32_t b, k, mode;
+        int okm = 1;
+        double side[3] = {0, 0, 0}, ref[3] = {0, 0, 0};
+        for (mode = 0; mode < 3u; mode++) {             /* 0 POLY chord, 1 UNISON note, 2 MONO note */
+            int fd[2], child;
+            ui_power_on();
+            for (k = 0; k < NTRK; k++)
+                trk[k].p[P_CHOR] = trk[k].p[P_DLY] = trk[k].p[P_REV] = 0, trk[k].p[P_SPRD] = 0;
+            trk[1].p[P_VOICE] = mode == 0u ? V_POLY : mode == 1u ? V_UNISON : V_MONO;
+            trk[1].p[P_PAN] = 0;
+            song.master_q12 = MASTER_FULL * 3 / 4;
+            if (pipe(fd))
+                return 1;
+            fflush(stdout);
+            child = fork() == 0;
+            trk[1].p[P_SPRD] = child ? 0 : 110;
+            if (mode == 0u)
+                for (k = 0; k < 3u; k++) trk_note_on(&trk[1], CH[k], 100);
+            else
+                trk_note_on(&trk[1], 60, 100);
+            for (b = 0; b < 400u; b++) {
+                memset(o, 0, sizeof o);
+                mix_block(o, CTL);
+                for (k = 0; k < CTL; k++) {
+                    double d = (double)(mix_l[k] - mix_r[k]);
+                    mine[b * CTL + k] = mix_l[k] + mix_r[k];
+                    side[mode] += d * d;
+                    ref[mode] += (double)mine[b * CTL + k] * mine[b * CTL + k];
+                }
+            }
+            if (child) {
+                ssize_t w = write(fd[1], mine, sizeof mine);
+                (void)w;
+                _exit(0);
+            }
+            {
+                size_t got = 0;
+                while (got < sizeof theirs) {
+                    ssize_t r = read(fd[0], (char *)theirs + got, sizeof theirs - got);
+                    if (r <= 0)
+                        break;
+                    got += (size_t)r;
+                }
+                wait(0);
+                close(fd[0]);
+                close(fd[1]);
+                if (got != sizeof theirs || memcmp(mine, theirs, sizeof mine))
+                    okm = 0;
+            }
+            if (mode == 2u)
+                okm &= !ow_st[1];                       /* (MONO: no voice spread; WIDTH's widener only) */
+        }
+        ok = okm && side[0] > ref[0] * 0.02 && side[1] > ref[1] * 0.02;
+        if (!ok) printf("  (stereo voices: same L+R and MONO %d, side/sum chord %.3g unison %.3g)\n", okm, side[0] / ref[0], side[1] / ref[1]);
+        bad += check("STEREO VOICES: a chord and a unison stack spread with WIDTH; L + R the same to the sample; MONO none", ok);
+        ui_power_on();
     }
     {   /* (Dec 16) the five worlds draw (ETHER PULSAR CHROMA IRIS HALO; DUST out, later), each with something on screen;
          * a song saved with a retired one (FROST) shows ETHER; the song view offers OFF and the five, nothing else */

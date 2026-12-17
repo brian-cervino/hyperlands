@@ -201,13 +201,26 @@ static void fm1_main(void)
         }
 #if FELUCCA_CPU2
         if (*(volatile uint8_t *)&fm1_cpu1_gave_up && !c1_told) {   /* (the ISR's) */
-            c1_told = 1;                                /* (once: ON set again afterwards stays, for the next power-on) */
+            c1_told = 1;
+#if FM1SK_UI
+            /* Hyperlands (Dec 17: one hiccup under load switched the user's 2ND CORE off for good, unseen; every
+             * session after ran on one core, LATE at 64-67 %): core 1 is retired for this session only (barred until
+             * power-off, fm1_cpu1.h); the setting stays ON and the next power-on tries again. GLO > INFO shows why */
+            {
+                static const char *const WHY[6] = {"", "MISREAD", "LATE", "BARRED", "FAULT", "SILENT"};
+                char mb[24];
+                str_cpy(mb, "2ND CORE OFF: ", sizeof mb);
+                str_cpy(mb + str_len(mb), WHY[fm1_cpu1_gave_up < 6u ? fm1_cpu1_gave_up : 0u], sizeof mb - str_len(mb));
+                ui_message(mb);
+            }
+#else
             if (ui_prefs2 & (PREF_CPU2_ON >> 16)) {
                 ui_prefs2 &= (uint8_t)~(PREF_CPU2_ON >> 16);   /* core 1 misread or stopped answering on this FM-1: one
                                                          * core from now on (MENU > 2ND CORE ON tries again) */
                 settings_later();
             }
             ui_message("2ND CORE MISREAD: OFF");     /* (ui.msg: 23 characters at most) */
+#endif
         }
 #endif
         {

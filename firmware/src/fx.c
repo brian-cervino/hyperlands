@@ -1500,8 +1500,14 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
 #if FM1SK_RT && FM1SK_UI
         prof_acc[18] += PROF_T() - tq;
 #endif
-        if ((pf.mute >> (t - trk)) & 1u)
+        if ((pf.mute >> (t - trk)) & 1u) {
+#if FM1SK_UI
+            if (ow_st[(uint32_t)(t - trk) % NTRK])      /* (Dec 17: STEREO VOICES' side fades with it) */
+                perf_mute_sd((uint32_t)(t - trk), b, ow_side[(uint32_t)(t - trk) % NTRK], n);
+            else
+#endif
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
+        }
     }
 #if FM1SK_RT && FM1SK_UI
     uint32_t tm = PROF_T();
@@ -1544,6 +1550,15 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
         tm = PROF_T();
 #endif
 #if FM1SK_UI
+        if (ow_st[(uint32_t)(t - trk) % NTRK]) {        /* (Dec 17) STEREO VOICES: the side (voice.c), after the level
+                                                         * and PAN, as the widener's: L + R is the sound itself */
+            const int32_t *sd = ow_side[(uint32_t)(t - trk) % NTRK];
+            for (i = 0; i < n; i++) {
+                int32_t s = ((sd[i] >> 2) * lvl) >> 10;
+                SM(l)[i] += (s * gl) >> 12;
+                SM(r)[i] -= (s * gr) >> 12;
+            }
+        }
         if (t->p[P_SPRD] > 0) {                         /* WIDTH (wn_t above); x is in already */
             wn_t *w = &wn[(uint32_t)(t - trk) % NTRK];
             int32_t wq = clamp(t->p[P_SPRD], 0, 127) * 206;   /* Q15: WIDTH / 127 x 0.8 */

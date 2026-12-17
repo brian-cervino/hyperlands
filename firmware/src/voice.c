@@ -663,6 +663,21 @@ OW_RA static __attribute__((noinline)) void spread_sum(int32_t *out)
 }
 #endif
 
+#if FM1SK_UI
+/* Hyperlands (Dec 17, the user: "stereo synths"): STEREO VOICES. With WIDTH up, a POLY or UNISON part's voices each get a
+ * side as they start, and keep it: a chord's notes by pitch round the chord's middle (more than 1.5 semitones below:
+ * left, above: right, else the middle; a melody of single notes stays in the middle), a unison stack fanned out (left,
+ * middle, right in turn); MONO and LEGATO stay centred (WIDTH's widener only). The engines add each voice straight into
+ * its group's buffer (no work per voice: v2, the first version's per-voice copy cost ~8 % of every voice on the FM-1):
+ * out the middle ones, the part's spread_buf the left, ow_side the right; then out = all three (the middle, as always:
+ * the bend, DIST, INSERT and EQ act on it) and ow_side = (left - right) x WIDTH (the side: L = mid + side, R = mid -
+ * side, mono safe; fx.c mix_part adds it after the level and PAN). Off with a CIRCUIT bend or an INSERT on the part */
+static int32_t ow_side[NTRK][CTL];
+static uint8_t ow_st[NTRK];                             /* this block: the part has a side */
+static volatile uint8_t ow_stv_off;                     /* (Dec 17, diagnostic: GLO > INFO KNOB 4, not saved) all off */
+static int8_t ow_vbus[NTRK][NVOICE];                    /* each voice's group: -1 left, 0 middle, 1 right */
+static uint32_t ow_vage[NTRK][NVOICE];
+#endif
 /* render one block of a part into out (cleared here); returns the voices rendered */
 /* Channel bend is live performance state, outside projects/presets. Q8 semitones. */
 static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
@@ -708,6 +723,26 @@ OW_RA static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     esync_coef(t);                                      /* this block's envelope steps for env_tick (ENV SYNC) */
     if (e->block)                                       /* the engine's per-part work (WHEEL: bars, rotor) */
         e->block(t);
+#if FM1SK_UI
+    uint32_t vm = e->oneshot ? V_POLY : (uint32_t)p[P_VOICE];   /* (trk_vmode, trk_nvoice: here in RAM, not called) */
+    uint32_t nvu = vm == V_UNISON ? (e->poly && e->poly < NVOICE ? e->poly : NVOICE) : 1u;
+    int32_t *sd = ow_side[ti % NTRK], *vb = SPREAD_BUF(t), ctr = 0;
+    int st = !ow_stv_off && p[P_SPRD] > 0 && (vm == V_POLY || vm == V_UNISON) && !e->oneshot && !p[P_SLCR] && !p[P_ITYPE];
+    ow_st[ti % NTRK] = (uint8_t)st;
+    if (st) {
+        uint32_t k, cn = 0;
+        int32_t cs = 0;
+        for (k = 0; k < n; k++)
+            sd[k] = vb[k] = 0;
+        for (k = 0; k < NVOICE; k++)                    /* the chord's middle: its held notes (a note's side is set as
+                                                         * it starts, the chord's notes starting together) */
+            if (t->v[k].active && t->v[k].gate) {
+                cs += (int32_t)t->v[k].note << 8;
+                cn++;
+            }
+        ctr = cn ? cs / (int32_t)cn : 0;
+    }
+#endif
     for (i = 0; i < NVOICE; i++) {
         voice_t *v = &t->v[i];
         vmod_t m;
@@ -764,11 +799,41 @@ OW_RA static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         m.shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7) + ((m.envq15 * p[P_ED_SHP]) >> 7);
         if (MOD(t).on)                                  /* the modulation matrix (mod.c) */
             mod_voice(t, v, &m, v->fine + tune_fine + bend_fine);
+#if FM1SK_UI
+        if (st) {                                       /* STEREO VOICES: straight into its group */
+            int8_t *g = &ow_vbus[ti % NTRK][i];
+            if (ow_vage[ti % NTRK][i] != v->age) {      /* (a new voice: its side, kept to its end) */
+                ow_vage[ti % NTRK][i] = v->age;
+                if (vm == V_UNISON) {                   /* a stack: left, middle, right in turn (2: left, right) */
+                    uint32_t j = i % nvu;
+                    *g = (int8_t)(nvu == 2u ? (j ? 1 : -1) : (int32_t)(j % 3u) - 1);
+                } else {                                /* a chord: by pitch round its middle */
+                    int32_t d = ((int32_t)v->note << 8) - ctr;
+                    *g = (int8_t)(d > 384 ? 1 : d < -384 ? -1 : 0);
+                }
+            }
+            e->render(t, v, *g < 0 ? vb : *g > 0 ? sd : out, n, &m);
+            nr++;
+            continue;
+        }
+#endif
         e->render(t, v, T_SPREAD(t) > v->side ? SPREAD_BUF(t) : out, n, &m);   /* (SPREAD: the left ones) */
         nr++;
     }
     if (T_SPREAD(t))
         SPREAD_SUM(out, t);                /* out: every voice; spread_buf: the left ones */
+#if FM1SK_UI
+    if (st) {                                           /* STEREO VOICES: the middle is all three; the side, left - right */
+        uint32_t k;
+        int32_t wq = clamp(p[P_SPRD], 0, 127) * 142;   /* Q15: WIDTH / 127 x 0.55: a side's voice ~75 / 25 at most (WIDTH's
+                                                         * widener adds its highs on top) */
+        for (k = 0; k < n; k++) {
+            int32_t l = vb[k], r = sd[k];
+            out[k] += l + r;
+            sd[k] = (((l - r) >> 8) * wq) >> 7;         /* (32 bits: no 64-bit multiply on this chip) */
+        }
+    }
+#endif
     if (e->post)                                        /* the engine's own effect over the part (ADPCM: its echo) */
         nr += e->post(t, out, n);
     if (fade) {

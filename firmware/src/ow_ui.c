@@ -6044,6 +6044,14 @@ enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP 
 /* CLOCK OUT, NOTES OUT, SYNC START: a byte of the settings (DIGITAL's favourites row, bytes 15.. unused: favorites.c),
  * copied each pass to fx.c ow_mout */
 #define ow_prefs (favorites.factory[ENGI_DIGITAL][31])
+#ifdef FM1_CPU1_MARK                                       /* (Dec 17) the second core's state for INFO (the chip's code:
+                                                            * fm1_cpu1.h; the host has none) */
+#define OW_C1_ALIVE fm1_cpu1_on
+#define OW_C1_WHY fm1_cpu1_gave_up
+#else
+#define OW_C1_ALIVE 0u
+#define OW_C1_WHY 0u
+#endif
 #if FELUCCA_CPU2
 #define OW_C1_MODE c1_mode
 #else
@@ -6141,11 +6149,14 @@ static void ow_glo_knob(uint32_t k, int32_t s)
         return;
     }
     if (ow.glo_pg == OW_GLO_N - 1u && k >= 2u) {           /* (Dec 10) INFO: KNOB 3 the second core's mode (fx.c c1_mode:
-                                                            * right ONE, left AUTO; not saved); KNOB 4 nothing */
+                                                            * right ONE, left AUTO; not saved); (Dec 17) KNOB 4 STEREO
+                                                            * VOICES on / off (voice.c ow_stv_off: right OFF; not saved) */
 #if FELUCCA_CPU2
         if (k == 2u)
             c1_mode = (uint8_t)(s > 0);
 #endif
+        if (k == 3u)
+            ow_stv_off = (uint8_t)(s > 0);
         ui.force = 1;
         return;
     }
@@ -6290,7 +6301,7 @@ static void ow_glo_draw(void)
 #if FM1SK_RT
                            + prof_gen * 977u
 #endif
-                           + ow_dg_sig() * 31u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u
+                           + ow_dg_sig() * 31u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u + (uint32_t)ow_stv_off * 4099u + (uint32_t)OW_C1_ALIVE * 8191u + (uint32_t)OW_C1_WHY * 131u
                            + ((uint32_t)ow_cm.vc[0] | (uint32_t)ow_cm.vc[1] << 4 | (uint32_t)ow_cm.vc[2] << 8 | (uint32_t)ow_cm.vc[3] << 12) * 104729u
                            );
     if (!ui.force && sig == ow.sig_body)
@@ -6361,7 +6372,20 @@ static void ow_glo_draw(void)
                                                             * track lost to the overload guard since INFO opened */
                     str_cpy(b, ow.cpu_show >= 2000u ? "LATE " : ow.cpu_show >= 1000u ? "CUT " : "", sizeof b);
                     fmt_int(b + str_len(b), (int32_t)(ow.cpu_show % 1000u));
+#if FELUCCA_CPU2
+                    /* (Dec 17: the user's loop LATE on one core without knowing it) the second core: running, OFF in
+                     * GLO (SYSTEM: 2ND CORE), or off since start-up (a crash in the last start's first 30 s, or no
+                     * answer: power off and on) */
+                    {
+                        static const char *const WHY[6] = {"RESTART", "MISREAD", "LATE", "RESTART", "FAULT", "SILENT"};
+                        str_cpy(b + str_len(b), OW_C1_ALIVE ? "%  2 CORES" : !(ui_prefs2 & (PREF_CPU2_ON >> 16)) ?
+                                "%  1 CORE: GLO" : "%  1 CORE: ", sizeof b - str_len(b));
+                        if (!OW_C1_ALIVE && (ui_prefs2 & (PREF_CPU2_ON >> 16)))   /* (why: until power-off) */
+                            str_cpy(b + str_len(b), WHY[OW_C1_WHY < 6u ? OW_C1_WHY : 0u], sizeof b - str_len(b));
+                    }
+#else
                     str_cpy(b + str_len(b), "% AVERAGE", sizeof b - str_len(b));
+#endif
                     break;
                 case 1: {
                     uint32_t j;
@@ -6386,6 +6410,7 @@ static void ow_glo_draw(void)
                     str_cpy(b, ow_trim ? "TRIM" : "FULL", sizeof b);
                     str_cpy(b + str_len(b), "  CORES ", sizeof b - str_len(b));
                     str_cpy(b + str_len(b), CM[cm], sizeof b - str_len(b));
+                    str_cpy(b + str_len(b), ow_stv_off ? "  ST OFF" : "  ST ON", sizeof b - str_len(b));   /* (Dec 17) */
                     break;
                 }
                 case 3: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;

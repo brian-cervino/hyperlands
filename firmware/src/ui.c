@@ -1518,7 +1518,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
 #endif
 #if FM1SK_MONO
     if (t->eng_req % NENGINES == ENGI_MONO)           /* FM-1 SK: the library's level for MONO's drones (lib_gains.h) */
-        t->p[P_SGAIN] = pi < 12u ? MD_LIBGAIN[pi] : 0;
+        t->p[P_SGAIN] = pi < sizeof MD_LIBGAIN ? MD_LIBGAIN[pi] : 0;   /* (Dec 17: as many as MD_PRESETS) */
 #endif
 #if FM1SK_OBV
     if (t->eng_req % NENGINES == ENGI_OBV)            /* FM-1 SK: the rest of an OBERVAVE program (eng_obv.c) */

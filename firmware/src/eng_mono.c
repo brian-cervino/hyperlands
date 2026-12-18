@@ -201,6 +201,16 @@ static const preset_t MD_PRESETS[] = {
     {"SHORTWAVE", {MDT_STATIC, 50, 55, 60, 30, 50, 0, 15}, {90, 90, 120, 100}, 0, 0, FX(15, 0, 25, 50), PAT(5)},
     {"GEIGER", {MDT_GEIGER, 60, 45, 50, 0, 40, 0, 0}, {40, 90, 127, 90}, 0, 0, FX(0, 0, 35, 55), PAT(5)},
     {"CHAOS ENGINE", {MDT_CHAOS, 45, 35, 30, 30, 40, 40, 25}, {90, 90, 120, 100}, 0, 0, FX(20, 0, 25, 55), PAT(5)},
+    /* (Dec 17, round 3: the user likes DEAD CHOIR / AH CHOIR and the drones; more on the engines that work) */
+    {"OH CHOIR", {MDT_CHOIR, 42, 25, 40, 30, 25, 15, 0}, {90, 90, 122, 108}, 0, 0, FX(0, 45, 15, 75), PAT(5)},      /* Twin Shadow's airy "oh" */
+    {"MONK CHANT", {MDT_CHOIR, 8, 10, 20, 25, 20, 60, 15}, {80, 90, 122, 105}, 0, 0, FX(0, 20, 10, 70), PAT(5)},    /* low, a Coil ritual */
+    {"BREATH CHOIR", {MDT_CHOIR, 85, 90, 55, 40, 30, 0, 0}, {100, 90, 120, 110}, 0, 0, FX(0, 40, 20, 80), PAT(5)},  /* whispered */
+    {"EH CHOIR", {MDT_CHOIR, 120, 30, 35, 30, 25, 10, 0}, {88, 90, 122, 106}, 0, 0, FX(0, 40, 15, 72), PAT(5)},     /* bright, for synthpop */
+    {"DEEP HIVE", {MDT_HIVE, 20, 30, 20, 30, 20, 80, 10}, {100, 90, 120, 110}, 0, 0, FX(0, 20, 20, 70), PAT(5)},   /* a dark bed to play over */
+    {"SLOW SWARM", {MDT_SWARM, 40, 25, 20, 35, 15, 50, 5}, {105, 90, 122, 110}, 0, 0, FX(0, 40, 25, 75), PAT(5)},
+    {"RADIO STATIC", {MDT_STATIC, 70, 40, 75, 40, 60, 0, 40}, {80, 90, 120, 100}, 0, 0, FX(25, 0, 25, 45), PAT(5)},
+    {"MACHINE RATTLE", {MDT_HUM, 70, 60, 70, 30, 50, 30, 70}, {60, 90, 120, 96}, 0, 0, FX(40, 0, 20, 40), PAT(5)},
+    {"IRON SCRAPE", {MDT_SCRAPE, 80, 70, 60, 35, 45, 20, 60}, {70, 90, 118, 100}, 0, 0, FX(40, 0, 25, 50), PAT(5)},
 };
 #define MD_NPRESETS (sizeof MD_PRESETS / sizeof MD_PRESETS[0])
 

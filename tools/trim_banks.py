@@ -14,6 +14,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from library import LIBRARY  # noqa: E402
+from gen_obv_lib import PROGRAMS as OB_PROGRAMS  # noqa: E402
+
+NOB = len(OB_PROGRAMS)                                  # (Dec 17: OBERVAVE's programs, 17 -> 21)
+NMD = len(re.findall(r'^    \{"', re.search(r"MD_PRESETS\[\] = \{\n(.*?)\n\};",   # (MONO's presets, from eng_mono.c)
+                                            open(os.path.join("firmware/src", "eng_mono.c")).read(), re.S).group(1), re.M))
 
 SRC = "firmware/src"
 # the category's sends: DIST, CHORUS, DELAY, REVERB (0..127)
@@ -93,7 +98,7 @@ def trim():
     G = gains()
     picks = {k: [] for k in BANKS}
     index = {}
-    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8, "MD": [0] * 12, "OB": [0] * 17}
+    cav = {"DR": [0] * 16, "EN": [0] * 14, "F6": [0] * 8, "MD": [0] * NMD, "OB": [0] * NOB}
     for cat, sounds in LIBRARY:
         for s in sounds:
             e, i, name = s[:3]
@@ -125,12 +130,19 @@ def trim():
                 ev[3] = max(0, min(63, ev[3] + 12 * oct_))
                 if not opt.get("free"):                        # (Dec 6, the user: "out of tune from their key")
                     ev, x = p6_in_key(ev, x)
+                if opt.get("x"):                               # (Dec 17) P600_EXT values of our own, flattened (p6_in_key's
+                    xn = _nums(x)                              # order: fenv 0-3 .. unison 18 .. detune 21)
+                    for k, v in opt["x"].items():
+                        xn[int(k)] = v
+                    x = P6_X % tuple(xn)
             elif e == "JU":
                 xn = _nums(x)                                  # kbd pol gate range lrate lfade lpit lflt lshp mono
                 rng = {1: -1, 0: 0, 2: 1}[xn[3]] + oct_       # (RANGE 1 = 16', 0 = 8', 2 = 4')
                 xn[3] = {-1: 1, 0: 0, 1: 2}[max(-1, min(1, rng))]
                 if sub:
                     ev[2] = sub
+                for k, v in (opt.get("x") or {}).items():      # (Dec 17: JUNO_EXT values of our own)
+                    xn[int(k)] = v
                 x = "{" + ", ".join(map(str, xn)) + "}"
             elif e == "FM":                                    # FMini-1: its patch (FGP: r1 r2 r3 w1 w2 w3 f2 f3 l1 l2 l3 ln s1 ..)
                 g = _nums(F[i])
@@ -152,6 +164,8 @@ def trim():
                 if sub:                                        # OSC2: a square an octave down, both at full
                     xn[0], xn[1], xn[2], xn[9] = 0, -12, 0, 0
                     ev[3] = 64
+                for k, v in (opt.get("x") or {}).items():      # (Dec 17: JP_EXT values of our own)
+                    xn[int(k)] = v
                 x = "{" + ", ".join(map(str, xn)) + "}"
             if cat != "HARSH" and not opt.get("free"):       # (Dec 6) the filter not singing a pitch of its own: off
                 ev[RES_AT[e]] = min(ev[RES_AT[e]], RES_CAP[e])   # the key (PSYCHO CHOIR, DIRTY HOLE: 124, 120)
@@ -198,8 +212,8 @@ def trim():
         "static const int8_t DRONE_LIBGAIN[16] = {" + ", ".join(map(str, cav["DR"])) + "};",
         "static const int8_t ENS_LIBGAIN[14] = {" + ", ".join(map(str, cav["EN"])) + "};",
         "static const int8_t FM6_LIBGAIN[8] = {" + ", ".join(map(str, cav["F6"])) + "};   /* (FM6's eight: OW_PATCHES) */",
-        "static const int8_t MD_LIBGAIN[12] = {" + ", ".join(map(str, cav["MD"])) + "};   /* (MONO's twelve: eng_mono.c) */",
-        "static const int8_t OBV_LIBGAIN[17] = {" + ", ".join(map(str, cav["OB"])) + "};   /* (OBERVAVE's: obv_lib.h, tools/gen_obv_lib.py) */",
+        f"static const int8_t MD_LIBGAIN[{NMD}] = {{" + ", ".join(map(str, cav["MD"])) + "};   /* (MONO's: eng_mono.c MD_PRESETS) */",
+        f"static const int8_t OBV_LIBGAIN[{NOB}] = {{" + ", ".join(map(str, cav["OB"])) + "};   /* (OBERVAVE's: obv_lib.h, tools/gen_obv_lib.py) */",
         ""]))
     return index
 

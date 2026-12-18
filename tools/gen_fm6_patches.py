@@ -141,13 +141,15 @@ def _lvl(s):
     return 0 if s <= 0 else max(0, min(99, round(99 + 20 * math.log10(s) / 0.75)))
 
 
-def _pair(cr, mr, idx, dec, A, D, S, R, cl=96, det=7):
-    """a carrier (ratio cr: 0.5 as 0) and its modulator (ratio mr, index idx decaying over dec s)"""
+def _pair(cr, mr, idx, dec, A, D, S, R, cl=96, det=7, mdrop=None):
+    """a carrier (ratio cr: 0.5 as 0) and its modulator (ratio mr, index idx decaying over dec s, 30 levels; Dec 17:
+    mdrop, to 99 - mdrop: a small one keeps the brightness held)"""
+    hold = max(0, _ol(idx) - 30) if mdrop is None else max(0, 99 - mdrop)
     fc = lambda r: (0, 0) if r == 0.5 else (int(r), round((r - int(r)) * 100))
     cfc, cff = fc(cr)
     mfc, mff = fc(mr)
     car = op(r=(_rate(A), _rate(D), 99, _rate(R)), l=(99, _lvl(S), _lvl(S), 0), ol=cl, fc=cfc, ff=cff, det=det, kvs=2)
-    mod = op(r=(_rate(min(A, 0.01)), _rate(dec), 99, _rate(R)), l=(99, max(0, _ol(idx) - 30), max(0, _ol(idx) - 30), 0),
+    mod = op(r=(_rate(min(A, 0.01)), _rate(dec), 99, _rate(R)), l=(99, hold, hold, 0),
              ol=_ol(idx), fc=mfc, ff=mff, kvs=3)
     return [car, mod]
 
@@ -155,7 +157,7 @@ def _pair(cr, mr, idx, dec, A, D, S, R, cl=96, det=7):
 OFF = [op(ol=0), op(ol=0)]
 
 
-def ow_voice(name, pairs, lfo=None):
+def ow_voice(name, pairs, lfo=None, fb=0):
     ops = []
     for p in pairs:
         ops += p
@@ -164,19 +166,21 @@ def ow_voice(name, pairs, lfo=None):
     kw = {}
     if lfo:                                       # (rate, pitch mod depth, amp mod depth)
         kw = dict(lfs=lfo[0], lpmd=lfo[1], lamd=lfo[2], lfw=4)
-    return voice(name, 5, ops[:6], **kw)
+    return voice(name, 5, ops[:6], fb=fb, **kw)
 
 
 OW_PATCHES = [
-    ("STAR LEAD", ow_voice("STAR LEAD", [_pair(1, 1, 1.6, 3, .003, 1.2, .85, .6),
-                                         _pair(3, 3.5, 2.5, .25, .003, 1.2, .85, .6, cl=80),
-                                         _pair(0.5, 1, 0.5, 2, .003, 1.2, .85, .6, cl=80)], lfo=(38, 8, 0))),
-    ("FM SCREAM", ow_voice("FM SCREAM", [_pair(1, 1, 13, 1.5, .004, .8, .8, .25),
-                                         _pair(1, 3.01, 2, .6, .004, .8, .8, .25, cl=90, det=9)])),
+    ("STAR LEAD", ow_voice("STAR LEAD", [_pair(1, 1, 7, 1.6, .02, 1.5, .9, .7, det=4, mdrop=12),
+                                         _pair(1, 1, 6, 1.6, .02, 1.5, .9, .7, cl=92, det=11, mdrop=12),
+                                         _pair(0.5, 1, 4, 1.6, .02, 1.5, .9, .7, cl=86, mdrop=12)], lfo=(40, 9, 0), fb=5)),
+    ("FM SCREAM", ow_voice("FM SCREAM", [_pair(1, 1, 24, 3, .004, .8, .9, .25, mdrop=4),
+                                         _pair(1, 3.01, 7, 1.5, .004, .8, .9, .25, cl=90, det=9, mdrop=8),
+                                         _pair(2, 1, 10, 2, .004, .8, .9, .25, cl=84, det=5, mdrop=6)], fb=7)),
     ("SMOKE EP", ow_voice("SMOKE EP", [_pair(1, 1, 1.3, 1.2, .002, 2.6, .25, .7),
                                        _pair(1, 7, .25, .08, .002, 2.6, .25, .7, cl=88, det=9)], lfo=(42, 0, 18))),
-    ("COLD EP", ow_voice("COLD EP", [_pair(1, 1, .9, 1.1, .002, 2.4, .2, .7),
-                                     _pair(1, 14, .12, .06, .002, 2.4, .2, .7, cl=88, det=9)], lfo=(38, 0, 15))),
+    ("COLD EP", ow_voice("COLD EP", [_pair(1, 1, .7, 1.0, .002, 2.0, .15, .9),
+                                     _pair(2, 5, 1.2, .25, .002, 1.4, 0, .9, cl=82, det=10),
+                                     _pair(4, 1, .3, .4, .002, .8, 0, .9, cl=70, det=4)])),
     ("MUSIC BOX", ow_voice("MUSIC BOX", [_pair(2, 7, .8, 1, .001, 2.5, 0, 1.3),
                                          _pair(4, 1, .3, .8, .001, 2.5, 0, 1.3, cl=84)])),
     ("FROST PAD", ow_voice("FROST PAD", [_pair(1, 2, .8, 4, 1.2, 3, .8, 2.4),

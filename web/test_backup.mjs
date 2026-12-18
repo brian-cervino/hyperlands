@@ -122,6 +122,11 @@ ok([0, 1, 2, 6].every((id) => target.objs.get(id).every((v, i) => v === objs.fin
   const to3 = device([], { ids: HL, maxId: 71 });
   await restoreBackup(to3.request, full);
   ok(to3.objs.get(SONG_ID0 + 4).every((v, i) => v === s5[i]) && !to3.log.includes(0), "full backup: the songs restore; the missing runtime is skipped");
+  const fs = readSongs(JSON.stringify(full)), to4 = device([], { ids: HL, maxId: 71 });
+  await restoreSongs(to4.request, full);
+  ok(fs.songs.map((x) => x.slot).join() === "5,10" && to4.log.join() === `${SONG_ID0 + 4},${SONG_ID0 + 9}` &&
+     to4.objs.get(SONG_ID0 + 4).every((v, i) => v === s5[i]), "songs: Restore songs takes a complete backup too (its songs only)");
+  ok(throws(() => readSongs(file)), "songs: a complete backup without songs is refused");
 }
 const failing = device([], { failChunk: 2 });
 ok(await athrows(() => restoreBackup(failing.request, file)) && failing.log.includes("abort 2") && !failing.log.includes(0), "backup: a refused chunk aborts that object and stops before the live music");

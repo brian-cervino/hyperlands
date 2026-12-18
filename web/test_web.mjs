@@ -396,6 +396,11 @@ function mockTables() {
   }
   const dj = DESC;
   if (!existsSync(dj)) { console.log("editor: mock tables == firmware (no build/host/desc.json)        skip"); return; }
+  // (Hyperlands 1.0, Dec 18: the editor is not shipped (web/make_site.py SHIP_EDITOR): its tables are Felucca's engines'
+  // and are not checked against this firmware; the protocol checks above still run)
+  if (/^SHIP_EDITOR = False/m.test(readFileSync(new URL("./make_site.py", import.meta.url), "utf8"))) {
+    console.log("editor: mock tables == firmware (the editor is not shipped with Hyperlands)        skip"); return;
+  }
   const fw = JSON.parse(readFileSync(dj, "utf8"));
   const m = E.makeMockDevice({ auto: false }), T = m.tables;
   m.stop();

@@ -174,6 +174,14 @@ async function getObject(request, o, onPiece) {
 }
 export function readSongs(file) {
   if (typeof file === "string") file = JSON.parse(file);
+  // (Dec 18: the editor is not in Hyperlands 1.0: a complete backup, as the page saves before returning to the official
+  // firmware, gives back its songs here; the songs alone, U01..U32)
+  if (file && file.format === "felucca-backup") {
+    const full = readBackup(file), songs = full.objects.filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS && o.size);
+    if (full.objects.length !== BACKUP_IDS_HL.length) throw new Error("This backup holds no Hyperlands songs");
+    file = { format: "hyperlands-songs", version: 1, firmware: file.firmware, created: file.created,
+      songs: songs.map((o) => ({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: o.data })) };
+  }
   if (!file || file.format !== "hyperlands-songs" || file.version !== 1 || !Array.isArray(file.songs))
     throw new Error("Not a Hyperlands songs file");
   const seen = new Set();

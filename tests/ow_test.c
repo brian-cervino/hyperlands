@@ -131,13 +131,17 @@ int main(void)
     turn(EN_K2, 5);
     btn_up(B_SEQ); frame();
     ok &= ow.seq_view;                                    /* (it stays open) */
+    press(B_SEQ);                                         /* (Dec 18) SEQ tapped: the next page, SECTIONS, ARRANGE .. */
+    ok &= ow.seq_view && ow.spg == 1u;
     press(B_SEQ);
-    ok &= !ow.seq_view && ow.on && song.g[G_BPM] == GP[G_BPM].def + 5;
+    ok &= ow.seq_view && ow.spg == 2u;
+    press(B_SEQ);                                         /* .. then back to SEQ */
+    ok &= !ow.seq_view && ow.spg == 0u && ow.on && song.g[G_BPM] == GP[G_BPM].def + 5;
     turn(EN_K1, 1);
     ok &= ow.bar == 1;
     turn(EN_K1, 5);
     ok &= ow.bar == 1;                                    /* (no wrap) */
-    bad += check("SEQ held: KNOB 3 LENGTH (every track, copied), KNOB 2 TEMPO; KNOB 1 the bar (stops at the ends)", ok);
+    bad += check("SEQ held: KNOB 3 LENGTH (every track, copied), KNOB 2 TEMPO; SEQ tapped: its pages, then SEQ; KNOB 1 the bar", ok);
 
     song.sel = 3;                                         /* track 4: DRUM */
     t = &trk[3];
@@ -168,16 +172,17 @@ int main(void)
     {   /* GLO: tap = the next page, KNOB 1 on CLICK steps the metronome, SELECT the pages; held: MIDI LEARN */
         uint32_t was;
         press(B_GLO);
-        ok = ow_glo_on() && ow.glo_pg == 0u;
+        ok = ow_glo_on() && ow.glo_pg == 0u;                  /* (Dec 18: GUIDE first) */
         press(B_GLO);
-        ok &= ow.glo_pg == 1u;                                /* CLICK */
+        press(B_GLO);
+        ok &= ow.glo_pg == 2u;                                /* CLICK */
         was = menu_get(MI_CLICK);
         turn(EN_K1, 1);
         ok &= menu_get(MI_CLICK) == (was + 1u < menu_n(MI_CLICK) ? was + 1u : was);
         turn(EN_K1, -5);
         ok &= menu_get(MI_CLICK) == 0u;
         turn(EN_SELECT, 2);
-        ok &= ow.glo_pg == 3u && ow_glo_on();                 /* MIDI */
+        ok &= ow.glo_pg == 4u && ow_glo_on();                 /* MIDI */
         frames(2);
         press(B_HOME);
         ok &= !ow_glo_on();
@@ -186,6 +191,35 @@ int main(void)
         btn_down(B_GLO); frames(700); btn_up(B_GLO); frame();
         ok &= !ui.ml.on;
         bad += check("GLO: tapped again the next page, KNOB 1 a setting (CLICK), SELECT the pages; held: MIDI LEARN", ok);
+    }
+    {   /* (Dec 18) GUIDE: GLO's first page; it opens on the topic of the screen it came from; KNOB 1 topics, KNOB 2
+         * scrolls a long one; every topic's lines fit the screen's width */
+        uint32_t t, okw = 1;
+        press(B_HOME); frames(2);
+        ow.glo_pg = 0;
+        press(B_GLO); frames(2);
+        ok = ow_glo_on() && ow.glo_pg == 0u && ow_gd == GD_HOME;
+        press(B_HOME); frames(2);                             /* (GLO closed by another button) */
+        ow_pg_open(OP_FX); frames(2);
+        ow.glo_pg = 0;
+        press(B_GLO); frames(2);
+        ok &= ow_gd == GD_FX;
+        turn(EN_K1, -20);
+        ok &= ow_gd == GD_BASICS;
+        turn(EN_K1, 40);
+        ok &= ow_gd == OW_NGUIDE - 1u;
+        for (t = 0; t < OW_NGUIDE; t++) {
+            ow_gd = (uint8_t)t;
+            ui.force = 1;
+            frames(2);
+            okw &= ow_gd_rows >= 3u && ow_gd_rows <= 16u;
+        }
+        ow_gd = GD_PERFORM; ow_gd_sc = 0; ui.force = 1; frames(2);
+        turn(EN_K2, 20);
+        ok &= okw && (ow_gd_rows > OW_GD_VIS ? ow_gd_sc == ow_gd_rows - OW_GD_VIS : ow_gd_sc == 0u);
+        press(B_HOME); frames(2);
+        ok &= !ow_glo_on();
+        bad += check("GLO GUIDE: first page, opens on the screen's topic, KNOB 1 topics, KNOB 2 scrolls", ok);
     }
     {   /* PRESETS: KITS, the 14 categories, USER; a detent a sound; OCT held: a category, the octave unchanged */
         uint32_t k, c, e;
@@ -208,21 +242,29 @@ int main(void)
         ok &= song.octave == oct && TSEL->eng_req == OW_LIST[0][1];
         bad += check("PRESETS: KITS first, a sound a detent; OCT held: a category a detent, the octave as it was", ok);
     }
-    {   /* (Dec 6) hold EDIT on SUPERSAW: AMP; + SELECT: FILTER ENV; KNOB 1 there: its AMOUNT; tap EDIT: the quick page */
+    {   /* (Dec 18, the two rules) EDIT tapped again turns its pages: EDIT 1, (EDIT 2), AMP, FILTER ENV, round; held: AMP
+         * at once; SELECT picks the track on them all (EDIT held too). SUPERSAW: FILTER ENV's KNOB 1 its AMOUNT */
         set_engine_of(TSEL, ENGI_JP); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
         int16_t a0;
+        uint32_t two = !str_eq(ENGINES[ENGI_JP]->page_title[1], "-"), sel0 = song.sel, cur;
         btn_down(B_EDIT); frames(600);
         ok = op.pg == OP_AMP;
-        turn(EN_SELECT, 1);
-        ok &= op.pg == OP_FENV;
         btn_up(B_EDIT); frames(32);
+        ok &= op.pg == OP_AMP && ow_pg_pages(TSEL, &cur) == 3u + two && cur == 1u + two;
+        press(B_EDIT);
         ok &= op.pg == OP_FENV;
         a0 = TSEL->p[P_E0 + JP_ENV];
         turn(EN_K1, -2);
         ok &= TSEL->p[P_E0 + JP_ENV] != a0;
         press(B_EDIT);
-        ok &= op.pg == OP_EDIT;
-        bad += check("hold EDIT (SUPERSAW): AMP, + SELECT FILTER ENV (held: no tap); its AMOUNT; EDIT tapped: the quick page", ok);
+        ok &= op.pg == OP_EDIT && !op.edit2;
+        if (two) { press(B_EDIT); ok &= op.pg == OP_EDIT && op.edit2; }
+        press(B_EDIT);
+        ok &= op.pg == OP_AMP;
+        turn(EN_SELECT, 1);
+        ok &= song.sel == (sel0 + 1u) % NTRK && op.pg == OP_AMP;
+        turn(EN_SELECT, -1);
+        bad += check("EDIT tapped again: EDIT 1, EDIT 2, AMP, FILTER ENV, round; held: AMP; SELECT the track", ok);
     }
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
@@ -481,6 +523,10 @@ int main(void)
                 btn_down(v == 0u ? B_HOME : v == 1u ? B_FX : B_SEQ); frames(600); btn_up(v == 0u ? B_HOME : v == 1u ? B_FX : B_SEQ); frame();
                 ok &= v == 0u ? ow.mute_view : v == 1u ? ow.fx_view : ow.seq_view;
                 press(BB[b]); frames(64);
+                if (v == 2u && b == 1u) {                 /* (Dec 18) the song view's own button: its next page */
+                    ok &= ow.seq_view && ow.spg == 1u;
+                    continue;
+                }
                 ok &= !ow.mute_view && !ow.fx_view && !ow.seq_view && (b == 1u ? ow.on : op.pg == PG[b] && !ow.on);
             }
         press(B_HOME);
@@ -1232,6 +1278,33 @@ int main(void)
             trk_note_on(&trk[3], 40, 100); trk_note_on(&trk[2], 76, 100); aframes(200);
             trk_note_on(&trk[0], 36, 120); aframes(48);
             screen_save(d, "ow_home_play");
+        }
+        {                                                 /* (Dec 18) the paged track screens: EDIT's four, ARP / CHORD */
+            static const char *const NM[6] = {"ow_nav_edit1", "ow_nav_edit2", "ow_nav_amp", "ow_nav_fenv", "ow_nav_arp", "ow_nav_chord"};
+            uint32_t qn;
+            set_engine_of(TSEL, ENGI_P600); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
+            op.edit2 = 0;
+            ow_pg_open(OP_EDIT); frames(2);
+            for (qn = 0; qn < 4u; qn++) {
+                screen_save(d, NM[qn]);
+                ow_edit_next(); ui.force = 1; frames(2);
+            }
+            ow_pg_open(OP_ARP); frames(2); screen_save(d, NM[4]);
+            ow_pg_open(OP_CHORD); frames(2); screen_save(d, NM[5]);
+            press(B_HOME);
+        }
+        press(B_GLO);                                     /* (Dec 18: GUIDE first, each topic) */
+        {
+            uint32_t tq;
+            char nm[24];
+            for (tq = 0; tq < OW_NGUIDE; tq++) {
+                ow_gd = (uint8_t)tq;
+                ow_gd_sc = 0;
+                ui.force = 1;
+                frames(2);
+                snprintf(nm, sizeof nm, "ow_guide_%02u", tq);
+                screen_save(d, nm);
+            }
         }
         press(B_GLO); turn(EN_K1, 1); screen_save(d, "ow_glo");   /* (AUDIO, KNOB 1 turned) */
         press(B_GLO); press(B_GLO); press(B_GLO); screen_save(d, "ow_glo_midi");

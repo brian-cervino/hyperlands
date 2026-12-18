@@ -24,7 +24,7 @@ static uint32_t ed_bk_song_len(uint32_t s)
     const ows2_slot_t *t = &ows2.s[s % OWS_N];
     uint32_t j, n = 0;
     ows2_init();
-    if (!t->gen)
+    if (!ows2_has(s))                                  /* (Dec 18: a deleted slot reads as empty) */
         return 0;
     for (j = 0; j < t->n; j++)
         n += t->len[j];
@@ -278,7 +278,17 @@ static int proj_store_len(uint32_t len)
 static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
 {
     /* the arguments first: a malformed request never stops the transport */
-    if (n < 2u || a[0] > 3u || (a[1] > 9u && !ed_bk_is_song(a[1]))) return 1;
+    if (n < 2u || a[0] > 4u || (a[1] > 9u && !ed_bk_is_song(a[1]))) return 1;
+#if FM1SK_SONG
+    if (a[0] == 4u) {                                     /* (Dec 18, setlists) DELETE a song: [4, id] */
+        if (n != 2u || !ed_bk_is_song(a[1])) return 1;
+        if (ed_flash_stop()) return 3;
+        ed_bk_put = 0;
+        return song_delete(a[1] - ED_BK_SONG0) ? 4u : 0u;
+    }
+#else
+    if (a[0] == 4u) return 1;
+#endif
     if (a[0] == 0u) {
         if (n != 12u || a[6] > 15u || a[11] > 15u) return 1;
         uint32_t len = ed_bk_r32(a + 2);

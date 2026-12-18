@@ -1688,6 +1688,7 @@ static void ui_input(void)
         lkeys |= notes & ~fm1_in.notes;                 /* (tapped and let go already) */
     notes &= ~kb_layer;
 #if FM1SK_UI
+    ow_gd_note(pressed);                                /* (Dec 18: GLO's GUIDE opens on the screen it came from) */
     home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
     ow_fx_btn(pressed);
     ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */

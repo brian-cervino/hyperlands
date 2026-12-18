@@ -904,7 +904,7 @@ static int ow_seq_play(void)
     if (!(fm1_in.buttons & bseq))
         return 0;
     arr.mode = arr.mode == ARR_SEQ ? ARR_SONG : ARR_SEQ;
-    ui_message(arr.mode == ARR_SEQ ? "PLAYS SEQ: ALL BARS" : arr_has() ? "PLAYS SONG" : "PLAYS SONG: NO ROWS YET");
+    ui_message(arr.mode == ARR_SEQ ? "SEQ MODE" : arr_has() ? "SONG MODE" : "SONG MODE: NO ROWS");   /* (Dec 18: short) */
     ow.seq_t0 = 0;                                         /* (Dec 16, the user: it opened the song view: now nothing opens;
                                                             * the page SEQ's press left comes back, SEQ's release is no tap) */
     ow_sq.combo = 1;
@@ -1069,8 +1069,21 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         pressed &= ~(1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP]);
     }
     pressed &= ~(1u << panel.btn[B_PLAY]);                 /* (PLAY: the transport; the view stays) */
+    if (ow.seq_view && !ow.seq_t0 && !ow.pick && pressed == bseq) {   /* (Dec 18, a button tapped again turns its
+                                                            * pages) SEQ: SONG, SECTIONS, ARRANGE, then back to SEQ; a beat
+                                                            * or song picked: SEQ loads it, as any button */
+        pressed = 0;
+        if (ow.spg < 2u) {
+            ow.spg++;
+            ui.force = 1;
+        } else {
+            ow.seq_view = 0;
+            ow.spg = 0;
+            ui.force = 1;
+        }
+    }
     if (ow.seq_view && (s = panel_enc(EN_SELECT)) != 0) {   /* (Dec 16) SELECT turns the song view's pages: SONG,
-                                                            * SECTIONS, ARRANGE (as GLO's); SEQ still closes it */
+                                                            * SECTIONS, ARRANGE (as GLO's) */
         ow.spg = (uint8_t)clamp((int32_t)ow.spg + (s > 0 ? 1 : -1), 0, 2);
         ui.force = 1;
     }
@@ -2080,6 +2093,7 @@ static uint32_t ow_sig_body(void)
     h = ow_hash(h, ow.bar | (uint32_t)ow.lane << 8 | (uint32_t)ow.bank << 11 | (uint32_t)(ow.sel + 1) << 13 | (uint32_t)ow.sel_lane << 24);
     h = ow_hash(h, ow.srec | (uint32_t)ow.wr << 30 | (uint32_t)ow.cursor << 1 | (uint32_t)ow.seq_view << 9 | (uint32_t)song.sel << 10 |
                        (uint32_t)ow.def_pitch << 12 | (uint32_t)drum_track(t) << 20);
+    h = ow_hash(h, (uint32_t)arr_song());                 /* (Dec 18: SONG / SEQ on the info line) */
     h = ow_hash(h, (uint32_t)ow.pick | (uint32_t)t->eng_req << 8);   /* (Dec 7: the pick on its own: OR-ed over the engine's
                                                             * bits, every other click of KNOB 1 drew nothing new) */
     h = ow_hash(h, song.playing ? t->seq_idx + 1u : 0u);
@@ -2139,9 +2153,13 @@ static void ow_seq_draw(void)
                     ow_draw_song(0, ch);
             } else {
                 int mode = !drum_track(TSEL);              /* (Dec 3) a synth: WRITE / PLAY first */
+                int32_t xi;
+                /* (Dec 18, the user: "some sort of visual cue that you are either in song or seq mode") what PLAY plays
+                 * first: SONG (the arrangement's rows, lit) or SEQ (all the bars round); hold SEQ + PLAY switches it */
+                xi = cv_text(4, 1, &AF_S, arr_song() ? "SONG" : "SEQ", arr_song() ? HW_WHITE : HW_DIMT) + 8;
                 if (mode)
-                    cv_text(4, 1, &AF_S, ow.wr ? "WRITE" : "PLAY", ow.wr ? T_REC : HW_DIMT);
-                cv_text(mode ? 50 : 4, 1, &AF_S, info, ux.accent);
+                    xi = cv_text(xi, 1, &AF_S, ow.wr ? "WRITE" : "PLAY", ow.wr ? T_REC : HW_DIMT) + 8;
+                cv_text(xi, 1, &AF_S, info, ux.accent);
                 {                                          /* (Dec 16, round 2) the bar shown: its section, in its colour */
                     int32_t sc = arr_sec_of(ow.bar);
                     if (sc >= 0) {
@@ -2495,6 +2513,45 @@ static void ow_pg_open(uint32_t pg)
 }
 
 /* a page button tapped (ui_input.c page_tap): 1 = ours. Again on its own page: EDIT 1 <-> 2, ARP <-> CHORD */
+/* (Dec 18, navigation: a button tapped again turns its pages; SELECT picks the track on every track page) EDIT's pages
+ * for this track: EDIT 1, EDIT 2 (an engine with a second), then AMP and FILTER ENV (the engines with deep pages) */
+static int ow_edit_deep(const track_t *t)
+{
+    const engine_t *en = ENGINES[t->eng_req % NENGINES];
+    return (FM1SK_SY && (t->eng_req % NENGINES == 13u || t->eng_req % NENGINES == ENGI_GV)) || en == &ENG_P600 ||
+           en == &ENG_JUNO || en == &ENG_JP || en == &ENG_FMINI;
+}
+static int ow_edit_has2(const track_t *t) { return !str_eq(ENGINES[t->eng_req % NENGINES]->page_title[1], "-"); }
+static void ow_edit_next(void)
+{
+    const track_t *t = TSEL;
+    if (op.pg == OP_EDIT && !op.edit2 && ow_edit_has2(t)) {
+        op.edit2 = 1;
+        ui.force = 1;
+    } else if (op.pg == OP_EDIT && ow_edit_deep(t)) {
+        ow_pg_open(OP_AMP);
+    } else if (op.pg == OP_AMP) {
+        ow_pg_open(OP_FENV);
+    } else {
+        op.edit2 = 0;
+        ow_pg_open(OP_EDIT);
+    }
+}
+/* the page's place among its button's pages (EDIT's, ARP / CHORD): their count (1: a page alone), *cur this one */
+static uint32_t ow_pg_pages(const track_t *t, uint32_t *cur)
+{
+    uint32_t n2 = ow_edit_has2(t) ? 1u : 0u;
+    *cur = 0;
+    if (op.pg == OP_EDIT || op.pg == OP_AMP || op.pg == OP_FENV) {
+        *cur = op.pg == OP_AMP ? 1u + n2 : op.pg == OP_FENV ? 2u + n2 : op.edit2 ? 1u : 0u;
+        return 1u + n2 + (ow_edit_deep(t) ? 2u : 0u);
+    }
+    if (op.pg == OP_ARP || op.pg == OP_CHORD) {
+        *cur = op.pg == OP_CHORD;
+        return 2u;
+    }
+    return 1u;
+}
 static int ow_page_tap(uint32_t b)
 {
     uint32_t pg = b == B_ENV ? OP_ENV : b == B_FX ? OP_FX : b == B_LFO ? OP_LFO : b == B_EDIT ? OP_EDIT :
@@ -2502,10 +2559,14 @@ static int ow_page_tap(uint32_t b)
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     if (!pg)
         return 0;
-    if (pg == OP_EDIT && ow_pg_on() && op.pg == OP_EDIT && !str_eq(e->page_title[1], "-"))
-        op.edit2 ^= 1u;
-    else if (pg == OP_EDIT && !(ow_pg_on() && op.pg == OP_EDIT))
+    if (pg == OP_EDIT && ow_pg_on() && (op.pg == OP_EDIT || op.pg == OP_AMP || op.pg == OP_FENV)) {
+        ow_edit_next();                                    /* (Dec 18, the user's two rules: a button tapped again turns
+                                                            * its pages: EDIT 1, EDIT 2, AMP, FILTER ENV, round) */
+        return 1;
+    }
+    if (pg == OP_EDIT)
         op.edit2 = 0;
+    (void)e;
     if (pg == OP_ARP && ow_pg_on() && (op.pg == OP_ARP || op.pg == OP_CHORD))
         pg = op.pg == OP_ARP ? OP_CHORD : OP_ARP;
     ow_pg_open(pg);
@@ -5210,13 +5271,21 @@ static void hw_pstrip(void)
     else if (op.pg == OP_ARP)
         str_cpy(cap, drum_track(t) ? "FOR SYNTH TRACKS" : !t->p[P_AMODE] ? "OFF \xb7 TURN MODE" : "HOLD KEYS TO PLAY IT", sizeof cap);
     else if (op.pg == OP_EDIT && ow_sy_param(t, P_E4))
-        str_cpy(cap, "HOLD EDIT FOR MORE", sizeof cap);
-    sig = str_hash(str_hash(op.pg * 977u + l + (uint32_t)ow.cpu_show * 31u, ti), cap);
+        str_cpy(cap, "TAP EDIT: NEXT PAGE", sizeof cap);
+    sig = str_hash(str_hash(op.pg * 977u + l + (uint32_t)ow.cpu_show * 31u + op.edit2 * 7u, ti), cap);
     if (!ui.force && sig == hw.sig_strip)
         return;
     hw.sig_strip = sig;
     cv_begin(240, 22, HW_BAR);
     x = cv_text(6, 4, &AF_S, ti, LY_DIM[l]);
+    {                                                      /* (Dec 18) a page among its button's: a dot each, this one lit */
+        uint32_t cur, n = ow_pg_pages(t, &cur), q;
+        if (n > 1u) {
+            for (q = 0; q < n; q++)
+                cv_rect(x + 8 + (int32_t)q * 10, 10, 6, 3, q == cur ? LY_COL[l] : OW_RGB(0x2a, 0x33, 0x3d));
+            x += 8 + (int32_t)n * 10;
+        }
+    }
     if (cap[0])
         cv_free_text(x + 10, 4, &AF_S, cap, ui.msg_t ? LY_LIGHT[l] : HW_DIMT, HW_BAR, (ow.cpu_show ? 170 : 234) - x - 10);
     if (ow.cpu_show)
@@ -5355,7 +5424,12 @@ static void ow_pg_body(int32_t h)
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     char b[24];
     int32_t i, x0 = 12, w = 216, y0 = 34, gh = h - 70;
-    cv_text(8, 4, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], HW_DIMT);
+    {
+        int32_t xt = cv_text(8, 4, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], HW_DIMT);
+        uint32_t cur, n = ow_pg_pages(t, &cur), q, ly = ow_layer(ow_trk_cat(t));
+        for (q = 0; n > 1u && q < n; q++)                  /* (Dec 18) its place among the button's pages */
+            cv_rect(xt + 8 + (int32_t)q * 10, 10, 6, 3, q == cur ? LY_COL[ly] : OW_RGB(0x2a, 0x33, 0x3d));
+    }
     ow_cpu_text(1, T_BG);
     if (op.pg == OP_LFO) {                                  /* two cycles of the shape */
         uint32_t wv = (uint32_t)t->p[P_LWAVE];
@@ -6054,10 +6128,72 @@ enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP 
 #endif
 #define OWP_CPU2_SET 0x80u                                 /* (Dec 10) 2ND CORE's default (ON) applied once (main.c) */
 typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
-#define OW_GLO_N 10u
-static const char *const OW_GLO_PAGE[OW_GLO_N] = {"AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL", "DISPLAY",
-                                                  "SYSTEM", "RESET", "INFO"};
+#define OW_GLO_N 11u
+static const char *const OW_GLO_PAGE[OW_GLO_N] = {"GUIDE", "AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL",
+                                                  "DISPLAY", "SYSTEM", "RESET", "INFO"};
+/* (Dec 18, the user: "a page for quick reference of what the buttons and knobs do .. handy for new users") GUIDE, GLO's
+ * first page: what each screen's buttons, keys and knobs do, a topic at a time (KNOB 1), scrolled with KNOB 2; it opens
+ * on the topic of the screen GLO was tapped from. Written from the Field Guide (fm1-sk/manual: keep the two together).
+ * A topic: its name, then rows "LABEL|what it does" (the text wraps) */
+static const char *const OW_GUIDE[] = {
+    "BASICS\nTAP|a button opens its page\nAGAIN|tap it again: its next page\nHOLD|0.5 s: the second view\nSELECT|the track (1-4), anywhere\n"
+    "PRESETS|the track's sound. OCT held: a bank at a time\nALGO|the track's circuit bend\nOCT|the keyboard's octave\n"
+    "KNOBS|the bar at the bottom names them\nGLO|tap again: the settings",
+    "HOME\nK1-4|VOLUME PAN CIRCUIT WIDTH\nKEYS|play the selected track\nSEL|HOLD latches keys; drums: fill\n"
+    "HOLD|PERFORM: mutes, solos, effects",
+    "PERFORM\nLOW 1-4|mute tracks 1-4\nLOW 5-8|solo tracks 1-4\nLOW 9-16|jump to section A-H\n"
+    "UP 1-3|held: LP HP SWEEP\nUP 4-11|PREV AGAIN NEXT LOOP REPEAT FILL CLICK END\nK1-4|the track's mix",
+    "SEQ\nK1-4|BAR STEP LENGTH VELOCITY\nKEYS|notes into the step, up to 4\nSEL|WRITE or PLAY (no writing)\n"
+    "SEL+UP|x2 x3 x4 OCT- OCT+ SLIDE ACC % CPY PST CLR\nCPY|held: copy the bar",
+    "SEQ DRUMS\nK1-4|BAR BANK LEVEL VELOCITY\nBANK|which 8 drums are on the upper keys\nUP 1-8|pick a drum\n"
+    "LOW|its steps: tap a hit on or off\nHOLD HIT|select it\nUP 9-11|ROLL ACC %",
+    "SONG\nHOLD SEQ|the song view\nK1-4|SEQ TEMPO LENGTH WORLD\nSEQ|a beat or a song; any button loads it\n"
+    "SEQ AGAIN|SECTIONS, ARRANGE, back to SEQ\nSEQ+PLAY|plays SONG or SEQ\nREC x2|clears the song. OCT-: undo",
+    "ARRANGE\nSECTIONS|K1-4 SECTION START LENGTH NAME\nROWS|K1-4 ROW SECTION REPEATS FILL\n"
+    "END|K2 adds a row. K3: STOP TOP NEXT SONG\nLOW 1-4|mute a track in the row\nUP 1 2|copy, delete the row",
+    "FX\nK1-3|CHORUS DELAY REVERB: how much\nK4|the track's own effect\nHOLD|setup: K1 effect, K2 type, K3-4 its settings\n"
+    "EQ|setup's last row: LOW MID HIGH",
+    "SOUND\nENV|the sound's shape: the bar names it\nEDIT|the engine's main four\nEDIT AGAIN|EDIT 2, AMP, FILTER ENV\nHOLD EDIT|straight to AMP\n"
+    "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH",
+    "ARP\nK1-4|MODE RATE OCTAVES GATE\nARP AGAIN|CHORD: KEY SCALE STYLE VOICING\nSEL|HOLD keeps it going",
+    "REC SAVE\nREC|playing: record. Again: stop\nHOLD REC|LOW 1 CLEAR 2 CLICK 3 COUNT-IN 4 LEVEL\n"
+    "SAVE|the song where it is. Lit: unsaved\nHOLD SAVE|SONG SOUND or UNDO, slot, name",
+    "GLO\nTAP|the next page\nSELECT|turn through the pages\nHOLD|MIDI LEARN: a knob, then a controller\n"
+    "HOLD+SEL|the tempo\nINFO|K1: a CPU test for a bug report",
+};
+#define OW_NGUIDE (sizeof OW_GUIDE / sizeof OW_GUIDE[0])
+#define OW_GD_VIS ((uint32_t)((OW_BAR_Y - HW_Y0 - 16 - 36) / 16 + 1))   /* (the rows the page shows) */
+enum { GD_BASICS, GD_HOME, GD_PERFORM, GD_SEQ, GD_DRUMS, GD_SONG, GD_ARR, GD_FX, GD_SOUND, GD_ARP, GD_SAVE, GD_GLO };
+static uint8_t ow_gd, ow_gd_sc, ow_gd_rows;            /* the topic, its scroll (rows), its rows drawn last */
+static uint8_t ow_gd_last;                              /* the screen's topic before GLO went down (its press sends the
+                                                         * page underneath back to HOME) */
+static int ow_fx_on(void);
+static int ow_save_on(void);
+static uint32_t ow_gd_here(void);
+/* (ui_input.c, before the buttons' handlers: GLO's press sends the page underneath back to HOME) the screen's topic as
+ * GLO goes down */
+static void ow_gd_note(uint32_t pressed)
+{
+    if (!ow.glo && (pressed & 1u << panel.btn[B_GLO]))
+        ow_gd_last = (uint8_t)ow_gd_here();
+}
+/* the topic for where GLO was opened from (before it opens: the pages' own flags still say) */
+static uint32_t ow_gd_here(void)
+{
+    if (ow_mute_on())
+        return GD_PERFORM;
+    if (ow_fx_on())
+        return GD_FX;
+    if (ow_save_on())
+        return GD_SAVE;
+    if (ow_seq_on())
+        return ow.seq_view ? (ow.spg ? GD_ARR : GD_SONG) : drum_track(TSEL) ? GD_DRUMS : GD_SEQ;
+    if (ow_pg_on())
+        return op.pg == OP_HOME ? GD_HOME : op.pg == OP_FX ? GD_FX : op.pg == OP_ARP || op.pg == OP_CHORD ? GD_ARP : GD_SOUND;
+    return GD_BASICS;
+}
 static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
+    {{GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}},   /* (GUIDE: its own) */
     {{GK_MENU, MI_LOWCUT, "SPK EQ", "the speaker's tone: flat, less bass, more"},
      {GK_MENU, MI_USB, "USB LVL", "USB audio: with MASTER, or fixed"},
      {GK_MENU, MI_TUNE, "TUNE", "every track's tuning, in cents"}, {GK_NONE, 0, "", ""}},
@@ -6133,6 +6269,16 @@ static void ow_glo_value(uint32_t pg, uint32_t k, char *b)
 }
 static void ow_glo_knob(uint32_t k, int32_t s)
 {
+    if (ow.glo_pg == 0u) {                                 /* GUIDE: KNOB 1 the topic, KNOB 2 the scroll */
+        if (k == 0u) {
+            ow_gd = (uint8_t)clamp((int32_t)ow_gd + s, 0, (int32_t)OW_NGUIDE - 1);
+            ow_gd_sc = 0;
+        } else if (k == 1u) {
+            ow_gd_sc = (uint8_t)clamp((int32_t)ow_gd_sc + s, 0, ow_gd_rows > OW_GD_VIS ? (int32_t)(ow_gd_rows - OW_GD_VIS) : 0);
+        }
+        ui.force = 1;
+        return;
+    }
     if (ow.glo_pg == OW_GLO_N - 1u && k == 0u) {           /* INFO: KNOB 1 runs the CPU diagnostic (ow_diag.c) */
         ow_dg_start();
         ui.force = 1;
@@ -6180,6 +6326,10 @@ static void ow_glo_knob(uint32_t k, int32_t s)
 }
 static void ow_glo_open(uint32_t pg)
 {
+    if (!ow.glo) {                                         /* (GUIDE: the topic of the screen it opens from) */
+        ow_gd = ow_gd_last;
+        ow_gd_sc = 0;
+    }
     ow.glo = 1;
     ow.glo_pg = (uint8_t)(pg % OW_GLO_N);
     ui.force = 1;
@@ -6205,12 +6355,9 @@ static void ow_glo_btn(uint32_t pressed)
             ow.ed_t0 |= 2u;
             ow.glo = 0;
             ow_close();
-            ow_pg_open(ow.deep ? OP_FENV : OP_AMP);
+            ow_pg_open(OP_AMP);                            /* (held: straight to the deep pages; EDIT again turns them) */
         }
-        if (edown && (ow.ed_t0 & 2u) && (s = panel_enc(EN_SELECT)) != 0) {
-            ow.deep = s > 0;
-            ow_pg_open(ow.deep ? OP_FENV : OP_AMP);
-        }
+        /* (Dec 18: SELECT picks the track while EDIT is held too; tapping EDIT turns the pages) */
         if (ow.ed_t0 & 2u)
             ui.pg_down &= (uint16_t)~eb;                   /* (a hold: no tap on release) */
         if (!edown)
@@ -6263,6 +6410,67 @@ static void ow_glo_btn(uint32_t pressed)
         ow_glo_open(ow.glo_pg);
     ui.force = 1;
 }
+/* GUIDE: topic t's rows -> each a label and the lines its text wraps to (w px of AF_S); fn(line, label or 0, text)
+ * for each line from the first; returns the lines */
+#define OW_GD_TX 82                                        /* (the text's column; the labels' before it) */
+static uint32_t ow_gd_lines(uint32_t t, void (*fn)(uint32_t, const char *, const char *))
+{
+    const char *p = OW_GUIDE[t % OW_NGUIDE];
+    uint32_t n = 0;
+    while (*p && *p != '\n')                              /* (past the name) */
+        p++;
+    while (*p == '\n') {
+        char lb[16], ln[48], w[40];
+        uint32_t i = 0, o = 0, first = 1;
+        p++;
+        while (*p && *p != '|' && i < sizeof lb - 1u)
+            lb[i++] = *p++;
+        lb[i] = 0;
+        if (*p == '|')
+            p++;
+        ln[0] = 0;
+        while (*p && *p != '\n') {                         /* the words, a line as long as fits */
+            uint32_t j = 0;
+            while (*p == ' ')
+                p++;
+            while (*p && *p != ' ' && *p != '\n' && j < sizeof w - 1u)
+                w[j++] = *p++;
+            w[j] = 0;
+            if (!j)
+                continue;
+            if (o) {
+                char tr[48];
+                str_cpy(tr, ln, sizeof tr);
+                str_cpy(tr + str_len(tr), " ", sizeof tr - str_len(tr));
+                str_cpy(tr + str_len(tr), w, sizeof tr - str_len(tr));
+                if (text_w(&AF_S, tr) <= 240 - OW_GD_TX - 6) {
+                    str_cpy(ln, tr, sizeof ln);
+                    continue;
+                }
+                if (fn)
+                    fn(n, first ? lb : 0, ln);
+                n++;
+                first = 0;
+            }
+            str_cpy(ln, w, sizeof ln);
+            o = 1;
+        }
+        if (fn)
+            fn(n, first ? lb : 0, ln);
+        n++;
+    }
+    return n;
+}
+static uint32_t ow_gd_l;                                   /* (the drawing's layer colour) */
+static void ow_gd_row(uint32_t n, const char *lb, const char *tx)
+{
+    int32_t yy = 36 + ((int32_t)n - (int32_t)ow_gd_sc) * 16;
+    if (n < ow_gd_sc || yy > OW_BAR_Y - HW_Y0 - 16)
+        return;
+    if (lb)
+        cv_text(8, yy, &AF_S, lb, LY_COL[ow_gd_l]);
+    cv_text(OW_GD_TX, yy, &AF_S, tx, HW_WHITE);
+}
 static void ow_glo_draw(void)
 {
     ow_theme();                                            /* (the selected track's colour) */
@@ -6277,7 +6485,7 @@ static void ow_glo_draw(void)
         for (e = 0; v[k][e]; e++)
             sig = ow_hash(sig, (uint8_t)v[k][e]);
     }
-    sig = ow_hash(sig, pg | (uint32_t)(hot + 1) << 4 | (uint32_t)ui.ml.on << 8);
+    sig = ow_hash(sig, pg | (uint32_t)(hot + 1) << 4 | (uint32_t)ui.ml.on << 8 | (uint32_t)ow_gd << 12 | (uint32_t)ow_gd_sc << 20);
     if (pg == OW_GLO_N - 1u)                               /* INFO: live */
         sig = ow_hash(sig, ow.cpu_show + (uint32_t)song.playing * 7u + ml_count() * 131u
 #if FM1SK_RT
@@ -6296,7 +6504,21 @@ static void ow_glo_draw(void)
         cv_oy = -y;
         cv_text(8, 2, &AF_M, OW_GLO_PAGE[pg], HW_WHITE);
         fmt_int(b, (int32_t)pg + 1);
-        str_cpy(b + str_len(b), " / 10", 6);
+        str_cpy(b + str_len(b), " / ", sizeof b - str_len(b));
+        fmt_int(b + str_len(b), (int32_t)OW_GLO_N);
+        if (pg == 0u) {                                    /* GUIDE: the topic, its place */
+            const char *tp = OW_GUIDE[ow_gd % OW_NGUIDE];
+            uint32_t j = 0;
+            while (tp[j] && tp[j] != '\n' && j < 16u) {
+                b[j] = tp[j];
+                j++;
+            }
+            b[j] = 0;
+            str_cpy(b + str_len(b), "  ", sizeof b - str_len(b));
+            fmt_int(b + str_len(b), (int32_t)ow_gd + 1);
+            str_cpy(b + str_len(b), "/", sizeof b - str_len(b));
+            fmt_int(b + str_len(b), (int32_t)OW_NGUIDE);
+        }
         if (pg == OW_GLO_N - 1u && !ui.ml.on) {           /* INFO: how to start the CPU diagnostic, or its progress */
             if (dg.run) {
                 str_cpy(b, "TESTING ", 9);
@@ -6308,7 +6530,10 @@ static void ow_glo_draw(void)
         cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
         for (q = 0; q < OW_GLO_N; q++)
             cv_rect(8 + (int32_t)q * 10, 24, 6, 3, q == pg ? LY_COL[l] : OW_RGB(0x10, 0x15, 0x1c));
-        if (pg == OW_GLO_N - 1u) {                         /* INFO */
+        if (pg == 0u) {                                    /* GUIDE */
+            ow_gd_l = l;
+            ow_gd_rows = (uint8_t)ow_gd_lines(ow_gd, ow_gd_row);
+        } else if (pg == OW_GLO_N - 1u) {                  /* INFO */
             /* CPU, each track's voices, the firmware first; the CPU test's table (ow_diag.c) under them in the others'
              * place, rows 16 px apart. (Dec 17, release: the TIME rows and the test switches out; LEARNED CLOCK
              * MIDI IN back) */
@@ -6418,6 +6643,19 @@ static void ow_glo_draw(void)
                 v[k][0] = 0;
                 dm |= 1u << k;
             }
+        }
+        if (pg == 0u) {                                    /* GUIDE: KNOB 1 the topic, KNOB 2 the rest of it */
+            const char *tp = OW_GUIDE[ow_gd % OW_NGUIDE];
+            uint32_t j = 0;
+            while (tp[j] && tp[j] != '\n' && j < sizeof v[0] - 1u) {
+                v[0][j] = tp[j];
+                j++;
+            }
+            v[0][j] = 0;
+            str_cpy(v[1], ow_gd_rows > OW_GD_VIS ? (ow_gd_sc + OW_GD_VIS >= ow_gd_rows ? "END" : "MORE") : "-", sizeof v[1]);
+            lbs[0] = "TOPIC";
+            lbs[1] = "SCROLL";
+            dm = 0xCu | (ow_gd_rows > OW_GD_VIS ? 0u : 2u);
         }
         ow_kbar(lbs, v, dm);
     }

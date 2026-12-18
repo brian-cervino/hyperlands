@@ -64,6 +64,24 @@ int main(void)
     ok = trk[0].step[0].time == ST_NOTE && trk[0].step[0].note[0] == 40u && trk[1].step[1021].time == ST_NOTE && trk[3].step[1023].note[0] == (uint8_t)(40 + (4095u * 7u) % 40);
     bad += check("the restored song loads: its steps", ok);
 
+    /* (Dec 18, setlists) DELETE [4, id]: the slot reads empty (LIST 0, no name, no load), a song written there again
+     * comes back; after a power cycle (the index rebuilt from the flash) the deleted song stays gone */
+    ok = put_end(40u + 20u, 4u) == 0u && !song_used(20u) && !list(40u + 20u, &len, &crc) && !len;
+    {
+        char nm[PROJ_NAME_LEN + 1];
+        ok &= !song_name(20u, nm) && put_end(40u + 20u, 4u) == 0u;   /* (twice: still fine) */
+    }
+    ows2_scan();
+    ok &= !song_used(20u) && song_used(4u) && song_used(9u);
+    for (i = 0; i < 12u; i++)                            /* (sectors collected under it: the old copy never back) */
+        ok &= !song_save_as(5u + i % 3u, "FILL");
+    ows2_scan();
+    ok &= !song_used(20u) && song_used(4u);
+    ok &= put_end(40u + 4u, 4u) == 0u && !song_used(4u) && put_end(70u + 2u, 4u) == 1u;   /* (not a song id: refused) */
+    list(40u + 9u, &len, &crc);
+    ok &= !get_song(40u + 9u, len) && put_all(40u + 4u, got, len, crc) == 0u && song_used(4u);
+    bad += check("DELETE: a slot emptied (LIST, name, load), kept empty across power-ons and sector moves; written again", ok);
+
     printf(bad ? "SONG BACKUP TEST FAILED\n" : "SONG BACKUP TEST PASSED\n");
     return bad;
 }

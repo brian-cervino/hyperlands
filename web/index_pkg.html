@@ -24,6 +24,13 @@
   .small { color: var(--dim); font-size: 13px; }
   progress { width: 100%; height: 4px; margin-top: 16px; }
   pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
+  button.lite { background: none; color: var(--fg); border: 1px solid var(--dim); padding: 2px 10px; font-size: 13px; }
+  #set-list { list-style: none; padding: 0; margin: 0 0 16px; }
+  #set-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); }
+  #set-list .nm { flex: 1 1 150px; min-width: 0; font-variant-numeric: tabular-nums; }
+  #set-list .empty .nm { color: var(--dim); }
+  select { font: inherit; font-size: 14px; max-width: 100%; }
+  #imp label { display: block; margin: 6px 0; }
 </style>
 </head>
 <body>
@@ -42,6 +49,22 @@
     <p><button id="songs-save" data-t="songsSave"></button>
       <button id="songs-load" data-t="songsLoad"></button><input id="songs-file" type="file" accept=".json,application/json" hidden></p>
   </section>
+  <section style="margin-top:24px">
+    <p><b data-t="setTitle"></b><br><span class="small" data-t="setHelp"></span></p>
+    <p><button id="set-show" data-t="setShow"></button></p>
+    <ol id="set-list"></ol>
+    <div id="set-tools" hidden>
+      <p><button id="set-loadone" class="lite" data-t="setLoadOne"></button><input id="set-file" type="file" accept=".hlsong,.json,application/json" hidden>
+        <button id="set-midi" class="lite" data-t="setImport"></button><input id="set-midifile" type="file" accept=".mid,.midi,audio/midi" hidden></p>
+      <div id="imp" hidden>
+        <p class="small" id="imp-what"></p>
+        <label><span data-t="impSlot"></span><br><select id="imp-slot"></select></label>
+        <label><span data-t="impSounds"></span><br><select id="imp-tpl"></select></label>
+        <div id="imp-map"></div>
+        <p><button id="imp-go" data-t="impGo"></button> <button id="imp-cancel" class="lite" data-t="impCancel"></button></p>
+      </div>
+    </div>
+  </section>
   <details style="margin-top:24px">
     <summary data-t="stockTitle"></summary>
     <p class="small" data-t="back"></p>
@@ -54,7 +77,6 @@
   <progress id="bar" max="100" value="0"></progress>
   <p id="status"></p>
   <pre id="log"></pre>
-  <p><a href="../editor/" style="color:inherit" data-t="editor"></a></p>
   <p class="small">Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a>, with its PHASE engine and drum voices, the Hügelton Sample Pack (CC0 1.0) and Fukiai icons (MIT).<br>
     Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1). Samples: Versilian Studios VSCO-2 Community Edition and VCSL (CC0 1.0).<br>
     FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0). The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="../../firmware/LICENSING.md" style="color:inherit">Licences</a>: <a href="../../firmware/LICENSE" style="color:inherit">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt" style="color:inherit">Apache-2.0</a>, <a href="../../firmware/LICENSES/" style="color:inherit">all</a>.<br>
@@ -74,13 +96,23 @@ const TEXT = {
     songsRestoring: "ソングを戻しています ", songsRestored: "ソングを戻しました: ", songsNone: "保存されたソングがありません。",
     songsConfirm: "ファイルのソングを FM-1 の同じスロットに書き込みますか？ そのスロットの今のソングは置き換えられます。ファイルにないスロットはそのままです。",
     songsOld: "この FM-1 のファームウェアはソングの保存に対応していません。先に最新のビルドをインストールしてください。",
-    editor: "エディタ（インストール後、パソコンから音色やシーケンスを編集）",
+    setTitle: "セットリスト", setHelp: "演奏する順にソングを並べます。ソングの END が NEXT SONG なら、リストの次のソングが再生されます。1 曲をファイルに保存、MIDI に書き出し、MIDI ファイルの読み込みもできます。再生を止めて、USB を接続したままにしてください。",
+    setShow: "ソングを表示", setRefresh: "更新", setReading: "ソングを読み込み中…", setEmpty: "空き",
+    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む",
+    setLoadOne: "ソングファイルを読み込む…", setImport: "MIDI を読み込む…", setMoving: "移動中…", setMoved: "移動しました",
+    setDelConfirm: "このソングを FM-1 から削除しますか？ 元に戻せません（必要なら先にファイルに保存してください）: ",
+    setDeleted: "削除しました ", setSaved: "このパソコンに保存しました: ", setExported: "MIDI を保存しました: ",
+    setLoadConfirm: "このソングを ", setLoadConfirm2: " に書き込みますか？ 今のソングは置き換えられます。", setLoaded: "書き込みました: ",
+    setNoSlot: "空きスロットがありません。先にソングを削除してください。", setNeedSong: "先に FM-1 でソングを 1 曲保存してください。読み込みには保存済みソングの音色を使います。",
+    impSlot: "書き込むスロット", impSounds: "音色（各トラックはこのソングの音色を使います）", impTrack: "トラック ", impKeep: "このソングのパートのまま",
+    impGo: "読み込む", impCancel: "キャンセル", impDone: "MIDI を読み込みました: ", impNotes: " 音",
+    impWhat: "各トラックで鳴らす MIDI パートを選んでください。ノートは 1/16 のステップに置かれます（同時に 4 音まで、64 小節まで）。ドラムトラックではキットの音がレーンに入ります。",
     direct: "USB ケーブルはパソコンに直接つないでください。Probe や Transporter などの機材は不要です。",
     brick: "万一インストールに失敗して起動しなくなった場合は、復旧に Transporter が必要です:",
     beta: "Felucca 1.0 は実地テスト版です。不具合は GitHub で知らせてください。このカスタムファームウェアを使ったことで FM-1 が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。自己責任でお使いください。",
     back: "M-VAVEから公式FM-1 V15かV16を取得し、未変更のFM-1.fwscを選んでください。ファイルはこのブラウザ内で検証し、サーバーへ送りません。",
     stockTitle: "公式ファームウェア（V15 / V16）に戻す", stockFile: "公式FM-1.fwsc", stockGo: "バックアップして公式ファームウェアへ戻す",
-    stockBackup: "現在の曲・保存曲・音色バンク・サンプル・設定を先に保存します。全体バックアップ非対応版は、Feluccaを更新してから行ってください。復元はFeluccaを再インストールしてエディタから行います。",
+    stockBackup: "現在の曲・保存曲・音色バンク・サンプル・設定を先に保存します。全体バックアップ非対応版は、Feluccaを更新してから行ってください。ソングは、再インストール後に「ソングを戻す」でこのファイルから戻せます。",
     stockRecovery: "更新中断の再開：全体バックアップはすでにパソコンへ保存済み",
     stockValid: "公式ファームウェアを確認しました: ", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式ファームウェアへ戻します。Feluccaの曲は公式ファームウェアでは開けません。",
     stockNeedBackup: "書き込みモードからはバックアップできません。保存済みバックアップがある場合だけ、更新中断の再開にチェックしてください。",
@@ -110,13 +142,23 @@ const TEXT = {
     songsRestoring: "Restoring songs ", songsRestored: "Songs restored: ", songsNone: "There are no saved songs on the FM-1.",
     songsConfirm: "Write the file's songs into the same slots on the FM-1? The songs in those slots now are replaced. Slots not in the file stay as they are.",
     songsOld: "This FM-1's firmware cannot back up songs. Install the current build first.",
-    editor: "Editor (after installing: edit sounds and sequences from the computer)",
+    setTitle: "Setlist", setHelp: "Put your songs in the order you'll play them: at a song's END, NEXT SONG plays the next one down the list. Save one song to a file, export it as MIDI, or bring in a MIDI file. Stop playback and keep USB connected.",
+    setShow: "Show songs", setRefresh: "Refresh", setReading: "Reading songs…", setEmpty: "empty",
+    setUp: "▲", setDown: "▼", setSave: "Save", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here",
+    setLoadOne: "Load a song file…", setImport: "Import MIDI…", setMoving: "Moving…", setMoved: "Moved",
+    setDelConfirm: "Delete this song from the FM-1? This can't be undone (save it to a file first if you might want it back): ",
+    setDeleted: "Deleted ", setSaved: "Saved to this computer: ", setExported: "MIDI saved: ",
+    setLoadConfirm: "Write this song into ", setLoadConfirm2: "? The song there now is replaced.", setLoaded: "Song written into ",
+    setNoSlot: "Every slot is full. Delete a song first.", setNeedSong: "Save at least one song on the FM-1 first: an import uses a saved song's sounds.",
+    impSlot: "Into slot", impSounds: "Sounds from (each track keeps that song's sound)", impTrack: "Track ", impKeep: "keep that song's own part",
+    impGo: "Import", impCancel: "Cancel", impDone: "MIDI imported into ", impNotes: " notes",
+    impWhat: "Pick which MIDI part plays on each track. Notes are placed on 1/16 steps (up to 4 at once), up to 64 bars; on a drum track, kit notes go to its lanes.",
     direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
     brick: "If an install fails and the FM-1 no longer starts, recovering it needs a Transporter:",
     beta: "Felucca 1.0 is a field-testing release; please report problems on GitHub. The author accepts no responsibility if your FM-1 is damaged or misbehaves because of this custom firmware. Use it at your own risk.",
     back: "Get official FM-1 V15 or V16 from M-VAVE and select the unmodified FM-1.fwsc. The browser validates it locally; it is not sent to a server.",
     stockTitle: "Return to official firmware (V15 / V16)", stockFile: "Official FM-1.fwsc", stockGo: "Back up and return to official firmware",
-    stockBackup: "Current music, saved music, sound banks, samples and settings are saved first. Older firmware needs a Felucca update for complete backups. To restore an archive later, reinstall Felucca and use the editor.",
+    stockBackup: "Current music, saved music, sound banks, samples and settings are saved first. Older firmware needs a Felucca update for complete backups. To bring your songs back later, reinstall and use Restore songs with that file.",
     stockRecovery: "Resume an interrupted update: I already saved a complete backup to this computer",
     stockValid: "Official firmware verified: ", stockConfirm: "Has the complete backup file been saved to this computer? Continue to return to official firmware. Official firmware cannot open Felucca music.",
     stockNeedBackup: "An update loader cannot export a backup. Only select resume if you already saved a complete backup.",
@@ -157,7 +199,8 @@ const meta = /*META*/;
 
 let writing = false, stock = null, stockFileEpoch = 0;
 const lockInstaller = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
-  $("songs-save").disabled = on; $("songs-load").disabled = on; };
+  $("songs-save").disabled = on; $("songs-load").disabled = on;
+  document.querySelectorAll("#set-show, #set-list button, #set-tools button").forEach((b) => { b.disabled = on; }); };
 window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
 
 (async () => {
@@ -309,6 +352,132 @@ $("songs-file").addEventListener("change", async () => {
     sayK("songsRestored", songCount(file));
   } catch (e) { sayK("error", e.message); log(String(e.stack || e)); }
   finally { if (c) c.link.close(); lockInstaller(false); }
+});
+
+// Hyperlands (Dec 18): "Setlist": the 32 slots in their order (NEXT SONG plays the next one down), moved, saved one at a
+// time, exported as MIDI, deleted; a song file or a MIDI file brought in (web/hlsong.js)
+let setSongs = null;
+const slotName = (n) => "U" + String(n).padStart(2, "0");
+const fileSafe = (s) => (s || "song").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "song";
+function download(bytes, name, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function withSongs(work) {   // a connection for one action; the list read again after it
+  if (writing) return;
+  lockInstaller(true); let c = null;
+  try {
+    c = await songLink(); if (!c) return;
+    const req = (r, o) => c.link.request(r, o);
+    await work(req);
+    const k = lastKey, arg = lastArg;
+    if (!k) sayK("setReading");
+    setSongs = await listSongs(req); drawSet();
+    if (k) sayK(k, arg); else say("");
+  } catch (e) {
+    if (/no song tools|cannot back up songs/.test(e.message)) sayK("songsOld"); else sayK("error", e.message);
+    log(String(e.stack || e));
+  } finally { if (c) c.link.close(); lockInstaller(false); }
+}
+function drawSet() {
+  const ol = $("set-list"); ol.textContent = "";
+  $("set-tools").hidden = !setSongs; $("set-show").textContent = t(setSongs ? "setRefresh" : "setShow");
+  if (!setSongs) return;
+  for (const s of setSongs) {
+    const li = document.createElement("li"); if (!s.size) li.className = "empty";
+    const nm = document.createElement("span"); nm.className = "nm";
+    nm.textContent = `${slotName(s.slot)}  ${s.size ? s.name || "—" : t("setEmpty")}`;
+    li.append(nm);
+    const btn = (key, fn, dis) => { const b = document.createElement("button"); b.className = "lite"; b.textContent = t(key); b.disabled = !!dis; b.addEventListener("click", fn); li.append(b); };
+    btn("setUp", () => moveSong(s.slot, -1), s.slot === 1);
+    btn("setDown", () => moveSong(s.slot, 1), s.slot === setSongs.length);
+    if (s.size) {
+      btn("setSave", () => saveOne(s));
+      btn("setMidi", () => midiOne(s));
+      btn("setDel", () => delOne(s));
+    } else btn("setLoadHere", () => { loadSlot = s.slot; $("set-file").click(); });
+    ol.append(li);
+  }
+}
+$("set-show").addEventListener("click", () => withSongs(async () => {}));
+function moveSong(slot, d) {
+  withSongs(async (req) => { sayK("setMoving"); await swapSongs(req, setSongs, slot, slot + d); sayK("setMoved"); });
+}
+function saveOne(s) {
+  withSongs(async (req) => {
+    const b = await getSong(req, s);
+    download(songFile(b, s.name), `${slotName(s.slot)}-${fileSafe(s.name)}.hlsong`, "application/json");
+    sayK("setSaved", `${slotName(s.slot)} ${s.name}`);
+  });
+}
+function midiOne(s) {
+  withSongs(async (req) => {
+    const song = decodeSong(await getSong(req, s));
+    download(exportMidi(song), `${slotName(s.slot)}-${fileSafe(s.name)}.mid`, "audio/midi");
+    sayK("setExported", `${slotName(s.slot)} ${s.name}`);
+  });
+}
+function delOne(s) {
+  if (!confirm(t("setDelConfirm") + `${slotName(s.slot)} ${s.name}`)) return;
+  withSongs(async (req) => { await deleteSong(req, s.slot); sayK("setDeleted", `${slotName(s.slot)} ${s.name}`); });
+}
+let loadSlot = 0;
+$("set-loadone").addEventListener("click", () => {
+  const free = setSongs && setSongs.find((s) => !s.size);
+  if (!free) { sayK("setNoSlot"); return; }
+  loadSlot = free.slot; $("set-file").click();
+});
+$("set-file").addEventListener("change", async () => {
+  const f = $("set-file").files[0]; $("set-file").value = "";
+  if (!f || !loadSlot) return;
+  let bytes;
+  try { bytes = readSongFile(await f.text()); } catch (e) { sayK("error", e.message); return; }
+  const slot = loadSlot; loadSlot = 0;
+  if (setSongs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
+  withSongs(async (req) => { await putSong(req, slot, bytes); sayK("setLoaded", slotName(slot)); });
+});
+// MIDI import: the file, then where, on which song's sounds, and which part on each track
+let impMidi = null, impName = "";
+$("set-midi").addEventListener("click", () => {
+  if (!setSongs.some((s) => s.size)) { sayK("setNeedSong"); return; }
+  $("set-midifile").click();
+});
+$("set-midifile").addEventListener("change", async () => {
+  const f = $("set-midifile").files[0]; $("set-midifile").value = "";
+  if (!f) return;
+  try { impMidi = parseMidi(new Uint8Array(await f.arrayBuffer())); } catch (e) { sayK("error", e.message); return; }
+  if (!impMidi.tracks.length) { sayK("error", "no notes in this MIDI file"); return; }
+  impName = f.name.replace(/\.midi?$/i, "").toUpperCase().slice(0, 12);
+  $("imp-what").textContent = t("impWhat");
+  const opt = (sel, v, txt) => { const o = document.createElement("option"); o.value = v; o.textContent = txt; sel.append(o); };
+  const slot = $("imp-slot"), tpl = $("imp-tpl"), map = $("imp-map");
+  slot.textContent = ""; tpl.textContent = ""; map.textContent = "";
+  for (const s of setSongs) opt(slot, s.slot, `${slotName(s.slot)}  ${s.size ? s.name : t("setEmpty")}`);
+  slot.value = String((setSongs.find((s) => !s.size) || setSongs[0]).slot);
+  for (const s of setSongs.filter((x) => x.size)) opt(tpl, s.slot, `${slotName(s.slot)}  ${s.name}`);
+  for (let k = 0; k < 4; k++) {
+    const l = document.createElement("label"), sp = document.createElement("span"), sel = document.createElement("select");
+    sp.textContent = t("impTrack") + (k + 1); sel.id = "imp-t" + k;
+    opt(sel, -1, t("impKeep"));
+    impMidi.tracks.forEach((m, i) => opt(sel, i, `${m.name || "Part " + (i + 1)} · ch ${m.channel + 1}${m.channel === 9 ? " (drums)" : ""} · ${m.notes.length}${t("impNotes")}`));
+    sel.value = String(k < impMidi.tracks.length ? k : -1);
+    l.append(sp, document.createElement("br"), sel); map.append(l);
+  }
+  $("imp").hidden = false;
+});
+$("imp-cancel").addEventListener("click", () => { $("imp").hidden = true; impMidi = null; });
+$("imp-go").addEventListener("click", () => {
+  const slot = +$("imp-slot").value, tplSlot = +$("imp-tpl").value;
+  const map = [0, 1, 2, 3].map((k) => +$("imp-t" + k).value);
+  if (setSongs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
+  withSongs(async (req) => {
+    const tpl = decodeSong(await getSong(req, setSongs.find((s) => s.slot === tplSlot)));
+    const song = importMidi(impMidi, tpl, map, impName);
+    await putSong(req, slot, encodeSong(song));
+    $("imp").hidden = true; impMidi = null;
+    sayK("impDone", `${slotName(slot)} ${impName}`);
+  });
 });
 </script>
 </body>

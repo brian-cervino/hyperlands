@@ -749,10 +749,18 @@ static uint32_t ows2_get(uint32_t s, uint8_t *b)
 }
 
 /* -------------------------------------------------------------- the API --- */
+/* (Dec 18, setlists: a song deleted from the computer) a deleted slot holds a 4-byte record, OWS_EMPTY, as a newer
+ * generation: it stays live (so an older copy of the song still in the flash never comes back) and reads as empty */
+#define OWS_EMPTY 0x3053574Fu                  /* "OWS0" */
+static int ows2_has(uint32_t s)
+{
+    const ows2_slot_t *t = &ows2.s[s % OWS_N];
+    return t->gen && !(t->n == 1u && t->len[0] == 4u);
+}
 static int song_used(uint32_t s)
 {
     ows2_init();
-    return ows2.s[s % OWS_N].gen != 0u;
+    return ows2_has(s);
 }
 /* slot s's name -> b (PROJ_NAME_LEN + 1); 0 = an empty slot */
 static int song_name(uint32_t s, char *b)
@@ -762,9 +770,9 @@ static int song_name(uint32_t s, char *b)
     b[0] = 0;
     ows2_init();
     t = &ows2.s[s % OWS_N];
-    if (!t->gen || t->len[0] < 8u + PROJ_NAME_LEN ||
+    if (!ows2_has(s) || t->len[0] < 8u + PROJ_NAME_LEN ||
         ows2_read((uint32_t)(t->loc[0] >> 12) * OWS2_SEC + (t->loc[0] & 0xFFFu) + OWS2_CHDR + 8u, nm, PROJ_NAME_LEN))
-        return t->gen != 0u;
+        return ows2_has(s);
     proj_name_get(b, nm);
     return 1;
 }
@@ -773,7 +781,7 @@ static void song_load(uint32_t s)
     uint32_t n;
     s %= OWS_N;
     ows2_init();
-    if (!ows2.s[s].gen) {
+    if (!ows2_has(s)) {
         ui_message("EMPTY SLOT");
         return;
     }
@@ -833,6 +841,32 @@ static int song_save_as(uint32_t s, const char *name)
     return 0;
 }
 static int song_save(uint32_t s) { return song_save_as(s, 0); }
+/* (Dec 18) slot s emptied: OWS_EMPTY as its newest generation. 0 done (or already empty), else failed */
+static int song_delete(uint32_t s)
+{
+    uint8_t rec[4];
+    uint32_t gen, m = OWS_EMPTY;
+    ows2_slot_t t;
+    s %= OWS_N;
+    ows2_init();
+    if (!ows2_has(s))
+        return 0;
+    memcpy(rec, &m, 4);
+    gen = (uint32_t)(uint16_t)(ows2.s[s].gen + 1u);
+    if (!gen)
+        gen = 1u;
+    memset(&t, 0, sizeof t);
+    if (ows2_write(s, rec, 4u, gen, &t)) {
+        ows2_scan();
+        ows2_done();
+        return 1;
+    }
+    ows2.s[s] = t;
+    if (proj_cur == s)
+        proj_cur = PROJ_NO_SLOT;                       /* (the music stays; it has no slot now) */
+    ows2_done();
+    return 0;
+}
 /* the songs' room: used and total bytes (the hold-SEQ memory) */
 static void song_room(uint32_t *used, uint32_t *total)
 {

@@ -23,6 +23,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+SHIP_EDITOR = False   # (Hyperlands 1.0, Dec 18, the user: "leave the editor out of 1.0": Felucca's editor describes Felucca's
+                      # engines, not Hyperlands'; songs and setlists are on the installer page)
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
 
 
@@ -48,7 +50,8 @@ def main(pkg, version, out):
     html = (HERE / "index_pkg.html").read_text(encoding="utf-8")
     lib = strip_module((HERE / "fm1pkg.js").read_text(encoding="utf-8")) + "\n" + \
         strip_module((HERE / "fm1ota.js").read_text(encoding="utf-8")) + "\n" + \
-        strip_module((HERE / "fm1backup.js").read_text(encoding="utf-8"))
+        strip_module((HERE / "fm1backup.js").read_text(encoding="utf-8")) + "\n" + \
+        strip_module((HERE / "hlsong.js").read_text(encoding="utf-8"))      # (Hyperlands, Dec 18: the song tools)
     name = f"felucca-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
     meta = json.dumps({"version": version, "product": product, "pkg": "../../firmware/" + name})
     for mark in ("/*LIB*/", "/*META*/"):
@@ -56,7 +59,9 @@ def main(pkg, version, out):
             raise SystemExit(f"index_pkg.html must contain {mark} once; update make_site.py")
     html = html.replace("/*LIB*/", lib).replace("/*META*/", meta)
     inst, ed, fw = out / "webapp" / "installer", out / "webapp" / "editor", out / "firmware"
-    for d in (inst, ed, fw):
+    if not SHIP_EDITOR and ed.exists():
+        shutil.rmtree(ed)                          # (a site made before: no editor left behind)
+    for d in ((inst, fw) if not SHIP_EDITOR else (inst, ed, fw)):
         d.mkdir(parents=True, exist_ok=True)
     for old in fw.glob("felucca-*.fwsc"):          # one package: the current one
         old.unlink()
@@ -74,15 +79,17 @@ def main(pkg, version, out):
         encoding="utf-8")
     for doc in ("LICENSE", "LICENSING.md"):
         shutil.copy(HERE.parent / doc, fw / doc)
-    shutil.copy(HERE / "editor.html", ed / "index.html")
-    for f in ("fukiai.ttf", "FUKIAI-LICENSE.txt", "fm1backup.js"):
-        if (HERE / f).exists():
-            shutil.copy(HERE / f, ed / f)
+    if SHIP_EDITOR:
+        shutil.copy(HERE / "editor.html", ed / "index.html")
+        for f in ("fukiai.ttf", "FUKIAI-LICENSE.txt", "fm1backup.js"):
+            if (HERE / f).exists():
+                shutil.copy(HERE / f, ed / f)
     (out / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>Felucca</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
         '<a href="webapp/installer/">Felucca installer</a>\n', encoding="utf-8")
-    print(f"site: {out}: webapp/installer ({len(html)} B), webapp/editor, firmware/{name} ({len(raw)} B, {product})")
+    ed_note = ", webapp/editor" if SHIP_EDITOR else ""
+    print(f"site: {out}: webapp/installer ({len(html)} B){ed_note}, firmware/{name} ({len(raw)} B, {product})")
 
 
 if __name__ == "__main__":

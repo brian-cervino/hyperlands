@@ -92,6 +92,7 @@ static void ow_fill_poll(void);
 static int ow_sel_led(void);
 static void ow_save_btn(uint32_t pressed);
 static void ow_glo_btn(uint32_t pressed);
+static void ow_gd_note(uint32_t pressed);
 static void ow_presets_turn(int32_t s);
 static int ow_glo_on(void);
 static int ow_song_view_on(void);   /* (Dec 16) the song view open: SELECT turns its pages (ow_ui.c) */

@@ -2284,7 +2284,6 @@ static int ow_mute_on(void) { return ow.mute_view && !ui.menu && !ui.confirm && 
 
 /* PERFORM's knobs (Dec 10): the mix's four, as HOME's were: what they store (CIRCUIT: its MIX in P_SLRATE) */
 static const uint8_t OW_MIXP[4] = {P_LEVEL, P_PAN, P_SLRATE, P_SPRD};
-static uint8_t ow_pg_alt;                                  /* (ow_pg_id: HOME's page read as the mix's knobs, PERFORM's) */
 static void ow_pg_knob(uint32_t k, int32_t s);
 static uint32_t ow_pg_kval(uint32_t k, const char **lb, char *v);
 
@@ -2323,12 +2322,10 @@ static void ow_mute_input(uint32_t lkeys)
     }
     for (k = 0; k < 4u; k++)
         if ((s = panel_enc(EN_K1 + k)) != 0) {             /* (Dec 10) the mix's four: VOLUME PAN CIRCUIT WIDTH, as
-                                                            * HOME's were (ow_pg_alt); the sound's four are on HOME now */
+                                                            * on HOME too (Dec 17) */
             uint8_t pg = op.pg;
             op.pg = OP_HOME;
-            ow_pg_alt = 1;
             ow_pg_knob(k, s);
-            ow_pg_alt = 0;
             op.pg = pg;
             ow.home_combo = 1;
             ui.hot_col = (uint8_t)k;
@@ -2601,9 +2598,9 @@ static uint32_t ow_new_env_id(const track_t *t, uint32_t pg, uint32_t k, const c
     return 0xFFu;
 }
 
-/* (Dec 10, the user: "playing live I wanted the PERFORM knobs, but I cannot play from PERFORM"; HOME's were set and
- * forget) HOME's knobs are the sound's own four (its engine's knob[], as ENV shows them on most engines); PERFORM's
- * (HOME held) the mix's: VOLUME PAN CIRCUIT WIDTH (OP_ID / OP_LBL [OP_HOME]), read with ow_pg_alt set */
+/* HOME's knobs and PERFORM's (HOME held) are both the mix's: VOLUME PAN CIRCUIT WIDTH (OP_ID / OP_LBL [OP_HOME]).
+ * (Dec 10 HOME had the sound's own four, PERFORM the mix; Dec 17, the user: "I find myself reaching for them while
+ * playing but then have to go into hold-home where I can't play notes"; the sound's four are on ENV and EDIT) */
 /* KNOB k's parameter on the page (0xFF none); *lb its label */
 static uint32_t ow_pg_id(uint32_t k, const char **lb)
 {
@@ -2628,13 +2625,13 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
         *lb = (k & 3u) == 2u && ow_drone(t) ? "EVOLVE" : LB[k & 3u];   /* (a drone: how much it wanders) */
         return ID[k & 3u];
     }
-    if (op.pg == OP_ENV || (op.pg == OP_HOME && !ow_pg_alt))
+    if (op.pg == OP_ENV)
         id = e->knob[k & 3u];
     else if (op.pg == OP_EDIT)
         id = P_E0 + (op.edit2 ? 4u : 0u) + (k & 3u);
     else
         id = OP_ID[op.pg % OP_N][k & 3u];
-    if (op.pg == OP_ENV || op.pg == OP_EDIT || (op.pg == OP_HOME && !ow_pg_alt)) {
+    if (op.pg == OP_ENV || op.pg == OP_EDIT) {
         static const char *const SHORT[][2] = {{"CUT", "CUTOFF"}, {"RES", "RESO"}, {"ATK", "ATTACK"}, {"REL", "RELEASE"},
                                                {"DEC", "DECAY"}, {"SUS", "SUSTAIN"}, {"LVL", "LEVEL"}, {"DET", "DETUNE"}};
         const param_desc_t *d = track_desc(t, id);
@@ -5431,7 +5428,7 @@ static void ow_pg_body(int32_t h)
     }
 }
 
-/* KNOB k's label and value on the page (op.pg; ow_pg_alt: HOME's mix knobs, PERFORM's) */
+/* KNOB k's label and value on the page (op.pg) */
 static uint32_t ow_pg_kval(uint32_t k, const char **lb, char *v)
 {
     const track_t *t = TSEL;
@@ -5673,15 +5670,13 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
         cv_blit(0, (uint32_t)(HW_Y0 + y));
     }
     {                                                      /* the knob bar: the mix's four (Dec 10: VOLUME PAN CIRCUIT
-                                                            * WIDTH, HOME's before; ow_pg_alt) */
+                                                            * WIDTH, as HOME's) */
         const char *lb[4];
         char v[4][14];
         uint8_t pg = op.pg;
         op.pg = OP_HOME;
-        ow_pg_alt = 1;
         for (k = 0; k < 4u; k++)
             (void)ow_pg_kval(k, &lb[k], v[k]);
-        ow_pg_alt = 0;
         op.pg = pg;
         ow_kbar(lb, v, 0);
     }
@@ -6143,23 +6138,10 @@ static void ow_glo_knob(uint32_t k, int32_t s)
         ui.force = 1;
         return;
     }
-    if (ow.glo_pg == OW_GLO_N - 1u && k == 1u) {           /* INFO: KNOB 2 TAILS: right TRIM, left FULL (core.h ow_trim) */
-        ow_trim = s > 0;
-        ui.force = 1;
+    if (ow.glo_pg == OW_GLO_N - 1u)                        /* (Dec 17, release) INFO's other knobs: nothing (the A/B
+                                                            * switches TRIM, CORES ONE, STEREO VOICES OFF were for
+                                                            * testing; ow_trim, c1_mode, ow_stv_off stay at their defaults) */
         return;
-    }
-    if (ow.glo_pg == OW_GLO_N - 1u && k >= 2u) {           /* (Dec 10) INFO: KNOB 3 the second core's mode (fx.c c1_mode:
-                                                            * right ONE, left AUTO; not saved); (Dec 17) KNOB 4 STEREO
-                                                            * VOICES on / off (voice.c ow_stv_off: right OFF; not saved) */
-#if FELUCCA_CPU2
-        if (k == 2u)
-            c1_mode = (uint8_t)(s > 0);
-#endif
-        if (k == 3u)
-            ow_stv_off = (uint8_t)(s > 0);
-        ui.force = 1;
-        return;
-    }
     const ow_gi_t *g = &OW_GLO[ow.glo_pg % OW_GLO_N][k & 3u];
     switch (g->kind) {
     case GK_MENU:
@@ -6301,7 +6283,7 @@ static void ow_glo_draw(void)
 #if FM1SK_RT
                            + prof_gen * 977u
 #endif
-                           + ow_dg_sig() * 31u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u + (uint32_t)ow_stv_off * 4099u + (uint32_t)OW_C1_ALIVE * 8191u + (uint32_t)OW_C1_WHY * 131u
+                           + ow_dg_sig() * 31u + (uint32_t)song.g[G_CLOCK] * 13u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u + (uint32_t)ow_stv_off * 4099u + (uint32_t)OW_C1_ALIVE * 8191u + (uint32_t)OW_C1_WHY * 131u
                            + ((uint32_t)ow_cm.vc[0] | (uint32_t)ow_cm.vc[1] << 4 | (uint32_t)ow_cm.vc[2] << 8 | (uint32_t)ow_cm.vc[3] << 12) * 104729u
                            );
     if (!ui.force && sig == ow.sig_body)
@@ -6321,15 +6303,16 @@ static void ow_glo_draw(void)
                 fmt_int(b + str_len(b), (int32_t)dg.i + 1);
                 str_cpy(b + str_len(b), " / 6", 5);
             } else
-                str_cpy(b, "K1 TEST  K3 CORES", 18);
+                str_cpy(b, "K1 CPU TEST", 12);
         }
         cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
         for (q = 0; q < OW_GLO_N; q++)
             cv_rect(8 + (int32_t)q * 10, 24, 6, 3, q == pg ? LY_COL[l] : OW_RGB(0x10, 0x15, 0x1c));
         if (pg == OW_GLO_N - 1u) {                         /* INFO */
-            /* (Dec 10) CPU, each track's voices and TAILS first; the CPU diagnostic's table (ow_diag.c) under them in
-             * the others' place, rows 16 px apart */
-            static const char *const LB[8] = {"CPU", "VOICES", "K2 K3 K4", "FIRMWARE", "SONGS", "TIME 1", "TIME 2", "TIME 3"};
+            /* CPU, each track's voices, the firmware first; the CPU test's table (ow_diag.c) under them in the others'
+             * place, rows 16 px apart. (Dec 17, release: the TIME rows and the test switches out; LEARNED CLOCK
+             * MIDI IN back) */
+            static const char *const LB[7] = {"CPU", "VOICES", "FIRMWARE", "SONGS", "LEARNED", "CLOCK", "MIDI IN"};
             uint32_t i, used = 0, tab = dg.run || dg.done;
             for (i = 0; i < OW_NSONG; i++)
                 used += (uint32_t)ow_song_used(i);
@@ -6357,7 +6340,7 @@ static void ow_glo_draw(void)
                 cv_text(84, 177, &AF_S, b, HW_WHITE);
             }
 #endif
-            for (i = 0; i < (tab ? 9u : 8u); i++) {
+            for (i = 0; i < (tab ? 9u : 7u); i++) {
                 int32_t yy = 36 + (int32_t)i * 16;
                 if (tab && i >= 3u) {                      /* the CPU diagnostic's table (ow_diag.c) */
                     char nm[12];
@@ -6399,54 +6382,14 @@ static void ow_glo_draw(void)
                     }
                     break;
                 }
-                case 2: {                                  /* TAILS; the second core's mode (Dec 10) */
-#if FELUCCA_CPU2
-                    static const char *const CM[2] = {"AUTO", "ONE"};
-                    uint32_t cm = c1_mode & 1u;
-#else
-                    static const char *const CM[1] = {"ONE"};
-                    uint32_t cm = 0;
-#endif
-                    str_cpy(b, ow_trim ? "TRIM" : "FULL", sizeof b);
-                    str_cpy(b + str_len(b), "  CORES ", sizeof b - str_len(b));
-                    str_cpy(b + str_len(b), CM[cm], sizeof b - str_len(b));
-                    str_cpy(b + str_len(b), ow_stv_off ? "  ST OFF" : "  ST ON", sizeof b - str_len(b));   /* (Dec 17) */
-                    break;
-                }
-                case 3: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;
-                case 4: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
+                case 2: str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, sizeof b); break;
+                case 3: fmt_int(b, (int32_t)used); str_cpy(b + str_len(b), " of ", 5);
                         fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;
-                case 5: case 6: case 7: {                  /* (Dec 10, diagnostic: the audio block's pieces, % in tenths,
-                                                            * fx.c prof 8..15; LEARNED / CLOCK / MIDI IN for now) */
-                    /* (Dec 10) EV the sequencer, WT this core waiting for the second, C2 the second core's parts; MX the
-                     * mix and sends, WD WIDTH, MS the master; RN the voices here, R2 the voices on the second, BD bends */
-                    static const char *const TN[3][3] = {{"EV", "WT", "C2"}, {"MX", "WD", "MS"}, {"RN", "R2", "BD"}};
-                    static const uint8_t TI[3][3] = {{8, 22, 21}, {19, 20, 13}, {14, 23, 15}};
-                    uint32_t j;
-                    b[0] = 0;
-#if FM1SK_RT
-                    {
-                        float tot = (float)prof_out_n * (float)(FM1_TICKS_PER_US * 1000000u / FS);
-                        for (j = 0; j < 3u; j++) {
-                            uint32_t v;
-                            if (!TN[i - 5u][j][0])
-                                continue;
-                            v = tot > 0.0f ? (uint32_t)((float)prof_out[TI[i - 5u][j]] * 1000.0f / tot + 0.5f) : 0u;
-                            str_cpy(b + str_len(b), TN[i - 5u][j], sizeof b - str_len(b));
-                            str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
-                            fmt_int(b + str_len(b), (int32_t)(v / 10u));
-                            str_cpy(b + str_len(b), ".", sizeof b - str_len(b));
-                            fmt_int(b + str_len(b), (int32_t)(v % 10u));
-                            str_cpy(b + str_len(b), "  ", sizeof b - str_len(b));
-                        }
-                    }
-#else
-                    (void)TN; (void)TI; (void)j;
-#endif
-                    break;
+                case 4: fmt_int(b, (int32_t)ml_count()); str_cpy(b + str_len(b), " knobs", 7); break;
+                case 5: str_cpy(b, song.g[G_CLOCK] ? "FOLLOWING" : "INTERNAL", sizeof b); break;
+                default: str_cpy(b, menu_vname(MI_MIDIIN, menu_get(MI_MIDIIN)), sizeof b); break;
                 }
-                }
-                cv_text(84, yy, &AF_S, b, (i == 2u && (ow_trim || OW_C1_MODE)) || (i == 0u && ow.cpu_show >= 1000u) ? OW_YELLOW : HW_WHITE);
+                cv_text(84, yy, &AF_S, b, i == 0u && ow.cpu_show >= 1000u ? OW_YELLOW : HW_WHITE);
             }
         } else {
             for (k = 0; k < 4u; k++) {                     /* each knob: K1 .. K4, what it sets, what that does */

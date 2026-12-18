@@ -339,12 +339,14 @@ int main(void)
     song.sel = 0;                                         /* ANALOG: ENV = CUTOFF RESO ATTACK RELEASE */
     press(B_HOME);
     ok = op.pg == OP_HOME;
-    {   /* (Dec 10) HOME: the sound's own four (its engine's knob[]); VOLUME and CIRCUIT moved to PERFORM */
+    {   /* (Dec 17) HOME: the mix's four, VOLUME PAN CIRCUIT WIDTH, as PERFORM's (Dec 10 they were the sound's own) */
         const engine_t *e = ENGINES[trk[0].eng_req];
-        int16_t was = trk[0].p[e->knob[0]], lv = trk[0].p[P_LEVEL];
-        turn(EN_K1, 3);
-        ok &= trk[0].p[e->knob[0]] != was && trk[0].p[P_LEVEL] == lv && trk[0].p[P_SLRATE] == 0;
-        trk[0].p[e->knob[0]] = was;
+        int16_t was = trk[0].p[e->knob[0]], lv = trk[0].p[P_LEVEL], pn = trk[0].p[P_PAN];
+        turn(EN_K1, -3);
+        turn(EN_K2, 2);
+        ok &= trk[0].p[e->knob[0]] == was && trk[0].p[P_LEVEL] != lv && trk[0].p[P_PAN] != pn;
+        trk[0].p[P_LEVEL] = lv;
+        trk[0].p[P_PAN] = pn;
     }
     press(B_ENV);
     {

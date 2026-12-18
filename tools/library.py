@@ -72,7 +72,7 @@ LIBRARY = [
         ("JU", 111, "OW BASS", {"sub": 110, "e": {4: 88, 5: 50}, "env": [0, 70, 100, 30]}), ("JU", 114, "MEOW BASS", {"sub": 90}),
         ("P6", 146, "PICK BASS", {"sub": 70}), ("JU", 30, "CHORUS BASS", {"sub": 80, "e": {4: 46}}),
         # (Dec 17, round 3: toward 200)
-        ("JU", 83, "HIGH BASS", {"oct": 1, "sub": 40}), ("FM", 139, "PUNK BASS"), ("P6", 254, "RING BASS", {"sub": 60})]],
+        ("JU", 83, "HIGH BASS", {"oct": 1, "sub": 40}), ("FM", 139, "WARM PLUCK"), ("P6", 254, "RING BASS", {"sub": 60})]],
     ["SUB", [
         ("FM", 32, "MOOG SUB"), ("FM", 36, "MOOG REESE", {"g": {18: 28, 20: 20, 21: 8, 2: 1, 5: 3, 10: 90}, "e": {0: 50}, "fx": [80, 60, 0, 0]}),
         ("JP", 63, "JP SUB", {"sub": 127, "oct": -1}), ("JU", 36, "JUNO SUB", {"sub": 110, "oct": -1, "e": {4: 52, 6: 25}, "env": [0, 70, 110, 30]}),

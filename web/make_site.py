@@ -84,7 +84,14 @@ def main(pkg, version, out):
         for f in ("fukiai.ttf", "FUKIAI-LICENSE.txt", "fm1backup.js"):
             if (HERE / f).exists():
                 shutil.copy(HERE / f, ed / f)
-    (out / "index.html").write_text(
+    land, media = HERE / "landing.html", HERE.parent / "docs" / "hyperlands"
+    if land.exists() and media.exists():          # (Hyperlands, Dec 18: the home page and its pictures, tools/make_media.py)
+        shutil.copy(land, out / "index.html")
+        (out / "media").mkdir(exist_ok=True)
+        for f in media.iterdir():
+            shutil.copy(f, out / "media" / f.name)
+    else:
+      (out / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>Hyperlands</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
         '<a href="webapp/installer/">Hyperlands installer</a>\n', encoding="utf-8")

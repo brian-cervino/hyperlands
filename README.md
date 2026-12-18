@@ -1,8 +1,50 @@
+<p align="center">
+  <a href="https://brian-cervino.github.io/hyperlands/"><img src="docs/hyperlands/banner.webp" alt="Hyperlands: firmware for the M-VAVE FM-1" width="100%"></a>
+</p>
+
+<h3 align="center">
+  <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install on your FM-1</a> ·
+  <a href="https://brian-cervino.github.io/hyperlands/guide/">Field Guide</a> ·
+  <a href="RELEASE_NOTES.md">What's in 1.0</a> ·
+  <a href="https://brian-cervino.github.io/hyperlands/">Website</a>
+</h3>
+
+<p align="center">Free, open source (GPL-3.0) · Installs from Chrome or Edge over USB · Go back to the official firmware any time</p>
+
 # Hyperlands
 
 Industrial, EBM and synthpop firmware for the M-VAVE FM-1.
 
 Hyperlands turns the FM-1 into a four-track synth and sequencer for rivetheads, goths and post-punks. Start from a pattern built for your genre, write parts on the keys, arrange them into songs, and play a whole set live.
+
+## How it works
+
+These are the FM-1's real screens, captured from the firmware.
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/hyperlands/screen-pattern.png" alt="SEQ SETTINGS with the GATED80S pattern" width="100%"><br><b>1 · Start from a pattern.</b> Hold SEQ and pick one of 10 genre-inspired patterns: the drums and their kit, a matching bass, pad and lead, the tempo and a world.</td>
+<td width="33%" valign="top"><img src="docs/hyperlands/screen-sound.png" alt="Browsing the BASS: DRIVE bank" width="100%"><br><b>2 · Find the sound.</b> Turn PRESETS through 200 sounds in 14 banks, and turn ALGORITHM to add one of 15 circuit bends.</td>
+<td width="33%" valign="top"><img src="docs/hyperlands/screen-notes.png" alt="The piano roll" width="100%"><br><b>3 · Write the notes.</b> A piano roll for every synth track, with chords, ties, slides, accents, ratchets and chance.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/hyperlands/screen-drums.png" alt="The drum grid" width="100%"><br><b>4 · Program the drums.</b> A 16-step grid, and every key of a drum track plays its own drum.</td>
+<td valign="top"><img src="docs/hyperlands/screen-arrange.png" alt="ARRANGE: sections in rows with repeats" width="100%"><br><b>5 · Arrange a song.</b> Up to eight sections in a sequence of up to 64 bars, arranged in up to 32 rows.</td>
+<td valign="top"><img src="docs/hyperlands/screen-perform.png" alt="PERFORM: mutes, sweeps and section jumps" width="100%"><br><b>6 · Play it live.</b> Hold HOME for mutes, solos, filter sweeps, section jumps and fills.</td>
+</tr>
+</table>
+
+### Worlds
+
+The home screen is a world that moves with every track. Each song picks one of five, or a plain track view.
+
+<p align="center">
+  <img src="docs/hyperlands/world-ether.webp" alt="ETHER" width="19%">
+  <img src="docs/hyperlands/world-pulsar.webp" alt="PULSAR" width="19%">
+  <img src="docs/hyperlands/world-chroma.webp" alt="CHROMA" width="19%">
+  <img src="docs/hyperlands/world-iris.webp" alt="IRIS" width="19%">
+  <img src="docs/hyperlands/world-halo.webp" alt="HALO" width="19%">
+</p>
 
 ## What you get
 
@@ -12,7 +54,6 @@ Hyperlands turns the FM-1 into a four-track synth and sequencer for rivetheads, 
 - **Four tracks** in any mix of synths and drum kits. Each track has its own drive, mod or pulse effect and its own sends to the shared chorus, delay and reverb. Synth tracks add an arpeggiator and chord mode.
 - **15 circuit bend algorithms**, one per track, from stutters and reversed slices to bit rot.
 - **PERFORM mode** for mutes, solos, filter sweeps, section jumps, loops and fills while the music plays.
-- **Worlds**: animated visuals on the home screen that react to every track.
 
 ## Install
 

@@ -1,0 +1,1613 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperlands</title>
+<style>
+  :root { --bg: #fff; --fg: #000; --dim: #777; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #000; --fg: #fff; --dim: #888; }
+  }
+  :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 24px; font-weight: 600; margin: 0 0 24px; }
+  .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; color: var(--dim); }
+  p { margin: 0 0 16px; }
+  button { font: inherit; background: var(--fg); color: var(--bg); border: 0; padding: 8px 20px; cursor: pointer; }
+  button:disabled { opacity: .3; cursor: default; }
+  #status { margin-top: 16px; min-height: 1.6em; }
+  .small { color: var(--dim); font-size: 13px; }
+  progress { width: 100%; height: 4px; margin-top: 16px; }
+  pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
+  button.lite { background: none; color: var(--fg); border: 1px solid var(--dim); padding: 2px 10px; font-size: 13px; }
+  #set-list { list-style: none; padding: 0; margin: 0 0 16px; }
+  #set-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); }
+  #set-list .nm { flex: 1 1 150px; min-width: 0; font-variant-numeric: tabular-nums; }
+  #set-list .empty .nm { color: var(--dim); }
+  select { font: inherit; font-size: 14px; max-width: 100%; }
+  #imp label { display: block; margin: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <button class="lang" id="lang"></button>
+  <h1>Hyperlands</h1>
+  <p data-t="intro"></p>
+  <p data-t="warn"></p>
+  <p class="small" data-t="direct"></p>
+  <p class="small" data-t="beta"></p>
+  <p class="small"><span data-t="brick"></span>
+    <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener" style="color:inherit">FM-1-transporter</a></p>
+  <p><button id="go" disabled data-t="install"></button></p>
+  <section style="margin-top:24px">
+    <p><b data-t="songsTitle"></b><br><span class="small" data-t="songsHelp"></span></p>
+    <p><button id="songs-save" data-t="songsSave"></button>
+      <button id="songs-load" data-t="songsLoad"></button><input id="songs-file" type="file" accept=".json,application/json" hidden></p>
+  </section>
+  <section style="margin-top:24px">
+    <p><b data-t="setTitle"></b><br><span class="small" data-t="setHelp"></span></p>
+    <p><button id="set-show" data-t="setShow"></button></p>
+    <ol id="set-list"></ol>
+    <div id="set-tools" hidden>
+      <p><button id="set-loadone" class="lite" data-t="setLoadOne"></button><input id="set-file" type="file" accept=".hlsong,.json,application/json" hidden>
+        <button id="set-midi" class="lite" data-t="setImport"></button><input id="set-midifile" type="file" accept=".mid,.midi,audio/midi" hidden></p>
+      <div id="imp" hidden>
+        <p class="small" id="imp-what"></p>
+        <label><span data-t="impSlot"></span><br><select id="imp-slot"></select></label>
+        <label><span data-t="impSounds"></span><br><select id="imp-tpl"></select></label>
+        <div id="imp-map"></div>
+        <p><button id="imp-go" data-t="impGo"></button> <button id="imp-cancel" class="lite" data-t="impCancel"></button></p>
+      </div>
+    </div>
+  </section>
+  <details style="margin-top:24px">
+    <summary data-t="stockTitle"></summary>
+    <p class="small" data-t="back"></p>
+    <p class="small"><a href="https://www.m-vave.com/download" target="_blank" rel="noopener" style="color:inherit">M-VAVE Downloads</a></p>
+    <p><label><span data-t="stockFile"></span><br><input id="stock-file" type="file" accept=".fwsc"></label></p>
+    <p><button id="stock-go" disabled data-t="stockGo"></button></p>
+    <p class="small" data-t="stockBackup"></p>
+    <p class="small"><label><input id="stock-recovery" type="checkbox"> <span data-t="stockRecovery"></span></label></p>
+  </details>
+  <progress id="bar" max="100" value="0"></progress>
+  <p id="status"></p>
+  <pre id="log"></pre>
+  <p class="small">Hyperlands is built on Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a>, including its drum engine, effects and Fukiai icons (MIT). FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0).<br>
+    Synth engines from Guru-600 (Marc Massé), FM-106 (PatttF), M-vance (bk40-home), FMini-1 (ruppert), MONODRONE (monoeater, MPL-2.0) and OberVave (zvenson); GPL-3.0 unless noted. Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1).<br>
+    The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="../../firmware/LICENSING.md" style="color:inherit">Licences</a>: <a href="../../firmware/LICENSE" style="color:inherit">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt" style="color:inherit">Apache-2.0</a>, <a href="../../firmware/LICENSES/" style="color:inherit">all</a>.<br>
+    M-VAVE and FM-1 are trademarks of their respective owners.<br>
+    <span data-t="license"></span> <a href="https://github.com/brian-cervino/hyperlands" target="_blank" rel="noopener" style="color:inherit">github.com/brian-cervino/hyperlands</a></p>
+</main>
+<script type="module">
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+//
+// FM-1 .fwsc packages in the browser: the package identity and the image the
+// device reads during an update.
+
+const BLOCKS = 20, BLK = 0x30, KEEP = 0x2F;
+const STOCK_V15_SHA256 = "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a";
+const STOCK_APP_SIZE = 0x8DFBC;
+const STOCK_V15_SIZE = 699956;
+// the official firmware files a return to stock accepts (FM-1.fwsc from M-VAVE, unmodified): size, SHA-256 and the layout
+// each one has (#329: V16, 2026-10-21, writes 88 KiB more of the flash and moves the app)
+const STOCK = [
+  { version: "V15", size: STOCK_V15_SIZE, sha256: STOCK_V15_SHA256, product: "FM-1_015", flashSize: 602112,
+    appOff: 16672, appSize: STOCK_APP_SIZE },
+  { version: "V16", size: 718196, sha256: "d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5",
+    product: "FM-1_016", flashSize: 692224, appOff: 16704, appSize: 597928 },
+];
+const STOCK_SIZES = STOCK.map((k) => k.size);
+
+const T = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i << 8;
+  for (let k = 0; k < 8; k++) c = c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1;
+  T[i] = c & 0xFFFF;
+}
+
+function crc16(d, crc = 0) {
+  for (let i = 0; i < d.length; i++) crc = ((crc << 8) & 0xFFFF) ^ T[((crc >> 8) ^ d[i]) & 0xFF];
+  return crc;
+}
+
+function enc(buf, off, size, key = 0xFFFF) {
+  for (let i = 0; i < size; i++) {
+    buf[off + i] ^= key & 0xFF;
+    key = ((key * 2) ^ (key & 0x8000 ? 0x1021 : 0)) & 0xFFFF;
+  }
+}
+
+function sfc(buf, off, size, base, key) {
+  for (let i = 0; i < size; i += 32) enc(buf, off + i, Math.min(size - i, 32), key ^ ((off + i - base) >> 2));
+}
+
+function chipkeyDecode(d) {
+  let sum = 0;
+  for (let i = 0; i < 16; i++) sum += d[i];
+  sum &= 0xFF;
+  sum = sum >= 0xE0 ? 0xAA : sum <= 0x10 ? 0x55 : sum;
+  let k = 0;
+  for (let i = 0; i < 16; i++) if ((d[16 + i] ^ d[15 - i]) < sum) k |= 1 << i;
+  return k;
+}
+
+const align32 = (v) => (v + 31) & ~31;
+const u16 = (b, o) => b[o] | (b[o + 1] << 8);
+const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+function w16(b, o, v) { b[o] = v & 0xFF; b[o + 1] = (v >> 8) & 0xFF; }
+function w32(b, o, v) { w16(b, o, v & 0xFFFF); w16(b, o + 2, (v >>> 16) & 0xFFFF); }
+
+class Entry {                                   // JLFS head, 32 bytes
+  constructor(raw, off) {
+    this.hdrOff = off;
+    this.hcrc = u16(raw, off);
+    this.dcrc = u16(raw, off + 2);
+    this.offset = u32(raw, off + 4);
+    this.size = u32(raw, off + 8);
+    this.flags = raw[off + 12];
+    this.resvd = raw[off + 13];
+    this.index = u16(raw, off + 14);
+    this.rawName = raw.slice(off + 16, off + 32);
+    const z = this.rawName.indexOf(0);
+    this.name = String.fromCharCode(...this.rawName.slice(0, z < 0 ? 16 : z));
+    if (crc16(raw.subarray(off + 2, off + 32)) !== this.hcrc) throw new Error(`JLFS header CRC mismatch @${off.toString(16)}`);
+  }
+  packInto(buf) {
+    const o = this.hdrOff;
+    w16(buf, o + 2, this.dcrc); w32(buf, o + 4, this.offset); w32(buf, o + 8, this.size);
+    buf[o + 12] = this.flags; buf[o + 13] = this.resvd; w16(buf, o + 14, this.index);
+    buf.set(this.rawName, o + 16);
+    this.hcrc = crc16(buf.subarray(o + 2, o + 32));
+    w16(buf, o, this.hcrc);
+  }
+}
+
+class Package {
+  constructor(bytes) {
+    this.raw = new Uint8Array(bytes);
+    this.parseUfw();
+    this.flash = this.raw.slice(this.flashFileOff, this.flashFileOff + this.flashSize);
+    this.parseFlash();
+  }
+
+  get product() { return productOf(this.raw); }
+
+  setProduct(name) {
+    if (name.length > BLOCKS) throw new Error("product name too long");
+    for (let i = 0; i < BLOCKS; i++) {
+      const m = i < name.length ? (name.charCodeAt(i) + i + 1) & 0xFF : 0x7D;
+      if (i < name.length && m === 0x7D) throw new Error("product name encodes to the unused marker");
+      this.raw[i * BLK + KEEP] = m;
+    }
+  }
+
+  headerBytes() {
+    const h = new Uint8Array(BLOCKS * KEEP);
+    for (let i = 0; i < BLOCKS; i++) h.set(this.raw.subarray(i * BLK, i * BLK + KEEP), i * KEEP);
+    return h;
+  }
+
+  hdrFileOff(i) { return Math.floor(i / KEEP) * BLK + (i % KEEP); }
+
+  parseUfw() {
+    const h = this.headerBytes();
+    enc(h, 0, 0x40);
+    const hcrc = u16(h, 0), lcrc = u16(h, 2), nent = u16(h, 8);
+    if (crc16(h.subarray(2, 0x40)) !== hcrc) throw new Error("not an FM-1 .fwsc (UFW header CRC mismatch)");
+    this.skew = BLOCKS * BLK - h.length;
+    this.ufw = h;
+    this.nent = nent;
+    const hsize = 0x40 + nent * 0x50;
+    if (crc16(h.subarray(0x40, hsize)) !== lcrc) throw new Error("UFW entry list CRC mismatch");
+    this.entries = [];
+    for (let off = 0x40; off < hsize; off += 0x50) {
+      const e = h.slice(off, off + 0x50);
+      enc(e, 0, 0x50);
+      const z = e.subarray(0x40, 0x50).indexOf(0);
+      this.entries.push({ off, type: u16(e, 0), dcrc: u16(e, 4), dataOff: u32(e, 8), size: u32(e, 12),
+        name: String.fromCharCode(...e.subarray(0x40, z < 0 ? 0x50 : 0x40 + z)), plain: e });
+    }
+    const fl = this.entries.find((e) => e.type === 0);
+    if (!fl) throw new Error("no flash.bin in the package");
+    this.flashEntry = fl;
+    this.flashFileOff = fl.dataOff + this.skew;
+    this.flashSize = fl.size;
+    if (crc16(this.raw.subarray(this.flashFileOff, this.flashFileOff + fl.size)) !== fl.dcrc) throw new Error("flash.bin CRC mismatch");
+  }
+
+  parseFlash() {
+    const dec = this.flash.slice();
+    const h = dec.slice(0, 32);
+    enc(h, 0, 32);
+    if (crc16(h.subarray(2, 32)) !== u16(h, 0)) throw new Error("flash header CRC mismatch");
+    this.chipKey = null; this.appBase = null;
+    for (let off = 32; ; off += 32) {
+      enc(dec, off, 32);
+      const e = new Entry(dec, off);
+      if (e.name === "isd_config.ini") {
+        const blob = dec.subarray(e.offset, e.offset + 34);
+        if (crc16(blob.subarray(0, 32)) === u16(blob, 32)) this.chipKey = chipkeyDecode(blob.subarray(0, 32));
+      }
+      if (e.flags === 0x81 && e.name === "app_dir_head" && this.appBase === null) this.appBase = e.offset;
+      if (e.index) break;
+    }
+    if (this.chipKey === null || this.appBase === null) throw new Error("chip key or app_dir_head not found");
+    const b = this.appBase, k = this.chipKey, end = align32(b + 32);
+    sfc(dec, b, end - b, b, k);
+    const head = new Entry(dec, b);
+    const blkEnd = b + head.size;
+    if (blkEnd > end) sfc(dec, end, blkEnd - end, b, k);
+    this.sfcEnd = Math.max(end, blkEnd);
+    this.cfgLen = 0;
+    const probe = this.flash.slice(b, align32(blkEnd) + 32);
+    sfc(probe, 0, probe.length, 0, k);
+    try {
+      const cfg = new Entry(probe, blkEnd - b);
+      if (cfg.name === "cfg" && blkEnd + cfg.size <= this.flash.length) this.cfgLen = cfg.size;
+    } catch (_) { /* no cfg block */ }
+    if (this.cfgLen) {
+      const region = this.flash.slice(b, blkEnd + this.cfgLen);
+      sfc(region, 0, region.length, 0, k);
+      dec.set(region, b);
+      this.sfcEnd = blkEnd + this.cfgLen;
+    }
+    this.head = head;
+    this.app = null;
+    for (let off = b + 32; ; off += 32) {
+      const e = new Entry(dec, off);
+      if (e.flags === 0x82 && e.name === "app.bin") this.app = e;
+      if (e.index) break;
+    }
+    if (!this.app) throw new Error("app.bin not found in app area");
+    this.appOff = b + this.app.offset;
+    this.dec = dec;
+  }
+
+  // the new app, padded to the stock size (Felucca never changes the layout)
+  setApp(app) {
+    if (app.length > this.app.size) throw new Error(`app is ${app.length} B, the slot is ${this.app.size} B`);
+    const nw = new Uint8Array(this.app.size).fill(0xFF);
+    nw.set(app);
+    const a = this.app, h = this.head, b = this.appBase;
+    this.dec.set(nw, this.appOff);
+    a.dcrc = crc16(nw);
+    a.packInto(this.dec);
+    h.dcrc = crc16(this.dec.subarray(h.hdrOff + 32, h.hdrOff + h.size));
+    h.packInto(this.dec);
+    this.sfcEnd = Math.max(align32(b + 32), b + h.size + this.cfgLen);
+    const region = this.dec.slice(b, this.sfcEnd);
+    sfc(region, 0, region.length, 0, this.chipKey);
+    this.flash.set(region, b);
+  }
+
+  serialize() {
+    const out = this.raw.slice();
+    out.set(this.flash, this.flashFileOff);
+    const fl = this.flashEntry, e = fl.plain.slice();
+    w16(e, 4, crc16(this.flash));
+    enc(e, 0, 0x50);
+    const h = this.ufw.slice();
+    h.set(e, fl.off);
+    const hsize = 0x40 + this.nent * 0x50;
+    w16(h, 2, crc16(h.subarray(0x40, hsize)));
+    w16(h, 0, crc16(h.subarray(2, 0x40)));
+    enc(h, 0, 0x40);
+    for (let i = 0; i < hsize; i++) out[this.hdrFileOff(i)] = h[i];
+    return out;
+  }
+}
+
+// the package identity ("FM-1_904"): one marker byte after each of the first 20 blocks
+function productOf(fwsc) {
+  if (fwsc.length < BLOCKS * BLK) throw new Error("not an FM-1 package (too short)");
+  let s = "";
+  for (let i = 0; i < BLOCKS; i++) {
+    const m = fwsc[i * BLK + KEEP];
+    if (m !== 0x7D) s += String.fromCharCode((m - i - 1) & 0xFF);
+  }
+  return s;
+}
+
+// the image the device addresses during an update: the .fwsc without the 20 marker bytes
+function logicalImage(fwsc) {
+  const out = new Uint8Array(fwsc.length - BLOCKS);
+  for (let i = 0; i < BLOCKS; i++) out.set(fwsc.subarray(i * BLK, i * BLK + KEEP), i * KEEP);
+  out.set(fwsc.subarray(BLOCKS * BLK), BLOCKS * KEEP);
+  return out;
+}
+
+async function sha256hex(bytes) {
+  const d = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// Only the user's unmodified official V15 or V16 is accepted for a return to stock.
+// The digest pins every file, loader and flash layout; filenames are not evidence.
+async function validateStockPackage(bytes) {
+  const sha = STOCK_SIZES.includes(bytes.length) ? await sha256hex(bytes) : "";
+  const k = STOCK.find((x) => x.size === bytes.length && x.sha256 === sha);
+  if (!k) throw new Error("Select the unmodified official FM-1 V15 or V16 file (FM-1.fwsc).");
+  const pkg = new Package(bytes);
+  if (pkg.product !== k.product || pkg.flashFileOff !== 1044 || pkg.flashSize !== k.flashSize ||
+      pkg.appBase !== 16384 || pkg.appOff !== k.appOff || pkg.app.size !== k.appSize ||
+      !pkg.entries.some((e) => e.type === 100 && e.name === "ota.bin" && e.size === 19969))
+    throw new Error("The official firmware has an unsupported FM-1 layout.");
+  return { product: pkg.product, version: k.version, image: logicalImage(bytes), sha256: k.sha256 };
+}
+
+// official V15 + Felucca app -> installable package (Uint8Array)
+async function buildFeluccaPackage(stockBytes, appBytes, product) {
+  const sha = await sha256hex(stockBytes);
+  if (sha !== STOCK_V15_SHA256) throw new Error("this is not the official FM-1 V15 firmware file (FM-1.fwsc)");
+  const pkg = new Package(stockBytes);
+  pkg.setApp(appBytes);
+  pkg.setProduct(product);
+  return pkg.serialize();
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+//
+// The FM-1 USB-MIDI update protocol over WebMIDI (after tools/fm1_install.py).
+// Step 1: the running firmware (official
+// or Felucca) reads parts of the package and stages the update loader. Step 2:
+// the loader reads the whole image and writes it. Both steps are "the device
+// asks, we answer": cmd 0x30 read requests on the logical image.
+
+const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
+const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
+const MAXDATA = 512;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const IS_OTA = (id) => /^ota-/i.test(id.model);
+
+// errors carry a code the pages translate: notfound, model, stopped, noloader, lost, noreturn,
+// mismatch (detail: the identity the device reports), badreq
+function fail(code, msg, detail = "") { const e = new Error(msg); e.code = code; e.detail = detail; return e; }
+
+function pack7(data) {
+  const out = []; let acc = 0, nb = 0;
+  for (const b of data) {
+    acc |= b << nb; nb += 8;
+    while (nb >= 7) { out.push(acc & 0x7F); acc >>>= 7; nb -= 7; }
+  }
+  if (nb) out.push(acc & 0x7F);
+  return out;
+}
+
+function unpack7(s) {
+  const out = []; let acc = 0, nb = 0;
+  for (const b of s) {
+    acc |= (b & 0x7F) << nb; nb += 7;
+    while (nb >= 8) { out.push(acc & 0xFF); acc >>>= 8; nb -= 8; }
+  }
+  return out;
+}
+
+function response(addr, data, fl = 0) {
+  const len = data.length;
+  const body = [0x00, 0x59, 0x30, (len + 8) & 0xFF, ((len + 8) >> 8) & 0xFF, 0, fl,
+    addr & 0xFF, (addr >>> 8) & 0xFF, (addr >>> 16) & 0xFF, (addr >>> 24) & 0xFF,
+    len & 0xFF, (len >> 8) & 0xFF, 0, ...data];
+  let s = 0;
+  for (let i = 6; i < body.length; i++) s += body[i];
+  body.push(~s & 0xFF);
+  return [0xF0, ...pack7(body), 0xF7];
+}
+
+function parseRequest(pkt) {
+  if (pkt[0] !== 0xF0 || pkt[pkt.length - 1] !== 0xF7) return null;
+  const u = unpack7(pkt.slice(1, -1));
+  if (u.length !== 15 || u[0] !== 0 || u[1] !== 0x59 || u[2] !== 0x30) return null;
+  let s = 0;
+  for (let i = 6; i < 14; i++) s += u[i];
+  if ((~s & 0xFF) !== u[14]) return null;
+  return { fl: u[6], addr: (u[7] | (u[8] << 8) | (u[9] << 16) | (u[10] << 24)) >>> 0, len: u[11] | (u[12] << 8) | (u[13] << 16) };
+}
+
+function parseIdentity(pkt) {
+  const d = unpack7(pkt.slice(1, -1));
+  if (d.length !== 34 || d[0] !== 0 || d[1] !== 0x59 || d[2] !== 0x11) return null;
+  const txt = String.fromCharCode(...d.slice(6, 33)).replace(/\0+$/, "");
+  const m = /^([^_]+)_(\d+)$/.exec(txt);
+  return m ? { text: txt, model: m[1], version: parseInt(m[2], 10) } : null;
+}
+
+// one MIDI in/out pair with a SysEx queue
+class Link {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.q = []; this.waiter = null;
+    input.onmidimessage = (ev) => {
+      if (ev.data[0] !== 0xF0) return;
+      this.q.push(Array.from(ev.data));
+      if (this.waiter) { const w = this.waiter; this.waiter = null; w(); }
+    };
+  }
+  get lost() { return this.input.state === "disconnected" || this.output.state === "disconnected"; }
+  // false when the port is gone (unplugged): WebMIDI throws on a disconnected output
+  send(bytes) {
+    try { this.output.send(bytes); return true; } catch (_) { return false; }
+  }
+  drain() { this.q.length = 0; }
+  async read(ms) {
+    if (!this.q.length) {
+      let tm;
+      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = setTimeout(r, ms); })]);
+      clearTimeout(tm);
+      this.waiter = null;
+    }
+    return this.q.shift() || null;
+  }
+  close() { this.input.onmidimessage = null; }
+}
+
+async function handshake(link, tries = 3) {
+  link.drain();
+  for (let t = 0; t < tries; t++) {
+    if (!link.send(HS_QUERY)) return null;
+    const end = Date.now() + 1000;
+    while (Date.now() < end) {
+      const p = await link.read(end - Date.now());
+      if (!p) break;
+      const id = parseIdentity(p);
+      if (id) return id;
+    }
+  }
+  return null;
+}
+
+class Updater {
+  constructor(access, log) {
+    this.access = access;
+    this.log = log || (() => {});
+  }
+
+  // every in/out pair with the same port name that answers the handshake
+  async find(filter) {
+    const outs = [...this.access.outputs.values()];
+    for (const input of this.access.inputs.values()) {
+      if (input.state === "disconnected") continue;
+      if (!/fm-1|felucca|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
+      const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
+      if (!output) continue;
+      try { await input.open(); await output.open(); } catch (_) { continue; }
+      const link = new Link(input, output);
+      const id = await handshake(link, 2);
+      if (id && (!filter || filter(id))) return { link, id, name: input.name };
+      link.close();
+    }
+    return null;
+  }
+
+  async waitFor(filter, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const dev = await this.find(filter);
+      if (dev) return dev;
+      await sleep(1000);
+    }
+    return null;
+  }
+
+  // serve read requests until the device asks for one of the finish addresses; stops early
+  // when the port disappears (lost: true) instead of waiting out idleMs
+  async serve(link, image, finishAddr, idleMs, onProgress) {
+    let served = 0, last = Date.now();
+    for (;;) {
+      const pkt = await link.read(1000);
+      if (!pkt) {
+        if (link.lost) return { served, finished: false, lost: true };
+        if (Date.now() - last > idleMs) return { served, finished: false };
+        continue;
+      }
+      const r = parseRequest(pkt);
+      if (!r) continue;
+      last = Date.now();
+      if (r.addr === 0xE0000000 || r.addr === 0xF0000000) {
+        link.send(response(r.addr, [...new TextEncoder().encode("success"), 0]));
+        if (r.addr === finishAddr) return { served, finished: true };
+        continue;
+      }
+      if (r.len > MAXDATA || r.addr + r.len > image.length) throw fail("badreq", `bad request ${r.addr.toString(16)}+${r.len}`);
+      await sleep(10);
+      if (!link.send(response(r.addr, Array.from(image.subarray(r.addr, r.addr + r.len)), r.fl))) {
+        return { served, finished: false, lost: true };
+      }
+      served++;
+      if (onProgress) onProgress(served, r.addr);
+    }
+  }
+
+  // full install: running firmware -> loader -> new firmware
+  async install(image, product, onStep) {
+    const step = onStep || (() => {});
+    const dev = await this.find((id) => !IS_OTA(id));
+    if (!dev) throw fail("notfound", "FM-1 not found (USB cable, and no other app using it?)");
+    const [model] = product.split("_");
+    if (dev.id.model !== model) { dev.link.close(); throw fail("model", `the device is ${dev.id.text}, the package is for ${product}`); }
+    step("start", dev.id.text);
+    dev.link.send(UPGRADE);
+    await sleep(2000);
+    const s1 = await this.serve(dev.link, image, 0xE0000000, 8000, (n) => step("verify", n));
+    dev.link.close();
+    if (!s1.finished) throw fail(s1.lost ? "lost" : "stopped", `the device ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
+    step("loader");
+    await sleep(3000);
+    const ota = await this.waitFor((id) => id.model === "ota-" + model, 30000);
+    if (!ota) throw fail("noloader", "the update loader did not appear. Replug the USB cable and press Install again: the device stays in update mode until it is finished.");
+    const s2 = await this.write(ota, image, step);
+    if (!s2.finished) throw fail(s2.lost ? "lost" : "stopped", `the loader ${s2.lost ? "was disconnected" : "stopped"} after ${s2.served} requests. Replug and press Install again to resume.`);
+    step("reboot");
+    await sleep(3000);
+    const back = await this.waitFor((id) => !IS_OTA(id), 40000);
+    if (!back) throw fail("noreturn", "the device did not come back: power-cycle it");
+    back.link.close();
+    if (back.id.text !== product) throw fail("mismatch", `installed, but the device reports ${back.id.text}`, back.id.text);
+    step("done", back.id.text);
+    return back.id.text;
+  }
+
+  // step 2 with the loader found by find()/waitFor()
+  async write(ota, image, step) {
+    ota.link.send(UPGRADE);
+    await sleep(2000);
+    const s2 = await this.serve(ota.link, image, 0xF0000000, 180000, (n) => step("write", n));
+    ota.link.close();
+    return s2;
+  }
+
+  // resume: the device is already in update mode (loader) -> true when the write finished
+  async resume(image, onStep, product = null) {
+    const model = product && product.split("_")[0];
+    const ota = await this.find((id) => model ? id.model === "ota-" + model : IS_OTA(id));
+    if (!ota) return false;
+    const step = onStep || (() => {});
+    const result = await this.write(ota, image, step);
+    if (!result.finished) return false;
+    if (product) {
+      step("reboot");
+      await sleep(3000);
+      const back = await this.waitFor((id) => id.model === model, 40000);
+      if (!back) throw fail("noreturn", "The FM-1 did not return after resuming the write.");
+      back.link.close();
+      if (back.id.text !== product) throw fail("mismatch", "The FM-1 reports a different firmware after resuming.", back.id.text);
+      step("done", back.id.text);
+    }
+    return true;
+  }
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+// Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
+// 8: the FM6 patch bank of 1.0..1.0.2 (listed empty since 1.0.3: a restore of an older archive's bank moves its patches
+// into the user presets restored before it); 9: the user presets' FM6 patches (1.0.3)
+const BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34];
+const BACKUP_IDS_V2 = BACKUP_IDS.filter((id) => id !== 9);              // 1.0..1.0.2, and their archives
+const BACKUP_IDS_V1 = BACKUP_IDS_V2.filter((id) => id !== 8);           // firmware before FM6, and its archives
+// Hyperlands (Dec 16): its 32 songs follow, ids 40..71 (slots U01..U32: each song's record as the FM-1 stores it)
+const SONG_ID0 = 40, SONG_SLOTS = 32;
+const BACKUP_IDS_HL = [...BACKUP_IDS, ...Array.from({ length: SONG_SLOTS }, (_, i) => SONG_ID0 + i)];
+const isSample = (id) => id >= 32 && id < SONG_ID0;
+const idsOf = (n) => [BACKUP_IDS_HL, BACKUP_IDS, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
+const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
+const BACKUP_CHUNK = 256;
+const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
+const bkR32 = (a, off = 0) => {
+  if (a.length < off + 5 || a[off + 4] > 15) throw new Error("Invalid archive number");
+  return (a[off] | a[off + 1] << 7 | a[off + 2] << 14 | a[off + 3] << 21 | a[off + 4] << 28) >>> 0;
+};
+function bkPack(bytes) {
+  const a = [];
+  for (let off = 0; off < bytes.length; off += 7) {
+    const chunk = bytes.subarray(off, off + 7);
+    a.push(chunk.reduce((m, b, i) => m | (b >>> 7) << i, 0), ...chunk.map((b) => b & 127));
+  }
+  return a;
+}
+function bkUnpack(a, size) {
+  const out = new Uint8Array(size); let i = 0, j = 0;
+  while (j < size) {
+    const n = Math.min(7, size - j), mask = a[i++];
+    if (mask == null || mask >>> n) throw new Error("Invalid archive bytes");
+    for (let k = 0; k < n; k++) {
+      if (a[i] == null || a[i] > 127) throw new Error("Short archive chunk");
+      out[j++] = a[i++] | (mask >>> k & 1) << 7;
+    }
+  }
+  if (i !== a.length) throw new Error("Trailing archive bytes");
+  return out;
+}
+function bkCrc(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (~c) >>> 0;
+}
+function bkCheck(rc) {
+  if (rc) throw new Error(({ 1: "Invalid archive object", 2: "Archive data failed validation", 3: "Stop playback first", 4: "Flash write failed", 5: "Start a fresh backup" })[rc] || `Archive error ${rc}`);
+}
+function bkManifest(a) {
+  if (a[0] !== 1) throw new Error("Unsupported archive protocol");
+  bkCheck(a[1]);
+  const ids = idsOf(a[2]);
+  if (!ids || a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
+  return ids.map((id, i) => {
+    const p = 3 + i * 11;
+    if (a[p] !== id) throw new Error("Unexpected archive object");
+    const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
+    if (size > (id >= 32 ? 81920 : 3840) || (!size && crc)) throw new Error("Archive object too large");
+    return { id, size, crc };
+  });
+}
+const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+function readBackup(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  const ids = file && Array.isArray(file.objects) ? idsOf(file.objects.length) : null;
+  if (!file || file.format !== "felucca-backup" || file.version !== 1 || !ids)
+    throw new Error("Not a complete Felucca backup");
+  const objects = file.objects.map((o, i) => {
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (o.id >= 32 ? 81920 : 3840) ||
+        !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
+        o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
+      throw new Error("Invalid backup object");
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
+    if (isSample(o.id) && o.size) {
+      if (o.size < 512) throw new Error("Short sample backup");
+      const view = new DataView(bytes.buffer), length = view.getUint32(16, true), count = bytes[6];
+      if (view.getUint32(0, true) !== 0x504d5346 || view.getUint16(4, true) !== 1 || !count || count > 16 ||
+          length !== o.size - 512 || bkCrc(bytes.subarray(512)) !== view.getUint32(20, true)) throw new Error("Invalid sample backup");
+      for (let z = 0; z < count; z++) {
+        const off = 32 + z * 28, start = view.getUint32(off,true), n = view.getUint32(off+4,true),
+          ls = view.getUint32(off+8,true), le = view.getUint32(off+12,true), rate = view.getUint32(off+16,true);
+        if (!n || start > length || Math.ceil(n/2) > length - start || n > 163840 || ls > le || le >= n ||
+            !rate || rate > 262144 || bytes[off+24] > 88 || bytes[off+25] > bytes[off+26]) throw new Error("Invalid sample zone");
+      }
+    }
+    return { ...o, bytes };
+  });
+  // (Hyperlands: a song longer than Felucca's 4 bars has no runtime object: the songs, ids 40..71, carry the music)
+  if ((!objects[0].size && ids !== BACKUP_IDS_HL) || !objects[1].size) throw new Error("Backup is missing the current music or settings");
+  return { ...file, objects };
+}
+async function captureBackup(request, firmware, onProgress = () => {}) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 3000, retries: 0 }));
+  const objects = [], total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  for (const o of manifest) {
+    const bytes = new Uint8Array(o.size);
+    for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+      const size = Math.min(BACKUP_CHUNK, o.size - off);
+      const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+      bkCheck(a[1]);
+      if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+      bytes.set(bkUnpack(a.slice(9), size), off);
+      done += size; onProgress(done, total);
+    }
+    if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+    objects.push({ ...o, data: bkBase64(bytes) });
+  }
+  const file = { format: "felucca-backup", version: 1, firmware, created: new Date().toISOString(), objects };
+  readBackup(file); return file;
+}
+async function restoreBackup(request, file, onProgress = () => {}) {
+  const archive = readBackup(file); // Validate every byte before the first destructive request.
+  const total = archive.objects.reduce((n, o) => n + o.size, 0); let done = 0;
+  const ask = async (r, o = {}) => request(r, { timeout: 4000, retries: 0, ...o });
+  const put = async (args) => { const a = await ask([BACKUP_CMD.PUT, args]); bkCheck(a[2]); return a; };
+  // Restore live music last. Other objects commit individually; a disconnect can leave a partial restore.
+  for (const o of [...archive.objects.slice(2), archive.objects[1], archive.objects[0]]) {
+    if (o.id === 0 && !o.size) continue;   // (Hyperlands: no runtime object in the archive)
+    if (isSample(o.id)) {
+      const slot = o.id - 32;
+      const check = (a) => { if (a[0] !== slot) throw new Error("Unexpected sample reply"); bkCheck(a.at(-1)); };
+      if (!o.size) check(await ask([14, [slot]]));
+      else {
+        if (o.size < 512) throw new Error("Short sample backup");
+        check(await ask([11, [slot]]));
+        for (let off = 512; off < o.size; off += BACKUP_CHUNK) {
+          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+          check(await ask([12, [slot, off & 127, off >>> 7 & 127, off >>> 14 & 127, ...bkPack(chunk)]]));
+          done += chunk.length; onProgress(done, total);
+        }
+        check(await ask([13, [slot, ...bkPack(o.bytes.subarray(0, 480))]]));
+        done += 512; onProgress(done, total);
+      }
+    } else {
+      if (o.id === 9) {                    // firmware before 1.0.3 does not take id 9 (rc 1 at begin, nothing written): skip it
+        const a = await ask([BACKUP_CMD.PUT, [0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]]);
+        if (a[2] === 1) { done += o.size; onProgress(done, total); continue; }
+        bkCheck(a[2]);
+      } else await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+      try {
+        for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+          await put([1, o.id, ...bkU32(off), ...bkPack(chunk)]);
+          done += chunk.length; onProgress(done, total);
+        }
+        await put([2, o.id]);
+      } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
+    }
+  }
+  return archive;
+}
+
+// Hyperlands (Dec 16): the songs alone, U01..U32, to a file and back (the installer page's "Your songs").
+// File: { format: "hyperlands-songs", version: 1, firmware, created, songs: [{ slot (1..32), size, crc, data }] }
+// (only the slots with a song). Restoring writes each song into its slot; slots not in the file are left as they are.
+const SONG_MAX = 28672;
+async function getObject(request, o, onPiece) {
+  const bytes = new Uint8Array(o.size);
+  for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+    const size = Math.min(BACKUP_CHUNK, o.size - off);
+    const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+    bkCheck(a[1]);
+    if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+    bytes.set(bkUnpack(a.slice(9), size), off);
+    onPiece(size);
+  }
+  if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+  return bytes;
+}
+function readSongs(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  // (Dec 18: the editor is not in Hyperlands 1.0: a complete backup, as the page saves before returning to the official
+  // firmware, gives back its songs here; the songs alone, U01..U32)
+  if (file && file.format === "felucca-backup") {
+    const full = readBackup(file), songs = full.objects.filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS && o.size);
+    if (full.objects.length !== BACKUP_IDS_HL.length) throw new Error("This backup holds no Hyperlands songs");
+    file = { format: "hyperlands-songs", version: 1, firmware: file.firmware, created: file.created,
+      songs: songs.map((o) => ({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: o.data })) };
+  }
+  if (!file || file.format !== "hyperlands-songs" || file.version !== 1 || !Array.isArray(file.songs))
+    throw new Error("Not a Hyperlands songs file");
+  const seen = new Set();
+  const songs = file.songs.map((o) => {
+    if (!o || !Number.isInteger(o.slot) || o.slot < 1 || o.slot > SONG_SLOTS || seen.has(o.slot) ||
+        !Number.isInteger(o.size) || o.size < 24 || o.size > SONG_MAX || !Number.isInteger(o.crc) || o.crc < 0 ||
+        o.crc > 0xffffffff || typeof o.data !== "string") throw new Error("Invalid song in the file");
+    seen.add(o.slot);
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error(`Song U${String(o.slot).padStart(2, "0")}: checksum mismatch`);
+    if (new DataView(bytes.buffer).getUint32(0, true) !== 0x3153574f) throw new Error("Not a Hyperlands song");
+    return { ...o, bytes };
+  });
+  return { ...file, songs };
+}
+async function captureSongs(request, firmware, onProgress = () => {}) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (manifest.length !== SONG_SLOTS) throw new Error("This firmware cannot back up songs. Install the current Hyperlands build first.");
+  const total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  const songs = [];
+  for (const o of manifest.filter((o) => o.size)) {
+    const bytes = await getObject(request, o, (n) => { done += n; onProgress(done, total); });
+    songs.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: bkBase64(bytes) });
+  }
+  const file = { format: "hyperlands-songs", version: 1, firmware, created: new Date().toISOString(), songs };
+  readSongs(file); return file;
+}
+async function restoreSongs(request, file, onProgress = () => {}) {
+  const archive = readSongs(file);   // every byte checked before the first write
+  const total = archive.songs.reduce((n, o) => n + o.size, 0); let done = 0;
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); bkCheck(a[2]); return a; };
+  for (const o of archive.songs) {
+    const id = SONG_ID0 + o.slot - 1;
+    await put([0, id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+        const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+        await put([1, id, ...bkU32(off), ...bkPack(chunk)]);
+        done += chunk.length; onProgress(done, total);
+      }
+      await put([2, id]);
+    } catch (e) { await put([3, id]).catch(() => {}); throw e; }
+  }
+  return archive;
+}
+
+// Installer connection: no editor page or watcher owns this input simultaneously.
+class BackupConnection {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.pending = null;
+    input.onmidimessage = (e) => {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 240 || d[1] !== 125 || d[2] !== 70 || d[3] !== 76 || d.at(-1) !== 247) return;
+      if (this.pending?.cmd === d[4]) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(Array.from(d.slice(5, -1))); }
+    };
+  }
+  async request([cmd, args], opt = {}) {
+    if (this.pending || this.closed || this.input.state === "disconnected" || this.output.state === "disconnected") throw new Error("Backup connection closed or busy");
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending = null; reject(new Error("Backup timed out. Keep the FM-1 connected and stopped.")); }, opt.timeout || 1200);
+      this.pending = { cmd, timer, resolve, reject };
+      try { this.output.send([240, 125, 70, 76, cmd, ...args, 247]); }
+      catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
+    });
+  }
+  close() {
+    this.closed = true; this.input.onmidimessage = null;
+    if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error("Backup connection closed")); }
+  }
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Hyperlands (Dec 18): a song as the FM-1 stores it (firmware/src/ow_song.c, the OWS1 record), read and written here
+// for the installer page's song tools: setlists (the songs' order, one song to a file and back, delete), MIDI export
+// (a Standard MIDI File of a song, as it plays) and MIDI import (a .mid file's notes into a song's steps, on the
+// sounds of a song already saved). tests: web/test_songs.mjs against tests/song_fixture.c (the firmware's own code).
+
+// the firmware's constants (song_fixture make prints them; the test checks these)
+const K = {
+  P_SLEN: 29, P_SDIV: 30, P_SSWING: 31, P_SGATE: 32, G_BPM: 0, G_SWING: 1, PROJ_NAME_LEN: 12, FM6_PACKED: 128,
+  ENGI_DRUM: 10, ENGI_FM6: 12, TSTEP: 1024, NTRK: 4, STEP_SIZE: 11, NLANE: 8, MOTION_MAX: 128, OWS_MAX: 28672,
+  DRUM_LANE_NOTE: [36, 38, 39, 42, 46, 45, 37, 56],
+};
+const OWS_MAGIC = 0x3153574f;
+const ST_NOTE = 0, ST_TIE = 1, ST_REST = 2;
+const SF_ACCENT = 1, SF_SLIDE = 2, SF_RATCH_SH = 3;
+const ARR_NSEC = 8, ARR_NROW = 32, ARR_SIZE = ARR_NSEC * 4 + ARR_NROW * 4 + 4;
+// a step of each division, in MIDI ticks at 96 a quarter (fx.c div_samples: N_DIV 1/4 1/8 1/16 1/32 8T 16T 1/2 1/1 2BAR 4BAR)
+const PPQ = 96;
+const DIV_TICKS = [96, 48, 24, 12, 32, 16, 192, 384, 768, 1536];
+
+const emptyStep = () => ({ note: [0, 0, 0, 0], n: 0, time: 0, flags: 0, vel: 0, hit: 0, acc: 0, prob: 0 });
+const stepBytes = (s) => [s.note[0], s.note[1], s.note[2], s.note[3], s.n, s.time, s.flags, s.vel, s.hit, s.acc, s.prob];
+const stepOf = (b) => ({ note: [b[0], b[1], b[2], b[3]], n: b[4], time: b[5], flags: b[6], vel: b[7], hit: b[8], acc: b[9], prob: b[10] });
+const canon = (s) => (s.n ? s : { ...s, note: [0, 0, 0, 0] });
+function kind(s) {   // 1 empty, 2 rest, 3 tie (all else 0), 0 anything else (ow_song.c ows_kind)
+  const b = stepBytes(canon(s));
+  for (let i = 0; i < b.length; i++) if (b[i] && i !== 5) return 0;
+  return s.time === 0 ? 1 : s.time === ST_REST ? 2 : s.time === ST_TIE ? 3 : 0;
+}
+
+// ---------------------------------------------------------------------------------------------- the record ---
+function stepsGet(b, o, n) {   // ows_steps_get: n steps from b at o -> { steps, end }
+  const steps = [];
+  while (steps.length < n) {
+    if (o >= b.length) throw new Error("Song damaged (steps)");
+    const c = b[o++];
+    if (c < 0x80) {
+      const k = c >> 5, r = (c & 31) + 1;
+      if (!k || k > 3 || steps.length + r > n) throw new Error("Song damaged (a run)");
+      for (let i = 0; i < r; i++) steps.push({ ...emptyStep(), time: k === 2 ? ST_REST : k === 3 ? ST_TIE : 0 });
+    } else {
+      if (o >= b.length) throw new Error("Song damaged (a step)");
+      const m = (c & 0x7f) | b[o++] << 7, v = new Array(K.STEP_SIZE).fill(0);
+      for (let j = 0; j < K.STEP_SIZE; j++) if (m >> j & 1) { if (o >= b.length) throw new Error("Song damaged"); v[j] = b[o++]; }
+      steps.push(stepOf(v));
+    }
+  }
+  return { steps, end: o };
+}
+function stepsPut(out, steps) {   // ows_steps_put
+  let i = 0;
+  while (i < steps.length) {
+    const c = canon(steps[i]), k = kind(c);
+    if (k) {
+      let r = 1;
+      while (i + r < steps.length && r < 32 && kind(canon(steps[i + r])) === k) r++;
+      out.push(k << 5 | (r - 1)); i += r;
+    } else {
+      const v = stepBytes(c); let m = 0;
+      v.forEach((x, j) => { if (x) m |= 1 << j; });
+      out.push(0x80 | (m & 0x7f), m >> 7, ...v.filter((x) => x)); i++;
+    }
+  }
+}
+// a record -> { name, g, mch, tracks: [{ engine, preset, fm, len, values (by the record's index), fm6, steps }],
+// motion: [on, count, ...], drums ('D' block bytes or null), arr (parsed or null), np, ng }
+function decodeSong(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), rd16 = (o) => b[o] | b[o + 1] << 8;
+  if (b.length < 8 + K.PROJ_NAME_LEN || dv.getUint32(0, true) !== OWS_MAGIC || b[4] !== 1) throw new Error("Not a Hyperlands song");
+  const np = b[5], ng = b[6];
+  let o = 8 + K.PROJ_NAME_LEN;
+  const name = String.fromCharCode(...b.subarray(8, o)).replace(/\0.*$/s, "");
+  const g = []; for (let i = 0; i < ng; i++, o += 2) g.push(dv.getInt16(o, true));
+  const mch = Array.from(b.subarray(o, o + K.NTRK)); o += K.NTRK;
+  const tracks = [];
+  for (let k = 0; k < K.NTRK; k++) {
+    if (o + 5 > b.length) throw new Error("Song damaged (a track)");
+    const engine = b[o], preset = b[o + 1], fm = b[o + 2] & 1, len = rd16(o + 3), nm = (np + 7) >> 3;
+    if (!len || len > K.TSTEP) throw new Error("Song damaged (a length)");
+    let v = o + 5 + nm;
+    const values = [];
+    for (let i = 0; i < np; i++) values.push(b[o + 5 + (i >> 3)] >> (i & 7) & 1 ? b[v++] - 64 : 0);
+    o = v;
+    const fm6 = fm ? b.slice(o, o + K.FM6_PACKED) : null; if (fm) o += K.FM6_PACKED;
+    const s = stepsGet(b, o, len); o = s.end;
+    tracks.push({ engine, preset, fm, len, values, fm6, steps: s.steps });
+  }
+  if (o + 2 > b.length || o + 2 + 3 * b[o + 1] > b.length) throw new Error("Song damaged (automation)");
+  const motion = Array.from(b.subarray(o, o + 2 + 3 * b[o + 1])); o += motion.length;
+  let drums = null, arr = null;
+  if (o + 2 <= b.length && b[o] === 0x44) {   // 'D': the drums' own values
+    const m = b[o + 1]; let e = o + 2;
+    for (let k = 0; k < K.NTRK; k++) if (m >> k & 1) e += 24;
+    drums = b.slice(o, e); o = e;
+  }
+  if (o + 1 + ARR_SIZE <= b.length && b[o] === 0x41) {   // 'A': the arrangement (ow_arr.c arr_t)
+    const a = b.subarray(o + 1, o + 1 + ARR_SIZE);
+    arr = {
+      sec: Array.from({ length: ARR_NSEC }, (_, i) => ({ start: a[i * 4], len: a[i * 4 + 1], name: a[i * 4 + 2] })),
+      row: Array.from({ length: ARR_NROW }, (_, i) => { const p = ARR_NSEC * 4 + i * 4; return { sec: a[p], rep: a[p + 1], mute: a[p + 2], flags: a[p + 3] }; }),
+      nrow: a[ARR_SIZE - 4], end: a[ARR_SIZE - 3], mode: a[ARR_SIZE - 2], raw: a.slice(),
+    };
+    o += 1 + ARR_SIZE;
+  }
+  return { name, sel: b[7], g, mch, tracks, motion, drums, arr, np, ng };
+}
+// the song -> a record (ows_encode's layout), the arrangement left out when song.arr is null
+function encodeSong(song) {
+  const out = [0x4f, 0x57, 0x53, 0x31, 1, song.np, song.ng, song.sel | 0];
+  const nm = (song.name || "").toUpperCase().replace(/[^\x20-\x7e]/g, "").slice(0, K.PROJ_NAME_LEN);
+  for (let i = 0; i < K.PROJ_NAME_LEN; i++) out.push(i < nm.length ? nm.charCodeAt(i) : 0);
+  for (let i = 0; i < song.ng; i++) { const v = song.g[i] & 0xffff; out.push(v & 255, v >> 8); }
+  out.push(...song.mch);
+  for (const t of song.tracks) {
+    const len = Math.max(1, Math.min(K.TSTEP, t.len));
+    out.push(t.engine, t.preset, t.fm6 ? 1 : 0, len & 255, len >> 8);
+    const mask = new Array((song.np + 7) >> 3).fill(0), vals = [];
+    for (let i = 0; i < song.np; i++) {
+      const v = i === K.P_SLEN ? 0 : t.values[i] | 0;
+      if (v < -64 || v > 191) throw new Error("A value the song cannot hold");
+      if (v) { mask[i >> 3] |= 1 << (i & 7); vals.push(v + 64); }
+    }
+    out.push(...mask, ...vals);
+    if (t.fm6) out.push(...t.fm6);
+    const st = t.steps.slice(0, len); while (st.length < len) st.push(emptyStep());
+    stepsPut(out, st);
+  }
+  out.push(...song.motion);
+  if (song.drums) out.push(...song.drums);
+  if (song.arr) out.push(0x41, ...song.arr.raw);
+  if (out.length > K.OWS_MAX) throw new Error("The song is too big for the FM-1 (64 bars of busy steps at most)");
+  return Uint8Array.from(out);
+}
+
+// ------------------------------------------------------------------------------------------- MIDI export ---
+const vlq = (n) => { const a = [n & 127]; while ((n >>= 7)) a.unshift(n & 127 | 128); return a; };
+function mtrk(events) {   // events: [{ t, d: [bytes] }] -> an MTrk chunk
+  events.sort((a, b) => a.t - b.t || a.o - b.o);
+  const body = []; let last = 0;
+  for (const e of events) { body.push(...vlq(e.t - last), ...e.d); last = e.t; }
+  body.push(0, 0xff, 0x2f, 0);
+  return [0x4d, 0x54, 0x72, 0x6b, body.length >>> 24, body.length >> 16 & 255, body.length >> 8 & 255, body.length & 255, ...body];
+}
+const textMeta = (type, s) => { const b = Array.from(s, (c) => c.charCodeAt(0) & 127); return [0xff, type, ...vlq(b.length), ...b]; };
+// the bars as they play: [{ bar (material, 0-based), mute (bits) }]; the arrangement (SONG mode, rows) or the longest track
+function songBars(song) {
+  const a = song.arr;
+  if (a && a.mode === 0 && a.nrow) {
+    const out = [];
+    for (let r = 0; r < a.nrow; r++) {
+      const row = a.row[r], sec = a.sec[row.sec % ARR_NSEC];
+      if (!sec.len) continue;
+      for (let p = 0; p < Math.max(1, row.rep); p++)
+        for (let i = 0; i < sec.len; i++) out.push({ bar: sec.start + i, mute: row.mute & 15 });
+    }
+    if (out.length) return out;
+  }
+  const quarters = Math.max(...song.tracks.map((t) => t.len * DIV_TICKS[(t.values[K.P_SDIV] | 0) % 10] / PPQ));
+  return Array.from({ length: Math.max(1, Math.ceil(quarters / 4)) }, (_, i) => ({ bar: i, mute: 0 }));
+}
+// a song -> a Standard MIDI File (format 1, 96 ticks a quarter): a tempo track, then a track for each of the four with
+// notes, on its MIDI channel (the drums on 10); the arrangement played as written; ties, slides, ratchets, accents,
+// swing and gate as the sequencer plays them; chance steps exported as written
+function exportMidi(song, opt = {}) {
+  const bpm = Math.max(40, Math.min(240, song.g[K.G_BPM] || 120)), bars = songBars(song);
+  const chunks = [mtrk([{ t: 0, o: 0, d: textMeta(3, song.name || "HYPERLANDS") },
+    { t: 0, o: 1, d: [0xff, 0x51, 3, ...[16, 8, 0].map((s) => Math.round(60000000 / bpm) >> s & 255)] },
+    { t: 0, o: 2, d: [0xff, 0x58, 4, 4, 2, 24, 8] }])];
+  song.tracks.forEach((t, k) => {
+    const drum = t.engine === K.ENGI_DRUM, ch = drum ? 9 : k;
+    const per = DIV_TICKS[(t.values[K.P_SDIV] | 0) % 10], gate = Math.max(1, Math.min(127, t.values[K.P_SGATE] || 64));
+    const swing = Math.min(100, (t.values[K.P_SSWING] | 0) + (song.g[K.G_SWING] | 0)), sw = Math.round(swing * per / 250);
+    const ev = [], perBar = 4 * PPQ / per;   // (steps a bar: 16 at 1/16)
+    let pos = 0, idx = 0;                    // the song's step count for this track, and its step in the track
+    const startOf = (n) => n * per + (n & 1 ? sw : 0);
+    const lenOf = (n) => per + (n & 1 ? -sw : sw);
+    for (const { bar, mute } of bars) {
+      for (let j = 0; j < perBar; j++, pos++) {
+        idx = Math.round(bar * perBar + j) % t.len;
+        const s = t.steps[idx];
+        if (mute >> k & 1 || !s || s.time !== ST_NOTE || (!s.n && !s.hit) || s.prob === 101) continue;
+        // the chain: ties after it (on the track, wrapping), a slide holds into the next step
+        let span = 1;
+        while (span < t.len && t.steps[(idx + span) % t.len]?.time === ST_TIE) span++;
+        const hold = !!(s.flags & SF_SLIDE), hits = (s.flags >> SF_RATCH_SH & 3) + 1;
+        const t0 = startOf(pos), last = pos + span - 1;
+        const notes = [];
+        for (let i = 0; i < s.n && i < 4; i++) notes.push([s.note[i], s.flags & SF_ACCENT ? 127 : s.vel || 100]);
+        for (let l = 0; l < K.NLANE; l++) if (s.hit >> l & 1) notes.push([K.DRUM_LANE_NOTE[l], s.acc >> l & 1 ? 127 : s.vel || 100]);
+        for (let h = 0; h < hits; h++) {
+          const part = Math.floor(lenOf(pos) / hits), a = t0 + h * part;
+          const end = hits > 1 ? a + Math.max(1, Math.floor(part * gate / 128))
+            : hold ? startOf(last + 1) + 1 : startOf(last) + Math.max(1, Math.floor(lenOf(last) * gate / 128));
+          for (const [n, v] of notes) {
+            ev.push({ t: a, o: 1, d: [0x90 | ch, n & 127, Math.max(1, Math.min(127, v))] });
+            ev.push({ t: end, o: 0, d: [0x80 | ch, n & 127, 0] });
+          }
+        }
+      }
+    }
+    if (!ev.length && !opt.allTracks) return;
+    ev.push({ t: 0, o: -1, d: textMeta(3, drum ? `T${k + 1} DRUMS` : `T${k + 1}`) });
+    chunks.push(mtrk(ev));
+  });
+  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, chunks.length, 0, PPQ];
+  return Uint8Array.from([...head, ...chunks.flat()]);
+}
+
+// ------------------------------------------------------------------------------------------- MIDI import ---
+// a Standard MIDI File -> { ppq, bpm, tracks: [{ name, channel, notes: [{ t, len, note, vel }] }] } (format 0 split by
+// channel; running status; note-on at velocity 0 as an off)
+function parseMidi(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const u32 = (o) => (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0, u16 = (o) => b[o] << 8 | b[o + 1];
+  if (b.length < 14 || u32(0) !== 0x4d546864) throw new Error("Not a MIDI file");
+  const ntr = u16(10), div = u16(12);
+  if (div & 0x8000) throw new Error("This MIDI file uses SMPTE time, which isn't supported");
+  let o = 8 + u32(4), bpm = 0;
+  const out = [];
+  for (let n = 0; n < ntr && o + 8 <= b.length; n++) {
+    if (u32(o) !== 0x4d54726b) { o += 8 + u32(o + 4); n--; continue; }
+    const end = Math.min(b.length, o + 8 + u32(o + 4));
+    let p = o + 8, t = 0, run = 0, name = "";
+    const open = new Map(), byCh = new Map();
+    const vl = () => { let v = 0, c; do { c = b[p++]; v = v << 7 | c & 127; } while (c & 128 && p < end); return v; };
+    while (p < end) {
+      t += vl();
+      let st = b[p];
+      if (st & 0x80) p++; else st = run;
+      if (st === 0xff) {
+        const type = b[p++], l = vl();
+        if (type === 0x51 && !bpm && l === 3) bpm = 60000000 / (b[p] << 16 | b[p + 1] << 8 | b[p + 2]);
+        if (type === 3 && !name) name = String.fromCharCode(...b.subarray(p, p + l));
+        p += l; continue;
+      }
+      if (st === 0xf0 || st === 0xf7) { p += vl(); continue; }
+      run = st;
+      const ty = st & 0xf0, ch = st & 15, d1 = b[p], d2 = b[p + 1];
+      p += ty === 0xc0 || ty === 0xd0 ? 1 : 2;
+      if (ty === 0x90 && d2) {
+        const key = ch << 8 | d1;
+        if (!open.has(key)) open.set(key, { t, vel: d2 });
+      } else if (ty === 0x80 || ty === 0x90) {
+        const key = ch << 8 | d1, on = open.get(key);
+        if (on) {
+          open.delete(key);
+          if (!byCh.has(ch)) byCh.set(ch, []);
+          byCh.get(ch).push({ t: on.t, len: Math.max(1, t - on.t), note: d1, vel: on.vel });
+        }
+      }
+    }
+    for (const [ch, notes] of byCh) out.push({ name: name.trim(), channel: ch, notes: notes.sort((x, y) => x.t - y.t) });
+    o = end;
+  }
+  return { ppq: div || 96, bpm: bpm ? Math.round(bpm) : 0, tracks: out.filter((x) => x.notes.length) };
+}
+// the MIDI parts picked for each track (map[k]: an index into midi.tracks, or -1: the track keeps its own steps) ->
+// a new song on the template's sounds: the parts quantised to 1/16 (up to 4 notes a step, the loudest kept; held notes
+// as ties), at most 64 bars; a drum track's kit notes onto its lanes, other notes as its keys; the tempo from the file;
+// the arrangement left out (its bars were the template's)
+function importMidi(midi, template, map, name) {
+  const song = { ...template, tracks: template.tracks.map((t) => ({ ...t, values: [...t.values], steps: t.steps.slice() })), g: [...template.g], arr: null };
+  if (name != null) song.name = name;
+  if (midi.bpm) song.g[K.G_BPM] = Math.max(40, Math.min(240, midi.bpm));
+  const q = midi.ppq / 4;   // a 1/16 in the file's ticks
+  map.forEach((m, k) => {
+    if (m < 0 || !midi.tracks[m]) return;
+    const t = song.tracks[k], drum = t.engine === K.ENGI_DRUM, notes = midi.tracks[m].notes;
+    const last = notes.reduce((x, n) => Math.max(x, Math.round(n.t / q) + (drum ? 1 : Math.max(1, Math.round(n.len / q)))), 1);
+    const len = Math.min(K.TSTEP, Math.max(16, Math.ceil(last / 16) * 16));
+    const steps = Array.from({ length: len }, emptyStep), cand = Array.from({ length: len }, () => []);
+    for (const n of notes) {
+      const i = Math.round(n.t / q);
+      if (i < len) cand[i].push(n);
+    }
+    for (let i = 0; i < len; i++) {
+      if (!cand[i].length) continue;
+      const s = steps[i];                              // (a new note where a held one was going: the hold ends here)
+      const lanes = [], keys = [];
+      for (const n of cand[i].sort((x, y) => y.vel - x.vel)) {
+        const l = drum ? K.DRUM_LANE_NOTE.indexOf(n.note) : -1;
+        if (l >= 0) { if (!lanes.some((x) => x.l === l)) lanes.push({ l, n }); }
+        else if (!keys.some((x) => x.note === n.note) && keys.length < 4) keys.push(n);
+      }
+      s.time = ST_NOTE;
+      s.n = keys.length;
+      keys.sort((x, y) => x.note - y.note).forEach((n, j) => { s.note[j] = n.note; });
+      s.vel = Math.max(...[...keys, ...lanes.map((x) => x.n)].map((n) => n.vel));
+      for (const { l, n } of lanes) { s.hit |= 1 << l; if (n.vel >= 120) s.acc |= 1 << l; }
+      if (!drum && keys.length) {   // held: ties to the longest's end, up to the next note
+        const span = Math.max(1, Math.round(Math.max(...keys.map((n) => n.len)) / q));
+        for (let j = 1; j < span && i + j < len && !cand[i + j].length; j++) steps[i + j] = { ...emptyStep(), time: ST_TIE };
+      }
+    }
+    t.len = len;
+    t.values[K.P_SLEN] = len;
+    t.values[K.P_SDIV] = 2;   // (1/16)
+    t.steps = steps;
+  });
+  return song;
+}
+
+// ------------------------------------------------------------------------- the songs on the FM-1 (setlists) ---
+// (the backup protocol, web/fm1backup.js: LIST / GET / PUT; ids 40..71 = U01..U32; PUT op 4 deletes a song)
+const CHUNK = 256;
+function songCheck(rc) {
+  if (rc) throw new Error(({ 1: "The FM-1 refused the request (update to the current Hyperlands build)", 2: "The song failed its check",
+    3: "Stop playback first", 4: "Flash write failed (the songs may be full)", 5: "Start again" })[rc] || `Error ${rc}`);
+}
+async function getBytes(request, id, size, off = 0) {
+  const out = new Uint8Array(size);
+  for (let o = 0; o < size; o += CHUNK) {
+    const n = Math.min(CHUNK, size - o);
+    const a = await request([BACKUP_CMD.GET, [id, ...bkU32(off + o), n & 127, n >>> 7]], { timeout: 1500, retries: 1 });
+    songCheck(a[1]);
+    if (a[0] !== id || bkR32(a, 2) !== off + o) throw new Error("Unexpected reply");
+    out.set(bkUnpack(a.slice(9), n), o);
+  }
+  return out;
+}
+// every slot: { slot (1..32), size, crc, name } (the name read from each song's first bytes)
+async function listSongs(request) {
+  const man = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (man.length !== SONG_SLOTS) throw new Error("This firmware has no song tools. Install the current Hyperlands build first.");
+  const out = [];
+  for (const o of man) {
+    let name = "";
+    if (o.size >= 8 + K.PROJ_NAME_LEN) {
+      const h = await getBytes(request, o.id, 8 + K.PROJ_NAME_LEN);
+      name = String.fromCharCode(...h.subarray(8)).replace(/\0.*$/s, "");
+    }
+    out.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, name });
+  }
+  return out;
+}
+async function getSong(request, entry) {
+  const b = await getBytes(request, SONG_ID0 + entry.slot - 1, entry.size);
+  if (bkCrc(b) !== entry.crc) throw new Error("The song changed while it was read. Stop playback and try again.");
+  return b;
+}
+async function putSong(request, slot, bytes) {
+  decodeSong(bytes);   // (whole and readable, before anything is written)
+  const id = SONG_ID0 + slot - 1, crc = bkCrc(bytes);
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); songCheck(a[2]); };
+  await put([0, id, ...bkU32(bytes.length), ...bkU32(crc)]);
+  try {
+    for (let o = 0; o < bytes.length; o += CHUNK) await put([1, id, ...bkU32(o), ...bkPack(bytes.subarray(o, o + CHUNK))]);
+    await put([2, id]);
+  } catch (e) { await put([3, id]).catch(() => {}); throw e; }
+}
+async function deleteSong(request, slot) {
+  const a = await request([BACKUP_CMD.PUT, [4, SONG_ID0 + slot - 1]], { timeout: 6000, retries: 0 });
+  songCheck(a[2]);
+}
+// two slots' songs swapped (either may be empty): both read first, then written (an empty one deleted)
+async function swapSongs(request, songs, a, b) {
+  const A = songs.find((s) => s.slot === a), B = songs.find((s) => s.slot === b);
+  const ba = A?.size ? await getSong(request, A) : null, bb = B?.size ? await getSong(request, B) : null;
+  if (bb) await putSong(request, a, bb); else await deleteSong(request, a);
+  if (ba) await putSong(request, b, ba); else await deleteSong(request, b);
+}
+// one song as a file ({ format: "hyperlands-song", version 1, name, data (base64) }) and back
+function songFile(bytes, name) {
+  let s = ""; for (const x of bytes) s += String.fromCharCode(x);
+  return JSON.stringify({ format: "hyperlands-song", version: 1, name, created: new Date().toISOString(), data: btoa(s) });
+}
+function readSongFile(text) {
+  const f = typeof text === "string" ? JSON.parse(text) : text;
+  if (!f || f.format !== "hyperlands-song" || f.version !== 1 || typeof f.data !== "string") throw new Error("Not a Hyperlands song file");
+  const b = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+  decodeSong(b);
+  return b;
+}
+
+const $ = (id) => document.getElementById(id);
+const TEXT = {
+  ja: {
+    intro: "Hyperlands は M-VAVE FM-1 用のインダストリアル／EBM／シンセポップ向けファームウェアです。FM-1 を USB で接続して「インストール」を押してください（Chrome か Edge で使えます）。",
+    warn: "書き込み中は USB を抜かないでください。",
+    install: "インストール", other: "English",
+    songsTitle: "ソング", songsHelp: "U01〜U32 のソングをこのパソコンにファイルで保存し、あとで戻せます。再生を止めて、USB を接続したままにしてください。",
+    songsSave: "ソングを保存", songsLoad: "ソングを戻す", songsSaving: "ソングを保存中 ", songsSaved: "ソングを保存しました: ",
+    songsRestoring: "ソングを戻しています ", songsRestored: "ソングを戻しました: ", songsNone: "保存されたソングがありません。",
+    songsConfirm: "ファイルのソングを FM-1 の同じスロットに書き込みますか？ そのスロットの今のソングは置き換えられます。ファイルにないスロットはそのままです。",
+    songsOld: "この FM-1 のファームウェアはソングの保存に対応していません。先に最新のビルドをインストールしてください。",
+    setTitle: "セットリスト", setHelp: "演奏する順にソングを並べます。ソングの END が NEXT SONG なら、リストの次のソングが再生されます。1 曲をファイルに保存、MIDI に書き出し、MIDI ファイルの読み込みもできます。再生を止めて、USB を接続したままにしてください。",
+    setShow: "ソングを表示", setRefresh: "更新", setReading: "ソングを読み込み中…", setEmpty: "空き",
+    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む",
+    setLoadOne: "ソングファイルを読み込む…", setImport: "MIDI を読み込む…", setMoving: "移動中…", setMoved: "移動しました",
+    setDelConfirm: "このソングを FM-1 から削除しますか？ 元に戻せません（必要なら先にファイルに保存してください）: ",
+    setDeleted: "削除しました ", setSaved: "このパソコンに保存しました: ", setExported: "MIDI を保存しました: ",
+    setLoadConfirm: "このソングを ", setLoadConfirm2: " に書き込みますか？ 今のソングは置き換えられます。", setLoaded: "書き込みました: ",
+    setNoSlot: "空きスロットがありません。先にソングを削除してください。", setNeedSong: "先に FM-1 でソングを 1 曲保存してください。読み込みには保存済みソングの音色を使います。",
+    impSlot: "書き込むスロット", impSounds: "音色（各トラックはこのソングの音色を使います）", impTrack: "トラック ", impKeep: "このソングのパートのまま",
+    impGo: "読み込む", impCancel: "キャンセル", impDone: "MIDI を読み込みました: ", impNotes: " 音",
+    impWhat: "各トラックで鳴らす MIDI パートを選んでください。ノートは 1/16 のステップに置かれます（同時に 4 音まで、64 小節まで）。ドラムトラックではキットの音がレーンに入ります。",
+    direct: "USB ケーブルはパソコンに直接つないでください。Probe や Transporter などの機材は不要です。",
+    brick: "万一インストールに失敗して起動しなくなった場合は、復旧に Transporter が必要です:",
+    beta: "Hyperlands はコミュニティ向けのリリースです。不具合は GitHub で知らせてください。カスタムファームウェアのため自己責任でお使いください。FM-1 が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。公式ファームウェアにはいつでも戻せます（下記）。",
+    back: "M-VAVEから公式FM-1 V15かV16を取得し、未変更のFM-1.fwscを選んでください。ファイルはこのブラウザ内で検証し、サーバーへ送りません。",
+    stockTitle: "公式ファームウェア（V15 / V16）に戻す", stockFile: "公式FM-1.fwsc", stockGo: "バックアップして公式ファームウェアへ戻す",
+    stockBackup: "現在の曲・保存曲・音色バンク・サンプル・設定を先に保存します。全体バックアップ非対応版は、先に更新してから行ってください。ソングは、再インストール後に「ソングを戻す」でこのファイルから戻せます。",
+    stockRecovery: "更新中断の再開：全体バックアップはすでにパソコンへ保存済み",
+    stockValid: "公式ファームウェアを確認しました: ", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式ファームウェアへ戻します。Hyperlandsのソングは公式ファームウェアでは開けません。",
+    stockNeedBackup: "書き込みモードからはバックアップできません。保存済みバックアップがある場合だけ、更新中断の再開にチェックしてください。",
+    stockUnsupported: "このファームウェアは全体バックアップに未対応です。先に最新の Hyperlands をインストールしてください。",
+    backup: "全体バックアップ保存中 ", stockError: "公式ファイルを確認できません: ",
+    nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", loadfail: "読み込めませんでした: ",
+    start: "開始します", verify: "確認中", loader: "書き込みモードに切り替え中", write: "書き込み中",
+    reboot: "再起動中", done: "完了しました", stopped: "途中で止まりました。USB を挿し直してもう一度押してください。",
+    error: "エラー: ",
+    denied: "MIDI（SysEx）の使用が許可されませんでした。アドレスバーのサイト設定で MIDI を許可して、もう一度押してください。",
+    notfound: "FM-1 が見つかりません。USB ケーブル（データ通信用か）を確かめ、MIDI を使う他のアプリを閉じてから、もう一度押してください。",
+    model: "接続されている機器は FM-1 ではありません。",
+    lost: "USB の接続が切れました。挿し直してもう一度押してください。",
+    noloader: "書き込みモードの FM-1 が見つかりません。USB を挿し直してもう一度押してください（終わるまで書き込みモードのままです）。",
+    noreturn: "FM-1 が戻ってきません。電源を入れ直してください。",
+    mismatch: "書き込みは終わりましたが、FM-1 が別のバージョンを報告しています: ",
+    badpkg: "インストールするファイルが壊れています。ページを再読み込みしてください。",
+    leave: "書き込み中です。ページを閉じないでください。",
+    license: "GPL-3.0、無保証。ソース:",
+  },
+  en: {
+    intro: "Hyperlands is industrial, EBM and synthpop firmware for the M-VAVE FM-1. Connect your FM-1 by USB and press Install (Chrome or Edge).",
+    warn: "Do not unplug the USB cable while writing.",
+    install: "Install", other: "日本語",
+    songsTitle: "Your songs", songsHelp: "Save songs U01–U32 to a file on this computer, and put them back later. Stop playback and keep USB connected.",
+    songsSave: "Save songs", songsLoad: "Restore songs", songsSaving: "Saving songs ", songsSaved: "Songs saved: ",
+    songsRestoring: "Restoring songs ", songsRestored: "Songs restored: ", songsNone: "There are no saved songs on the FM-1.",
+    songsConfirm: "Write the file's songs into the same slots on the FM-1? The songs in those slots now are replaced. Slots not in the file stay as they are.",
+    songsOld: "This FM-1's firmware cannot back up songs. Install the current build first.",
+    setTitle: "Setlist", setHelp: "Put your songs in the order you'll play them: at a song's END, NEXT SONG plays the next one down the list. Save one song to a file, export it as MIDI, or bring in a MIDI file. Stop playback and keep USB connected.",
+    setShow: "Show songs", setRefresh: "Refresh", setReading: "Reading songs…", setEmpty: "empty",
+    setUp: "▲", setDown: "▼", setSave: "Save", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here",
+    setLoadOne: "Load a song file…", setImport: "Import MIDI…", setMoving: "Moving…", setMoved: "Moved",
+    setDelConfirm: "Delete this song from the FM-1? This can't be undone (save it to a file first if you might want it back): ",
+    setDeleted: "Deleted ", setSaved: "Saved to this computer: ", setExported: "MIDI saved: ",
+    setLoadConfirm: "Write this song into ", setLoadConfirm2: "? The song there now is replaced.", setLoaded: "Song written into ",
+    setNoSlot: "Every slot is full. Delete a song first.", setNeedSong: "Save at least one song on the FM-1 first: an import uses a saved song's sounds.",
+    impSlot: "Into slot", impSounds: "Sounds from (each track keeps that song's sound)", impTrack: "Track ", impKeep: "keep that song's own part",
+    impGo: "Import", impCancel: "Cancel", impDone: "MIDI imported into ", impNotes: " notes",
+    impWhat: "Pick which MIDI part plays on each track. Notes are placed on 1/16 steps (up to 4 at once), up to 64 bars; on a drum track, kit notes go to its lanes.",
+    direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
+    brick: "If an install fails and the FM-1 no longer starts, recovering it needs a Transporter:",
+    beta: "Hyperlands is a community release. Please report problems on GitHub. It is custom firmware, used at your own risk: the authors accept no responsibility if your FM-1 is damaged or misbehaves. You can return to the official firmware at any time (below).",
+    back: "Get official FM-1 V15 or V16 from M-VAVE and select the unmodified FM-1.fwsc. The browser validates it locally; it is not sent to a server.",
+    stockTitle: "Return to official firmware (V15 / V16)", stockFile: "Official FM-1.fwsc", stockGo: "Back up and return to official firmware",
+    stockBackup: "Current music, saved music, sound banks, samples and settings are saved first. Older firmware needs an update first for complete backups. To bring your songs back later, reinstall and use Restore songs with that file.",
+    stockRecovery: "Resume an interrupted update: I already saved a complete backup to this computer",
+    stockValid: "Official firmware verified: ", stockConfirm: "Has the complete backup file been saved to this computer? Continue to return to official firmware. Official firmware cannot open Hyperlands songs.",
+    stockNeedBackup: "An update loader cannot export a backup. Only select resume if you already saved a complete backup.",
+    stockUnsupported: "This firmware does not support complete backups. Install the current Hyperlands first.",
+    backup: "Saving complete backup ", stockError: "Cannot validate official firmware: ",
+    nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", loadfail: "Could not load: ",
+    start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",
+    reboot: "Restarting", done: "Done", stopped: "Stopped. Replug the USB cable and press Install again.",
+    error: "Error: ",
+    denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",
+    notfound: "FM-1 not found. Check the USB cable (a data cable), close other apps that use MIDI, and press Install again.",
+    model: "The connected device is not an FM-1.",
+    lost: "The USB connection was lost. Replug it and press Install again.",
+    noloader: "The FM-1 in update mode was not found. Replug the USB cable and press Install again (it stays in update mode until it is finished).",
+    noreturn: "The FM-1 did not come back. Power-cycle it.",
+    mismatch: "Written, but the FM-1 reports another version: ",
+    badpkg: "The file to install is damaged. Reload the page.",
+    leave: "Writing. Do not close the page.",
+    license: "GPL-3.0, no warranty. Source:",
+  },
+};
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+let lastKey = null, lastArg = "";
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  $("lang").textContent = t("other");
+  if (lastKey) $("status").textContent = t(lastKey) + lastArg;
+}
+$("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });
+applyLang();
+const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textContent = t(k) + arg; };
+const say = (txt) => { lastKey = null; $("status").textContent = txt; };
+const log = (t) => { $("log").textContent += t + "\n"; };
+let image = null;
+const meta = {"version": "1.0", "product": "FM-1_910", "pkg": "../../firmware/hyperlands-1.0.fwsc"};
+
+let writing = false, stock = null, stockFileEpoch = 0;
+const lockInstaller = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
+  $("songs-save").disabled = on; $("songs-load").disabled = on;
+  document.querySelectorAll("#set-show, #set-list button, #set-tools button").forEach((b) => { b.disabled = on; }); };
+window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
+
+(async () => {
+  if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }
+  try {
+    const r = await fetch(meta.pkg);
+    if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);
+    const pkg = new Uint8Array(await r.arrayBuffer());
+    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
+    image = logicalImage(pkg);
+    say(`Hyperlands ${meta.version}`);
+    $("go").disabled = false;
+  } catch (e) { sayK("loadfail", e.message); }
+})();
+
+$("go").addEventListener("click", async () => {
+  if (writing) return;
+  lockInstaller(true);
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { sayK("denied"); lockInstaller(false); return; }
+  try {
+    const up = new Updater(midi, log);
+    const total = 74 + 1167;
+    const step = (k, a) => {
+      log(`${k} ${a ?? ""}`);
+      if (k === "start") sayK("start");
+      if (k === "verify") { sayK("verify"); $("bar").value = (a / total) * 100; }
+      if (k === "loader") sayK("loader");
+      if (k === "write") { sayK("write"); $("bar").value = ((74 + a) / total) * 100; }
+      if (k === "reboot") sayK("reboot");
+      if (k === "done") { $("bar").value = 100; sayK("done"); }
+    };
+    const ota = await up.find((id) => /^ota-/i.test(id.model));
+    if (ota) {
+      ota.link.close();
+      sayK((await up.resume(image, step, meta.product)) ? "done" : "stopped");
+    } else {
+      await up.install(image, meta.product, step);
+    }
+  } catch (e) {
+    if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
+    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+  }
+  lockInstaller(false);
+});
+
+$("stock-file").addEventListener("change", async () => {
+  const epoch = ++stockFileEpoch, file = $("stock-file").files[0]; stock = null; lockInstaller(false);
+  if (!file) return;
+  try {
+    if (!STOCK_SIZES.includes(file.size)) throw new Error("FM-1 V15 / V16 FM-1.fwsc");
+    const verified = await validateStockPackage(new Uint8Array(await file.arrayBuffer()));
+    if (epoch !== stockFileEpoch) return;
+    stock = verified; sayK("stockValid", verified.version); lockInstaller(false);
+  } catch (e) { if (epoch === stockFileEpoch) sayK("stockError", e.message); }
+});
+function saveArchive(archive) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], {type:"application/json"}));
+  const a = document.createElement("a"); a.href = url; a.download = `Hyperlands-backup-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function archiveInfo(a) {
+  let pos = a.indexOf(0); if (pos < 0) throw new Error("Invalid INFO");
+  const version = String.fromCharCode(...a.slice(0,pos)); pos++;
+  const engines = a[pos]; pos += 5;
+  for (let i = 0; i < engines; i++) { const end = a.indexOf(0,pos); if (end < 0) throw new Error("Invalid INFO"); pos = end + 1; }
+  const ext = a.slice(pos + 1);
+  const supported = /^FELUCCA /i.test(version) && ext[0] === 16 && ext[1] === 0x55 && ext[2] === 1 &&
+    ext[4] === 0x4d && ext[5] === 1 && ext[8] === 0x42 && ext[9] === 1 && (ext[10] & 1);
+  return {version,supported};
+}
+$("stock-go").addEventListener("click", async () => {
+  if (!stock || writing) return;
+  const selected = stock; lockInstaller(true);
+  let link = null;
+  try {
+    let midi;
+    try { midi = await navigator.requestMIDIAccess({sysex:true}); } catch (e) { sayK("denied"); return; }
+    const up = new Updater(midi, log);
+    const step = (k, n) => { log(`${k} ${n ?? ""}`); if (["start","verify","loader","write","reboot","done"].includes(k)) sayK(k); if (k === "done") $("bar").value = 100; };
+    const loader = await up.find(id => id.model === "ota-FM-1");
+    if (loader) {
+      loader.link.close();
+      if (!$("stock-recovery").checked) { sayK("stockNeedBackup"); return; }
+      if (!confirm(t("stockConfirm"))) return;
+      sayK(await up.resume(selected.image, step, selected.product) ? "done" : "stopped");
+    } else {
+      const device = await up.find(id => id.model === "FM-1");
+      if (!device) { sayK("notfound"); return; }
+      const input = device.link.input, output = device.link.output; device.link.close();
+      link = new BackupConnection(input, output);
+      const info = archiveInfo(await link.request([1,[]]));
+      if (!info.supported) { sayK("stockUnsupported"); return; }
+      const archive = await captureBackup((r,o) => link.request(r,o), info.version,
+        (done,total) => sayK("backup", `${Math.round(done / Math.max(1,total) * 100)}%`));
+      saveArchive(archive); link.close(); link = null;
+      if (!confirm(t("stockConfirm"))) return;
+      await up.install(selected.image, selected.product, step);
+    }
+  } catch (e) {
+    if (e.code && TEXT[lang][e.code]) sayK(e.code,e.detail || ""); else sayK("error",e.message);
+    log(String(e.stack || e));
+  } finally { if (link) link.close(); lockInstaller(false); }
+});
+
+// Hyperlands (Dec 16): "Your songs": U01..U32 to a file and back (fm1backup.js captureSongs / restoreSongs)
+async function songLink() {
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch (e) { sayK("denied"); return null; }
+  const up = new Updater(midi, log);
+  const device = await up.find((id) => id.model === "FM-1");
+  if (!device) { sayK("notfound"); return null; }
+  const input = device.link.input, output = device.link.output; device.link.close();
+  const link = new BackupConnection(input, output);
+  const info = archiveInfo(await link.request([1, []]));
+  if (!info.supported) { link.close(); sayK("songsOld"); return null; }
+  return { link, info };
+}
+const songCount = (f) => f.songs.map((s) => "U" + String(s.slot).padStart(2, "0")).join(" ");
+$("songs-save").addEventListener("click", async () => {
+  if (writing) return;
+  lockInstaller(true); let c = null;
+  try {
+    c = await songLink(); if (!c) return;
+    const file = await captureSongs((r, o) => c.link.request(r, o), c.info.version,
+      (done, total) => { sayK("songsSaving", `${Math.round(done / Math.max(1, total) * 100)}%`); $("bar").value = done / Math.max(1, total) * 100; });
+    if (!file.songs.length) { sayK("songsNone"); return; }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
+    const a = document.createElement("a"); a.href = url; a.download = `Hyperlands-songs-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    sayK("songsSaved", songCount(file));
+  } catch (e) { if (e.message === "This firmware cannot back up songs. Install the current Hyperlands build first.") sayK("songsOld"); else sayK("error", e.message); log(String(e.stack || e)); }
+  finally { if (c) c.link.close(); lockInstaller(false); }
+});
+$("songs-load").addEventListener("click", () => { if (!writing) $("songs-file").click(); });
+$("songs-file").addEventListener("change", async () => {
+  const f = $("songs-file").files[0]; $("songs-file").value = "";
+  if (!f || writing) return;
+  let file;
+  try { file = readSongs(await f.text()); } catch (e) { sayK("error", e.message); return; }
+  if (!confirm(t("songsConfirm") + "\n\n" + songCount(file))) return;
+  lockInstaller(true); let c = null;
+  try {
+    c = await songLink(); if (!c) return;
+    await restoreSongs((r, o) => c.link.request(r, o), file,
+      (done, total) => { sayK("songsRestoring", `${Math.round(done / Math.max(1, total) * 100)}%`); $("bar").value = done / Math.max(1, total) * 100; });
+    sayK("songsRestored", songCount(file));
+  } catch (e) { sayK("error", e.message); log(String(e.stack || e)); }
+  finally { if (c) c.link.close(); lockInstaller(false); }
+});
+
+// Hyperlands (Dec 18): "Setlist": the 32 slots in their order (NEXT SONG plays the next one down), moved, saved one at a
+// time, exported as MIDI, deleted; a song file or a MIDI file brought in (web/hlsong.js)
+let setSongs = null;
+const slotName = (n) => "U" + String(n).padStart(2, "0");
+const fileSafe = (s) => (s || "song").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "song";
+function download(bytes, name, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function withSongs(work) {   // a connection for one action; the list read again after it
+  if (writing) return;
+  lockInstaller(true); let c = null;
+  try {
+    c = await songLink(); if (!c) return;
+    const req = (r, o) => c.link.request(r, o);
+    await work(req);
+    const k = lastKey, arg = lastArg;
+    if (!k) sayK("setReading");
+    setSongs = await listSongs(req); drawSet();
+    if (k) sayK(k, arg); else say("");
+  } catch (e) {
+    if (/no song tools|cannot back up songs/.test(e.message)) sayK("songsOld"); else sayK("error", e.message);
+    log(String(e.stack || e));
+  } finally { if (c) c.link.close(); lockInstaller(false); }
+}
+function drawSet() {
+  const ol = $("set-list"); ol.textContent = "";
+  $("set-tools").hidden = !setSongs; $("set-show").textContent = t(setSongs ? "setRefresh" : "setShow");
+  if (!setSongs) return;
+  for (const s of setSongs) {
+    const li = document.createElement("li"); if (!s.size) li.className = "empty";
+    const nm = document.createElement("span"); nm.className = "nm";
+    nm.textContent = `${slotName(s.slot)}  ${s.size ? s.name || "—" : t("setEmpty")}`;
+    li.append(nm);
+    const btn = (key, fn, dis) => { const b = document.createElement("button"); b.className = "lite"; b.textContent = t(key); b.disabled = !!dis; b.addEventListener("click", fn); li.append(b); };
+    btn("setUp", () => moveSong(s.slot, -1), s.slot === 1);
+    btn("setDown", () => moveSong(s.slot, 1), s.slot === setSongs.length);
+    if (s.size) {
+      btn("setSave", () => saveOne(s));
+      btn("setMidi", () => midiOne(s));
+      btn("setDel", () => delOne(s));
+    } else btn("setLoadHere", () => { loadSlot = s.slot; $("set-file").click(); });
+    ol.append(li);
+  }
+}
+$("set-show").addEventListener("click", () => withSongs(async () => {}));
+function moveSong(slot, d) {
+  withSongs(async (req) => { sayK("setMoving"); await swapSongs(req, setSongs, slot, slot + d); sayK("setMoved"); });
+}
+function saveOne(s) {
+  withSongs(async (req) => {
+    const b = await getSong(req, s);
+    download(songFile(b, s.name), `${slotName(s.slot)}-${fileSafe(s.name)}.hlsong`, "application/json");
+    sayK("setSaved", `${slotName(s.slot)} ${s.name}`);
+  });
+}
+function midiOne(s) {
+  withSongs(async (req) => {
+    const song = decodeSong(await getSong(req, s));
+    download(exportMidi(song), `${slotName(s.slot)}-${fileSafe(s.name)}.mid`, "audio/midi");
+    sayK("setExported", `${slotName(s.slot)} ${s.name}`);
+  });
+}
+function delOne(s) {
+  if (!confirm(t("setDelConfirm") + `${slotName(s.slot)} ${s.name}`)) return;
+  withSongs(async (req) => { await deleteSong(req, s.slot); sayK("setDeleted", `${slotName(s.slot)} ${s.name}`); });
+}
+let loadSlot = 0;
+$("set-loadone").addEventListener("click", () => {
+  const free = setSongs && setSongs.find((s) => !s.size);
+  if (!free) { sayK("setNoSlot"); return; }
+  loadSlot = free.slot; $("set-file").click();
+});
+$("set-file").addEventListener("change", async () => {
+  const f = $("set-file").files[0]; $("set-file").value = "";
+  if (!f || !loadSlot) return;
+  let bytes;
+  try { bytes = readSongFile(await f.text()); } catch (e) { sayK("error", e.message); return; }
+  const slot = loadSlot; loadSlot = 0;
+  if (setSongs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
+  withSongs(async (req) => { await putSong(req, slot, bytes); sayK("setLoaded", slotName(slot)); });
+});
+// MIDI import: the file, then where, on which song's sounds, and which part on each track
+let impMidi = null, impName = "";
+$("set-midi").addEventListener("click", () => {
+  if (!setSongs.some((s) => s.size)) { sayK("setNeedSong"); return; }
+  $("set-midifile").click();
+});
+$("set-midifile").addEventListener("change", async () => {
+  const f = $("set-midifile").files[0]; $("set-midifile").value = "";
+  if (!f) return;
+  try { impMidi = parseMidi(new Uint8Array(await f.arrayBuffer())); } catch (e) { sayK("error", e.message); return; }
+  if (!impMidi.tracks.length) { sayK("error", "no notes in this MIDI file"); return; }
+  impName = f.name.replace(/\.midi?$/i, "").toUpperCase().slice(0, 12);
+  $("imp-what").textContent = t("impWhat");
+  const opt = (sel, v, txt) => { const o = document.createElement("option"); o.value = v; o.textContent = txt; sel.append(o); };
+  const slot = $("imp-slot"), tpl = $("imp-tpl"), map = $("imp-map");
+  slot.textContent = ""; tpl.textContent = ""; map.textContent = "";
+  for (const s of setSongs) opt(slot, s.slot, `${slotName(s.slot)}  ${s.size ? s.name : t("setEmpty")}`);
+  slot.value = String((setSongs.find((s) => !s.size) || setSongs[0]).slot);
+  for (const s of setSongs.filter((x) => x.size)) opt(tpl, s.slot, `${slotName(s.slot)}  ${s.name}`);
+  for (let k = 0; k < 4; k++) {
+    const l = document.createElement("label"), sp = document.createElement("span"), sel = document.createElement("select");
+    sp.textContent = t("impTrack") + (k + 1); sel.id = "imp-t" + k;
+    opt(sel, -1, t("impKeep"));
+    impMidi.tracks.forEach((m, i) => opt(sel, i, `${m.name || "Part " + (i + 1)} · ch ${m.channel + 1}${m.channel === 9 ? " (drums)" : ""} · ${m.notes.length}${t("impNotes")}`));
+    sel.value = String(k < impMidi.tracks.length ? k : -1);
+    l.append(sp, document.createElement("br"), sel); map.append(l);
+  }
+  $("imp").hidden = false;
+});
+$("imp-cancel").addEventListener("click", () => { $("imp").hidden = true; impMidi = null; });
+$("imp-go").addEventListener("click", () => {
+  const slot = +$("imp-slot").value, tplSlot = +$("imp-tpl").value;
+  const map = [0, 1, 2, 3].map((k) => +$("imp-t" + k).value);
+  if (setSongs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
+  withSongs(async (req) => {
+    const tpl = decodeSong(await getSong(req, setSongs.find((s) => s.slot === tplSlot)));
+    const song = importMidi(impMidi, tpl, map, impName);
+    await putSong(req, slot, encodeSong(song));
+    $("imp").hidden = true; impMidi = null;
+    sayK("impDone", `${slotName(slot)} ${impName}`);
+  });
+});
+</script>
+</body>
+</html>

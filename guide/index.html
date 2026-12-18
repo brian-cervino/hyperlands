@@ -1,0 +1,706 @@
+<title>Hyperlands Field Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: a field guide. A dark "screen" band opens it (the FM-1's own look), then plain reading pages:
+   panel diagram, rules, buttons, pages, drum keys, workflows, worlds. Layer colours mark the four kinds of sound. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #14171d; --muted: #5a6170; --line: #dde1e8;
+  --screen: #0d1117; --screen-fg: #e8ecf2;
+  --l1: #d9741a; --l2: #1a9f5a; --l3: #1f7fd6; --l4: #7a45e0;
+  --accent: var(--l3); --key: #ffffff; --key-up: #e9ecf1; --chip: #eef1f5;
+  --display: "Inter Tight", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b0e13; --panel: #131820; --fg: #e8ecf2; --muted: #9aa3b2; --line: #252c38;
+  --l1: #ff962e; --l2: #2ee67f; --l3: #3ca8ff; --l4: #a064ff;
+  --key: #1c222c; --key-up: #10141a; --chip: #1a212b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0b0e13; --panel: #131820; --fg: #e8ecf2; --muted: #9aa3b2; --line: #252c38;
+  --l1: #ff962e; --l2: #2ee67f; --l3: #3ca8ff; --l4: #a064ff;
+  --key: #1c222c; --key-up: #10141a; --chip: #1a212b; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+.wrap { max-width: 860px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; margin: 0 }
+h2 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em }
+h3 { font-size: 1.08rem; font-weight: 700 }
+p { margin: 0; max-width: 65ch }
+.k { font: 600 0.78em/1 var(--mono); letter-spacing: 0.04em; background: var(--chip); border: 1px solid var(--line); border-radius: 4px; padding: 0.18em 0.4em; white-space: nowrap; }
+.eyebrow { font: 600 0.72rem/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted) }
+
+/* the screen band */
+.hero { background: var(--screen); color: var(--screen-fg); margin-top: calc(-1 * env(safe-area-inset-top, 0px)); padding-top: calc(env(safe-area-inset-top, 0px) + 2.6rem); padding-bottom: 6.5rem; overflow: hidden; position: relative }
+.hero .wrap { position: relative; display: grid; gap: 0.9rem }
+.hero h1 { font-size: clamp(2.6rem, 9vw, 4.6rem); font-weight: 800; letter-spacing: 0.02em }
+.hero p { color: #b7c0cf }
+.hero .eyebrow { color: #8a94a6 }
+.ridges { position: absolute; inset: auto 0 0 0; height: 90px; width: 100%; opacity: 0.55 }
+.meta { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; font: 500 0.78rem/1.4 var(--mono); color: #8a94a6 }
+
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+nav.toc .wrap { display: flex; gap: 0.3rem; overflow-x: auto; padding-block: 0.55rem; scrollbar-width: none }
+nav.toc a { font: 600 0.78rem/1 var(--mono); color: var(--muted); text-decoration: none; padding: 0.45rem 0.6rem; border-radius: 5px; white-space: nowrap }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--fg); background: var(--chip); outline: none }
+
+main section { padding-block: 2.6rem 0.4rem; display: grid; gap: 1.1rem; scroll-margin-top: 3rem }
+.lede { color: var(--muted) }
+
+/* panel diagram */
+.fig { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem; overflow-x: auto }
+.fig svg { display: block; width: 100%; min-width: 560px; height: auto }
+.fig svg text { font-family: var(--mono); font-weight: 600 }
+.cap { font-size: 0.82rem; color: var(--muted); margin-top: 0.5rem }
+
+/* three rules */
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.8rem }
+.rule { display: grid; gap: 0.35rem; align-content: start }
+.rule b { font-family: var(--display); font-size: 1.02rem }
+.rule p { color: var(--muted); font-size: 0.93rem }
+
+/* tables */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel) }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line) }
+tr:last-child td { border-bottom: 0 }
+th { font: 600 0.7rem/1.2 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: var(--chip) }
+td:first-child { white-space: nowrap; font: 600 0.82rem/1.5 var(--mono) }
+td.dim { color: var(--muted) }
+
+/* page cards */
+.pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.9rem }
+.page { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; display: grid; gap: 0.65rem; align-content: start; min-width: 0 }
+.page .how { font: 600 0.75rem/1.3 var(--mono); color: var(--muted) }
+.knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; background: var(--screen); border-radius: 6px; padding: 5px }
+.knobs span { font: 600 0.64rem/1.2 var(--mono); color: #e8ecf2; text-align: center; padding: 0.4rem 0.1rem; border-top: 2px solid var(--c, #3ca8ff); background: #161c25; border-radius: 3px; overflow-wrap: anywhere }
+.page ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; font-size: 0.9rem }
+.page li::marker { color: var(--muted) }
+
+/* drum keyboard */
+.kbd { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem }
+.kbd svg { display: block; min-width: 720px; width: 100%; height: auto }
+.keep { display: grid; gap: 0.7rem }
+.legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; font-size: 0.85rem; color: var(--muted) }
+.legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; margin-right: 0.35rem; vertical-align: -0.1rem }
+
+/* workflows */
+.flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0.9rem }
+.flow { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; display: grid; gap: 0.6rem; align-content: start; min-width: 0 }
+.flow ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 0.4rem; font-size: 0.92rem }
+.flow ol li::marker { font: 600 0.8rem var(--mono); color: var(--accent) }
+
+/* worlds */
+.worlds { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.7rem }
+.world { border-left: 3px solid var(--c); padding: 0.2rem 0 0.2rem 0.75rem; display: grid; gap: 0.2rem }
+.world b { font: 700 0.95rem var(--display); letter-spacing: 0.04em }
+.world span { font-size: 0.86rem; color: var(--muted) }
+
+footer { padding-block: 2.6rem 3rem; color: var(--muted); font-size: 0.85rem; display: grid; gap: 0.4rem }
+
+a { color: var(--accent) }
+@media (prefers-reduced-motion: no-preference) { nav.toc a { transition: background .15s } }
+
+/* the iPhone PDF: light, one column, phone-shaped pages */
+@media print {
+  :root, :root[data-theme="dark"] { --bg: #ffffff; --panel: #ffffff; --fg: #14171d; --muted: #555c6a; --line: #d9dde4; --chip: #f0f2f5;
+    --l1: #d9741a; --l2: #1a9f5a; --l3: #1f7fd6; --l4: #7a45e0; --key: #ffffff; --key-up: #e9ecf1; color-scheme: light }
+  @page { size: 110mm 196mm; margin: 7mm 6mm }
+  body { font-size: 10.5pt; line-height: 1.5 }
+  nav.toc, body::before { display: none }
+  .hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin-top: 0; padding-top: 30mm; padding-bottom: 0; height: 176mm; break-after: page }
+  .ridges { height: 160px }
+  .knobs, .knobs span { -webkit-print-color-adjust: exact; print-color-adjust: exact }
+  main section { padding-top: 1.6rem }
+  .eyebrow, h2, .lede { break-after: avoid }
+  .page, .flow, .rule, tr, .world, .fig, .keep { break-inside: avoid }
+  .h3c { display: none }
+  .h3c + tbody tr { display: grid; gap: 0.15rem; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--line) }
+  .h3c + tbody td { border: 0; padding: 0; white-space: normal }
+  .h3c + tbody td:nth-child(3)::before { content: "HOLD · "; font: 600 0.7rem var(--mono); color: var(--muted) }
+  .h3c + tbody td.dim { display: none }
+  .pages, .flows { grid-template-columns: 1fr }
+  .fig, .kbd, .tbl { overflow: visible }
+  .fig svg, .kbd svg { min-width: 0 }
+  .kbd svg.wide { display: none } .kbd svg.tall { display: block !important }
+  h2 { font-size: 1.35rem }
+}
+.kbd svg.tall { display: none }
+</style>
+
+<style>
+/* (Dec 18 rewrite) the three pillars under the hero; the sound banks */
+.pillars { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.9rem; margin-top: 0.8rem }
+.pillar { border-top: 2px solid var(--c); padding-top: 0.6rem; display: grid; gap: 0.3rem; align-content: start }
+.pillar b { font: 700 1rem var(--display); color: #e8ecf2 }
+.pillar span { font-size: 0.9rem; color: #b7c0cf }
+.banks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.9rem }
+.fam { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 10px; padding: 0.9rem 1rem; display: grid; gap: 0.5rem; align-content: start }
+.fam h3 { color: var(--c) }
+.fam dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.7rem; font-size: 0.88rem }
+.fam dt { font: 600 0.78rem/1.6 var(--mono) }
+.fam dd { margin: 0; color: var(--muted) }
+@media print { .pillar b { color: var(--fg) } .pillar span { color: var(--muted) } .banks { grid-template-columns: 1fr } .fam { break-inside: avoid } }
+</style>
+
+<header class="hero">
+  <svg class="ridges" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 70 L90 48 L170 62 L260 30 L340 55 L430 22 L520 50 L610 34 L700 58 L800 40" fill="none" stroke="#a064ff" stroke-width="2"/>
+    <path d="M0 78 L110 60 L200 72 L300 46 L390 66 L480 42 L570 64 L660 50 L740 70 L800 58" fill="none" stroke="#3ca8ff" stroke-width="2"/>
+    <path d="M0 84 L120 72 L230 80 L320 64 L420 78 L510 62 L600 76 L700 66 L800 76" fill="none" stroke="#2ee67f" stroke-width="2"/>
+    <path d="M0 89 L140 82 L260 88 L360 78 L460 86 L560 80 L660 87 L800 82" fill="none" stroke="#ff962e" stroke-width="2"/>
+  </svg>
+  <div class="wrap">
+    <span class="eyebrow">Field guide · Industrial, EBM, synthpop firmware for the M-VAVE FM-1</span>
+    <h1>HYPERLANDS</h1>
+    <p>Hyperlands turns your FM-1 into a four-track synth and sequencer for rivetheads, goths and post-punks. It comes with 200 sounds and 10 drum kits made for dark electronic music, 15 circuit bend algorithms, a fast sequencer, and everything you need to turn a loop into a finished song and a live set.</p>
+    <div class="pillars">
+      <div class="pillar" style="--c:#ff962e"><b>Sounds designed for your world</b><span>Every preset and kit is chosen for industrial, EBM, darkwave and synthpop.</span></div>
+      <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
+      <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
+    </div>
+    <div class="meta"><span>Hyperlands 1.0</span><span>Updated 18 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="wrap">
+  <a href="#start">Start</a><a href="#panel">Panel</a><a href="#basics">Basics</a><a href="#sounds">Sounds</a><a href="#write">Write</a>
+  <a href="#songs">Songs</a><a href="#perform">Perform</a><a href="#buttons">Controls</a><a href="#pages">Pages</a><a href="#drums">Drum keys</a>
+  <a href="#circuits">Circuits</a><a href="#worlds">Worlds</a><a href="#glo">Settings</a><a href="#computer">Computer</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="start">
+  <span class="eyebrow">01 · Start here</span>
+  <h2>Three-step quick start guide</h2>
+  <p class="lede">You don't need to read this whole guide to get started. Load a genre-inspired pattern, play over it and make it yours.</p>
+  <div class="flows">
+    <div class="flow"><h3>1 · Load a pattern</h3><ol>
+      <li>Hold <span class="k">SEQ</span> for half a second. The song view opens and stays open.</li>
+      <li>Turn KNOB 1 to a genre: EBM, DARKWAVE, SYNTHPOP, INDUSTRL, GATED80S, ECLASH, COLDWAVE, ITALO, POSTPUNK or WITCH.</li>
+      <li>Press any button to load it. You get the drum pattern and its kit, a synth palette to match (a bass, a pad and a lead), the tempo, and a world on the screen.</li>
+      <li>Press <span class="k">PLAY</span>.</li></ol></div>
+    <div class="flow"><h3>2 · Play and change sounds</h3><ol>
+      <li>Turn <span class="k">SELECT</span> to choose track 1–4. The keys play the selected track.</li>
+      <li>Turn <span class="k">PRESETS</span> to try other sounds on it. Hold <span class="k">OCT</span> while you turn to jump a whole bank, such as from basses to leads.</li>
+      <li>Turn <span class="k">ALGORITHM</span> to add a circuit bend to the track, from stutters and reversed slices to bit rot and broken-chip glitches.</li>
+      <li>On HOME, KNOB 1–4 are the track's VOLUME, PAN, CIRCUIT and WIDTH.</li></ol></div>
+    <div class="flow"><h3>3 · Make it yours</h3><ol>
+      <li>Tap <span class="k">SEQ</span> to see the selected track's steps. Play a key to write a note into the step under the red cursor.</li>
+      <li>Hold <span class="k">HOME</span> to perform: mute tracks with lower keys 1–4, solo with 5–8, sweep a filter with upper keys 1–3.</li>
+      <li>Tap <span class="k">SAVE</span>, turn KNOB 3 and 4 to name the song, and tap <span class="k">SAVE</span> again to keep it.</li></ol></div>
+  </div>
+  <p>Stuck? Tap <span class="k">GLO</span>. Its first page, GUIDE, explains the controls on the screen you just left.</p>
+</section>
+
+<section id="panel">
+  <span class="eyebrow">02 · The instrument</span>
+  <h2>The panel</h2>
+  <p class="lede">On the left, <span class="k">SELECT</span> picks the track, <span class="k">PRESETS</span> its sound and <span class="k">ALGORITHM</span> its circuit bend. The screen shows the page you're on, and the bar along its bottom labels the four knobs to its right. The buttons below the knobs open the pages. In this guide, <b>lower keys</b> are the 16 keys in the bottom row (in SEQ, one for each step of a bar) and <b>upper keys</b> are the 11 that sit between them.</p>
+  <div class="fig">
+    <svg viewBox="0 0 760 360" role="img" aria-label="Schematic of the FM-1 panel">
+      <rect x="2" y="2" width="756" height="356" rx="14" fill="var(--panel)" stroke="var(--line)" stroke-width="2"/>
+      <g fill="var(--fg)" font-size="10.5">
+        <circle cx="60" cy="58" r="20" fill="var(--chip)" stroke="var(--muted)"/><text x="60" y="96" text-anchor="middle">MASTER</text>
+        <circle cx="130" cy="58" r="20" fill="var(--chip)" stroke="var(--l3)" stroke-width="2"/><text x="130" y="96" text-anchor="middle">SELECT</text>
+        <circle cx="60" cy="140" r="20" fill="var(--chip)" stroke="var(--l2)" stroke-width="2"/><text x="60" y="178" text-anchor="middle">PRESETS</text>
+        <circle cx="130" cy="140" r="20" fill="var(--chip)" stroke="var(--l4)" stroke-width="2"/><text x="130" y="178" text-anchor="middle">ALGORITHM</text>
+        <rect x="42" y="196" width="40" height="18" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="62" y="230" text-anchor="middle">OCT−</text>
+        <rect x="110" y="196" width="40" height="18" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="130" y="230" text-anchor="middle">OCT+</text>
+      </g>
+      <rect x="200" y="24" width="210" height="210" rx="6" fill="#0d1117"/>
+      <path d="M210 200 L250 176 L285 190 L320 160 L355 184 L400 168" fill="none" stroke="#3ca8ff" stroke-width="2"/>
+      <path d="M210 212 L260 196 L300 206 L340 188 L400 204" fill="none" stroke="#ff962e" stroke-width="2"/>
+      <text x="305" y="110" text-anchor="middle" fill="#e8ecf2" font-size="12">SCREEN</text>
+      <text x="305" y="128" text-anchor="middle" fill="#8a94a6" font-size="9.5">world · pages · knob bar</text>
+      <g fill="var(--fg)" font-size="10.5">
+        <g>
+          <circle cx="470" cy="58" r="17" fill="var(--chip)" stroke="var(--muted)"/><text x="470" y="92" text-anchor="middle">KNOB 1</text>
+          <circle cx="540" cy="58" r="17" fill="var(--chip)" stroke="var(--muted)"/><text x="540" y="92" text-anchor="middle">KNOB 2</text>
+          <circle cx="610" cy="58" r="17" fill="var(--chip)" stroke="var(--muted)"/><text x="610" y="92" text-anchor="middle">KNOB 3</text>
+          <circle cx="680" cy="58" r="17" fill="var(--chip)" stroke="var(--muted)"/><text x="680" y="92" text-anchor="middle">KNOB 4</text>
+        </g>
+        <g font-size="10">
+          <rect x="440" y="124" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="463" y="139" text-anchor="middle">FX</text>
+          <rect x="492" y="124" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="515" y="139" text-anchor="middle">SEL</text>
+          <rect x="544" y="124" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="567" y="139" text-anchor="middle">ENV</text>
+          <rect x="596" y="124" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="619" y="139" text-anchor="middle">LFO</text>
+          <rect x="648" y="124" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="671" y="139" text-anchor="middle">EDIT</text>
+          <rect x="700" y="124" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="723" y="139" text-anchor="middle">GLO</text>
+          <rect x="440" y="176" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="463" y="191" text-anchor="middle">HOME</text>
+          <rect x="492" y="176" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="515" y="191" text-anchor="middle">SAVE</text>
+          <rect x="544" y="176" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="567" y="191" text-anchor="middle">ARP</text>
+          <rect x="596" y="176" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="619" y="191" text-anchor="middle">SEQ</text>
+          <rect x="648" y="176" width="46" height="22" rx="4" fill="var(--chip)" stroke="var(--muted)"/><text x="671" y="191" text-anchor="middle">PLAY</text>
+          <rect x="700" y="176" width="46" height="22" rx="4" fill="#d6455d22" stroke="#d6455d"/><text x="723" y="191" text-anchor="middle">REC</text>
+        </g>
+      </g>
+      <g id="kb"></g>
+      <text x="30" y="350" fill="var(--muted)" font-size="10">lowest F</text>
+      <text x="730" y="350" fill="var(--muted)" font-size="10" text-anchor="end">G, two octaves up</text>
+    </svg>
+    <p class="cap">Schematic, not to scale.</p>
+  </div>
+</section>
+
+<section id="basics">
+  <span class="eyebrow">03 · How it works</span>
+  <h2>Five things to know</h2>
+  <p class="lede">These rules apply on every screen. Learn them once and the rest of the FM-1 makes sense.</p>
+  <div class="rules">
+    <div class="rule"><b>Four tracks, any mix</b><p>A song has four tracks. Each plays a synth sound or a drum kit, in any combination. <span class="k">SELECT</span> chooses the track you're playing and editing, from any track page.</p></div>
+    <div class="rule"><b>Tap, tap again, hold</b><p>Tap a button to open its page. Tap it again for its next page; dots by the page's name show where you are. Hold a button for half a second to open its second view: HOME → PERFORM, SEQ → the song, FX → effect setup, ARP → chords, SAVE → the save menu, REC → clear and click.</p></div>
+    <div class="rule"><b>The knob bar tells you</b><p>The four labels along the bottom of the screen show what KNOB 1–4 do right now, and their current values.</p></div>
+    <div class="rule"><b>Each page has one job</b><p>GLO is the whole device. The song view (hold SEQ) is the whole song. Every other page edits the selected track. In GLO and the song view, SELECT turns the pages instead of choosing a track.</p></div>
+    <div class="rule"><b>Colours name the family</b><p>Every sound belongs to a family with its own colour, used on every page and in the worlds: <span style="color:#e0a050">■</span> BASS amber, <span style="color:#3fb8e8">■</span> LEAD ice blue, <span style="color:#2fc4a0">■</span> PAD teal, <span style="color:#e8609e">■</span> KEYS rose, <span style="color:#9470e8">■</span> TEXTURE violet, <span style="color:#b8ab8a">■</span> DRUMS cream.</p></div>
+  </div>
+</section>
+
+<section id="sounds">
+  <span class="eyebrow">04 · Sounds designed for your world</span>
+  <h2>200 sounds, 10 kits</h2>
+  <p class="lede">Every sound was chosen or built for dark electronic music. They run on engines modelled on classic analog polysynths, supersaw and FM synths, with extra engines for drones, noise and choirs. Start near the sound you hear in your head, then shape it.</p>
+  <p>Turn <span class="k">PRESETS</span> to step through the sounds. They're grouped into 14 banks; hold <span class="k">OCT</span> and turn <span class="k">PRESETS</span> to jump a bank at a time. Drum kits come first in the list; sounds you've saved yourself come last, under USER.</p>
+  <div class="banks">
+    <div class="fam" style="--c:#e0a050"><h3>Bass</h3><dl>
+      <dt>DRIVE</dt><dd>Tight sequenced basses that push a track along</dd>
+      <dt>DIRTY</dt><dd>Distorted, growling, industrial basses</dd>
+      <dt>MELODIC</dt><dd>Basses you play like a melody, post-punk to high and chorused</dd>
+      <dt>SUB</dt><dd>Deep subs and reese basses</dd></dl></div>
+    <div class="fam" style="--c:#3fb8e8"><h3>Lead</h3><dl>
+      <dt>LEAD</dt><dd>Hooks and melodies, from clean synthpop to cold and raw</dd>
+      <dt>ANTHEM</dt><dd>Big stacked leads that soar over a chorus</dd>
+      <dt>HARD LEAD</dt><dd>Aggressive, screaming, driven leads</dd></dl></div>
+    <div class="fam" style="--c:#2fc4a0"><h3>Pad</h3><dl>
+      <dt>PAD</dt><dd>Wide pads, strings and string machines</dd>
+      <dt>CHOIR</dt><dd>Voices, from airy "oh"s to dark chants</dd></dl></div>
+    <div class="fam" style="--c:#e8609e"><h3>Keys</h3><dl>
+      <dt>STABS</dt><dd>Chord stabs and brass for hits and riffs</dd>
+      <dt>PLUCKS</dt><dd>Plucks and arps that drive a track forward</dd>
+      <dt>DREAM</dt><dd>Electric pianos, organs, bells and tape-warped strings</dd></dl></div>
+    <div class="fam" style="--c:#9470e8"><h3>Texture</h3><dl>
+      <dt>HARSH</dt><dd>Noise, metal, static and machine sounds</dd>
+      <dt>DRONE</dt><dd>Evolving beds to set a mood under everything else</dd></dl></div>
+    <div class="fam" style="--c:#b8ab8a"><h3>Drum kits</h3><dl>
+      <dt>SK-ONE</dt><dd>Lo-fi, toy-keyboard character, after a classic 80s sampling keyboard</dd>
+      <dt>ANALOG 80</dt><dd>Booming classic analog drum machine</dd>
+      <dt>RHYTHM 78</dt><dd>Vintage preset rhythm box, soft and ticking</dd>
+      <dt>ELECTRO 09</dt><dd>Punchy kick and snare with bright, crisp hats and cymbals</dd>
+      <dt>NEON 84</dt><dd>Big 80s drums with a gated snare</dd>
+      <dt>COLD MACHINE</dt><dd>Stark, cold EBM and minimal-synth kit</dd>
+      <dt>GLITCH POP</dt><dd>Digital glitches, pops and blips</dd>
+      <dt>MICRO CUTS</dt><dd>Clicks, pips and tiny digital cuts</dd>
+      <dt>INDUSTRIAL</dt><dd>Harsh, metallic, driven hits</dd>
+      <dt>ACOUSTIC</dt><dd>A natural, dry drum kit</dd></dl></div>
+  </div>
+  <div class="keep">
+    <h3>Shape any sound</h3>
+        <ul>
+      <li><b>ENV</b> shapes the sound's main character (the knob bar names the controls for its engine). On a drum track, ENV tunes and shapes one drum at a time.</li>
+      <li><b>EDIT</b> holds the engine's main controls; tap it again for more pages, including AMP and FILTER ENV on most synths.</li>
+      <li><b>LFO</b> adds movement in time with the tempo. <b>FX</b> sets the track's chorus, delay and reverb, plus its own drive, modulation or pulse effect.</li>
+      <li><b>ALGORITHM</b> adds a circuit bend: a glitch, stutter or broken-hardware effect on that track (see <a href="#circuits">Circuit bends</a>).</li>
+      <li><b>ARP</b> plays held notes as an arpeggio; tap ARP again for <b>CHORD</b>, where each key plays a whole chord in your chosen key and scale. Both work on synth tracks.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="write">
+  <span class="eyebrow">05 · Get ideas out fast</span>
+  <h2>Writing parts</h2>
+  <p class="lede">Start from a genre-inspired pattern or a blank sequence, then write parts with the keys, step by step or live while the song plays.</p>
+  <div class="flows">
+    <div class="flow"><h3>Start from a pattern</h3><ol>
+      <li>Hold <span class="k">SEQ</span> and turn KNOB 1. After NEW SEQ come the ten genre-inspired patterns, then four SK rhythms (SK POP, SK ROCK, SK BOSSA, SK DISCO).</li>
+      <li>Press any button to load. Each pattern brings its kit and a synth palette to match (a bass, a pad and a lead), plus its tempo and its world.</li>
+      <li>Everything it loads can be changed, from the sounds to every step.</li></ol></div>
+    <div class="flow"><h3>Start from nothing</h3><ol>
+      <li>Hold <span class="k">SEQ</span>, turn KNOB 1 to <b>NEW SEQ</b>, press a button.</li>
+      <li>Every track's steps clear and the sounds stay. You get one bar to start with.</li>
+      <li>Choose sounds with <span class="k">PRESETS</span>. In the song view, KNOB 2 sets the tempo and KNOB 3 the length.</li></ol></div>
+    <div class="flow"><h3>Write a melody or chords</h3><ol>
+      <li>Select a synth track and tap <span class="k">SEQ</span>. You see a piano roll of the bar.</li>
+      <li>Play a key to put its note in the cursor step; hold several keys for a chord (up to 4 notes). When you let go, the cursor moves on.</li>
+      <li>KNOB 3 and 4 set the step's length and velocity. KNOB 2 moves the cursor, KNOB 1 changes the bar.</li>
+      <li>Tap <span class="k">SEL</span> to switch from WRITE to PLAY and try ideas without adding them to the steps.</li></ol></div>
+    <div class="flow"><h3>Program drums</h3><ol>
+      <li>Select a drum track and tap <span class="k">SEQ</span>.</li>
+      <li>An upper key picks a drum (and plays it); the 16 lower keys are its steps. Tap to place a hit, tap again to remove it.</li>
+      <li>KNOB 2 switches between three banks of eight drums: the core kit, toms and cymbals, and the kit's signature sounds.</li>
+      <li>Hold a hit to select it, then add a roll, an accent or a chance with upper keys 9–11.</li></ol></div>
+    <div class="flow"><h3>Record live</h3><ol>
+      <li>Press <span class="k">PLAY</span>, then <span class="k">REC</span>.</li>
+      <li>Play along. Notes land on the nearest step and each pass adds to the last.</li>
+      <li><span class="k">REC</span> again stops recording. Hold <span class="k">REC</span> to set the click and count-in.</li></ol></div>
+    <div class="flow"><h3>Add detail to steps</h3><ol>
+      <li>In a synth track's SEQ, hold <span class="k">SEL</span>. The upper keys become step tools.</li>
+      <li><b>×2 ×3 ×4</b> ratchet the step, <b>SLIDE</b> glides into the next note, <b>ACC</b> accents it, <b>%</b> gives it a chance to play.</li>
+      <li><b>CPY</b> and <b>PST</b> copy and paste a step (hold CPY to copy the whole bar); <b>CLR</b> clears it.</li></ol></div>
+    <div class="flow"><h3>Hold a drone or chord</h3><ol>
+      <li>On a synth track, tap <span class="k">SEL</span> on HOME to turn on HOLD.</li>
+      <li>Tap keys to add notes (up to 4); tap one again to drop it. The notes keep sounding while you work on other tracks.</li>
+      <li>Tap <span class="k">SEL</span> again to let go. With CHORD on, one key holds a whole chord.</li></ol></div>
+    <div class="flow"><h3>Undo a mistake</h3><ol>
+      <li>One step: in SEQ, hold <span class="k">SEL</span> and press CLR.</li>
+      <li>One track: hold <span class="k">REC</span> and press lower key 1 (CLEAR). <span class="k">OCT−</span> brings it back.</li>
+      <li>The whole song: hold <span class="k">SEQ</span> and tap <span class="k">REC</span> twice within 3 seconds. <span class="k">OCT−</span> brings it back.</li>
+      <li>A load you didn't mean: hold <span class="k">SAVE</span>, KNOB 1 to UNDO.</li></ol></div>
+  </div>
+</section>
+
+<section id="songs">
+  <span class="eyebrow">06 · From sequences to songs to sets</span>
+  <h2>Building songs</h2>
+  <p class="lede">Write up to 64 bars, mark them as sections, and arrange the sections into a full song with repeats, fills and drop-outs. Then chain songs together and play a whole set from one press of PLAY.</p>
+  <div class="flows">
+    <div class="flow"><h3>1 · Write the parts</h3><ol>
+      <li>In the song view (hold <span class="k">SEQ</span>), KNOB 3 sets the length, up to 64 bars.</li>
+      <li>In SEQ, write each part in its own bars: an intro in bars 1–4, a verse in 5–12, and so on.</li></ol></div>
+    <div class="flow"><h3>2 · Mark sections</h3><ol>
+      <li>Hold <span class="k">SEQ</span>, then tap <span class="k">SEQ</span> for SECTIONS.</li>
+      <li>Up to eight sections, A–H. For each, set where it starts, how many bars it lasts, and a name from the list: INTRO, VERSE, PRE, CHORUS, BRIDGE, BREAK, DROP, BUILD, SOLO, HOOK, INSTR, OUTRO.</li>
+      <li>Each section has its own colour on the song screens.</li></ol></div>
+    <div class="flow"><h3>3 · Arrange</h3><ol>
+      <li>Tap <span class="k">SEQ</span> again for ARRANGE: the song in order, up to 32 rows.</li>
+      <li>Each row plays a section a number of times. Lower keys 1–4 mute a track in that row; FILL adds a drum fill at the end of the row.</li>
+      <li>On the END line, KNOB 2 adds a row and KNOB 3 chooses what happens when the song ends: STOP, FROM TOP, or NEXT SONG.</li></ol></div>
+    <div class="flow"><h3>4 · Play it as a song</h3><ol>
+      <li>Hold <span class="k">SEQ</span> and tap <span class="k">PLAY</span> to switch between SONG (the arrangement in order) and SEQ (all the bars round and round).</li>
+      <li>The second line of the SEQ page starts with SONG or SEQ to show which one PLAY will play.</li>
+      <li>While a song plays, the top of the screen shows the current section and counts down to the next.</li></ol></div>
+    <div class="flow"><h3>5 · Make a set</h3><ol>
+      <li>Set each song's END to NEXT SONG. When it finishes, the next saved song loads and plays.</li>
+      <li>Put the songs in order on the installer page (see <a href="#computer">Your music and your computer</a>).</li></ol></div>
+    <div class="flow"><h3>Save your work</h3><ol>
+      <li>The <span class="k">SAVE</span> light means there are unsaved changes.</li>
+      <li>Tap <span class="k">SAVE</span>: a saved song is saved in its place; a new one opens the save menu.</li>
+      <li>In the save menu (or hold <span class="k">SAVE</span>), KNOB 1 picks SONG or SOUND, KNOB 2 the slot, KNOB 3 and 4 spell the name. Tap SAVE to keep it. There are 32 song slots, U01–U32.</li></ol></div>
+  </div>
+</section>
+
+<section id="perform">
+  <span class="eyebrow">07 · Play it live</span>
+  <h2>PERFORM</h2>
+  <p class="lede">Hold <span class="k">HOME</span> to turn the keyboard into performance controls. Drop tracks in and out, sweep filters, loop or jump between sections and add fills while the music keeps playing. Let go of HOME to play notes again.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Keys</th><th>What they do while HOME is held</th></tr></thead>
+    <tbody>
+      <tr><td>Lower 1–4</td><td>Mute tracks 1–4</td></tr>
+      <tr><td>Lower 5–8</td><td>Solo tracks 1–4 (several at once)</td></tr>
+      <tr><td>Lower 9–16</td><td>Jump to section A–H at the next bar line</td></tr>
+      <tr><td>Upper 1–3</td><td>Hold for a low-pass filter, a high-pass filter, or a sweep. LP and HP together make a narrow band.</td></tr>
+      <tr><td>Upper 4–6</td><td>PREV, AGAIN, NEXT: the previous row, this section again from its start, the next row</td></tr>
+      <tr><td>Upper 7–8</td><td>LOOP this section until you press it again; REPEAT it once more</td></tr>
+      <tr><td>Upper 9</td><td>FILL: a drum fill now</td></tr>
+      <tr><td>Upper 10–11</td><td>CLICK on or off; TO END: jump to the last row</td></tr>
+      <tr><td>KNOB 1–4</td><td>The selected track's VOLUME, PAN, CIRCUIT and WIDTH</td></tr>
+    </tbody>
+  </table></div>
+  <p>Away from PERFORM, tap <span class="k">SEL</span> on a drum track while it plays for a one-bar fill, or hold it for a two-bar fill. Mutes and solos aren't saved with the song.</p>
+</section>
+
+<section id="buttons">
+  <span class="eyebrow">08 · Reference</span>
+  <h2>Every control</h2>
+  <div class="tbl"><table>
+    <thead class="h3c"><tr><th>Control</th><th>Tap or turn</th><th>Hold, or with</th></tr></thead>
+    <tbody>
+      <tr><td>MASTER</td><td>Overall volume</td><td class="dim">—</td></tr>
+      <tr><td>SELECT</td><td>Choose track 1–4. In GLO and the song view: turn the pages</td><td>With GLO held: tempo</td></tr>
+      <tr><td>PRESETS</td><td>Choose the track's sound. Choosing a kit makes it a drum track</td><td>With OCT held: jump a bank at a time</td></tr>
+      <tr><td>ALGORITHM</td><td>Choose the track's circuit bend</td><td class="dim">—</td></tr>
+      <tr><td>OCT− / OCT+</td><td>Keyboard octave (synth tracks). Both together: back to the middle</td><td>In the song view, OCT− undoes a song clear</td></tr>
+      <tr><td>KNOB 1–4</td><td>What the knob bar at the bottom of the screen shows</td><td class="dim">—</td></tr>
+      <tr><td>HOME</td><td>The world, and the track's VOLUME, PAN, CIRCUIT, WIDTH</td><td>PERFORM</td></tr>
+      <tr><td>SEQ</td><td>Step-edit the selected track</td><td>The song view: load a pattern or a song, tempo, length, world. Tap SEQ in it for SECTIONS and ARRANGE. With PLAY: SONG or SEQ</td></tr>
+      <tr><td>PLAY</td><td>Start and stop</td><td class="dim">—</td></tr>
+      <tr><td>REC</td><td>While playing: record live. Again: stop recording</td><td>CLEAR, CLICK, COUNT-IN and LEVEL on lower keys 1–4</td></tr>
+      <tr><td>SAVE</td><td>Save the song in its slot (a new song: the save menu)</td><td>The save menu: song, sound or undo; slot; name</td></tr>
+      <tr><td>SEL</td><td>Synth: HOLD. Drums while playing: a fill. In synth SEQ: WRITE or PLAY</td><td>Drums while playing: a two-bar fill. In synth SEQ: step tools on the upper keys</td></tr>
+      <tr><td>FX</td><td>Chorus, delay and reverb amounts, and the track's own effect</td><td>Effect setup: types, settings and EQ</td></tr>
+      <tr><td>ENV</td><td>The sound's main shape. On a drum track: one drum</td><td class="dim">—</td></tr>
+      <tr><td>EDIT</td><td>The engine's main controls. Again: EDIT 2, AMP, FILTER ENV</td><td>Straight to AMP</td></tr>
+      <tr><td>LFO</td><td>SHAPE, RATE, DEST, DEPTH</td><td class="dim">—</td></tr>
+      <tr><td>ARP</td><td>Arpeggiator. Again: CHORD</td><td>CHORD</td></tr>
+      <tr><td>GLO</td><td>Settings, starting with GUIDE. Again: the next page</td><td>MIDI LEARN on or off</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="pages">
+  <span class="eyebrow">09 · Reference</span>
+  <h2>Pages</h2>
+  <p class="lede">What's on each screen, and what its knobs and keys do.</p>
+  <div class="pages">
+
+    <div class="page">
+      <h3>HOME</h3><span class="how">tap HOME</span>
+      <div class="knobs" style="--c:#3ca8ff"><span>VOLUME</span><span>PAN</span><span>CIRCUIT</span><span>WIDTH</span></div>
+      <ul><li>The song's world fills the screen, and each track draws its own part of it. With the world set to OFF, the four tracks show as rows.</li>
+      <li>Keys play the selected track.</li>
+      <li>CIRCUIT is how much of the track's circuit bend you hear. WIDTH spreads the track in stereo: chords fan out across the speakers while the bass stays centred.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>SEQ · synth track</h3><span class="how">tap SEQ</span>
+      <div class="knobs" style="--c:#2ee67f"><span>BAR</span><span>STEP</span><span>LENGTH</span><span>VELOCITY</span></div>
+      <ul><li>A piano roll of one bar; the red column is the cursor step.</li>
+      <li>The second line shows SONG or SEQ (what PLAY plays), WRITE or PLAY, and the notes in the step. On the right: the section you're in.</li>
+      <li>WRITE: a key puts its note in the step, and again takes it out. PLAY: keys only play.</li>
+      <li>While the song plays, the page follows the playing bar until you touch something.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>SEQ · drum track</h3><span class="how">tap SEQ on a kit</span>
+      <div class="knobs" style="--c:#ff962e"><span>BAR</span><span>BANK</span><span>LEVEL</span><span>VELOCITY</span></div>
+      <ul><li>Upper keys 1–8 pick a drum in the bank; the lower keys are its 16 steps.</li>
+      <li>BANK: keys 1–8 (core kit), 9–16 (toms and cymbals) or 17–24 (signature sounds) of the drum keyboard.</li>
+      <li>LEVEL: the chosen drum's volume. Hold a hit to select it; upper keys 9–11 add ROLL, ACC or %.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>Song view</h3><span class="how">hold SEQ</span>
+      <div class="knobs" style="--c:#3ca8ff"><span>SEQ</span><span>TEMPO</span><span>LENGTH</span><span>WORLD</span></div>
+      <ul><li>SEQ: NEW SEQ, a pattern, or a saved song (U01–U32). It loads when you press a button.</li>
+      <li>LENGTH: 1 to 64 bars. WORLD: the song's look on HOME, or OFF.</li>
+      <li>Tap SEQ for SECTIONS, again for ARRANGE, again to go back to SEQ. Any other button also closes the view.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>Sections</h3><span class="how">hold SEQ, tap SEQ</span>
+      <div class="knobs" style="--c:#3ca8ff"><span>SECTION</span><span>START</span><span>LENGTH</span><span>NAME</span></div>
+      <ul><li>Sections A–H: where each starts, how many bars, and its name.</li>
+      <li>LENGTH 0 empties a section.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>Arrange</h3><span class="how">hold SEQ, tap SEQ twice</span>
+      <div class="knobs" style="--c:#3ca8ff"><span>ROW</span><span>SECTION</span><span>REPEATS</span><span>FILL</span></div>
+      <ul><li>Up to 32 rows; each plays a section 1–16 times. FILL plays a drum fill in the row's last bar, marked F.</li>
+      <li>Lower keys 1–4 mute a track in the row. Upper key 1 copies the row, upper key 2 deletes it.</li>
+      <li>END line: KNOB 2 adds a row, KNOB 3 picks STOP, FROM TOP or NEXT SONG. The strip shows the whole song with its length in minutes.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>FX</h3><span class="how">tap FX · hold FX for setup</span>
+      <div class="knobs" style="--c:#2ee67f"><span>CHORUS</span><span>DELAY</span><span>REVERB</span><span>DRIVE</span></div>
+      <ul><li>KNOB 1–3: how much of this track goes to the song's chorus, delay and reverb (the four tracks share them).</li>
+      <li>KNOB 4: the track's own effect, named by its kind: DRIVE, MOD or PULSE (NONE until you choose one).</li>
+      <li>Hold FX: KNOB 1 picks the effect, KNOB 2 its type, KNOB 3–4 its settings. The last row is the track's EQ: LOW, MID, HIGH.</li>
+      <li>Types: delay MONO, PING-PONG, TAPE, DUB · chorus CHORUS, WIDE, FLANGE · reverb ROOM, SPRING, HALL, CLOUD · drive SOFT, HARD, FOLD, FUZZ, CRUSH · mod PHASER, FLANGER, RING MOD · pulse TREMOLO, AUTO-PAN, DUCK (dips the track on every kick).</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>ENV · EDIT · LFO</h3><span class="how">tap each · tap EDIT again for more</span>
+      <div class="knobs" style="--c:#a064ff"><span>SHAPE</span><span>RATE</span><span>DEST</span><span>DEPTH</span></div>
+      <ul><li>ENV and EDIT follow the sound's engine; the knob bar names each control.</li>
+      <li>EDIT's pages: EDIT 1, EDIT 2 on engines that have it, then AMP and FILTER ENV on most synths. Hold EDIT to go straight to AMP.</li>
+      <li>On a drum track, ENV edits the drum you last played or picked: TUNE, DECAY, TONE, LEVEL. EDIT shapes the whole kit.</li>
+      <li>LFO (shown): one per track, in time with the tempo.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>ARP · CHORD</h3><span class="how">tap ARP · tap again for CHORD</span>
+      <div class="knobs" style="--c:#ff962e"><span>KEY</span><span>SCALE</span><span>STYLE</span><span>VOICING</span></div>
+      <ul><li>ARP: MODE, RATE, OCTAVES, GATE. It locks to the beat, and arpeggiates the sequencer's chords too.</li>
+      <li>CHORD (shown): one key plays a chord of up to 4 notes. With a scale, each key plays its own chord in the key; FIXED plays the same shape on every key.</li>
+      <li>Synth tracks only. Works with HOLD.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>REC</h3><span class="how">hold REC</span>
+      <ul><li>Lower key 1: CLEAR the selected track (OCT− undoes).</li>
+      <li>KNOB 1–3 and lower keys 2–4: CLICK, COUNT-IN and the click's LEVEL.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>SAVE</h3><span class="how">tap SAVE · hold for the menu</span>
+      <div class="knobs" style="--c:#3ca8ff"><span>WHAT</span><span>SLOT</span><span>CURSOR</span><span>LETTER</span></div>
+      <ul><li>WHAT: SONG, SOUND (the selected track's, saved to USER) or UNDO (puts back the last load).</li>
+      <li>Names are up to 12 characters. SAVE again keeps it; any other button cancels.</li></ul>
+    </div>
+
+  </div>
+</section>
+
+<section id="drums">
+  <span class="eyebrow">10 · Drum tracks</span>
+  <h2>The drum keyboard</h2>
+  <p class="lede">On a drum track every key plays a different drum, so you can play the whole kit from the keyboard. Each kit has its own hats and cymbals, plus six signature sounds that belong to that kit alone.</p>
+  <p>The kick sits on the lowest F, and OCT doesn't move the map. In SEQ, KNOB 2 chooses which bank of eight is on the upper keys.</p>
+  <div class="keep">
+  <div class="legend">
+    <span><i style="background:var(--l1)"></i>Bank 1 · core kit</span>
+    <span><i style="background:var(--l2)"></i>Bank 2 · toms and cymbals</span>
+    <span><i style="background:var(--l3)"></i>Bank 3 · signature sounds (SIG 1–6)</span>
+    <span><i style="background:var(--muted)"></i>Play only</span>
+  </div>
+  <div class="kbd">
+    <svg class="wide" id="dk" viewBox="0 0 960 250" role="img" aria-label="Drum keyboard map"></svg>
+    <svg class="tall" id="dk2" viewBox="0 0 400 560" role="img" aria-label="Drum keyboard map, list"></svg>
+  </div>
+  </div>
+  <div class="keep">
+    <h3>Played like a real kit</h3>
+    <p>PEDAL HAT, CRASH, RIDE, SNARE 2, RIDE BELL and SPLASH are made for each kit in its own style. A pedal hat cuts off an open hat, a crash rings on under the ride, and toms ring over each other in a fill.</p>
+  </div>
+  <div class="keep">
+    <h3>Signature sounds</h3>
+    <p>Keys 18–23 play six sounds made for the kit, named on screen. The kit's TUNE and DECAY change them along with the rest of the kit.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Kit</th><th>SIG 1 → SIG 6</th></tr></thead>
+      <tbody>
+        <tr><td>SK-ONE</td><td>TOY BLIP · POLY PING · TOY BELL · LASER DROP · VOX HUH · DETUNE CLICK</td></tr>
+        <tr><td>ANALOG 80</td><td>COWBELL · HI CONGA · MARACAS · LONG BOOM · CLAVES · ZAP</td></tr>
+        <tr><td>RHYTHM 78</td><td>GUIRO · TAMBOURINE · METAL BEAT · BONGO · MARACAS · COWBELL</td></tr>
+        <tr><td>ELECTRO 09</td><td>RIDE · LONG CRASH · RIMSHOT · CLAP STACK · NOISE RISE · LONG OPEN HAT</td></tr>
+        <tr><td>NEON 84</td><td>SYN TOM SWEEP · ORCH HIT · GATED TOM · SNAP · CABASA · REVERSE CYMBAL</td></tr>
+        <tr><td>COLD MACHINE</td><td>METAL CLANK · STEAM HISS · CHAIN · DRIVEN RIM · SUB DROP · NOISE BURST</td></tr>
+        <tr><td>GLITCH POP</td><td>VINYL POP · TAPE STOP · CHIRP · BIT VOX · BUBBLE · CLICK ROLL</td></tr>
+        <tr><td>MICRO CUTS</td><td>SINE PIP · BIT ZAP · DIGI CRUNCH · DC THUMP · HISS BURST · RING CLICK</td></tr>
+        <tr><td>INDUSTRIAL</td><td>ANVIL · PIPE · SHEET METAL · PISTON · FEEDBACK STAB · AIR BRAKE</td></tr>
+        <tr><td>ACOUSTIC</td><td>TAMBOURINE · SHAKER · COWBELL · BRUSH SWEEP · CONGA · CHINA</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="circuits">
+  <span class="eyebrow">11 · ALGORITHM</span>
+  <h2>Circuit bends</h2>
+  <p class="lede">Each track can use one of 15 circuit bends: turn <span class="k">ALGORITHM</span> to choose one, and HOME's CIRCUIT knob to set the amount.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Bend</th><th>What you hear</th></tr></thead>
+    <tbody>
+      <tr><td>CLEAN</td><td>No bend: the original sound</td></tr>
+      <tr><td>ADDRESS</td><td>Loops and jumps inside a short memory window</td></tr>
+      <tr><td>DATA</td><td>Stuck and flipped bits: crunch and fuzz</td></tr>
+      <tr><td>CLOCK</td><td>A bent sample clock: aliasing grit</td></tr>
+      <tr><td>LATCH</td><td>Freezes a slice and repeats it</td></tr>
+      <tr><td>REVERSE</td><td>Tempo-sized chunks played backwards</td></tr>
+      <tr><td>STUTTER</td><td>Retriggers in time with the tempo</td></tr>
+      <tr><td>WOBBLE</td><td>Sagging power: pitch drifts and warbles</td></tr>
+      <tr><td>DROPOUT</td><td>A loose wire: short cut-outs</td></tr>
+      <tr><td>SHUFFLE</td><td>Each beat's four 16ths in scrambled order</td></tr>
+      <tr><td>CROSSTALK</td><td>A stray tone ring-modulating the sound</td></tr>
+      <tr><td>OCTAVE</td><td>Some 16ths jump an octave</td></tr>
+      <tr><td>HOWL</td><td>A feedback ring at shifting pitches</td></tr>
+      <tr><td>BIT ROT</td><td>Notes decay into fewer bits as they hold</td></tr>
+      <tr><td>LOCKUP</td><td>A stuck chip: new notes keep the old slice</td></tr>
+      <tr><td>BLEED</td><td>The next track leaks in</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="worlds">
+  <span class="eyebrow">12 · HOME</span>
+  <h2>Worlds</h2>
+  <p class="lede">HOME shows your music as an animated world. Each track draws its part in its own colour as it plays. Every song keeps its own world, chosen with KNOB 4 in the song view, and each pattern opens on a world that suits it.</p>
+  <div class="worlds">
+    <div class="world" style="--c:var(--l3)"><b>ETHER</b><span>The four tracks as waveforms, one above the other, their last moments receding into the distance.</span></div>
+    <div class="world" style="--c:var(--l2)"><b>PULSAR</b><span>Ridgelines drawn from the last bars, every sound in its place.</span></div>
+    <div class="world" style="--c:var(--l3)"><b>CHROMA</b><span>The twelve notes on a ring: chords light up their shape, the bass points to its root, the drums walk around the bar.</span></div>
+    <div class="world" style="--c:var(--l4)"><b>IRIS</b><span>The mix's frequencies radiating from a glowing core, bass at the bottom, highs at the top.</span></div>
+    <div class="world" style="--c:var(--l4)"><b>HALO</b><span>Rings around an open centre; the last second of sound rises from them as a curved wall.</span></div>
+    <div class="world" style="--c:var(--muted)"><b>OFF</b><span>No world: the four tracks as large, clear rows with their sound, family, what's on, and mute or solo.</span></div>
+  </div>
+</section>
+
+<section id="glo">
+  <span class="eyebrow">13 · GLO</span>
+  <h2>Settings</h2>
+  <p class="lede">These settings cover how your FM-1 sounds, syncs and responds: audio, the click, MIDI and clock, the controls and the screen. They apply to every song and stay on the FM-1. Tap <span class="k">GLO</span> to open them, then tap again or turn SELECT to change page.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Page</th><th>What's there</th></tr></thead>
+    <tbody>
+      <tr><td>GUIDE</td><td>A quick reference on the FM-1 itself. It opens on the screen you came from; KNOB 1 picks another topic, KNOB 2 scrolls.</td></tr>
+      <tr><td>AUDIO</td><td>SPK EQ (the speaker's tone), USB LVL (USB audio follows MASTER or stays fixed), TUNE (every track, in cents)</td></tr>
+      <tr><td>CLICK</td><td>The metronome (off, while recording, always), its LEVEL, COUNT-IN bars before recording, and SYNC (the first key starts the song)</td></tr>
+      <tr><td>CLOCK</td><td>CLOCK IN follows another device's tempo over USB or TRS; CLK OUT sends clock, start and stop so the FM-1 leads; NOTE OUT sends each track's notes on its MIDI channel</td></tr>
+      <tr><td>MIDI</td><td>MIDI IN (which tracks incoming MIDI plays), AUTO SEL (a new MIDI channel selects its track), WAKE (what wakes the screen), and the MIDI LEARN list</td></tr>
+      <tr><td>CHANNELS</td><td>Each track's MIDI channel</td></tr>
+      <tr><td>CONTROL</td><td>HOLD (how long a press counts as a hold), ACCEL (fast turns go further), FX LATCH (performance effects stay on when you let go), PREVIEW (a step sounds as you edit it)</td></tr>
+      <tr><td>DISPLAY</td><td>How the keys light, the scale shown on the keys, when the screen sleeps, and motion on the screen</td></tr>
+      <tr><td>SYSTEM</td><td>RESTORE (the last song comes back at power-on), HELP (a hint the first time a page opens), 2ND CORE (shares the sound work across the chip's two cores so busy songs play without dropouts; on by default)</td></tr>
+      <tr><td>RESET</td><td>Forget learned controllers, start a new empty song (saved songs stay), calibrate the knobs and keys. These ask twice: turn again within 3 seconds.</td></tr>
+      <tr><td>INFO</td><td>CPU load, each track's voices, the firmware version, songs used, learned knobs, clock and MIDI in. KNOB 1 runs a short CPU test, useful for a bug report.</td></tr>
+    </tbody>
+  </table></div>
+  <p><b>MIDI LEARN:</b> hold <span class="k">GLO</span>, turn a knob on the FM-1, then move a knob on your MIDI controller. They're linked until you clear them.</p>
+</section>
+
+<section id="computer">
+  <span class="eyebrow">14 · Your music and your computer</span>
+  <h2>Back up, organise, share</h2>
+  <p class="lede">The Hyperlands installer page does more than install updates. Use it to back up your songs, put your set in order, and move music in and out as MIDI. Connect the FM-1 by USB, open the page in Chrome or Edge, and stop playback while it works.</p>
+  <div class="flows">
+    <div class="flow"><h3>Back up your songs</h3><ol>
+      <li><b>Your songs › Save songs</b> puts every saved song into one file on your computer.</li>
+      <li><b>Restore songs</b> puts each song back in its own slot. Slots not in the file are left alone.</li></ol></div>
+    <div class="flow"><h3>Order your set</h3><ol>
+      <li><b>Setlist › Show songs</b> lists U01–U32 by name.</li>
+      <li>▲ ▼ move a song up or down. With END set to NEXT SONG, each song plays into the next one on the list.</li>
+      <li><b>Save</b> one song to a file; <b>Load here</b> or <b>Load a song file</b> to bring one in; <b>Delete</b> to empty a slot (save it first: this can't be undone).</li></ol></div>
+    <div class="flow"><h3>MIDI out and in</h3><ol>
+      <li><b>MIDI</b> next to a song saves it as a MIDI file for your DAW: one track per part (drums on channel 10), the arrangement played through, with the tempo.</li>
+      <li><b>Import MIDI</b> brings a .mid file in: choose the slot, a saved song whose sounds to use, and which part plays on each track.</li>
+      <li>Imported notes land on 1/16 steps (up to 4 at once, up to 64 bars); on a drum track, standard drum notes go to the kit's drums.</li></ol></div>
+    <div class="flow"><h3>Install and update</h3><ol>
+      <li>Press <b>Install</b> and follow the page. Don't unplug the FM-1 while it writes.</li>
+      <li>To go back to the original firmware, use <b>Return to official firmware</b>. It backs up your music first, then installs the firmware file you download from M-VAVE.</li></ol></div>
+  </div>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
+  <p>This guide covers Hyperlands 1.0. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+</footer>
+
+<script>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  function el(tag, at, parent) { var e = document.createElementNS(NS, tag); for (var k in at) e.setAttribute(k, at[k]); parent.appendChild(e); return e; }
+  /* the 27 keys, lowest F up: semitone pattern; lower = naturals, upper = sharps */
+  var isUp = [0,1,0,1,0,1,0,0,1,0,1,0];   /* from F: F F# G G# A A# B C C# D D# E */
+  var names = ["F","F♯","G","G♯","A","A♯","B","C","C♯","D","D♯","E"];
+  var keys = []; var low = 0;
+  for (var i = 0; i < 27; i++) { var u = isUp[i % 12]; keys.push({ i: i, up: !!u, pos: u ? low - 0.5 : low, n: names[i % 12] }); if (!u) low++; }
+
+  /* panel keyboard */
+  var kb = document.getElementById("kb"), x0 = 30, kw = 43.75, y0 = 254;
+  keys.filter(function (k) { return !k.up; }).forEach(function (k) {
+    el("rect", { x: x0 + k.pos * kw, y: y0, width: kw - 3, height: 82, rx: 3, fill: "var(--key)", stroke: "var(--muted)" }, kb); });
+  keys.filter(function (k) { return k.up; }).forEach(function (k) {
+    el("rect", { x: x0 + (k.pos + 0.5) * kw - 14, y: y0, width: 26, height: 46, rx: 3, fill: "var(--key-up)", stroke: "var(--muted)" }, kb); });
+
+  /* drum keyboard */
+  var D = ["KICK","CLOSED HAT","SNARE","PEDAL HAT","CLAP","OPEN HAT","RIM","LOW TOM","CRASH","MID TOM","RIDE","HIGH TOM","SNARE 2","RIDE BELL","FLOOR TOM","SPLASH","COWBELL","SIG 1","SIG 2","SIG 3","SIG 4","SIG 5","SIG 6","CLAVE","LOW CONGA","CHINA","LOW BONGO"];
+  var C = ["var(--l1)","var(--l2)","var(--l3)","var(--muted)"];
+  var dk = document.getElementById("dk"), w = 60, X = 0, YL = 120, YU = 10;
+  keys.forEach(function (k) {
+    var b = Math.min(3, Math.floor(k.i / 8)), c = C[b];
+    var x = X + (k.up ? (k.pos + 0.5) * w - 27 : k.pos * w), y = k.up ? YU : YL, ww = k.up ? 54 : w - 4, h = k.up ? 100 : 118;
+    el("rect", { x: x, y: y, width: ww, height: h, rx: 4, fill: "var(--panel)", stroke: c, "stroke-width": 2 }, dk);
+    el("rect", { x: x, y: y, width: ww, height: 5, fill: c }, dk);
+    var t = el("text", { x: x + ww / 2, y: y + 24, "text-anchor": "middle", "font-size": 10, fill: "var(--muted)", "font-family": "JetBrains Mono, monospace" }, dk); t.textContent = k.n;
+    var parts = D[k.i].split(" ");
+    parts.forEach(function (p, j) { var tt = el("text", { x: x + ww / 2, y: y + 48 + j * 13, "text-anchor": "middle", "font-size": 10, fill: "var(--fg)", "font-weight": 600, "font-family": "JetBrains Mono, monospace" }, dk); tt.textContent = p; });
+  });
+  /* the list form, for the phone PDF */
+  var dk2 = document.getElementById("dk2");
+  keys.forEach(function (k) {
+    var b = Math.min(3, Math.floor(k.i / 8)), col = k.i < 24 ? (k.i % 8 < 8 ? b : 3) : 3;
+    var row = k.i, x = 0, y = row * 20.5 + 4;
+    el("rect", { x: 0, y: y, width: 6, height: 16, fill: C[b] }, dk2);
+    var a = el("text", { x: 14, y: y + 12, "font-size": 11, fill: "var(--muted)", "font-family": "JetBrains Mono, monospace" }, dk2); a.textContent = (k.i + 1) + " · " + k.n + (k.up ? " (upper)" : " (lower)");
+    var n = el("text", { x: 200, y: y + 12, "font-size": 11.5, fill: "var(--fg)", "font-weight": 600, "font-family": "JetBrains Mono, monospace" }, dk2); n.textContent = D[k.i];
+  });
+})();
+</script>

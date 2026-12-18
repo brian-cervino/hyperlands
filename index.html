@@ -59,6 +59,10 @@ section{padding:88px 0 0}
 section h2{font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.1;margin-bottom:14px}
 section .sub{font-size:18px;color:var(--mut);max-width:40em;margin-bottom:40px}
 
+/* the video */
+.film{padding:88px 0 0}
+.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:16px;border:1px solid var(--line);background:#000;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+
 /* workflow */
 .flow{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
 .step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 22px}
@@ -109,7 +113,7 @@ footer .links a{color:var(--tx);font-weight:600;text-decoration:none}
 
 <header class="top"><div class="wrap">
   <a class="brand" href="#">HYPERLANDS</a>
-  <nav><a href="#how">How it works</a><a href="#worlds">Worlds</a><a href="guide/">Field Guide</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav>
+  <nav><a href="#video">Video</a><a href="#how">How it works</a><a href="#worlds">Worlds</a><a href="guide/">Field Guide</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav>
   <a class="btn pri sm" href="webapp/installer/">Install</a>
 </div></header>
 
@@ -149,6 +153,12 @@ footer .links a{color:var(--tx);font-weight:600;text-decoration:none}
     <div><b>10</b><span>genre-inspired patterns</span></div>
     <div><b>15</b><span>circuit bends</span></div>
     <div><b>32</b><span>song slots</span></div>
+  </div>
+
+  <div class="film" id="video">
+    <video controls playsinline preload="metadata" poster="media/overview-poster.jpg" aria-label="Hyperlands overview: an EBM track written on the FM-1, from the first bass note to a finished song">
+      <source src="media/overview.mp4" type="video/mp4">
+    </video>
   </div>
 
   <section id="how">

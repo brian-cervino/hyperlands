@@ -1,5 +1,7 @@
 # Felucca licensing
 
+> **Hyperlands.** This tree builds Hyperlands, a fork of Felucca, and everything below still applies. Hyperlands adds engines ported from other FM-1 firmwares, each keeping its licence and notices in its files: five under GPL-3.0 and MONODRONE's `firmware/src/monodrone/md_engines.h` under MPL-2.0 (a Larger Work distributed under GPL-3.0; details and sources in [THIRD_PARTY.md](THIRD_PARTY.md)). The Hyperlands firmware as a whole is GPL-3.0-only.
+
 Felucca is free software, licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`, full text in `LICENSE`). That covers the code and its own assets. A few
 bundled or ported parts keep their own licences; they are listed below, and their licence

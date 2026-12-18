@@ -1,5 +1,7 @@
 # Credits
 
+> **Hyperlands.** This tree builds Hyperlands, a fork of Felucca. Everything below is Felucca's and stays credited, because its source is in this tree. The Hyperlands firmware adds the synth engines listed in [THIRD_PARTY.md](THIRD_PARTY.md) (Guru-600, FM-106, M-vance, FMini-1, MONODRONE, OberVave) and leaves out Felucca's ANALOG, PHASE, LOFI, VOICE, TRIO, WHEEL, PHYS and NOISE engines, the sample sets and the Hügelton Sample Pack. It still uses Felucca's DRUM engine, effects, FM6 engine (msfa), engine interface and DSP helpers (Felucca-Engines), hardware layer and second core (felucca-bsp), the Fukiai icons and Inter Tight.
+
 Felucca is Leo Kuroshita's ([@kurogedelic](https://github.com/kurogedelic), [Hügelton Instruments](https://hugelton.com)). It uses and
 thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICENSING.md](LICENSING.md) and [LICENSES/](LICENSES/)).
 

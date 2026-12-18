@@ -1,0 +1,45 @@
+# Hyperlands 1.0
+
+The first release of Hyperlands: industrial, EBM and synthpop firmware for the M-VAVE FM-1.
+
+## Sounds designed for your world
+
+- 200 sounds in 14 banks, from driving and distorted basses to anthem leads, choirs, harsh noise and drones.
+- 10 drum kits, from a lo-fi 80s sampling-keyboard kit and classic analog drum machines to COLD MACHINE and INDUSTRIAL. Every key of a drum track plays its own drum, with kit-specific hats and cymbals and six signature sounds per kit.
+- 15 circuit bend algorithms, one per track, set with ALGORITHM and the CIRCUIT knob.
+- Stereo width that spreads chords and stacks across the speakers while the bass stays centred.
+
+## Get ideas out fast
+
+- 10 genre-inspired patterns (EBM, DARKWAVE, SYNTHPOP, INDUSTRL, GATED80S, ECLASH, COLDWAVE, ITALO, POSTPUNK, WITCH), each loading its kit, a matching bass, pad and lead, its tempo and its world. Four SK rhythms too.
+- A piano-roll sequencer for synth tracks (up to 4 notes a step, ties, slides, accents, ratchets and chance) and a 16-step drum grid.
+- Live recording, HOLD for drones and chords, and an arpeggiator and chord mode on synth tracks.
+
+## From sequences to songs to sets
+
+- Sequences up to 64 bars, with up to eight named sections.
+- Arrangements of up to 32 rows, with repeats, per-row mutes and drum fills.
+- NEXT SONG at the end of a song loads and plays the next one, so a whole set plays through.
+- PERFORM (hold HOME): mutes, solos, filter sweeps, section jumps, LOOP, REPEAT and fills while the music plays.
+
+## Also in 1.0
+
+- Worlds: five animated home screens that react to every track, or a plain track view.
+- 32 song slots, with backup, setlist ordering, MIDI export and MIDI import on the installer page.
+- GLO › GUIDE: a quick reference on the FM-1 for the screen you came from.
+- MIDI clock in and out, notes out, and MIDI LEARN.
+
+## Install
+
+Open the [Hyperlands installer](https://brian-cervino.github.io/hyperlands/webapp/installer/) in Chrome or Edge, connect the FM-1 by USB and press Install. To go back, **Return to official firmware** on the same page backs up your music first, then installs M-VAVE's firmware from the file you download from M-VAVE.
+
+## Good to know
+
+- Chorus, delay and reverb are shared by the four tracks; each track sets how much it sends and has its own drive, mod or pulse effect.
+- Felucca's web editor, sample playback and sampling are not part of Hyperlands.
+- Very busy songs can push the processor. The second core (GLO › SYSTEM › 2ND CORE, on by default) shares the work; GLO › INFO shows the load.
+- MIDI import places notes on 1/16 steps, up to 4 at once and 64 bars.
+
+## Thanks
+
+Hyperlands is built on Felucca by Leo Kuroshita (Hügelton Instruments), with synth engines from Guru-600, FM-106, M-vance, FMini-1, MONODRONE and OberVave. See [README.md](README.md) for full credits.

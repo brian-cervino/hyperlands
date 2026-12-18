@@ -50,7 +50,7 @@ Its synth engines come from other FM-1 firmwares, each under its own licence:
 | MONO | [MONODRONE](https://github.com/monoeater/FM-1_Monodrone) | monoeater (MPL-2.0) |
 | OBERVAVE | [OberVave](https://github.com/zvenson/obervave) | zvenson |
 
-Many of the library's sounds start from these projects' factory programs. Details: [THIRD_PARTY_OFFWORLD.md](THIRD_PARTY_OFFWORLD.md), [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
+Many of the library's sounds start from these projects' factory programs. Details: [THIRD_PARTY.md](THIRD_PARTY.md), [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
 
 Hyperlands was developed with the help of an AI coding assistant (code, tests and documentation). Its design, sounds and direction are the maintainer's.
 

@@ -1,38 +1,61 @@
-# Felucca
+# Hyperlands
 
-[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+Industrial, EBM and synthpop firmware for the M-VAVE FM-1.
 
-Felucca is open-source custom synthesizer firmware for the **M-VAVE FM-1**.
+Hyperlands turns the FM-1 into a four-track synth and sequencer for rivetheads, goths and post-punks. Start from a pattern built for your genre, write parts on the keys, arrange them into songs, and play a whole set live.
 
-The FM-1 is the only supported hardware target. This project does not provide, maintain, or accept requests for ports to other devices or software platforms.
+## What you get
+
+- **Sounds designed for your world.** 200 sounds and 10 drum kits made for industrial, EBM, darkwave and synthpop, on engines modelled on classic analog polysynths, supersaw and FM synths, with extra engines for drones, noise and choirs.
+- **Get ideas out fast.** 10 genre-inspired patterns, each with its kit and a matching bass, pad and lead, or a blank sequence. Write notes step by step or record them live.
+- **From sequences to songs to sets.** Sequences up to 64 bars, named sections, arrangements with repeats, fills and drop-outs, and songs that play straight into the next one for a live set.
+- **Four tracks** in any mix of synths and drum kits. Each track has its own drive, mod or pulse effect and its own sends to the shared chorus, delay and reverb. Synth tracks add an arpeggiator and chord mode.
+- **15 circuit bend algorithms**, one per track, from stutters and reversed slices to bit rot.
+- **PERFORM mode** for mutes, solos, filter sweeps, section jumps, loops and fills while the music plays.
+- **Worlds**: animated visuals on the home screen that react to every track.
 
 ## Install
 
-**Stable release: 1.8.3.** Connect your FM-1 by USB and use the [web installer](https://hugelton.github.io/Felucca/) in Chrome or Edge. The installer offers a way back to the official V15 or V16 firmware. Back up your projects and presets before changing firmware.
+1. Connect the FM-1 to your computer by USB (a data cable, straight into the computer).
+2. Open the [Hyperlands installer](https://brian-cervino.github.io/hyperlands/webapp/installer/) in Chrome or Edge.
+3. Press **Install** and leave the FM-1 connected until it finishes.
 
-**Newer FM-1 flash.** Some newer FM-1 units use UC25HQ80 flash (JEDEC ID `0xB36014`). 1.8.2 and later recognise it. On such a unit, 1.8.1 and earlier cannot start an update; see the [1.8.2 release notes](https://github.com/hugelton/Felucca/releases/tag/v1.8.2) for the way back through the official V15.
+The installer page also backs up your songs, puts your setlist in order, and exports or imports songs as MIDI.
 
-## Project resources
+**Going back.** **Return to official firmware** on the installer page saves a backup of your music, then installs M-VAVE's own firmware from the file you download from M-VAVE (V15 or V16).
 
-- [Web installer](https://hugelton.github.io/Felucca/)
-- [Web editor](https://hugelton.github.io/Felucca/webapp/editor/) ([source](https://github.com/hugelton/Felucca-WebApp))
-- [Try it in your browser](https://hugelton.github.io/Felucca/webapp/try/): a demo of the firmware, no FM-1 needed
-- [Manual and release notes](https://github.com/hugelton/Felucca/wiki/Home)
-- [Building from source](BUILDING.md)
-- [Issue tracker](https://github.com/hugelton/Felucca/issues)
+Hyperlands is based on Felucca 1.8.3, which supports the newer FM-1 units with UC25HQ80 flash. If an install ever fails and the FM-1 won't start, recovery needs an [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter).
 
-The firmware uses [Felucca-Engines](https://github.com/hugelton/Felucca-Engines) (MIT) for its built-in sound engines and [felucca-bsp](https://github.com/hugelton/felucca-bsp) (MPL-2.0) for the FM-1 hardware layer. Neither repository implies support for Felucca on other hardware.
+## Learn it
 
-## Development and support
+- **The [Field Guide](https://brian-cervino.github.io/hyperlands/guide/)** covers everything, from a three-step quick start to every page and control.
+- **On the FM-1**, tap GLO: its first page, GUIDE, shows the controls for the screen you came from.
 
-Felucca focuses on the FM-1. Third-party modifications and ports are independent projects and are not tested or supported here. Contributions are considered at the maintainer's discretion; no development schedule or ongoing support is promised.
+## Build from source
 
-Felucca is developed with the assistance of AI coding agents (code, tests, documentation, translation, maintenance). Design, features, sounds and direction are the maintainer's or the community's; no generative AI is used for music, icons or artwork. See [On AI-Assisted Development and Responsibility](https://github.com/hugelton/Felucca/discussions/166).
+The firmware builds in Docker with the JieLi toolchain and three files from the JieLi AC79 SDK. See [BUILDING.md](BUILDING.md).
 
 ## Credits and licence
 
-Felucca is free software under [GPL-3.0-only](LICENSE); the Hügelton Sample Pack is CC0 1.0. The engines and hardware layer retain their own licences. See [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
+Hyperlands is free software under [GPL-3.0-only](LICENSE). It is built on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments), including its drum engine, effects, FM6 engine (msfa from Dexed, Apache-2.0) and hardware layer.
 
-M-VAVE and FM-1 are trademarks of their respective owners. Felucca is not affiliated with, endorsed by or supported by M-VAVE.
+Its synth engines come from other FM-1 firmwares, each under its own licence:
 
-Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+| Engine | From | Author |
+| --- | --- | --- |
+| PROPHET | [Guru-600](https://github.com/MarcGoudy/guru-600) | Marc Massé |
+| JUNO | [FM-106](https://github.com/PatttF/fm-106) | PatttF |
+| SUPERSAW | [M-vance](https://github.com/bk40-home/M-vance) | bk40-home |
+| FMINI | [FMini-1](https://github.com/ruppert/fmini-1) | ruppert |
+| MONO | [MONODRONE](https://github.com/monoeater/FM-1_Monodrone) | monoeater (MPL-2.0) |
+| OBERVAVE | [OberVave](https://github.com/zvenson/obervave) | zvenson |
+
+Many of the library's sounds start from these projects' factory programs. Details: [THIRD_PARTY_OFFWORLD.md](THIRD_PARTY_OFFWORLD.md), [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
+
+Hyperlands was developed with the help of an AI coding assistant (code, tests and documentation). Its design, sounds and direction are the maintainer's.
+
+## Support
+
+Hyperlands is a community release with no warranty: you install it at your own risk. Please report problems in the [issue tracker](../../issues).
+
+M-VAVE and FM-1 are trademarks of their respective owners. Hyperlands is not affiliated with, endorsed by or supported by M-VAVE.

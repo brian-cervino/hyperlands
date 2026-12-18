@@ -372,9 +372,11 @@ static const struct {
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
 #if OW_LEAN
-static const uint8_t TRK_DEF[NPART][3] = {{16, 0, 0}, {16, 9, 0}, {17, 6, 0}, {ENGI_DRUM, 4, 0}};   /* FM-1 SK (Dec 6): the
-                                                                       * library's JUNO BASS, SYNTH PAD (JUNO), JP LEAD, SK-ONE
-                                                                       * (juno_lib.h / jp_lib.h places: tools/trim_banks.py) */
+static const uint8_t TRK_DEF[NPART][3] = {{15, 4, 0}, {20, 8, 0}, {20, 3, 0}, {ENGI_DRUM, 9, 0}};   /* Hyperlands (Dec 18,
+                                                                       * the user: a fresh start shows the range): the EBM set,
+                                                                       * EBM SEQ (PROPHET), HOLLOW PAD, SYNC SWEEP (OBERVAVE), COLD
+                                                                       * MACHINE (places: p600_lib.h, obv_lib.h; tests/ow_test.c
+                                                                       * checks the names) */
 #else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
                                                                        * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */

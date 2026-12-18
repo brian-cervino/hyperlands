@@ -5,7 +5,7 @@
 <h3 align="center">
   <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install on your FM-1</a> ·
   <a href="https://brian-cervino.github.io/hyperlands/guide/">Field Guide</a> ·
-  <a href="RELEASE_NOTES.md">What's in 1.0</a> ·
+  <a href="RELEASE_NOTES.md">What's new</a> ·
   <a href="https://brian-cervino.github.io/hyperlands/">Website</a>
 </h3>
 

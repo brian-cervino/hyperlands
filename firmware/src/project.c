@@ -1466,7 +1466,8 @@ static int autosave_boot(int allowed)
         if (n > 0 && !ows_restore(proj_wire_u.raw, (uint32_t)n)) {   /* (FM-1 SK: an OWS1 record) */
             ui_message("RESTORED");
             rc = 1;
-        } else
+        } else if (0)                                     /* (Hyperlands, Dec 18: an autosave Felucca left is not
+                                                           * restored: its engines and sounds are not ours; a fresh start) */
 #endif
         if (n > 0 && proj_import(&proj_scratch, &proj_wire, n)) {
             proj_bound(&proj_scratch);

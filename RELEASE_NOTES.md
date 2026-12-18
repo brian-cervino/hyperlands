@@ -1,3 +1,8 @@
+# Hyperlands 1.0.1
+
+- A fresh start now opens with four sounds ready to play: EBM SEQ, HOLLOW PAD, SYNC SWEEP and the COLD MACHINE kit, at 120 BPM.
+- Coming from Felucca: Hyperlands no longer reopens Felucca's last song at power-on. That song's sounds aren't part of Hyperlands, so tracks came up silent and its tempo carried over.
+
 # Hyperlands 1.0
 
 The first release of Hyperlands: industrial, EBM and synthpop firmware for the M-VAVE FM-1.

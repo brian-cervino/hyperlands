@@ -34,6 +34,17 @@ int main(void)
     uint32_t i;
 
     ui_power_on();
+    {   /* (Dec 18, the user) a fresh start: the EBM set on all four tracks, 120 BPM (engines.c TRK_DEF's places) */
+        static const char *const WANT[NTRK] = {"EBM SEQ", "HOLLOW PAD", "SYNC SWEEP", "COLD MACHINE"};
+        ok = song.g[G_BPM] == 120;
+        for (i = 0; i < NTRK; i++)
+            if (!str_eq(ENGINES[trk[i].eng_req % NENGINES]->presets[trk[i].preset].name, WANT[i])) {
+                printf("  fresh start: track %u plays %s, not %s\n", (unsigned)i + 1u,
+                       ENGINES[trk[i].eng_req % NENGINES]->presets[trk[i].preset].name, WANT[i]);
+                ok = 0;
+            }
+        bad += check("a fresh start: EBM SEQ, HOLLOW PAD, SYNC SWEEP, COLD MACHINE at 120 BPM", ok);
+    }
     song.sel = 0;                                         /* track 1: ANALOG (a synth) */
     t = &trk[0];
     press(B_SEQ);

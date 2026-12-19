@@ -77,6 +77,10 @@ Hyperlands is based on Felucca 1.8.3, which supports the newer FM-1 units with U
 
 The firmware builds in Docker with the JieLi toolchain and three files from the JieLi AC79 SDK. See [BUILDING.md](BUILDING.md).
 
+## For developers
+
+The circuit bends, the synthesized drum kits, the low-noise reverb, song mode and the browser song tools are ready to reuse in other FM-1 firmwares. [DEVELOPERS.md](DEVELOPERS.md) explains each one, where it lives and how it's tested, plus what we learned about the FM-1's hardware.
+
 ## Credits and licence
 
 Hyperlands is free software under [GPL-3.0-only](LICENSE). It is built on [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments), including its drum engine, effects, FM6 engine (msfa from Dexed, Apache-2.0) and hardware layer.

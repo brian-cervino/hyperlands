@@ -63,12 +63,6 @@ section .sub{font-size:18px;color:var(--mut);max-width:40em;margin-bottom:40px}
 .step .n{font-family:"Inter Tight";font-weight:700;font-size:13px;letter-spacing:.12em;color:var(--c,var(--or))}
 .step h3{font-size:20px;margin:4px 0 6px}
 .step p{color:var(--mut);font-size:15px}
-.step p.how{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13.5px;color:#c6c8d8;line-height:1.9}
-.step p.how a{color:var(--tx)}
-.basics{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:22px}
-.basics div{border-left:3px solid var(--line);padding:4px 0 4px 18px}
-.basics h3{font-size:18px;margin-bottom:6px}
-.basics p{color:var(--mut);font-size:15px}
 .k{font-family:"Inter Tight";font-weight:700;font-size:.82em;letter-spacing:.04em;border:1px solid #3a3d55;border-radius:5px;padding:1px 6px;color:var(--tx);white-space:nowrap}
 
 /* worlds */
@@ -93,7 +87,7 @@ footer .links a{color:var(--tx);font-weight:600;text-decoration:none}
   .hero{padding:48px 0 110px}
   .hero .wrap{grid-template-columns:1fr;gap:40px}
   .hero .screen{justify-self:center;max-width:340px}
-  .pillars,.install,.basics{grid-template-columns:1fr}
+  .pillars,.install{grid-template-columns:1fr}
   .flow{grid-template-columns:1fr 1fr}
   .worlds{grid-template-columns:repeat(3,1fr)}
   .nums{grid-template-columns:repeat(3,1fr)}
@@ -172,66 +166,37 @@ footer .links a{color:var(--tx);font-weight:600;text-decoration:none}
   <section id="how">
     <span class="eyebrow">How it works</span>
     <h2>From first idea to finished song</h2>
-    <p class="sub">Three things to know, then the whole path from a first sound to a live set. These are the FM-1's real screens, captured from the firmware.</p>
-    <div class="basics">
-      <div><h3>Four tracks, any mix</h3><p>Each track plays a synth sound or a drum kit, in any combination. <span class="k">SELECT</span> chooses the track you play and edit.</p></div>
-      <div><h3>Tap, tap again, hold</h3><p>Tap a button to open its page and again for its next page. Hold it for its second view: <span class="k">HOME</span> performs, <span class="k">SEQ</span> opens the song.</p></div>
-      <div><h3>The knob bar tells you</h3><p>The four labels along the bottom of the screen always show what <span class="k">KNOB 1</span>–<span class="k">4</span> do right now, with their values.</p></div>
-    </div>
+    <p class="sub">These are the FM-1's real screens, captured from the firmware.</p>
     <div class="flow">
       <div class="step" style="--c:var(--gr)">
         <div class="screen"><img src="media/screen-pattern.png" alt="SEQ SETTINGS: the GATED80S pattern, 120 BPM, the ETHER world" loading="lazy" width="480" height="480"></div>
-        <span class="n">01</span><h3>Start from a pattern, or from nothing</h3>
-        <p>Ten genre-inspired patterns and four SK rhythms, each with its kit, a bass, a pad and a lead to match, a tempo and a world. Or a blank bar of your own.</p>
-        <p class="how"><span class="k">Hold SEQ</span> <span class="k">KNOB 1</span> to choose, any button to load</p>
+        <span class="n">01</span><h3>Start from a pattern</h3>
+        <p>Hold <span class="k">SEQ</span> and pick EBM, DARKWAVE, ITALO or one of seven more. You get the drums and their kit, a bass, a pad and a lead to match, the tempo and a world.</p>
       </div>
       <div class="step" style="--c:var(--or)">
         <div class="screen"><img src="media/screen-sound.png" alt="Browsing sounds: the BASS: DRIVE bank" loading="lazy" width="480" height="480"></div>
         <span class="n">02</span><h3>Find the sound</h3>
-        <p>200 sounds in 14 banks, from tight sequenced basses and distorted growls to choirs, harsh noise and drones, plus 10 drum kits.</p>
-        <p class="how"><span class="k">PRESETS</span> steps through them; hold <span class="k">OCT</span> to jump a bank</p>
+        <p>Turn <span class="k">PRESETS</span> through 200 sounds in 14 banks. Hold <span class="k">OCT</span> to jump a bank, and turn <span class="k">ALGORITHM</span> to bend the track's circuit.</p>
       </div>
       <div class="step" style="--c:var(--bl)">
-        <div class="screen"><img src="media/screen-shape.png" alt="EDIT: the filter page" loading="lazy" width="480" height="480"></div>
-        <span class="n">03</span><h3>Shape it</h3>
-        <p>Every track has its sound's own controls, envelopes, an LFO, an arpeggiator and chord modes, its own drive, mod or pulse effect, and sends to the shared chorus, delay and reverb.</p>
-        <p class="how"><span class="k">EDIT</span> <span class="k">ENV</span> <span class="k">LFO</span> <span class="k">ARP</span> <span class="k">FX</span></p>
+        <div class="screen"><img src="media/screen-notes.png" alt="The piano roll with notes, a chord and a ratchet" loading="lazy" width="480" height="480"></div>
+        <span class="n">03</span><h3>Write the notes</h3>
+        <p>A piano roll for every synth track: chords of up to four notes, ties, slides, accents, ratchets and chance. Record live or step by step.</p>
       </div>
       <div class="step" style="--c:var(--vi)">
-        <div class="screen"><img src="media/screen-notes.png" alt="The piano roll with notes, a chord and a ratchet" loading="lazy" width="480" height="480"></div>
-        <span class="n">04</span><h3>Write the notes</h3>
-        <p>A piano roll for every synth track: play a key to put its note in the step, hold several for a chord. Ties, slides, accents, ratchets and chance on any step, or record live as it plays.</p>
-        <p class="how"><span class="k">SEQ</span> on a synth track; <span class="k">REC</span> records live</p>
+        <div class="screen"><img src="media/screen-drums.png" alt="The drum grid: each drum's steps on its own row" loading="lazy" width="480" height="480"></div>
+        <span class="n">04</span><h3>Program the drums</h3>
+        <p>Tap hits onto a 16-step grid. Every key of a drum track plays its own drum, across 10 kits from a lo-fi 80s sampling keyboard to INDUSTRIAL.</p>
       </div>
       <div class="step" style="--c:var(--gr)">
-        <div class="screen"><img src="media/screen-drums.png" alt="The drum grid: each drum's steps on its own row" loading="lazy" width="480" height="480"></div>
-        <span class="n">05</span><h3>Program the drums</h3>
-        <p>An upper key picks a drum and the 16 lower keys are its steps. Off the grid, every key of a drum track plays its own drum, so you can play a beat in by hand.</p>
-        <p class="how"><span class="k">SEQ</span> on a drum track; <span class="k">KNOB 2</span> changes the bank of drums</p>
+        <div class="screen"><img src="media/screen-arrange.png" alt="ARRANGE: rows of sections with repeats" loading="lazy" width="480" height="480"></div>
+        <span class="n">05</span><h3>Arrange a song</h3>
+        <p>Mark up to eight sections in a sequence of up to 64 bars, then arrange them in up to 32 rows with repeats, mutes and drum fills.</p>
       </div>
       <div class="step" style="--c:var(--or)">
-        <div class="screen"><img src="media/screen-bend.png" alt="HOME with the STUTTER bend on the drum track" loading="lazy" width="480" height="480"></div>
-        <span class="n">06</span><h3>Bend the circuit</h3>
-        <p>15 circuit bends, one per track: stutters, reversed slices, stuck bits, a sagging clock, bit rot and a locked-up chip. Set how much you hear on HOME.</p>
-        <p class="how"><span class="k">ALGORITHM</span> chooses; <span class="k">KNOB 3</span> on HOME sets CIRCUIT</p>
-      </div>
-      <div class="step" style="--c:var(--bl)">
-        <div class="screen"><img src="media/screen-sections.png" alt="SECTIONS: INTRO, VERSE, CHORUS, BREAK and OUTRO" loading="lazy" width="480" height="480"></div>
-        <span class="n">07</span><h3>Build the song</h3>
-        <p>Write up to 64 bars, mark up to eight sections, and arrange them in up to 32 rows with repeats, per-row mutes and drum fills. End with NEXT SONG and a whole set plays through.</p>
-        <p class="how"><span class="k">Hold SEQ</span>, tap <span class="k">SEQ</span> for SECTIONS, again for ARRANGE</p>
-      </div>
-      <div class="step" style="--c:var(--vi)">
         <div class="screen"><img src="media/screen-perform.png" alt="PERFORM: the four tracks with mutes, filter sweeps and section jumps" loading="lazy" width="480" height="480"></div>
-        <span class="n">08</span><h3>Play it live</h3>
-        <p>Mute and solo tracks, sweep filters, loop or jump between sections and drop in fills, all while the music keeps playing.</p>
-        <p class="how"><span class="k">Hold HOME</span>: lower keys mute, solo, jump; upper keys filter, loop, fill</p>
-      </div>
-      <div class="step" style="--c:var(--gr)">
-        <div class="screen"><img src="media/screen-guide.png" alt="GLO GUIDE: the controls of the screen you came from" loading="lazy" width="480" height="480"></div>
-        <span class="n">09</span><h3>Help on the screen</h3>
-        <p>Not sure what a button does? GLO's first page explains the controls of the screen you just left.</p>
-        <p class="how"><span class="k">GLO</span>, then <a href="guide/">the manual</a> for everything else</p>
+        <span class="n">06</span><h3>Play it live</h3>
+        <p>Hold <span class="k">HOME</span> to mute, solo, sweep a filter, jump between sections and drop fills while the song plays. End each song with NEXT SONG and a whole set plays straight through.</p>
       </div>
     </div>
   </section>

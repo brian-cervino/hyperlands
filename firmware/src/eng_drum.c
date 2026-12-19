@@ -386,6 +386,20 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 enum { DK_TUNE, DK_DECAY, DK_TONE };
 static int8_t ow_dk[NPART][DV_NLANE][3];
 #endif
+#if FM1SK_UI
+/* Hyperlands (Dec 18, the user: the kits were ~9 dB over the synths at the default VOLUME, the bass sounded empty under
+ * them): the synthesized kits' output brought to ~-24 LUFS on a plain beat, with Felucca's own kits (DRUM KIT DEEP
+ * TIGHT PERC SK-ONE, -24.5..-25.7) and a few dB over one synth part (the library's median -28.7; tests/zz_levels.c).
+ * Q13, the x2 of the output folded in: ANALOG 80 -5.9 RHYTHM 78 -5.1 ELECTRO 09 -7.5 NEON 84 -7.2 COLD MACHINE -9.6 GLITCH POP -6.4 MICRO CUTS -6.6 INDUSTRIAL -10.2 ACOUSTIC -5.5 dB */
+static const uint16_t KV_TRIM_Q13[KV_NKIT] = {4153, 4554, 3455, 3576, 2713, 3921, 3832, 2532, 4349};
+static uint32_t drum_trim(const int16_t *p)
+{
+    uint32_t kit = drum_kit_plays(p[P_E0]);
+    return kit >= DK_A80 && kit - DK_A80 < KV_NKIT ? KV_TRIM_Q13[kit - DK_A80] : 8192u;
+}
+#else
+static uint32_t drum_trim(const int16_t *p) { (void)p; return 8192u; }
+#endif
 static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     const int16_t *p = t->p;
@@ -393,6 +407,7 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
     dv_param_t k;
     int32_t y[CTL], mb[CTL], acc = clamp(p[P_E5] * v->vel * 4, 0, 65536), drv = p[P_E7], g = 0, mk = 0;   /* acc Q16 */
     int32_t lv = clamp(p[P_LN0 + dk_par((uint32_t)v->s[0])], 0, 127);
+    uint32_t tg = drum_trim(p);                          /* Q13: 8192 the x2 the kits always had */
     uint32_t i, r;
     vmod_t ml;                                           /* (only its amplitude ramp is read: voice_amp) */
     if (!L)
@@ -450,7 +465,7 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
         int32_t s = y[i];
         if (g)
             s = (softclip((s * g) >> 12) * mk) >> 15;
-        out[i] += voice_amp(soft_knee(s + (s >> 2), 24000), m, i) << 1;
+        out[i] += (int32_t)((voice_amp(soft_knee(s + (s >> 2), 24000), m, i) * (int32_t)tg) >> 12);   /* (x2, the kit's trim) */
     }
 }
 

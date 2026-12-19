@@ -2,3 +2,6 @@ build/
 .DS_Store
 __pycache__/
 *.fwsc
+
+# the overview video: published with the site only (fm1-sk/video), too big for the repository
+docs/hyperlands/overview.mp4

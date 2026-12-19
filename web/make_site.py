@@ -84,6 +84,11 @@ def main(pkg, version, out):
         for f in ("fukiai.ttf", "FUKIAI-LICENSE.txt", "fm1backup.js"):
             if (HERE / f).exists():
                 shutil.copy(HERE / f, ed / f)
+    emu = HERE.parent / "build" / "emu"                 # (Hyperlands, Dec 18: the browser emulator, web/emu/build.sh)
+    if (emu / "felucca.wasm").exists():
+        if (out / "webapp" / "emu").exists():
+            shutil.rmtree(out / "webapp" / "emu")
+        shutil.copytree(emu, out / "webapp" / "emu")
     land, media = HERE / "landing.html", HERE.parent / "docs" / "hyperlands"
     if land.exists() and media.exists():          # (Hyperlands, Dec 18: the home page and its pictures, tools/make_media.py)
         shutil.copy(land, out / "index.html")

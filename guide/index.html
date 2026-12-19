@@ -147,6 +147,21 @@ a { color: var(--accent) }
 @media print { .pillar b { color: var(--fg) } .pillar span { color: var(--muted) } .banks { grid-template-columns: 1fr } .fam { break-inside: avoid } }
 </style>
 
+<!--HLBAR--><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+.hlbar{position:sticky;top:0;z-index:50;background:rgba(6,7,12,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #24263a;font-family:"Inter Tight",Inter,system-ui,-apple-system,sans-serif;color:#ececf3}
+.hlbar.flat{position:relative}
+.hlbar-in{max-width:1120px;margin:0 auto;padding:0 24px;min-height:60px;display:flex;align-items:center;gap:22px}
+.hlbar a{text-decoration:none;color:inherit}
+.hlbar-brand{font-weight:800;letter-spacing:.08em;font-size:15px;margin-right:auto}
+.hlbar nav{display:flex;gap:22px}
+.hlbar nav a{font-size:14px;font-weight:600;color:#9a9eb6;white-space:nowrap}
+.hlbar nav a:hover,.hlbar nav a[aria-current]{color:#ececf3}
+.hlbar-cta{font-size:14px;font-weight:700;background:#ececf3;color:#06070c!important;padding:8px 16px;border-radius:10px;white-space:nowrap}
+@media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
+@media print{.hlbar{display:none}}
+</style>
+<header class="hlbar flat"><div class="hlbar-in"><a class="hlbar-brand" href="https://brian-cervino.github.io/hyperlands/">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="https://brian-cervino.github.io/hyperlands/#video">Watch</a><a href="https://brian-cervino.github.io/hyperlands/#how">How it works</a><a href="https://brian-cervino.github.io/hyperlands/webapp/emu/">Emulator</a><a href="https://brian-cervino.github.io/hyperlands/guide/" aria-current="page">Manual</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install</a></div></header><!--/HLBAR-->
 <header class="hero">
   <svg class="ridges" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
     <path d="M0 70 L90 48 L170 62 L260 30 L340 55 L430 22 L520 50 L610 34 L700 58 L800 40" fill="none" stroke="#a064ff" stroke-width="2"/>

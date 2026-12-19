@@ -1,3 +1,7 @@
+# Hyperlands 1.0.2
+
+- The drum kits now sit in the mix with the synths. ANALOG 80, RHYTHM 78, ELECTRO 09, NEON 84, COLD MACHINE, GLITCH POP, MICRO CUTS, INDUSTRIAL and ACOUSTIC played 4 to 9 dB louder than a synth part at the default VOLUME, which buried basses and pads. They now match DRUM KIT, DEEP KIT, TIGHT KIT, PERC KIT and SK-ONE. Songs you made with these kits will have quieter drums: turn the drum track's VOLUME up if you want them as they were.
+
 # Hyperlands 1.0.1
 
 - A fresh start now opens with four sounds ready to play: EBM SEQ, HOLLOW PAD, SYNC SWEEP and the COLD MACHINE kit, at 120 BPM.

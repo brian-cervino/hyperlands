@@ -19,6 +19,7 @@ SCREENS = {                       # file name: the firmware screen
     "pattern": "ow_song", "sound": "ow_bank_box", "shape": "ow_nav_edit2", "notes": "ow_roll",
     "drums": "ow_grid", "arrange": "ow_song_arrange", "perform": "ow_song2_perform", "guide": "ow_guide_00",
     "home": "ow_home_play", "circuit": "ow_fxsetup",
+    "write": "ow_roll_empty", "end": "ow_song2_arrange", "songplay": "ow_song_home", "length": "ow_song_long",   # (Dec 19: the pillars' proof points)
 }
 FROM_VIDEO = {"bend": 27.5, "sections": 44.3}    # (Dec 19) screens from the overview's recording (tests/zz_video.c): seconds
 WORLDS = ["ETHER", "PULSAR", "CHROMA", "IRIS", "HALO"]

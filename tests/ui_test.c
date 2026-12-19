@@ -2375,6 +2375,7 @@ static void screen_save(const char *dir, const char *name)
     f = fopen(path, "wb");
     if (!f) return;
     ui.msg_t = 0; ui.hot_t = 0; ui.force = 1;
+    song.batt_raw = 700;                          /* (Hyperlands, Dec 19: a full battery in the pictures; the host has none) */
     ui_draw();
     fprintf(f, "P6\n240 240\n255\n");
     for (i = 0; i < 240u * 240u; i++) {

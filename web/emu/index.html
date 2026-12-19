@@ -20,17 +20,11 @@
 html, body { background: var(--bg); }
 body { margin: 0; color: var(--fg); font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
 main { position: relative; max-width: 1040px; margin: 0 auto; padding: 20px 16px 32px; }
-.top { display: flex; align-items: center; gap: 22px; margin: 0 0 18px; font-family: "Inter Tight", Inter, sans-serif; }
-.top .brand { font-weight: 800; letter-spacing: .08em; text-decoration: none; margin-right: auto; font-size: 15px; }
-.top a.l { font-size: 14px; font-weight: 600; color: var(--dim); text-decoration: none; }
-.top a.l:hover { color: var(--fg); }
-.top a.cta { font-size: 14px; font-weight: 700; text-decoration: none; background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 10px; }
 .lede { font-family: "Inter Tight", Inter, sans-serif; margin: 0 0 22px; }
 .lede h1 { font-size: clamp(28px, 4.4vw, 46px); font-weight: 800; line-height: 1.05; margin: 0 0 10px; }
 .lede p { font-size: 16px; color: var(--dim); margin: 0; max-width: 46em; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
 .lede p b { color: var(--fg); font-weight: 600; }
 .ridges { display: block; width: 100%; height: 40px; margin: 22px 0 0; }
-@media (max-width: 640px) { .top a.l { display: none; } }
 @media (orientation: portrait) and (max-width: 700px) { main { padding: 48px 8px 24px; } }
 a { color: inherit; }
 .device { position: relative; width: 100%; aspect-ratio: 1000 / 624; user-select: none; -webkit-user-select: none;
@@ -82,7 +76,7 @@ a { color: inherit; }
 .keys { margin: 12px 0 0; color: var(--dim); text-align: center; }
 .keys select { font: inherit; font-size: 12px; }
 .keys:not(:has(span:not([hidden]))) { display: none; }
-.info { position: absolute; top: 132px; right: 16px; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
+.info { position: absolute; top: 24px; right: 16px; width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer;
         background: var(--body); color: var(--label); font: 600 italic 16px/32px Georgia, "Times New Roman", serif; padding: 0; z-index: 2; }
 .info:hover, .info:focus-visible { color: var(--lit); outline: none; box-shadow: 0 0 0 2px var(--lit); }
 dialog { max-width: min(34em, calc(100vw - 32px)); border: 0; border-radius: 14px; padding: 20px 24px;
@@ -103,13 +97,22 @@ kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rul
 </style>
 </head>
 <body>
+<!--HLBAR--><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+.hlbar{position:sticky;top:0;z-index:50;background:rgba(6,7,12,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #24263a;font-family:"Inter Tight",Inter,system-ui,-apple-system,sans-serif;color:#ececf3}
+.hlbar.flat{position:relative}
+.hlbar-in{max-width:1120px;margin:0 auto;padding:0 24px;min-height:60px;display:flex;align-items:center;gap:22px}
+.hlbar a{text-decoration:none;color:inherit}
+.hlbar-brand{font-weight:800;letter-spacing:.08em;font-size:15px;margin-right:auto}
+.hlbar nav{display:flex;gap:22px}
+.hlbar nav a{font-size:14px;font-weight:600;color:#9a9eb6;white-space:nowrap}
+.hlbar nav a:hover,.hlbar nav a[aria-current]{color:#ececf3}
+.hlbar-cta{font-size:14px;font-weight:700;background:#ececf3;color:#06070c!important;padding:8px 16px;border-radius:10px;white-space:nowrap}
+@media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
+@media print{.hlbar{display:none}}
+</style>
+<header class="hlbar"><div class="hlbar-in"><a class="hlbar-brand" href="../../">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="../../#video">Watch</a><a href="../../#how">How it works</a><a href="../../webapp/emu/" aria-current="page">Emulator</a><a href="../../guide/">Manual</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="../../webapp/installer/">Install</a></div></header><!--/HLBAR-->
 <main>
-<header class="top">
-  <a class="brand" href="../../">HYPERLANDS</a>
-  <a class="l" href="../../guide/">Field Guide</a>
-  <a class="l" href="https://github.com/brian-cervino/hyperlands">Source</a>
-  <a class="cta" href="../installer/">Install on your FM-1</a>
-</header>
 <div class="lede">
   <h1>Play Hyperlands in your browser.</h1>
   <p>The same firmware the FM-1 runs: every sound, the sequencer, songs and worlds. Switch it on, <b>hold SEQ</b>, turn <b>KNOB 1</b> to a pattern, press any button to load it, then <b>PLAY</b>. Your computer keyboard plays the keys. Songs you save stay in this browser.</p>

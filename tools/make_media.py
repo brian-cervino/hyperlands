@@ -20,6 +20,7 @@ SCREENS = {                       # file name: the firmware screen
     "drums": "ow_grid", "arrange": "ow_song_arrange", "perform": "ow_song2_perform", "guide": "ow_guide_00",
     "home": "ow_home_play", "circuit": "ow_fxsetup",
 }
+FROM_VIDEO = {"bend": 27.5, "sections": 44.3}    # (Dec 19) screens from the overview's recording (tests/zz_video.c): seconds
 WORLDS = ["ETHER", "PULSAR", "CHROMA", "IRIS", "HALO"]
 FRAMES = 88
 FRAME_MS = 90
@@ -79,6 +80,14 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, shot in SCREENS.items():
         up(Image.open(SHOTS / f"{shot}.ppm")).save(OUT / f"screen-{name}.png", optimize=True)
+    vid = ROOT / "build" / "video" / "screen.rgb"
+    if vid.exists():
+        raw = vid.read_bytes()
+        for name, t in FROM_VIDEO.items():
+            f = int(t * 30) * 240 * 240 * 3
+            up(Image.frombytes("RGB", (240, 240), raw[f:f + 240 * 240 * 3])).save(OUT / f"screen-{name}.png", optimize=True)
+    if "--video-only" in __import__("sys").argv:
+        return
     for w in WORLDS:
         save_anim(frames(w), OUT / f"world-{w.lower()}.webp", 85)
     banner()

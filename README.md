@@ -24,14 +24,14 @@ These are the FM-1's real screens, captured from the firmware.
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/hyperlands/screen-pattern.png" alt="SEQ SETTINGS with the GATED80S pattern" width="100%"><br><b>1 · Start from a pattern.</b> Hold SEQ and pick one of 10 genre-inspired patterns: the drums and their kit, a matching bass, pad and lead, the tempo and a world.</td>
+<td width="33%" valign="top"><img src="docs/hyperlands/screen-pattern.png" alt="SEQ SETTINGS with the GATED80S pattern" width="100%"><br><b>1 · Start from a pattern.</b> Long-press SEQ and pick one of 10 genre-inspired patterns: the drums and their kit, a matching bass, pad and lead, the tempo and a world.</td>
 <td width="33%" valign="top"><img src="docs/hyperlands/screen-sound.png" alt="Browsing the BASS: DRIVE bank" width="100%"><br><b>2 · Find the sound.</b> Turn PRESETS through 200 sounds in 14 banks, and turn ALGORITHM to add one of 15 circuit bends.</td>
 <td width="33%" valign="top"><img src="docs/hyperlands/screen-notes.png" alt="The piano roll" width="100%"><br><b>3 · Write the notes.</b> A piano roll for every synth track, with chords, ties, slides, accents, ratchets and chance.</td>
 </tr>
 <tr>
 <td valign="top"><img src="docs/hyperlands/screen-drums.png" alt="The drum grid" width="100%"><br><b>4 · Program the drums.</b> A 16-step grid, and every key of a drum track plays its own drum.</td>
 <td valign="top"><img src="docs/hyperlands/screen-arrange.png" alt="ARRANGE: sections in rows with repeats" width="100%"><br><b>5 · Arrange a song.</b> Up to eight sections in a sequence of up to 64 bars, arranged in up to 32 rows.</td>
-<td valign="top"><img src="docs/hyperlands/screen-perform.png" alt="PERFORM: mutes, sweeps and section jumps" width="100%"><br><b>6 · Play it live.</b> Hold HOME for mutes, solos, filter sweeps, section jumps and fills.</td>
+<td valign="top"><img src="docs/hyperlands/screen-perform.png" alt="PERFORM: mutes, sweeps and section jumps" width="100%"><br><b>6 · Play it live.</b> Long-press HOME for mutes, solos, filter sweeps, section jumps and fills.</td>
 </tr>
 </table>
 

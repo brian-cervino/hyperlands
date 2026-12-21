@@ -473,6 +473,7 @@ static void fmini_preset(int16_t *p, uint32_t pi)
     p[P_ED_PIT] = x->mod[2];
     p[P_ED_FLT] = 0;                                   /* (the ladder has its own contour) */
     p[P_SGAIN] = pi < FMINI_NLIB ? FMINI_LIBGAIN[pi] : 0;   /* (FM-1 SK: its level in the library's balance) */
+    p[P_SPRD] = pi < FMINI_NLIB ? FMINI_LIBSPRD[pi] : 0;    /* (.. its stereo spread, Dec 20) */
 }
 
 static const engine_t ENG_FMINI = {

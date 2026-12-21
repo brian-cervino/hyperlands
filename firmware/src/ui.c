@@ -1447,6 +1447,25 @@ static void fm4_load_preset(track_t *t, uint32_t k)
 
 static void set_engine_of(track_t *t, uint32_t ei);
 /* preset pi of the engine the track asked for: the sound only (not the steps, not param_kept) */
+#if FM1SK_UI
+/* (Dec 21) the bigger tone on the banks kept whole (FM6, MONO, OBERVAVE): the sends and SPREAD at least the library's
+ * for the sound's category, and the engine's two values raised: ia, ib (EDIT places, -1: none; ib's sign kept, as a
+ * detune's) by x[5], x[6] (lib_gains.h *_LIBTONE, tools/trim_banks.py tone3) */
+static void lib_tone(int16_t *p, const int8_t *x, int ia, int ib, int lo, int hi)
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        if (p[P_DIST + i] < x[i])
+            p[P_DIST + i] = x[i];
+    if (p[P_SPRD] < x[4])
+        p[P_SPRD] = x[4];
+    if (ia >= 0 && x[5])
+        p[P_E0 + ia] = (int16_t)clamp(p[P_E0 + ia] + x[5], lo, hi);
+    if (ib >= 0 && x[6])
+        p[P_E0 + ib] = (int16_t)clamp(p[P_E0 + ib] + (p[P_E0 + ib] < 0 ? -x[6] : x[6]), -64, 127);
+}
+#endif
+
 static void apply_preset_to(track_t *t, uint32_t pi)
 {
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
@@ -1515,15 +1534,27 @@ static void apply_preset_to(track_t *t, uint32_t pi)
 #endif
 #if FM1SK_UI
     if (t->eng_req % NENGINES == ENGI_FM6)            /* FM-1 SK: the library's level for FM6's eight (lib_gains.h) */
+    {
         t->p[P_SGAIN] = pi < 8u ? FM6_LIBGAIN[pi] : 0;
+        if (pi < 8u)
+            lib_tone(t->p, FM6_LIBTONE[pi], 2, 6, -64, 63);     /* (MLVL; DTUN) */
+    }
 #endif
 #if FM1SK_MONO
     if (t->eng_req % NENGINES == ENGI_MONO)           /* FM-1 SK: the library's level for MONO's drones (lib_gains.h) */
+    {
         t->p[P_SGAIN] = pi < sizeof MD_LIBGAIN ? MD_LIBGAIN[pi] : 0;   /* (Dec 17: as many as MD_PRESETS) */
+        if (pi < sizeof MD_LIBGAIN)
+            lib_tone(t->p, MD_LIBTONE[pi], MDP_DRIFT, -1, 0, 127);
+    }
 #endif
 #if FM1SK_OBV
     if (t->eng_req % NENGINES == ENGI_OBV)            /* FM-1 SK: the rest of an OBERVAVE program (eng_obv.c) */
+    {
         obv_preset(t->p, pi);
+        if (pi < OBV_NLIB)
+            lib_tone(t->p, OBV_LIBTONE[pi], OB_CUT, OB_DET, 0, 127);
+    }
 #endif
 #if FM1SK_CARAVEL
     if (t->eng_req % NENGINES == ENGI_DRONE)          /* FM-1 SK: the library's level for Caravel's programs */

@@ -140,8 +140,13 @@ OW_RA static void track_dist(track_t *t, int32_t *b, uint32_t n)
 /* master: peak limiter in front of the soft clipper. Fast attack (~0.1 ms),
  * ~150 ms release, threshold where tanh is still nearly linear, so chords
  * get quieter instead of crushed. */
-#define LIM_T 18000
+#ifndef LIM_T
+#define LIM_T 18000                    /* (host renders may try another) */
+#endif
 static int32_t lim_env = LIM_T;
+#ifndef OW_HEAD_Q12
+#define OW_HEAD_Q12 2900                        /* FM-1 SK: the master's -3 dB of headroom (host renders may try another) */
+#endif
 /* MENU > USB LEVEL FIXED (for #42: record over USB with the speaker turned down): the mix goes to master_out at the
  * full MASTER level, USB audio takes that (audio.c uac_tap), and only then does MASTER scale what the DAC gets
  * (usb_fixed_dac). MASTER (0, the default): MASTER before master_out, as always (USB follows the knob) */
@@ -1614,7 +1619,7 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
     uint32_t i;
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
 #if FM1SK_MIX
-    mg = (mg * 2900) >> 12;                             /* FM-1 SK: -3 dB of headroom before master_out's limiter */
+    mg = (mg * OW_HEAD_Q12) >> 12;                      /* FM-1 SK: -3 dB of headroom before master_out's limiter */
 #endif
     for (i = 0; i < n; i++) {
         mix_l[i] = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
@@ -1733,7 +1738,7 @@ static void mix_block(int32_t *out, uint32_t n)
     }
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
 #if FM1SK_MIX
-    mg = (mg * 2900) >> 12;                             /* FM-1 SK: -3 dB of headroom before master_out's limiter */
+    mg = (mg * OW_HEAD_Q12) >> 12;                      /* FM-1 SK: -3 dB of headroom before master_out's limiter */
 #endif
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;

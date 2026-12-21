@@ -366,7 +366,7 @@ static void jp_preset(int16_t *p, uint32_t pi)
     p[JP_PGAIN] = x->gain;
     p[JP_BASS] = x->bass;
     p[JP_TREB] = x->treble;
-    p[P_SPRD] = 64;                                    /* (its chords across the stereo field: the JP's width) */
+    p[P_SPRD] = pi < JP_NLIB ? JP_LIBSPRD[pi] : 64;    /* (its chords across the stereo field: the JP's width; the library's) */
     p[P_SGAIN] = pi < JP_NLIB ? JP_LIBGAIN[pi] : 0;   /* (FM-1 SK: its level in the library's balance) */
     p[P_ED_FLT] = 0;
 }

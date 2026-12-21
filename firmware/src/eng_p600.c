@@ -370,6 +370,7 @@ static void p600_preset(int16_t *p, uint32_t pi)
     p[P6_HPF] = 0;                                    /* EXTRAS 2 off (SUB stored inverted: 127 = none) */
     p[P6_SUB] = (int16_t)(127 - (pi < P600_NLIB ? P600_LIBSUB[pi] : 0u));   /* (FM-1 SK: the library's basses' sub) */
     p[P_SGAIN] = pi < P600_NLIB ? P600_LIBGAIN[pi] : 0;                     /* (.. its level in the balance) */
+    p[P_SPRD] = pi < P600_NLIB ? P600_LIBSPRD[pi] : 0;                      /* (.. its stereo spread, Dec 20) */
     p[P6_NOIS] = 0;
     p[P6_L2RATE] = 60;                                /* LFO B: OFF, no depth */
     p[P6_L2AMT] = 127;

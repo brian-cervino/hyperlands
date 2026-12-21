@@ -172,6 +172,7 @@ static void juno_preset(int16_t *p, uint32_t pi)
     p[P_LD_SHP] = x->lshp;
     p[P_ED_FLT] = 0;                                   /* the VCF has its own envelope amount */
     p[P_SGAIN] = pi < JUNO_NLIB ? JUNO_LIBGAIN[pi] : 0; /* (FM-1 SK: its level in the library's balance) */
+    p[P_SPRD] = pi < JUNO_NLIB ? JUNO_LIBSPRD[pi] : 0;  /* (.. its stereo spread, Dec 20) */
     if (x->mono) {
         p[P_VOICE] = V_UNISON;
         p[P_DETUNE] = 6;

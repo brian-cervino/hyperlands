@@ -1,3 +1,15 @@
+# Hyperlands 1.0.3
+
+- Every synth now edits the same way. ENV is the volume envelope on every synth: ATTACK, DECAY, SUSTAIN, RELEASE. EDIT turns through the same four pages on PROPHET, SUPERSAW, JUNO, FMINI and OBERVAVE: OSC, FILTER, FILTER ENV and VOICE. Long-press EDIT to go straight to FILTER ENV.
+- More of each sound is in reach: the filter envelope's RELEASE, GLIDE and MODE on every synth, PROPHET's SYNC and KEY TRACK, SUPERSAW's second oscillator, and JUNO's POLARITY, KEY TRACK, RANGE and VCA. On PROPHET, A/B MIX now sits beside OSC B, so the second oscillator is easy to find.
+- Every button press now counts. HOME, EDIT, SEL, GLO and SAVE sometimes ignored a tap.
+- Notes left from a synth part on a track you switch to drums can now be removed.
+- SEL in a drum track's SEQ switches between WRITE and PLAY, as it does on synth tracks.
+- Keys latched with SEL HOLD stay lit.
+- Holding SEQ and pressing PLAY keeps you on the screen you were on.
+- Larger text on the CHORD page.
+- The GUIDE and the Field Guide say "long press" for the half-second press that opens a button's second view.
+
 # Hyperlands 1.0.2
 
 - The drum kits now sit in the mix with the synths. ANALOG 80, RHYTHM 78, ELECTRO 09, NEON 84, COLD MACHINE, GLITCH POP, MICRO CUTS, INDUSTRIAL and ACOUSTIC played 4 to 9 dB louder than a synth part at the default VOLUME, which buried basses and pads. They now match DRUM KIT, DEEP KIT, TIGHT KIT, PERC KIT and SK-ONE. Songs you made with these kits will have quieter drums: turn the drum track's VOLUME up if you want them as they were.

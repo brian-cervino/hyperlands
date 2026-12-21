@@ -1,3 +1,10 @@
+# Hyperlands 1.0.4
+
+- Bigger sounds. Leads, anthems, pads, stabs, plucks, choirs, dream sounds and drones are brighter and wider, with more detune, a little more movement in pitch, and more chorus, delay and reverb.
+- Basses get more bite and grit, with their low end kept in the centre. SUB basses stay clean and steady.
+- This covers every synth engine: PROPHET, JUNO, SUPERSAW, FMINI, OBERVAVE, MONO and FM6. 26 sounds that already sat right keep their earlier tone.
+- The library's levels are rebalanced, so switching sounds keeps the volume even.
+
 # Hyperlands 1.0.3
 
 - Every synth now edits the same way. ENV is the volume envelope on every synth: ATTACK, DECAY, SUSTAIN, RELEASE. EDIT turns through the same four pages on PROPHET, SUPERSAW, JUNO, FMINI and OBERVAVE: OSC, FILTER, FILTER ENV and VOICE. Long-press EDIT to go straight to FILTER ENV.

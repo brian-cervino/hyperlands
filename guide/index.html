@@ -121,7 +121,7 @@ a { color: var(--accent) }
   .h3c { display: none }
   .h3c + tbody tr { display: grid; gap: 0.15rem; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--line) }
   .h3c + tbody td { border: 0; padding: 0; white-space: normal }
-  .h3c + tbody td:nth-child(3)::before { content: "HOLD · "; font: 600 0.7rem var(--mono); color: var(--muted) }
+  .h3c + tbody td:nth-child(3)::before { content: "LONG PRESS · "; font: 600 0.7rem var(--mono); color: var(--muted) }
   .h3c + tbody td.dim { display: none }
   .pages, .flows { grid-template-columns: 1fr }
   .fig, .kbd, .tbl { overflow: visible }
@@ -178,7 +178,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.0.2</span><span>Updated 18 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.0.3</span><span>Updated 20 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -196,7 +196,7 @@ a { color: var(--accent) }
   <p class="lede">You don't need to read this whole guide to get started. Load a genre-inspired pattern, play over it and make it yours.</p>
   <div class="flows">
     <div class="flow"><h3>1 · Load a pattern</h3><ol>
-      <li>Hold <span class="k">SEQ</span> for half a second. The song view opens and stays open.</li>
+      <li>Long-press <span class="k">SEQ</span> (half a second). The song view opens and stays open.</li>
       <li>Turn KNOB 1 to a genre: EBM, DARKWAVE, SYNTHPOP, INDUSTRL, GATED80S, ECLASH, COLDWAVE, ITALO, POSTPUNK or WITCH.</li>
       <li>Press any button to load it. You get the drum pattern and its kit, a synth palette to match (a bass, a pad and a lead), the tempo, and a world on the screen.</li>
       <li>Press <span class="k">PLAY</span>.</li></ol></div>
@@ -207,7 +207,7 @@ a { color: var(--accent) }
       <li>On HOME, KNOB 1–4 are the track's VOLUME, PAN, CIRCUIT and WIDTH.</li></ol></div>
     <div class="flow"><h3>3 · Make it yours</h3><ol>
       <li>Tap <span class="k">SEQ</span> to see the selected track's steps. Play a key to write a note into the step under the red cursor.</li>
-      <li>Hold <span class="k">HOME</span> to perform: mute tracks with lower keys 1–4, solo with 5–8, sweep a filter with upper keys 1–3.</li>
+      <li>Long-press <span class="k">HOME</span> to perform: mute tracks with lower keys 1–4, solo with 5–8, sweep a filter with upper keys 1–3.</li>
       <li>Tap <span class="k">SAVE</span>, turn KNOB 3 and 4 to name the song, and tap <span class="k">SAVE</span> again to keep it.</li></ol></div>
   </div>
   <p>Stuck? Tap <span class="k">GLO</span>. Its first page, GUIDE, explains the controls on the screen you just left.</p>
@@ -269,9 +269,9 @@ a { color: var(--accent) }
   <p class="lede">These rules apply on every screen. Learn them once and the rest of the FM-1 makes sense.</p>
   <div class="rules">
     <div class="rule"><b>Four tracks, any mix</b><p>A song has four tracks. Each plays a synth sound or a drum kit, in any combination. <span class="k">SELECT</span> chooses the track you're playing and editing, from any track page.</p></div>
-    <div class="rule"><b>Tap, tap again, hold</b><p>Tap a button to open its page. Tap it again for its next page; dots by the page's name show where you are. Hold a button for half a second to open its second view: HOME → PERFORM, SEQ → the song, FX → effect setup, ARP → chords, SAVE → the save menu, REC → clear and click.</p></div>
+    <div class="rule"><b>Tap, tap again, long press</b><p>Tap a button to open its page. Tap it again for its next page; dots by the page's name show where you are. Long-press a button (half a second) to open its second view: HOME → PERFORM, SEQ → the song, FX → effect setup, ARP → chords, SAVE → the save menu, REC → clear and click.</p></div>
     <div class="rule"><b>The knob bar tells you</b><p>The four labels along the bottom of the screen show what KNOB 1–4 do right now, and their current values.</p></div>
-    <div class="rule"><b>Each page has one job</b><p>GLO is the whole device. The song view (hold SEQ) is the whole song. Every other page edits the selected track. In GLO and the song view, SELECT turns the pages instead of choosing a track.</p></div>
+    <div class="rule"><b>Each page has one job</b><p>GLO is the whole device. The song view (long-press SEQ) is the whole song. Every other page edits the selected track. In GLO and the song view, SELECT turns the pages instead of choosing a track.</p></div>
     <div class="rule"><b>Colours name the family</b><p>Every sound belongs to a family with its own colour, used on every page and in the worlds: <span style="color:#e0a050">■</span> BASS amber, <span style="color:#3fb8e8">■</span> LEAD ice blue, <span style="color:#2fc4a0">■</span> PAD teal, <span style="color:#e8609e">■</span> KEYS rose, <span style="color:#9470e8">■</span> TEXTURE violet, <span style="color:#b8ab8a">■</span> DRUMS cream.</p></div>
   </div>
 </section>
@@ -316,8 +316,8 @@ a { color: var(--accent) }
   <div class="keep">
     <h3>Shape any sound</h3>
         <ul>
-      <li><b>ENV</b> shapes the sound's main character (the knob bar names the controls for its engine). On a drum track, ENV tunes and shapes one drum at a time.</li>
-      <li><b>EDIT</b> holds the engine's main controls; tap it again for more pages, including AMP and FILTER ENV on most synths.</li>
+      <li><b>ENV</b> shapes the sound's volume over time: ATTACK, DECAY, SUSTAIN, RELEASE. On a drum track, ENV tunes and shapes one drum at a time.</li>
+      <li><b>EDIT</b> holds the sound's controls on four pages: OSC, FILTER, FILTER ENV and VOICE. Tap EDIT again for the next page.</li>
       <li><b>LFO</b> adds movement in time with the tempo. <b>FX</b> sets the track's chorus, delay and reverb, plus its own drive, modulation or pulse effect.</li>
       <li><b>ALGORITHM</b> adds a circuit bend: a glitch, stutter or broken-hardware effect on that track (see <a href="#circuits">Circuit bends</a>).</li>
       <li><b>ARP</b> plays held notes as an arpeggio; tap ARP again for <b>CHORD</b>, where each key plays a whole chord in your chosen key and scale. Both work on synth tracks.</li>
@@ -331,11 +331,11 @@ a { color: var(--accent) }
   <p class="lede">Start from a genre-inspired pattern or a blank sequence, then write parts with the keys, step by step or live while the song plays.</p>
   <div class="flows">
     <div class="flow"><h3>Start from a pattern</h3><ol>
-      <li>Hold <span class="k">SEQ</span> and turn KNOB 1. After NEW SEQ come the ten genre-inspired patterns, then four SK rhythms (SK POP, SK ROCK, SK BOSSA, SK DISCO).</li>
+      <li>Long-press <span class="k">SEQ</span> and turn KNOB 1. After NEW SEQ come the ten genre-inspired patterns, then four SK rhythms (SK POP, SK ROCK, SK BOSSA, SK DISCO).</li>
       <li>Press any button to load. Each pattern brings its kit and a synth palette to match (a bass, a pad and a lead), plus its tempo and its world.</li>
       <li>Everything it loads can be changed, from the sounds to every step.</li></ol></div>
     <div class="flow"><h3>Start from nothing</h3><ol>
-      <li>Hold <span class="k">SEQ</span>, turn KNOB 1 to <b>NEW SEQ</b>, press a button.</li>
+      <li>Long-press <span class="k">SEQ</span>, turn KNOB 1 to <b>NEW SEQ</b>, press a button.</li>
       <li>Every track's steps clear and the sounds stay. You get one bar to start with.</li>
       <li>Choose sounds with <span class="k">PRESETS</span>. In the song view, KNOB 2 sets the tempo and KNOB 3 the length.</li></ol></div>
     <div class="flow"><h3>Write a melody or chords</h3><ol>
@@ -347,11 +347,11 @@ a { color: var(--accent) }
       <li>Select a drum track and tap <span class="k">SEQ</span>.</li>
       <li>An upper key picks a drum (and plays it); the 16 lower keys are its steps. Tap to place a hit, tap again to remove it.</li>
       <li>KNOB 2 switches between three banks of eight drums: the core kit, toms and cymbals, and the kit's signature sounds.</li>
-      <li>Hold a hit to select it, then add a roll, an accent or a chance with upper keys 9–11.</li></ol></div>
+      <li>Long-press a hit to select it, then add a roll, an accent or a chance with upper keys 9–11.</li></ol></div>
     <div class="flow"><h3>Record live</h3><ol>
       <li>Press <span class="k">PLAY</span>, then <span class="k">REC</span>.</li>
       <li>Play along. Notes land on the nearest step and each pass adds to the last.</li>
-      <li><span class="k">REC</span> again stops recording. Hold <span class="k">REC</span> to set the click and count-in.</li></ol></div>
+      <li><span class="k">REC</span> again stops recording. Long-press <span class="k">REC</span> to set the click and count-in.</li></ol></div>
     <div class="flow"><h3>Add detail to steps</h3><ol>
       <li>In a synth track's SEQ, hold <span class="k">SEL</span>. The upper keys become step tools.</li>
       <li><b>×2 ×3 ×4</b> ratchet the step, <b>SLIDE</b> glides into the next note, <b>ACC</b> accents it, <b>%</b> gives it a chance to play.</li>
@@ -362,9 +362,9 @@ a { color: var(--accent) }
       <li>Tap <span class="k">SEL</span> again to let go. With CHORD on, one key holds a whole chord.</li></ol></div>
     <div class="flow"><h3>Undo a mistake</h3><ol>
       <li>One step: in SEQ, hold <span class="k">SEL</span> and press CLR.</li>
-      <li>One track: hold <span class="k">REC</span> and press lower key 1 (CLEAR). <span class="k">OCT−</span> brings it back.</li>
-      <li>The whole song: hold <span class="k">SEQ</span> and tap <span class="k">REC</span> twice within 3 seconds. <span class="k">OCT−</span> brings it back.</li>
-      <li>A load you didn't mean: hold <span class="k">SAVE</span>, KNOB 1 to UNDO.</li></ol></div>
+      <li>One track: long-press <span class="k">REC</span>, then press lower key 1 (CLEAR). <span class="k">OCT−</span> brings it back.</li>
+      <li>The whole song: long-press <span class="k">SEQ</span>, then tap <span class="k">REC</span> twice within 3 seconds. <span class="k">OCT−</span> brings it back.</li>
+      <li>A load you didn't mean: long-press <span class="k">SAVE</span>, KNOB 1 to UNDO.</li></ol></div>
   </div>
 </section>
 
@@ -374,10 +374,10 @@ a { color: var(--accent) }
   <p class="lede">Write up to 64 bars, mark them as sections, and arrange the sections into a full song with repeats, fills and drop-outs. Then chain songs together and play a whole set from one press of PLAY.</p>
   <div class="flows">
     <div class="flow"><h3>1 · Write the parts</h3><ol>
-      <li>In the song view (hold <span class="k">SEQ</span>), KNOB 3 sets the length, up to 64 bars.</li>
+      <li>In the song view (long-press <span class="k">SEQ</span>), KNOB 3 sets the length, up to 64 bars.</li>
       <li>In SEQ, write each part in its own bars: an intro in bars 1–4, a verse in 5–12, and so on.</li></ol></div>
     <div class="flow"><h3>2 · Mark sections</h3><ol>
-      <li>Hold <span class="k">SEQ</span>, then tap <span class="k">SEQ</span> for SECTIONS.</li>
+      <li>Long-press <span class="k">SEQ</span>, then tap <span class="k">SEQ</span> for SECTIONS.</li>
       <li>Up to eight sections, A–H. For each, set where it starts, how many bars it lasts, and a name from the list: INTRO, VERSE, PRE, CHORUS, BRIDGE, BREAK, DROP, BUILD, SOLO, HOOK, INSTR, OUTRO.</li>
       <li>Each section has its own colour on the song screens.</li></ol></div>
     <div class="flow"><h3>3 · Arrange</h3><ol>
@@ -394,16 +394,16 @@ a { color: var(--accent) }
     <div class="flow"><h3>Save your work</h3><ol>
       <li>The <span class="k">SAVE</span> light means there are unsaved changes.</li>
       <li>Tap <span class="k">SAVE</span>: a saved song is saved in its place; a new one opens the save menu.</li>
-      <li>In the save menu (or hold <span class="k">SAVE</span>), KNOB 1 picks SONG or SOUND, KNOB 2 the slot, KNOB 3 and 4 spell the name. Tap SAVE to keep it. There are 32 song slots, U01–U32.</li></ol></div>
+      <li>In the save menu (or long-press <span class="k">SAVE</span>), KNOB 1 picks SONG or SOUND, KNOB 2 the slot, KNOB 3 and 4 spell the name. Tap SAVE to keep it. There are 32 song slots, U01–U32.</li></ol></div>
   </div>
 </section>
 
 <section id="perform">
   <span class="eyebrow">07 · Play it live</span>
   <h2>PERFORM</h2>
-  <p class="lede">Hold <span class="k">HOME</span> to turn the keyboard into performance controls. Drop tracks in and out, sweep filters, loop or jump between sections and add fills while the music keeps playing. Let go of HOME to play notes again.</p>
+  <p class="lede">Long-press <span class="k">HOME</span> to turn the keyboard into performance controls. Drop tracks in and out, sweep filters, loop or jump between sections and add fills while the music keeps playing. PERFORM stays open until you press another button; then the keys play notes again.</p>
   <div class="tbl"><table>
-    <thead><tr><th>Keys</th><th>What they do while HOME is held</th></tr></thead>
+    <thead><tr><th>Keys</th><th>What they do in PERFORM</th></tr></thead>
     <tbody>
       <tr><td>Lower 1–4</td><td>Mute tracks 1–4</td></tr>
       <tr><td>Lower 5–8</td><td>Solo tracks 1–4 (several at once)</td></tr>
@@ -416,14 +416,14 @@ a { color: var(--accent) }
       <tr><td>KNOB 1–4</td><td>The selected track's VOLUME, PAN, CIRCUIT and WIDTH</td></tr>
     </tbody>
   </table></div>
-  <p>Away from PERFORM, tap <span class="k">SEL</span> on a drum track while it plays for a one-bar fill, or hold it for a two-bar fill. Mutes and solos aren't saved with the song.</p>
+  <p>Away from PERFORM, tap <span class="k">SEL</span> on a drum track while it plays for a one-bar fill, or long-press it for a two-bar fill. Mutes and solos aren't saved with the song.</p>
 </section>
 
 <section id="buttons">
   <span class="eyebrow">08 · Reference</span>
   <h2>Every control</h2>
   <div class="tbl"><table>
-    <thead class="h3c"><tr><th>Control</th><th>Tap or turn</th><th>Hold, or with</th></tr></thead>
+    <thead class="h3c"><tr><th>Control</th><th>Tap or turn</th><th>Long press, or with</th></tr></thead>
     <tbody>
       <tr><td>MASTER</td><td>Overall volume</td><td class="dim">—</td></tr>
       <tr><td>SELECT</td><td>Choose track 1–4. In GLO and the song view: turn the pages</td><td>With GLO held: tempo</td></tr>
@@ -438,8 +438,8 @@ a { color: var(--accent) }
       <tr><td>SAVE</td><td>Save the song in its slot (a new song: the save menu)</td><td>The save menu: song, sound or undo; slot; name</td></tr>
       <tr><td>SEL</td><td>Synth: HOLD. Drums while playing: a fill. In synth SEQ: WRITE or PLAY</td><td>Drums while playing: a two-bar fill. In synth SEQ: step tools on the upper keys</td></tr>
       <tr><td>FX</td><td>Chorus, delay and reverb amounts, and the track's own effect</td><td>Effect setup: types, settings and EQ</td></tr>
-      <tr><td>ENV</td><td>The sound's main shape. On a drum track: one drum</td><td class="dim">—</td></tr>
-      <tr><td>EDIT</td><td>The engine's main controls. Again: EDIT 2, AMP, FILTER ENV</td><td>Straight to AMP</td></tr>
+      <tr><td>ENV</td><td>The sound's volume: ATTACK, DECAY, SUSTAIN, RELEASE. On a drum track: one drum</td><td class="dim">—</td></tr>
+      <tr><td>EDIT</td><td>OSC, the sound's source. Again: FILTER, FILTER ENV, VOICE</td><td>Straight to FILTER ENV</td></tr>
       <tr><td>LFO</td><td>SHAPE, RATE, DEST, DEPTH</td><td class="dim">—</td></tr>
       <tr><td>ARP</td><td>Arpeggiator. Again: CHORD</td><td>CHORD</td></tr>
       <tr><td>GLO</td><td>Settings, starting with GUIDE. Again: the next page</td><td>MIDI LEARN on or off</td></tr>
@@ -475,11 +475,11 @@ a { color: var(--accent) }
       <div class="knobs" style="--c:#ff962e"><span>BAR</span><span>BANK</span><span>LEVEL</span><span>VELOCITY</span></div>
       <ul><li>Upper keys 1–8 pick a drum in the bank; the lower keys are its 16 steps.</li>
       <li>BANK: keys 1–8 (core kit), 9–16 (toms and cymbals) or 17–24 (signature sounds) of the drum keyboard.</li>
-      <li>LEVEL: the chosen drum's volume. Hold a hit to select it; upper keys 9–11 add ROLL, ACC or %.</li></ul>
+      <li>LEVEL: the chosen drum's volume. Long-press a hit to select it; upper keys 9–11 add ROLL, ACC or %.</li></ul>
     </div>
 
     <div class="page">
-      <h3>Song view</h3><span class="how">hold SEQ</span>
+      <h3>Song view</h3><span class="how">long-press SEQ</span>
       <div class="knobs" style="--c:#3ca8ff"><span>SEQ</span><span>TEMPO</span><span>LENGTH</span><span>WORLD</span></div>
       <ul><li>SEQ: NEW SEQ, a pattern, or a saved song (U01–U32). It loads when you press a button.</li>
       <li>LENGTH: 1 to 64 bars. WORLD: the song's look on HOME, or OFF.</li>
@@ -487,14 +487,14 @@ a { color: var(--accent) }
     </div>
 
     <div class="page">
-      <h3>Sections</h3><span class="how">hold SEQ, tap SEQ</span>
+      <h3>Sections</h3><span class="how">long-press SEQ, tap SEQ</span>
       <div class="knobs" style="--c:#3ca8ff"><span>SECTION</span><span>START</span><span>LENGTH</span><span>NAME</span></div>
       <ul><li>Sections A–H: where each starts, how many bars, and its name.</li>
       <li>LENGTH 0 empties a section.</li></ul>
     </div>
 
     <div class="page">
-      <h3>Arrange</h3><span class="how">hold SEQ, tap SEQ twice</span>
+      <h3>Arrange</h3><span class="how">long-press SEQ, tap SEQ twice</span>
       <div class="knobs" style="--c:#3ca8ff"><span>ROW</span><span>SECTION</span><span>REPEATS</span><span>FILL</span></div>
       <ul><li>Up to 32 rows; each plays a section 1–16 times. FILL plays a drum fill in the row's last bar, marked F.</li>
       <li>Lower keys 1–4 mute a track in the row. Upper key 1 copies the row, upper key 2 deletes it.</li>
@@ -502,19 +502,19 @@ a { color: var(--accent) }
     </div>
 
     <div class="page">
-      <h3>FX</h3><span class="how">tap FX · hold FX for setup</span>
+      <h3>FX</h3><span class="how">tap FX · long-press FX for setup</span>
       <div class="knobs" style="--c:#2ee67f"><span>CHORUS</span><span>DELAY</span><span>REVERB</span><span>DRIVE</span></div>
       <ul><li>KNOB 1–3: how much of this track goes to the song's chorus, delay and reverb (the four tracks share them).</li>
       <li>KNOB 4: the track's own effect, named by its kind: DRIVE, MOD or PULSE (NONE until you choose one).</li>
-      <li>Hold FX: KNOB 1 picks the effect, KNOB 2 its type, KNOB 3–4 its settings. The last row is the track's EQ: LOW, MID, HIGH.</li>
+      <li>Long-press FX: KNOB 1 picks the effect, KNOB 2 its type, KNOB 3–4 its settings. The last row is the track's EQ: LOW, MID, HIGH.</li>
       <li>Types: delay MONO, PING-PONG, TAPE, DUB · chorus CHORUS, WIDE, FLANGE · reverb ROOM, SPRING, HALL, CLOUD · drive SOFT, HARD, FOLD, FUZZ, CRUSH · mod PHASER, FLANGER, RING MOD · pulse TREMOLO, AUTO-PAN, DUCK (dips the track on every kick).</li></ul>
     </div>
 
     <div class="page">
       <h3>ENV · EDIT · LFO</h3><span class="how">tap each · tap EDIT again for more</span>
       <div class="knobs" style="--c:#a064ff"><span>SHAPE</span><span>RATE</span><span>DEST</span><span>DEPTH</span></div>
-      <ul><li>ENV and EDIT follow the sound's engine; the knob bar names each control.</li>
-      <li>EDIT's pages: EDIT 1, EDIT 2 on engines that have it, then AMP and FILTER ENV on most synths. Hold EDIT to go straight to AMP.</li>
+      <ul><li>ENV is the AMP ENV: ATTACK, DECAY, SUSTAIN, RELEASE. The knob bar names each control.</li>
+      <li>EDIT's pages on the synths: OSC (the sound's source), FILTER (CUTOFF, RESO, ENV AMT), FILTER ENV (the filter's own attack, decay, sustain and release) and VOICE (GLIDE, MODE). Long-press EDIT to go straight to FILTER ENV.</li>
       <li>On a drum track, ENV edits the drum you last played or picked: TUNE, DECAY, TONE, LEVEL. EDIT shapes the whole kit.</li>
       <li>LFO (shown): one per track, in time with the tempo.</li></ul>
     </div>
@@ -528,13 +528,13 @@ a { color: var(--accent) }
     </div>
 
     <div class="page">
-      <h3>REC</h3><span class="how">hold REC</span>
+      <h3>REC</h3><span class="how">long-press REC</span>
       <ul><li>Lower key 1: CLEAR the selected track (OCT− undoes).</li>
       <li>KNOB 1–3 and lower keys 2–4: CLICK, COUNT-IN and the click's LEVEL.</li></ul>
     </div>
 
     <div class="page">
-      <h3>SAVE</h3><span class="how">tap SAVE · hold for the menu</span>
+      <h3>SAVE</h3><span class="how">tap SAVE · long-press for the menu</span>
       <div class="knobs" style="--c:#3ca8ff"><span>WHAT</span><span>SLOT</span><span>CURSOR</span><span>LETTER</span></div>
       <ul><li>WHAT: SONG, SOUND (the selected track's, saved to USER) or UNDO (puts back the last load).</li>
       <li>Names are up to 12 characters. SAVE again keeps it; any other button cancels.</li></ul>
@@ -639,14 +639,14 @@ a { color: var(--accent) }
       <tr><td>CLOCK</td><td>CLOCK IN follows another device's tempo over USB or TRS; CLK OUT sends clock, start and stop so the FM-1 leads; NOTE OUT sends each track's notes on its MIDI channel</td></tr>
       <tr><td>MIDI</td><td>MIDI IN (which tracks incoming MIDI plays), AUTO SEL (a new MIDI channel selects its track), WAKE (what wakes the screen), and the MIDI LEARN list</td></tr>
       <tr><td>CHANNELS</td><td>Each track's MIDI channel</td></tr>
-      <tr><td>CONTROL</td><td>HOLD (how long a press counts as a hold), ACCEL (fast turns go further), FX LATCH (performance effects stay on when you let go), PREVIEW (a step sounds as you edit it)</td></tr>
+      <tr><td>CONTROL</td><td>LONG PRESS (how long a long press takes), ACCEL (fast turns go further), FX LATCH (performance effects stay on when you let go), PREVIEW (a step sounds as you edit it)</td></tr>
       <tr><td>DISPLAY</td><td>How the keys light, the scale shown on the keys, when the screen sleeps, and motion on the screen</td></tr>
       <tr><td>SYSTEM</td><td>RESTORE (the last song comes back at power-on), HELP (a hint the first time a page opens), 2ND CORE (shares the sound work across the chip's two cores so busy songs play without dropouts; on by default)</td></tr>
       <tr><td>RESET</td><td>Forget learned controllers, start a new empty song (saved songs stay), calibrate the knobs and keys. These ask twice: turn again within 3 seconds.</td></tr>
       <tr><td>INFO</td><td>CPU load, each track's voices, the firmware version, songs used, learned knobs, clock and MIDI in. KNOB 1 runs a short CPU test, useful for a bug report.</td></tr>
     </tbody>
   </table></div>
-  <p><b>MIDI LEARN:</b> hold <span class="k">GLO</span>, turn a knob on the FM-1, then move a knob on your MIDI controller. They're linked until you clear them.</p>
+  <p><b>MIDI LEARN:</b> long-press <span class="k">GLO</span>, turn a knob on the FM-1, then move a knob on your MIDI controller. They're linked until you clear them.</p>
 </section>
 
 <section id="computer">
@@ -675,7 +675,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.0.2. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+  <p>This guide covers Hyperlands 1.0.3. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
 </footer>
 
 <script>

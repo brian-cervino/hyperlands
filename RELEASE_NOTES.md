@@ -1,3 +1,11 @@
+# Hyperlands 1.0.5
+
+- On SEQ, a synth track's keys light up with the notes as they play, as they do on HOME. When stopped, they show the notes in the cursor step.
+- Notes you record live now light up when you move the cursor onto their step, even if you stopped with PLAY and REC is still armed.
+- Recording drums live makes the last drum you played the chosen drum, so its hits light on the keys straight away.
+- Record the FM-1 straight into your computer: it now appears as an audio input on a Mac. GLO SYSTEM SERIAL, a USB port for developers, is now off by default; while it was on, macOS hid the audio input.
+- Your computer now lists the FM-1 as Hyperlands FM-1.
+
 # Hyperlands 1.0.4
 
 - Bigger sounds. Leads, anthems, pads, stabs, plucks, choirs, dream sounds and drones are brighter and wider, with more detune, a little more movement in pitch, and more chorus, delay and reverb.

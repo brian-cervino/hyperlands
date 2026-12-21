@@ -352,13 +352,18 @@ static void ow_paste(track_t *t)
 }
 
 /* a black key of a synth track (place p 0..10) pressed */
+/* (Dec 20, the user: "have to press HOME multiple times") a press's time, its low three bits clear: the buttons keep
+ * their flags there (bit 1 held or a menu opened, bit 2 a view opened). Kept as fm1_ms | 1, the clock's own bits 1 and
+ * 2 read as those flags: on the device (fm1_ms counts every millisecond) HOME ignored ~3 taps in 4, EDIT SEL GLO SAVE
+ * ~1 in 2; the host's 16 ms frames hid it. */
+#define OW_T0() ((fm1_ms & ~7u) | 1u)
 static void ow_synth_black(uint32_t p)
 {
     track_t *t = TSEL;
     step_t *s = ow.sel >= 0 ? &t->step[ow.sel] : 0;
     uint32_t i;
     if (p == 8u || p == 10u) {                             /* CPY, CLR: on release or when held (ow_black_holds) */
-        ow.bk_t0[p] = fm1_ms | 1u;
+        ow.bk_t0[p] = OW_T0();
         ow.bk_t0[p] &= ~2u;
         return;
     }
@@ -482,6 +487,16 @@ static void ow_ltab(void)                                  /* (once: each lane's
 static uint32_t ow_lnote(uint32_t L) { ow_ltab(); return ow_ln_tab[L % 24u]; }   /* lane L's note */
 static int32_t ow_lalias(uint32_t L) { ow_ltab(); return ow_la_tab[L % 24u]; }   /* the hit it is, -1 a note */
 static uint32_t ow_glane(void) { return ow.bank * 8u + ow.lane; }   /* the chosen drum's lane, 0..23 */
+/* the lane a note shows on: its own key's, else (another map's note, MIDI's, a synth part's left from before the track
+ * became drums) its drum's lane */
+static uint32_t ow_note_lane(uint32_t note)
+{
+    uint32_t L;
+    ow_ltab();
+    for (L = 0; L < 24u && (ow_ln_tab[L] != note || ow_la_tab[L] >= 0); L++)
+        ;
+    return L < 24u ? L : ow_hk_tab[drum_lane(note) % NLANE];
+}
 /* the lanes step s plays (bit L); a note on no lane (another map's, MIDI's) shows on its drum's lane */
 static uint32_t ow_lanes(const step_t *s)
 {
@@ -492,11 +507,8 @@ static uint32_t ow_lanes(const step_t *s)
     for (i = 0; i < NLANE; i++)
         if ((s->hit >> i) & 1u)
             m |= 1u << ow_hk_tab[i];
-    for (i = 0; i < s->n && i < 4u; i++) {
-        for (L = 0; L < 24u && (ow_ln_tab[L] != s->note[i] || ow_la_tab[L] >= 0); L++)
-            ;
-        m |= 1u << (L < 24u ? L : ow_hk_tab[drum_lane(s->note[i]) % NLANE]);
-    }
+    for (i = 0; i < s->n && i < 4u; i++)
+        m |= 1u << ow_note_lane(s->note[i]);
     return m;
 }
 static uint32_t ow_laccs(const step_t *s)                  /* .. and which are accented (the notes: the step's ACC) */
@@ -544,6 +556,17 @@ static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
                 s->note[k] = s->note[k + 1u];
             s->note[--s->n] = 0;
         }
+    }
+    if (!on) {                                             /* (Dec 20, the user: a synth part's notes left on a track
+                                                            * made drums could not be removed) off: every note that
+                                                            * shows on this lane goes, not only the lane's own */
+        uint32_t j = 0;
+        for (k = 0; k < s->n; k++)
+            if (ow_note_lane(s->note[k]) != L)
+                s->note[j++] = s->note[k];
+        for (k = j; k < 4u; k++)
+            s->note[k] = 0;
+        s->n = (uint8_t)j;
     }
     if (!s->n && !s->hit)
         step_clear(s);
@@ -628,7 +651,7 @@ static void ow_drum_black(uint32_t p)
         return;
     }
     if (p == 10u) {                                        /* %: when let go */
-        ow.bk_t0[p] = (fm1_ms | 1u) & ~2u;
+        ow.bk_t0[p] = OW_T0();
         return;
     }
     if (ow.sel < 0 || !((ow_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
@@ -908,7 +931,15 @@ static int ow_seq_play(void)
     ow.seq_t0 = 0;                                         /* (Dec 16, the user: it opened the song view: now nothing opens;
                                                             * the page SEQ's press left comes back, SEQ's release is no tap) */
     ow_sq.combo = 1;
-    if (ow_sq.opened && !ow.seq_view) {
+    if (ow.seq_view) {                                     /* (Dec 20, the user: it moved you to the sequencer) the song
+                                                            * view this hold opened closes: a view already open had closed
+                                                            * at SEQ's press (it loads or closes on a button) */
+        ow.seq_view = 0;
+        ow.spg = 0;
+        ow.pick = 0;
+        ui.force = 1;
+    }
+    if (ow_sq.opened) {                                    /* .. and the page SEQ's press left comes back */
         ow_close();
         op.pg = ow_sq.from;
     }
@@ -1109,7 +1140,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             pressed &= ~bseq;
         }
     } else if (pressed & bseq) {
-        ow.seq_t0 = fm1_ms | 1u;
+        ow.seq_t0 = OW_T0();
         if (!ow_sq.opened)                                 /* (pressed on our page: a new gesture) */
             ow_sq.combo = 0;
     }
@@ -1166,6 +1197,10 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             ui_message("STOP TO EDIT");
         ow_black_holds();
         return;                                            /* (the keys play through: PLAY, and WRITE's sound) */
+    }
+    if (!ow.wr) {                                          /* (Dec 20) PLAY: the keys play the kit, the steps stay */
+        ow_black_holds();
+        return;
     }
     if (chain_busy() && *notes) {
         ui_message("STOP TO EDIT");
@@ -2152,7 +2187,7 @@ static void ow_seq_draw(void)
                 else
                     ow_draw_song(0, ch);
             } else {
-                int mode = !drum_track(TSEL);              /* (Dec 3) a synth: WRITE / PLAY first */
+                int mode = 1;                              /* (Dec 3) WRITE / PLAY first (Dec 20: drum tracks too) */
                 int32_t xi;
                 /* (Dec 18, the user: "some sort of visual cue that you are either in song or seq mode") what PLAY plays
                  * first: SONG (the arrangement's rows, lit) or SEQ (all the bars round); hold SEQ + PLAY switches it */
@@ -2374,7 +2409,7 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
         ow.mute_view = 0;
         if (down) {
             if (!ow.home_t0)
-                ow.home_t0 = fm1_ms | 1u;
+                ow.home_t0 = OW_T0();
             return BT_NONE;
         }
         if (!ow.home_t0)
@@ -2390,10 +2425,10 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
         ui.force = 1;
     }
     if (!down && !ow.home_t0 && (pressed >> panel.btn[B_HOME]) & 1u)
-        ow.home_t0 = fm1_ms | 1u;                          /* (a tap over within one long frame: still a tap) */
+        ow.home_t0 = OW_T0();                          /* (a tap over within one long frame: still a tap) */
     if (down) {
         if (!ow.home_t0) {
-            ow.home_t0 = fm1_ms | 1u;
+            ow.home_t0 = OW_T0();
             ow.home_combo = 0;
         }
         dur = fm1_ms - (ow.home_t0 & ~7u);
@@ -2512,6 +2547,92 @@ static void ow_pg_open(uint32_t pg)
     ui.force = 1;
 }
 
+/* ------------------------------------------- EDIT, one layout (Dec 20) --- */
+/* (Dec 20, the user: "I don't really understand the layout in the edit menu ... Is there a way to unify these?") the
+ * five synth engines alike: ENV is the AMP envelope (ATTACK DECAY SUSTAIN RELEASE, the host's, every engine's); EDIT,
+ * tapped again, OSC -> FILTER -> FILTER ENV -> VOICE (JUNO: its one envelope, the AMP ENV's, shapes the filter too: its
+ * FILTER ENV page is that envelope's POLARITY and the KEY TRACK; FMINI: RESO and ENV AMT are its EMPHASIS and CONTOUR). The
+ * pages' slots: OP_EDIT (OSC, FILTER as EDIT 2), OP_FENV, OP_AMP (VOICE). Knobs nobody could reach before are here:
+ * the filter envelope's RELEASE, PROPHET's KEY TRACK and SYNC, SUPERSAW's OSC 2 WAVE and SEMI, JUNO's KEY TRACK,
+ * POLARITY, VCA and RANGE (their values: ow_xdesc). MONO, FM6, the drums, SYNTH keep their own pages. */
+enum { UE_P6, UE_JP, UE_OB, UE_FM, UE_JU, UE_N };
+typedef struct { uint8_t id; const char *lb; } ow_uk_t;
+#define UK_NONE {0xFFu, "-"}
+#define UK_FENV {P_FM1_ATK, "ATTACK"}, {P_FM1_DEC, "DECAY"}, {P_FM1_SUS, "SUSTAIN"}, {P_FM1_REL, "RELEASE"}
+static const ow_uk_t OW_UNI[UE_N][4][4] = {
+    [UE_P6] = {{{P_E0 + P6_A_WAV, "OSC A"}, {P_E0 + P6_B_WAV, "OSC B"}, {P_E0 + P6_B_FRQ, "B TUNE"}, {P_E0 + P6_MIX, "A/B MIX"}},
+               {{P_E0 + P6_CUT, "CUTOFF"}, {P_E0 + P6_RES, "RESO"}, {P_E0 + P6_FENV, "ENV AMT"}, {P6_KBD, "KEY TRACK"}},
+               {UK_FENV},
+               {{P_GLIDE, "GLIDE"}, {P_VOICE, "MODE"}, {P_E0 + P6_A_FRQ, "A TUNE"}, {P6_SYNC, "SYNC"}}},
+    [UE_JP] = {{{P_E0 + JP_WAVE, "WAVE"}, {P_E0 + JP_DET, "SPREAD"}, {P_E0 + JP_MIX, "SIDE SAWS"}, {P_E0 + JP_BAL, "1/2 MIX"}},
+               {{P_E0 + JP_CUT, "CUTOFF"}, {P_E0 + JP_RES, "RESO"}, {P_E0 + JP_ENV, "ENV AMT"}, {P_E0 + JP_TYPE, "TYPE"}},
+               {UK_FENV},
+               {{P_GLIDE, "GLIDE"}, {P_VOICE, "MODE"}, {JP_O2, "WAVE 2"}, {JP_SEMI, "TUNE 2"}}},
+#if FM1SK_OBV
+    [UE_OB] = {{{P_E0 + OB_PROG, "PROGRAM"}, {P_E0 + OB_SEMI, "TUNE 2"}, {P_E0 + OB_DET, "FINE 2"}, UK_NONE},
+               {{P_E0 + OB_CUT, "CUTOFF"}, {P_E0 + OB_RES, "RESO"}, {P_E0 + OB_ENV, "ENV AMT"}, {P_E0 + OB_TYPE, "TYPE"}},
+               {UK_FENV},
+               {{P_GLIDE, "GLIDE"}, {P_VOICE, "MODE"}, {P_E0 + OB_DRV, "DRIVE"}, UK_NONE}},
+#endif
+    [UE_FM] = {{{P_E7, "PROGRAM"}, {P_E6, "MOD"}, UK_NONE, UK_NONE},
+               {{P_E0, "CUTOFF"}, {P_E1, "RESO"}, {P_E2, "ENV AMT"}, UK_NONE},
+               {{P_E3, "ATTACK"}, {P_E4, "DECAY"}, {P_E5, "SUSTAIN"}, UK_NONE},
+               {{P_GLIDE, "GLIDE"}, {P_VOICE, "MODE"}, UK_NONE, UK_NONE}},
+    [UE_JU] = {{{P_E0 + JU_WAVE, "WAVE"}, {P_E0 + JU_PWM, "PWM"}, {P_E0 + JU_SUB, "SUB"}, {P_E0 + JU_NOISE, "NOISE"}},
+               {{P_E0 + JU_CUT, "CUTOFF"}, {P_E0 + JU_RES, "RESO"}, {P_E0 + JU_ENV, "ENV AMT"}, {P_E0 + JU_HPF, "HPF"}},
+               {{JU_POL, "POLARITY"}, UK_NONE, UK_NONE, {JU_KBD, "KEY TRACK"}},   /* (its one envelope: AMP ENV's) */
+               {{P_GLIDE, "GLIDE"}, {P_VOICE, "MODE"}, {JU_RANGE, "RANGE"}, {JU_GATE, "VCA"}}},
+};
+static const char *const OW_UNI_TITLE[4] = {"OSC", "FILTER", "FILTER ENV", "VOICE"};
+/* the track's engine among the five (UE_*), -1 another */
+static int ow_uni(const track_t *t)
+{
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    return e == &ENG_P600 ? UE_P6 : e == &ENG_JP ? UE_JP : e == &ENG_FMINI ? UE_FM : e == &ENG_JUNO ? UE_JU :
+#if FM1SK_OBV
+           e == &ENG_OBV ? UE_OB :
+#endif
+           -1;
+}
+/* the page's name: (Dec 20) the five engines' EDIT pages OSC FILTER FILTER ENV VOICE, their ENV the AMP ENV */
+static const char *ow_pg_title(const track_t *t);
+/* ENV is the AMP ENV (the host's ATTACK DECAY SUSTAIN RELEASE): the five, and MONO (its swell is the host's ADSR) */
+static int ow_amp_env(const track_t *t) { return ow_uni(t) >= 0 || t->eng_req % NENGINES == ENGI_MONO; }
+/* the page shown among OSC FILTER FILTER-ENV VOICE (0..3), -1 none of them */
+static int ow_uni_page(void)
+{
+    return op.pg == OP_EDIT ? (op.edit2 ? 1 : 0) : op.pg == OP_FENV ? 2 : op.pg == OP_AMP ? 3 : -1;
+}
+static const char *ow_pg_title(const track_t *t)
+{
+    if (ow_uni(t) >= 0 && ow_uni_page() >= 0)
+        return OW_UNI_TITLE[ow_uni_page()];
+    if (ow_amp_env(t) && op.pg == OP_ENV)
+        return "AMP ENV";
+    return op.pg == OP_EDIT ? ENGINES[t->eng_req % NENGINES]->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N];
+}
+/* the values of the knobs nobody could reach before: their names and ranges (params.c track_desc asks; the filter
+ * envelope's A D S R keep DIGITAL's ATK DEC SUS REL, which fit) */
+const param_desc_t *ow_xdesc(const track_t *t, uint32_t id)
+{
+    static const char *const N_JP_O2[] = {"SQR", "SAW", "TRI", "NOISE"};
+    static const char *const N_JU_POL[] = {"+", "-"};
+    static const char *const N_JU_VCA[] = {"ENV", "GATE"};
+    static const char *const N_JU_RNG[] = {"8'", "16'", "4'"};
+    static const param_desc_t P6X[2] = {PE("KEY", N_P6_KBD, 0), PE("SYNC", N_ONOFF, 0)};
+    static const param_desc_t JPX[2] = {PE("O2", N_JP_O2, 0), PD("SEMI", F_SEMI, -24, 24, 0)};
+    static const param_desc_t JUX[4] = {PD("KBD", F_PCT, 0, 127, 0), PE("POL", N_JU_POL, 0), PE("VCA", N_JU_VCA, 0),
+                                        PE("RNG", N_JU_RNG, 0)};
+    int u = ow_uni(t);
+    if (u == UE_P6 && (id == P6_KBD || id == P6_SYNC))
+        return &P6X[id == P6_SYNC];
+    if (u == UE_JP && (id == JP_O2 || id == JP_SEMI))
+        return &JPX[id == JP_SEMI];
+    if (u == UE_JU && (id == JU_KBD || id == JU_POL || id == JU_GATE || id == JU_RANGE))
+        return &JUX[id == JU_KBD ? 0 : id == JU_POL ? 1 : id == JU_GATE ? 2 : 3];
+    return 0;
+}
+
 /* a page button tapped (ui_input.c page_tap): 1 = ours. Again on its own page: EDIT 1 <-> 2, ARP <-> CHORD */
 /* (Dec 18, navigation: a button tapped again turns its pages; SELECT picks the track on every track page) EDIT's pages
  * for this track: EDIT 1, EDIT 2 (an engine with a second), then AMP and FILTER ENV (the engines with deep pages) */
@@ -2525,6 +2646,22 @@ static int ow_edit_has2(const track_t *t) { return !str_eq(ENGINES[t->eng_req % 
 static void ow_edit_next(void)
 {
     const track_t *t = TSEL;
+    int u = ow_uni(t);
+    if (u >= 0) {                                          /* (Dec 20) OSC -> FILTER -> FILTER ENV -> VOICE, round */
+        int pg = ow_uni_page();
+        if (pg == 0) {
+            op.edit2 = 1;
+            ui.force = 1;
+        } else if (pg == 1) {
+            ow_pg_open(OP_FENV);
+        } else if (pg == 2) {
+            ow_pg_open(OP_AMP);
+        } else {
+            op.edit2 = 0;
+            ow_pg_open(OP_EDIT);
+        }
+        return;
+    }
     if (op.pg == OP_EDIT && !op.edit2 && ow_edit_has2(t)) {
         op.edit2 = 1;
         ui.force = 1;
@@ -2541,7 +2678,13 @@ static void ow_edit_next(void)
 static uint32_t ow_pg_pages(const track_t *t, uint32_t *cur)
 {
     uint32_t n2 = ow_edit_has2(t) ? 1u : 0u;
+    int u = ow_uni(t);
     *cur = 0;
+    if (u >= 0 && ow_uni_page() >= 0) {                    /* (Dec 20) OSC FILTER FILTER-ENV VOICE (JUNO: three) */
+        int pg = ow_uni_page();
+        *cur = (uint32_t)pg;
+        return 4u;
+    }
     if (op.pg == OP_EDIT || op.pg == OP_AMP || op.pg == OP_FENV) {
         *cur = op.pg == OP_AMP ? 1u + n2 : op.pg == OP_FENV ? 2u + n2 : op.edit2 ? 1u : 0u;
         return 1u + n2 + (ow_edit_deep(t) ? 2u : 0u);
@@ -2673,6 +2816,17 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
         static const uint8_t ID[3] = {OP_DTUNE, OP_DDEC, OP_DTONE};
         *lb = LB[k & 3u];
         return (k & 3u) == 3u ? P_LN0 + ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE : ID[k & 3u];
+    }
+    if (ow_amp_env(t) && op.pg == OP_ENV) {                /* (Dec 20) ENV: the AMP envelope (the five, MONO) */
+        static const uint8_t ID[4] = {P_ATK, P_DEC, P_SUS, P_REL};
+        static const char *const LB[4] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
+        *lb = LB[k & 3u];
+        return ID[k & 3u];
+    }
+    if (ow_uni(t) >= 0 && ow_uni_page() >= 0) {            /* .. EDIT's four pages */
+        const ow_uk_t *uk = &OW_UNI[ow_uni(t)][ow_uni_page()][k & 3u];
+        *lb = uk->lb;
+        return uk->id;
     }
     if ((op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV) && ow_new_env_id(t, op.pg, k, lb) != 0xFFu)
         return ow_new_env_id(t, op.pg, k, lb);
@@ -2915,7 +3069,7 @@ static void ow_pg_knob(uint32_t k, int32_t s)
     if (id == OP_INS) {                                    /* the 4th effect's amount (MIX); none chosen: nothing starts
                                                             * (Dec 9, the user: OFF -> "SOFT 2%" meant nothing): a hint */
         if (!t->p[P_ITYPE]) {
-            ui_message("HOLD FX TO CHOOSE AN EFFECT");
+            ui_message("LONG PRESS FX FOR EFFECTS");
             return;
         }
         t->p[P_IMIX] = (int16_t)clamp(t->p[P_IMIX] + s * 3, 0, 127);
@@ -4966,6 +5120,27 @@ static void hw_adsr(const track_t *t, float *A, float *D, float *S, float *R)
             *S = o.S + (float)t->p[DP_ASUS] * (1.0f / 64.0f);
         }
         *R = o.R * sy_fexp2((float)t->p[P_E5] * (1.0f / 16.0f));
+    } else if (ow_amp_env(t)) {                            /* (Dec 20) the five, MONO: AMP ENV the host's A D S R, FILTER
+                                                            * ENV the filter's (FMINI: its contour, no release) */
+        static const uint8_t AMP[4] = {P_ATK, P_DEC, P_SUS, P_REL}, FLT[4] = {P_FM1_ATK, P_FM1_DEC, P_FM1_SUS, P_FM1_REL};
+        const uint8_t *id = op.pg == OP_FENV && ow_uni(t) != UE_JU ? FLT : AMP;   /* (JUNO: its one envelope) */
+        if (op.pg == OP_FENV && ow_uni(t) == UE_FM) {
+            float q[3];
+            uint32_t k;
+            for (k = 0; k < 3u; k++) {
+                const param_desc_t *d = track_desc(t, P_E3 + k);
+                q[k] = (float)(t->p[P_E3 + k] - d->min) / (float)(d->max - d->min ? d->max - d->min : 1);
+            }
+            *A = q[0] * q[0] * 3.0f;
+            *D = q[1] * q[1] * 3.0f;
+            *S = q[2];
+            *R = 0.05f;
+        } else {
+            *A = (float)TIME_MS_X10[t->p[id[0]] & 127] * 1e-4f;
+            *D = (float)TIME_MS_X10[t->p[id[1]] & 127] * 1e-4f;
+            *S = (float)t->p[id[2]] / 127.0f;
+            *R = (float)TIME_MS_X10[t->p[id[3]] & 127] * 1e-4f;
+        }
     } else {
         float a = (float)t->p[P_ATK] / 127.0f, r = (float)t->p[P_REL] / 127.0f;
         *A = a * a * 3.0f;
@@ -5014,6 +5189,8 @@ static void hw_env(uint32_t now, int L)
             g_poly(pl, 105, 0, 1.0f, AC(0.5f));
         }
     }
+    if (ow_uni(TSEL) >= 0 && ow_uni_page() == 1)
+        return;                                            /* (Dec 20) the five's FILTER page: the filter alone */
 #define HX(t) (16.0f + (t) / tot * 208.0f)
 #define HY(v) (Y0 - (v) * Yh)
     xs[0] = HX(0); ys[0] = HY(0);
@@ -5253,7 +5430,7 @@ static void hw_pstrip(void)
     const track_t *t = TSEL;
     const engine_t *e = ENGINES[t->eng_req % NENGINES];
     uint32_t l = ow_layer(ow_trk_cat(t)), sig;
-    const char *ti = op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N];
+    const char *ti = ow_pg_title(t);
     char cap[40];
     int32_t x;
     cap[0] = 0;
@@ -5312,10 +5489,10 @@ static void hw_page(void)                                  /* a track page: its 
             hw_lfo(L);
         else if (op.pg == OP_ARP)
             hw_arp(now, L);
-        else if (op.pg == OP_EDIT)
+        else if ((op.pg == OP_EDIT && !(ow_uni(TSEL) >= 0 && op.edit2)) || (op.pg == OP_AMP && ow_uni(TSEL) >= 0))
             hw_edit(L, hw.lvs[k]);
         else
-            hw_env(now, L);
+            hw_env(now, L);                                /* (and the five's FILTER: its curve) */
         g_origin(0.0f, 0.0f);
         hw_present();
     }
@@ -5387,7 +5564,7 @@ static void ow_chord_body(int32_t h)
                 str_cpy(b + str_len(b), " \xb7 ", sizeof b - str_len(b));
             str_cpy(b + str_len(b), N_NOTE[chord_last[k].note[i] % 12u], sizeof b - str_len(b));
         }
-        ow_text_c(0, 240, 104, &AF_S, b, HW_DIMT);
+        ow_text_c(0, 240, 100, &AF_M, b, HW_DIMT);
     } else {
         uint8_t out[CHORD_MAX];
         int32_t r;
@@ -5395,7 +5572,7 @@ static void ow_chord_body(int32_t h)
         (void)chord_make(t, (uint32_t)(60 + key), out, &r, &m);
         chord_name(b, (uint32_t)r, m);
         ow_chord_big(66, b, ux_mix(OW_BLACK, amb, 45));
-        ow_text_c(0, 240, 104, &AF_S, "PLAY A KEY", HW_DIMT);
+        ow_text_c(0, 240, 100, &AF_M, "PLAY A KEY", HW_DIMT);
     }
     if (sc) {                                              /* the scale's chords, I .. VII */
         static const char *const RN[7] = {"I", "II", "III", "IV", "V", "VI", "VII"};
@@ -5413,8 +5590,11 @@ static void ow_chord_body(int32_t h)
             char nm[12];
             (void)chord_make(t, (uint32_t)(60 + key) + deg[i], out, &r, &m);
             chord_name(nm, (uint32_t)r, m);
-            ow_text_c(4 + w * (int32_t)i, w, 140, &AF_S, nm, hc.has && hc.t && str_eq(nm, hc.cur) ? 0xFFFFu : acc);
-            ow_text_c(4 + w * (int32_t)i, w, 156, &AF_S, RN[i], HW_DIMT);
+            int big = text_w(&AF_M, nm) <= w - 2;
+            ow_text_c(4 + w * (int32_t)i, w, big ? 128 : 131, big ? &AF_M : &AF_S, nm,   /* (Dec 20, the user: "really
+                                                            * tiny font": 15 px where it fits; a long one 12 px, on the line) */
+                      hc.has && hc.t && str_eq(nm, hc.cur) ? 0xFFFFu : acc);
+            ow_text_c(4 + w * (int32_t)i, w, 148, &AF_S, RN[i], T_MID);
         }
     }
 }
@@ -5425,7 +5605,7 @@ static void ow_pg_body(int32_t h)
     char b[24];
     int32_t i, x0 = 12, w = 216, y0 = 34, gh = h - 70;
     {
-        int32_t xt = cv_text(8, 4, &AF_S, op.pg == OP_EDIT ? e->page_title[op.edit2 & 1u] : OP_TITLE[op.pg % OP_N], HW_DIMT);
+        int32_t xt = cv_text(8, 4, &AF_S, ow_pg_title(t), HW_DIMT);
         uint32_t cur, n = ow_pg_pages(t, &cur), q, ly = ow_layer(ow_trk_cat(t));
         for (q = 0; n > 1u && q < n; q++)                  /* (Dec 18) its place among the button's pages */
             cv_rect(xt + 8 + (int32_t)q * 10, 10, 6, 3, q == cur ? LY_COL[ly] : OW_RGB(0x2a, 0x33, 0x3d));
@@ -6136,30 +6316,30 @@ static const char *const OW_GLO_PAGE[OW_GLO_N] = {"GUIDE", "AUDIO", "CLICK", "CL
  * on the topic of the screen GLO was tapped from. Written from the Field Guide (fm1-sk/manual: keep the two together).
  * A topic: its name, then rows "LABEL|what it does" (the text wraps) */
 static const char *const OW_GUIDE[] = {
-    "BASICS\nTAP|a button opens its page\nAGAIN|tap it again: its next page\nHOLD|0.5 s: the second view\nSELECT|the track (1-4), anywhere\n"
+    "BASICS\nTAP|a button opens its page\nAGAIN|tap it again: its next page\nLONG PRESS|0.5 s: the second view\nSELECT|the track (1-4), anywhere\n"
     "PRESETS|the track's sound. OCT held: a bank at a time\nALGO|the track's circuit bend\nOCT|the keyboard's octave\n"
     "KNOBS|the bar at the bottom names them\nGLO|tap again: the settings",
     "HOME\nK1-4|VOLUME PAN CIRCUIT WIDTH\nKEYS|play the selected track\nSEL|HOLD latches keys; drums: fill\n"
-    "HOLD|PERFORM: mutes, solos, effects",
+    "LONG PRESS|PERFORM: mutes, solos, effects",
     "PERFORM\nLOW 1-4|mute tracks 1-4\nLOW 5-8|solo tracks 1-4\nLOW 9-16|jump to section A-H\n"
     "UP 1-3|held: LP HP SWEEP\nUP 4-11|PREV AGAIN NEXT LOOP REPEAT FILL CLICK END\nK1-4|the track's mix",
     "SEQ\nK1-4|BAR STEP LENGTH VELOCITY\nKEYS|notes into the step, up to 4\nSEL|WRITE or PLAY (no writing)\n"
     "SEL+UP|x2 x3 x4 OCT- OCT+ SLIDE ACC % CPY PST CLR\nCPY|held: copy the bar",
     "SEQ DRUMS\nK1-4|BAR BANK LEVEL VELOCITY\nBANK|which 8 drums are on the upper keys\nUP 1-8|pick a drum\n"
-    "LOW|its steps: tap a hit on or off\nHOLD HIT|select it\nUP 9-11|ROLL ACC %",
-    "SONG\nHOLD SEQ|the song view\nK1-4|SEQ TEMPO LENGTH WORLD\nSEQ|a beat or a song; any button loads it\n"
+    "LOW|its steps: tap a hit on or off\nLONG PRESS|a hit: select it\nUP 9-11|ROLL ACC %",
+    "SONG\nLONG PRESS|SEQ: the song view\nK1-4|SEQ TEMPO LENGTH WORLD\nSEQ|a beat or a song; any button loads it\n"
     "SEQ AGAIN|SECTIONS, ARRANGE, back to SEQ\nSEQ+PLAY|plays SONG or SEQ\nREC x2|clears the song. OCT-: undo",
     "ARRANGE\nSECTIONS|K1-4 SECTION START LENGTH NAME\nROWS|K1-4 ROW SECTION REPEATS FILL\n"
     "END|K2 adds a row. K3: STOP TOP NEXT SONG\nLOW 1-4|mute a track in the row\nUP 1 2|copy, delete the row",
-    "FX\nK1-3|CHORUS DELAY REVERB: how much\nK4|the track's own effect\nHOLD|setup: K1 effect, K2 type, K3-4 its settings\n"
+    "FX\nK1-3|CHORUS DELAY REVERB: how much\nK4|the track's own effect\nLONG PRESS|setup: K1 effect, K2 type, K3-4 its settings\n"
     "EQ|setup's last row: LOW MID HIGH",
-    "SOUND\nENV|the sound's shape: the bar names it\nEDIT|the engine's main four\nEDIT AGAIN|EDIT 2, AMP, FILTER ENV\nHOLD EDIT|straight to AMP\n"
+    "SOUND\nENV|AMP ENV: ATTACK DECAY SUSTAIN RELEASE\nEDIT|OSC: the sound's source\nEDIT AGAIN|FILTER, FILTER ENV, VOICE\nLONG PRESS|EDIT: straight to FILTER ENV\n"
     "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH",
     "ARP\nK1-4|MODE RATE OCTAVES GATE\nARP AGAIN|CHORD: KEY SCALE STYLE VOICING\nSEL|HOLD keeps it going",
-    "REC SAVE\nREC|playing: record. Again: stop\nHOLD REC|LOW 1 CLEAR 2 CLICK 3 COUNT-IN 4 LEVEL\n"
-    "SAVE|the song where it is. Lit: unsaved\nHOLD SAVE|SONG SOUND or UNDO, slot, name",
-    "GLO\nTAP|the next page\nSELECT|turn through the pages\nHOLD|MIDI LEARN: a knob, then a controller\n"
-    "HOLD+SEL|the tempo\nINFO|K1: a CPU test for a bug report",
+    "REC SAVE\nREC|playing: record. Again: stop\nLONG PRESS|REC: LOW 1 CLEAR 2 CLICK 3 COUNT-IN 4 LEVEL\n"
+    "SAVE|the song where it is. Lit: unsaved\nLONG PRESS|SAVE: SONG SOUND or UNDO, slot, name",
+    "GLO\nTAP|the next page\nSELECT|turn through the pages\nLONG PRESS|MIDI LEARN: a knob, then a controller\n"
+    "GLO+SELECT|held, turned: the tempo\nINFO|K1: a CPU test for a bug report",
 };
 #define OW_NGUIDE (sizeof OW_GUIDE / sizeof OW_GUIDE[0])
 #define OW_GD_VIS ((uint32_t)((OW_BAR_Y - HW_Y0 - 16 - 36) / 16 + 1))   /* (the rows the page shows) */
@@ -6212,7 +6392,7 @@ static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
      {GK_MENU, MI_TCH2, "T2 CH", "track 2's MIDI channel"},
      {GK_MENU, MI_TCH3, "T3 CH", "track 3's MIDI channel"},
      {GK_MENU, MI_TCH4, "T4 CH", "track 4's MIDI channel"}},
-    {{GK_MENU, MI_HOLD, "HOLD", "how long a press is a hold"},
+    {{GK_MENU, MI_HOLD, "LONG PRESS", "how long a long press takes"},
      {GK_MENU, MI_ACCEL, "ACCEL", "fast turns go further"},
      {GK_MENU, MI_LATCH, "FX LATCH", "PERFORM effects stay on"},
      {GK_MENU, MI_PREVIEW, "PREVIEW", "a step sounds as you edit it"}},
@@ -6348,14 +6528,15 @@ static void ow_glo_btn(uint32_t pressed)
         uint32_t eb = 1u << panel.btn[B_EDIT], edown = (fm1_in.buttons & eb) != 0u;
         const engine_t *en = ENGINES[TSEL->eng_req % NENGINES];
         if (edown && !ow.ed_t0)
-            ow.ed_t0 = fm1_ms | 1u;
+            ow.ed_t0 = OW_T0();
         if (edown && !(ow.ed_t0 & 2u) && fm1_ms - (ow.ed_t0 & ~3u) >= 500u && !ui.menu && !ui.confirm &&
             ((FM1SK_SY && (TSEL->eng_req % NENGINES == 13u || TSEL->eng_req % NENGINES == ENGI_GV)) ||
              en == &ENG_P600 || en == &ENG_JUNO || en == &ENG_JP || en == &ENG_FMINI)) {
             ow.ed_t0 |= 2u;
             ow.glo = 0;
             ow_close();
-            ow_pg_open(OP_AMP);                            /* (held: straight to the deep pages; EDIT again turns them) */
+            ow_pg_open(ow_uni(TSEL) >= 0 ? OP_FENV : OP_AMP);   /* (held: straight to the deep
+                                                            * pages, Dec 20: FILTER ENV; EDIT again turns them) */
         }
         /* (Dec 18: SELECT picks the track while EDIT is held too; tapping EDIT turns the pages) */
         if (ow.ed_t0 & 2u)
@@ -6373,7 +6554,7 @@ static void ow_glo_btn(uint32_t pressed)
         ui.force = 1;
     }
     if (down && !ow.glo_t0) {
-        ow.glo_t0 = fm1_ms | 1u;
+        ow.glo_t0 = OW_T0();
         ow.glo_combo = 0;
     }
     if (down && (s = panel_enc(EN_SELECT)) != 0) {         /* held + SELECT: the tempo */
@@ -6773,7 +6954,7 @@ static void ow_fx_btn(uint32_t pressed)
         ui.force = 1;
     }
     if (down && !ow.fx_t0) {
-        ow.fx_t0 = fm1_ms | 1u;
+        ow.fx_t0 = OW_T0();
         ow.fx_combo = 0;
     }
     if (down && !ow.fx_view && fm1_ms - (ow.fx_t0 & ~1u) >= ow_hold_ms()) {
@@ -7208,7 +7389,7 @@ static void ow_sel_btn(uint32_t pressed)
         return;
     }
     if ((down || (pressed >> panel.btn[B_SCL]) & 1u) && !t0)   /* (pressed: a tap within one long frame counts) */
-        t0 = fm1_ms | 1u;
+        t0 = OW_T0();
     if (down && !(t0 & 2u) && fm1_ms - (t0 & ~3u) >= 400u) {
         t0 |= 2u;                                          /* held */
         if (drum_track(TSEL))
@@ -7216,7 +7397,8 @@ static void ow_sel_btn(uint32_t pressed)
     }
     if (!down && t0) {
         if (!(t0 & 2u) && !ow.sel_combo) {                 /* tapped */
-            if (ow_seq_on() && !ow.seq_view && !drum_track(TSEL)) {   /* (Dec 3) our SEQ, a synth: WRITE / PLAY */
+            if (ow_seq_on() && !ow.seq_view) {   /* (Dec 3) our SEQ: WRITE / PLAY (Dec 20, the user: drum tracks too; their
+                                                            * fills stay on SEL on HOME and in PERFORM) */
                 ow.wr = !ow.wr;
                 ow.added = 0;
                 ui_message(ow.wr ? "WRITE: KEYS ADD NOTES" : "PLAY: KEYS JUST PLAY");
@@ -7351,7 +7533,7 @@ static void ow_save_btn(uint32_t pressed)
         return;
     }
     if ((down || (pressed & bs)) && !sv.t0)                /* (pressed: a tap over within one long frame counts too) */
-        sv.t0 = fm1_ms | 1u;
+        sv.t0 = OW_T0();
     if (down && !(sv.t0 & 2u) && !sv.view && fm1_ms - (sv.t0 & ~3u) >= 500u) {
         sv.t0 |= 2u;                                       /* held: the menu */
         ow_sv_open();

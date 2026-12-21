@@ -387,6 +387,10 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
 #endif
     c = name_on() && !ui.menu ? name_leds() : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds() | (song_keys_on() ? song_leds() : 0u);
+#if FM1SK_UI
+    if (!ui.layer && !ui.menu && !name_on() && !grid_on())   /* (Dec 20, the user) HOLD: the latched keys stay lit */
+        c |= hold_keys[song.sel % NTRK];
+#endif
 #if FELUCCA_SLICE
     if (!ui.layer && !ui.menu && !name_on() && slice_page_on())
         c |= slice_leds();                              /* SLICES: and the keys of the selected slice */

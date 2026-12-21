@@ -45,6 +45,79 @@ int main(void)
             }
         bad += check("a fresh start: EBM SEQ, HOLLOW PAD, SYNC SWEEP, COLD MACHINE at 120 BPM", ok);
     }
+    {   /* (Dec 20, the user: "have to press HOME multiple times") a tap counts at every millisecond: the device's clock
+         * counts each one, the host's frames step 16 ms; a press's time keeps the buttons' flags in its low bits (OW_T0) */
+        uint32_t off, okh = 1, oke = 1, oks = 1;
+        for (off = 0; off < 8u; off++) {
+            fm1_ms = (fm1_ms & ~15u) + 64u + off;          /* (frames add 16: the offset holds through the presses) */
+            press(B_SEQ);
+            press(B_HOME); frame();
+            okh &= op.pg == OP_HOME && !ow_seq_on();
+            press(B_EDIT); frame();
+            oke &= op.pg == OP_EDIT;
+            press(B_HOME); frame();
+            song.sel = 0;
+            press(B_SEQ); frame();
+            {
+                int w = ow.wr;
+                press(B_SCL); frame();
+                oks &= ow.wr != w;
+            }
+            press(B_HOME); frame();
+            if (!(okh && oke && oks))
+                printf("  (offset %u ms: HOME %u EDIT %u SEL %u)\n", (unsigned)off, okh, oke, oks);
+        }
+        fm1_ms = (fm1_ms | 15u) + 1u;                      /* (on to a whole frame again: the clock never goes back) */
+        bad += check("a tap counts at every millisecond: HOME, EDIT, SEL (Dec 20: the press time's flag bits)", okh && oke && oks);
+    }
+    {   /* (Dec 20, the user) a synth part's notes, the track made drums: the grid takes every one of them off */
+        static const uint8_t NN[4] = {40, 45, 52, 60};
+        uint32_t st, b, k, left = 0;
+        track_t *tk = &trk[0];
+        song.sel = 0;
+        for (st = 0; st < 16u; st++) step_clear(&tk->step[st]), tk->step[st].time = ST_REST;
+        for (st = 0; st < 16u; st += 2u) {
+            tk->step[st].time = ST_NOTE; tk->step[st].n = 1; tk->step[st].note[0] = NN[(st / 2u) % 4u]; tk->step[st].vel = 100;
+        }
+        set_engine_of(tk, ENGI_DRUM); apply_preset_to(tk, 9); tk->engine = tk->eng_req;   /* (COLD MACHINE) */
+        press(B_SEQ); frame();
+        ow.wr = 1;
+        for (b = 0; b < 3u; b++)
+            for (k = 0; k < 8u; k++) {
+                ow.bank = (uint8_t)b; ow.lane = (uint8_t)k; frame();
+                for (st = 0; st < 16u; st++)
+                    if ((ow_lanes(&tk->step[st]) >> ow_glane()) & 1u) { key_down(white(st)); frame(); key_up(white(st)); frame(); frame(); }
+            }
+        for (st = 0; st < 16u; st++) left += tk->step[st].time == ST_NOTE && (tk->step[st].n || tk->step[st].hit);
+        bad += check("a synth part's notes on a track made drums: the grid takes them all off (Dec 20)", left == 0);
+        ow.bank = 0;                                       /* (the grid back on its first bank, as it starts) */
+        ow.lane = 0;
+        press(B_HOME); frame();
+        ui_power_on();
+    }
+    {   /* (Dec 20, the user) SEQ held + PLAY keeps the page it was on, the song view's open too (held 0.7 s) */
+        uint32_t ms, okp = 1;
+        static const uint32_t MS[3] = {16, 300, 700};
+        for (ms = 0; ms < 3u; ms++) {
+            press(B_HOME); frame(); frame();
+            btn_down(B_SEQ); frames(MS[ms]);
+            press(B_PLAY); frame();
+            btn_up(B_SEQ); frame(); frame();
+            okp &= op.pg == OP_HOME && !ow_seq_on() && !ow.seq_view;
+            if (song.playing) { press(B_PLAY); frame(); }
+        }
+        bad += check("SEQ held + PLAY (at once, 0.3 s, 0.7 s with the song view): back on the page it was on (Dec 20)", okp);
+    }
+    {   /* (Dec 20, the user) HOLD on a synth track: the latched keys stay lit after they're let go */
+        uint32_t lit;
+        song.sel = 0;
+        press(B_HOME); frame();
+        press(B_SCL); frame();                              /* HOLD on */
+        key_down(white(5)); frame(); key_up(white(5)); frame(); frame();
+        lit = key_leds(0);
+        bad += check("HOLD: a latched key stays lit (Dec 20)", ((ow_hold >> 0) & 1u) && ((lit >> white(5)) & 1u));
+        press(B_SCL); frame(); frames(100);                 /* HOLD off */
+    }
     song.sel = 0;                                         /* track 1: ANALOG (a synth) */
     t = &trk[0];
     press(B_SEQ);
@@ -253,29 +326,30 @@ int main(void)
         ok &= song.octave == oct && TSEL->eng_req == OW_LIST[0][1];
         bad += check("PRESETS: KITS first, a sound a detent; OCT held: a category a detent, the octave as it was", ok);
     }
-    {   /* (Dec 18, the two rules) EDIT tapped again turns its pages: EDIT 1, (EDIT 2), AMP, FILTER ENV, round; held: AMP
-         * at once; SELECT picks the track on them all (EDIT held too). SUPERSAW: FILTER ENV's KNOB 1 its AMOUNT */
+    {   /* (Dec 20, one EDIT layout) EDIT tapped again turns its pages: OSC, FILTER, FILTER ENV, VOICE, round; held:
+         * FILTER ENV at once; SELECT picks the track on them all. SUPERSAW: FILTER's KNOB 3 its ENV AMOUNT */
         set_engine_of(TSEL, ENGI_JP); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
         int16_t a0;
-        uint32_t two = !str_eq(ENGINES[ENGI_JP]->page_title[1], "-"), sel0 = song.sel, cur;
+        uint32_t sel0 = song.sel, cur;
         btn_down(B_EDIT); frames(600);
-        ok = op.pg == OP_AMP;
+        ok = op.pg == OP_FENV;
         btn_up(B_EDIT); frames(32);
-        ok &= op.pg == OP_AMP && ow_pg_pages(TSEL, &cur) == 3u + two && cur == 1u + two;
+        ok &= op.pg == OP_FENV && ow_pg_pages(TSEL, &cur) == 4u && cur == 2u && str_eq(ow_pg_title(TSEL), "FILTER ENV");
         press(B_EDIT);
-        ok &= op.pg == OP_FENV;
+        ok &= op.pg == OP_AMP && str_eq(ow_pg_title(TSEL), "VOICE") && ow_pg_pages(TSEL, &cur) == 4u && cur == 3u;
+        press(B_EDIT);
+        ok &= op.pg == OP_EDIT && !op.edit2 && str_eq(ow_pg_title(TSEL), "OSC");
+        press(B_EDIT);
+        ok &= op.pg == OP_EDIT && op.edit2 && str_eq(ow_pg_title(TSEL), "FILTER");
         a0 = TSEL->p[P_E0 + JP_ENV];
-        turn(EN_K1, -2);
+        turn(EN_K3, -2);
         ok &= TSEL->p[P_E0 + JP_ENV] != a0;
         press(B_EDIT);
-        ok &= op.pg == OP_EDIT && !op.edit2;
-        if (two) { press(B_EDIT); ok &= op.pg == OP_EDIT && op.edit2; }
-        press(B_EDIT);
-        ok &= op.pg == OP_AMP;
+        ok &= op.pg == OP_FENV;
         turn(EN_SELECT, 1);
-        ok &= song.sel == (sel0 + 1u) % NTRK && op.pg == OP_AMP;
+        ok &= song.sel == (sel0 + 1u) % NTRK && op.pg == OP_FENV;
         turn(EN_SELECT, -1);
-        bad += check("EDIT tapped again: EDIT 1, EDIT 2, AMP, FILTER ENV, round; held: AMP; SELECT the track", ok);
+        bad += check("EDIT tapped again: OSC, FILTER, FILTER ENV, VOICE, round; held: FILTER ENV; SELECT the track", ok);
     }
 
     /* ---- install 2: hold HOME, the song view's rhythms and CLR, drum CLR ---- */
@@ -404,9 +478,10 @@ int main(void)
     press(B_ENV);
     {
         const engine_t *e = ENGINES[trk[0].eng_req];
-        int16_t c = trk[0].p[e->knob[0]];
+        uint32_t k0 = ow_uni(&trk[0]) >= 0 ? (uint32_t)P_ATK : e->knob[0];   /* (Dec 20: the five's ENV is the ADSR) */
+        int16_t c = trk[0].p[k0];
         turn(EN_K1, 2);
-        ok &= op.pg == OP_ENV && trk[0].p[e->knob[0]] != c;
+        ok &= op.pg == OP_ENV && trk[0].p[k0] != c;
     }
     press(B_FX);
     i = (uint32_t)trk[0].p[P_REV];
@@ -433,31 +508,65 @@ int main(void)
     ok &= op.edit2 == (str_eq(ENGINES[trk[0].eng_req]->page_title[1], "-") ? 0 : 1);
     bad += check("track pages: HOME ENV FX LFO (DEST moves the depth) ARP / CHORD EDIT 1 / 2, each knob its setting", ok);
 
-    {   /* (Dec 6) every synth engine: ENV is CUTOFF RESO ATTACK RELEASE; AMP DECAY SUSTAIN GLIDE */
-        static const uint8_t EN[3] = {ENGI_P600, ENGI_JUNO, ENGI_JP};
+    {   /* (Dec 20, one EDIT layout) the five synth engines: ENV the AMP ENV (ATTACK DECAY SUSTAIN RELEASE); EDIT's FILTER
+         * starts CUTOFF RESO ENV AMT; FILTER ENV the filter's A D S R (FMINI three, JUNO none: its one envelope); VOICE
+         * starts GLIDE MODE (JUNO: KEY TRACK ..). The knobs nobody reached before have their ranges (SEMI goes below 0) */
+        static const uint8_t EN[5] = {ENGI_P600, ENGI_JUNO, ENGI_JP, ENGI_FMINI, ENGI_OBV};   /* (all four pages) */
+        static const uint8_t ADSR[4] = {P_ATK, P_DEC, P_SUS, P_REL};
+        static const char *const ALB[4] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
         const char *lb;
-        uint32_t q;
+        uint32_t q, k, cur;
         ok = 1;
         song.sel = 0;
-        for (q = 0; q < 3u; q++) {
+        for (q = 0; q < (FM1SK_OBV ? 5u : 4u); q++) {
+            uint32_t ju = EN[q] == ENGI_JUNO, fm = EN[q] == ENGI_FMINI;
             set_engine_of(&trk[0], EN[q]);
             apply_preset_to(&trk[0], 0);
             trk[0].engine = trk[0].eng_req;
             press(B_ENV);
-            ok &= op.pg == OP_ENV && ow_pg_id(2, &lb) == P_ATK && str_eq(lb, "ATTACK") && ow_pg_id(3, &lb) == P_REL;
-            (void)ow_pg_id(0, &lb);
-            ok &= str_eq(lb, "CUTOFF");
-            {
-                int16_t a0 = trk[0].p[P_ATK];
-                turn(EN_K3, 3);
-                ok &= trk[0].p[P_ATK] != a0;
+            ok &= op.pg == OP_ENV && str_eq(ow_pg_title(&trk[0]), "AMP ENV");
+            for (k = 0; k < 4u; k++) {
+                ok &= ow_pg_id(k, &lb) == ADSR[k] && str_eq(lb, ALB[k]);
+                {
+                    int16_t a0 = trk[0].p[ADSR[k]];
+                    turn((uint32_t)(EN_K1 + k), a0 > 64 ? -3 : 3);
+                    ok &= trk[0].p[ADSR[k]] != a0;
+                }
             }
-            op.pg = OP_AMP;
-            ok &= ow_pg_id(0, &lb) == P_DEC && ow_pg_id(1, &lb) == P_SUS;
-            op.pg = OP_ENV;
+            press(B_EDIT);
+            ok &= op.pg == OP_EDIT && !op.edit2 && ow_pg_pages(&trk[0], &cur) == 4u && cur == 0u;
+            press(B_EDIT);
+            ok &= str_eq(ow_pg_title(&trk[0]), "FILTER");
+            (void)ow_pg_id(0, &lb); ok &= str_eq(lb, "CUTOFF");
+            (void)ow_pg_id(1, &lb); ok &= str_eq(lb, "RESO");
+            (void)ow_pg_id(2, &lb); ok &= str_eq(lb, "ENV AMT");
+            press(B_EDIT);
+            ok &= op.pg == OP_FENV;
+            (void)ow_pg_id(0, &lb); ok &= str_eq(lb, ju ? "POLARITY" : "ATTACK");
+            if (!ju) {
+                (void)ow_pg_id(2, &lb); ok &= str_eq(lb, "SUSTAIN");
+                ok &= ow_pg_id(3, &lb) == (fm ? 0xFFu : (uint32_t)P_FM1_REL);
+            }
+            press(B_EDIT);
+            ok &= op.pg == OP_AMP && str_eq(ow_pg_title(&trk[0]), "VOICE");
+            (void)ow_pg_id(0, &lb); ok &= str_eq(lb, "GLIDE") && ow_pg_id(0, &lb) == P_GLIDE;
+            press(B_EDIT);
+            ok &= op.pg == OP_EDIT && !op.edit2;
+            if (!ok) { printf("  (engine %u)\n", (unsigned)EN[q]); break; }
         }
+        set_engine_of(&trk[0], ENGI_JP); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        ow_pg_open(OP_AMP);
+        trk[0].p[JP_SEMI] = 0;
+        turn(EN_K4, -5);
+        ok &= trk[0].p[JP_SEMI] == -5;
+        set_engine_of(&trk[0], ENGI_P600); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        ow_pg_open(OP_AMP);
+        trk[0].p[P6_SYNC] = 0;
+        turn(EN_K4, 9);
+        ok &= trk[0].p[P6_SYNC] == 1;
+        press(B_HOME);
     }
-    bad += check("PROPHET / JUNO / SUPERSAW: ENV is CUTOFF RESO ATTACK RELEASE, AMP DECAY SUSTAIN (the ADSR on each)", ok);
+    bad += check("the five synths, one EDIT: AMP ENV the ADSR; OSC, FILTER, FILTER ENV (its ADSR), VOICE; new knobs' ranges", ok);
     {   /* (Dec 7) a sound load: the CIRCUIT bend and WIDTH reset with the sound; LEVEL and the ARP stay the track's */
         song.sel = 0;
         set_engine_of(&trk[0], ENGI_JP); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
@@ -482,9 +591,11 @@ int main(void)
         (void)ow_pg_id(2, &lb); ok &= str_eq(lb, "BREATH");
         (void)ow_pg_id(3, &lb); ok &= str_eq(lb, "CROWD");
         (void)ow_pg_id(0, &lb); ok &= str_eq(lb, "TYPE");
+        press(B_ENV);                                     /* (Dec 20) its ENV: the AMP ENV, as the synths' */
+        ok &= ow_pg_id(0, &lb) == P_ATK && ow_pg_id(3, &lb) == P_REL && str_eq(ow_pg_title(&trk[0]), "AMP ENV");
         press(B_HOME);
     }
-    bad += check("MONO: K1..K3 named by the engine (HIVE: DETUNE CROSS SHARP; CHOIR: VOWEL BREATH CROWD); DRONE HIVE", ok);
+    bad += check("MONO: K1..K3 named by the engine (HIVE: DETUNE CROSS SHARP; CHOIR: VOWEL BREATH CROWD); DRONE HIVE; ENV the ADSR", ok);
 #if FM1SK_OBV
     {   /* (Dec 7) OBERVAVE: a program loads its patch (PROG), the host's parts of it (MONO, the filter envelope), its level;
          * it sounds, in key; the ENV pages reach its filter */
@@ -510,9 +621,11 @@ int main(void)
         ok &= pk > 2000 && pk < 60000;
         press(B_HOME);
         ow_pg_open(OP_FENV);
-        ok &= ow_pg_id(1, &lb) == OB_FA && str_eq(lb, "ATTACK");
-        ow_pg_open(OP_ENV);
+        ok &= ow_pg_id(0, &lb) == OB_FA && str_eq(lb, "ATTACK");
+        ow_pg_open(OP_EDIT);
+        op.edit2 = 1;
         ok &= ow_pg_id(0, &lb) == P_E0 + OB_CUT && str_eq(lb, "CUTOFF");
+        op.edit2 = 0;
         press(B_HOME);
         if (!ok) printf("  (OBERVAVE peak %d, prog %d, voice %d)\n", (int)pk, trk[0].p[P_E0 + OB_PROG], trk[0].p[P_VOICE]);
     }
@@ -1302,6 +1415,26 @@ int main(void)
             }
             ow_pg_open(OP_ARP); frames(2); screen_save(d, NM[4]);
             ow_pg_open(OP_CHORD); frames(2); screen_save(d, NM[5]);
+            press(B_HOME);
+        }
+        {                                                 /* (Dec 20) the five synths, one EDIT: AMP ENV and EDIT's pages */
+            static const uint8_t EN[5] = {ENGI_P600, ENGI_JP, ENGI_JUNO, ENGI_FMINI, ENGI_OBV};
+            static const char *const EN_NM[5] = {"prophet", "supersaw", "juno", "fmini", "obervave"};
+            char nm[48];
+            uint32_t qe, qn;
+            for (qe = 0; qe < (FM1SK_OBV ? 5u : 4u); qe++) {
+                set_engine_of(TSEL, EN[qe]); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;
+                ow_pg_open(OP_ENV); ui.force = 1; frames(2);
+                snprintf(nm, sizeof nm, "ow_uni_%s_0env", EN_NM[qe]); screen_save(d, nm);
+                op.edit2 = 0;
+                ow_pg_open(OP_EDIT); ui.force = 1; frames(2);
+                for (qn = 0; qn < 4u; qn++) {
+                    snprintf(nm, sizeof nm, "ow_uni_%s_%u%s", EN_NM[qe], qn + 1u, OW_UNI_TITLE[ow_uni_page()]);
+                    screen_save(d, nm);
+                    ow_edit_next(); ui.force = 1; frames(2);
+                }
+            }
+            set_engine_of(TSEL, ENGI_P600); apply_preset_to(TSEL, 0); TSEL->engine = TSEL->eng_req;   /* (as before) */
             press(B_HOME);
         }
         press(B_GLO);                                     /* (Dec 18: GUIDE first, each topic) */

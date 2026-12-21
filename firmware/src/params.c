@@ -289,6 +289,9 @@ static const param_desc_t GP[G_COUNT] = {
     [G_DRREV] = PE("CTYP", N_CTYPE, 0),         /* FM-1 SK: the CHORUS's TYPE (fx.c G_CTYPE) */
 };
 
+#if FM1SK_UI
+const param_desc_t *ow_xdesc(const track_t *t, uint32_t id);
+#endif
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
 {
     if (id >= P_E0 && id <= P_E7) {                   /* the engine asked for (t->engine follows after a fade) */
@@ -298,6 +301,13 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
     }
     if (id >= P_IA && id <= P_IC)                     /* the INSERT's values as its TYPE names them */
         return ins_desc(t->p[P_ITYPE], id - P_IA);
+#if FM1SK_UI
+    {                                                 /* (Dec 20) EDIT's knobs nobody could reach before (ow_ui.c) */
+        const param_desc_t *x = ow_xdesc(t, id);
+        if (x)
+            return x;
+    }
+#endif
     if (t->p[P_ESYNC] && (id == P_ATK || id == P_DEC || id == P_REL))   /* ENV SYNC: note values (1.5, #175) */
         return &ESYNC_DESC[id == P_ATK ? 0 : id == P_DEC ? 1 : 2];
     return &TP[id];

@@ -270,6 +270,8 @@ static void arp_seq_off(track_t *t, uint32_t note)
 #endif
 
 static void rec_note(track_t *t, uint32_t note, uint32_t vel);
+static volatile uint8_t rec_dnote[NTRK];        /* Hyperlands (Dec 21): the drum each track last recorded live, its note + 1
+                                                 * (0: none); ow_ui.c makes it the chosen drum, so its hits light */
 static void rec_release(track_t *t, uint32_t note);
 static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
 
@@ -617,6 +619,7 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
         if (vel > s->vel)
             s->vel = (uint8_t)vel;
         t->seq_active = 1;
+        rec_dnote[trk_index(t) % NTRK] = (uint8_t)(note + 1u);
         if (sounds) {
             if (t->rskip_idx != idx)
                 t->rskip_n = 0;

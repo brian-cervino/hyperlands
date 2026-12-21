@@ -214,7 +214,8 @@ OPT = "-O2" if os.environ.get("FM1SK_O2") != "0" else "-Os"
 
 def build_app():
     flags = [OPT if f == "-Os" else f for f in CFLAGS] + FPU + [*HAL_INC, "-Ifirmware/src", "-Ibuild/gen",
-                                                                "-DFM1SK_RT=1", "-DFM1SK_UI=1", "-DFM1SK_SONG=1"]   # (sk_rt.c: the device's 64-bit divides; Dec 17: the screen's
+                                                                "-DFM1SK_RT=1", "-DFM1SK_UI=1", "-DFM1SK_SONG=1",
+                                                                '-DFELUCCA_USB_PRODUCT="Hyperlands FM-1"']   # (Dec 21: the name a computer shows for the FM-1, MIDI and audio; "FM-1" kept in it, so every FM-1 tool (the installer, the official one back to stock) still finds it)   # (sk_rt.c: the device's 64-bit divides; Dec 17: the screen's
                                                                 # start-up speed no longer set here: firmware/bsp is left as its source, and lcd.c sets the running speed, LCD_BAUD)
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",

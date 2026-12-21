@@ -723,6 +723,69 @@ int main(void)
         press(B_HOME);
     }
     bad += check("drums: the drum keyboard from F (KICK); 24 lanes, KNOB 2 the bank, upper keys the drum; the kit's 8 as hits, others as notes (4 a step); KNOB 3 LEVEL", ok);
+    {   /* (Dec 21, the user) recorded live and stopped with PLAY (REC still armed): the cursor step's notes light (they
+         * stayed dark while armed); a drum track: the chosen drum becomes the last one recorded, so its hits light */
+        track_t *d = &trk[3];
+        uint32_t s, p, sn = 99, lit, m = 0, want = 0, n = 0;
+        ui_power_on(); song.sel = 0; press(B_HOME); press(B_SEQ); frames(64);
+        for (s = 0; s < TSTEP; s++) step_clear(&trk[0].step[s]);
+        trk[0].p[P_SLEN] = 16; frames(32);
+        press(B_REC); aframes(200);
+        for (s = 0; s < 3u; s++) { key_down(white(s)); aframes(120); key_up(white(s)); aframes(250); }
+        press(B_PLAY); aframes(300);
+        ok = song.rec == 1u && !song.playing;
+        for (s = 0; s < 16u; s++)
+            if (trk[0].step[s].time == ST_NOTE && trk[0].step[s].n) {
+                ow.sel = (int16_t)s; frames(32); lit = lit_keys(); n++;
+                for (p = 0; p < 27u; p++)
+                    if (kb_map(&trk[0], p) == trk[0].step[s].note[0])
+                        ok &= (lit >> p) & 1u;
+            }
+        ok &= n == 3u;
+        press(B_REC); frames(32);
+        ui_power_on(); song.sel = 3; press(B_HOME); press(B_SEQ); frames(64);
+        for (s = 0; s < TSTEP; s++) step_clear(&d->step[s]);
+        d->p[P_SLEN] = 16; frames(32);
+        for (p = 0; p < 27u; p++) if (kb_map(d, p) == 38u) sn = p;   /* the snare's key */
+        ow.bank = 0; ow.lane = 0;                         /* KICK chosen */
+        ok &= sn < 27u;
+        press(B_REC); aframes(200);
+        for (s = 0; s < 3u; s++) { key_down(sn); aframes(100); key_up(sn); aframes(400); }
+        press(B_PLAY); aframes(300);
+        lit = lit_keys();
+        for (s = 0; s < 16u; s++) {
+            if (lit >> white(s) & 1u) m |= 1u << s;
+            if ((ow_lanes(&d->step[s]) >> ow_glane()) & 1u) want |= 1u << s;
+        }
+        ok &= ow_lnote(ow_glane()) == 38 && want && m == want;
+        if (!ok) printf("  (lnote %d rec %d playing %d notes %u glane %u want %04x lit %04x)\n", (int)ow_lnote(ow_glane()), song.rec, song.playing, n, ow_glane(), want, m);
+        press(B_REC); frames(32); press(B_HOME);
+    }
+    bad += check("live recording, stopped with PLAY (REC armed): the recorded notes light on the cursor step; drums: the chosen drum follows the last one recorded", ok);
+    {   /* (Dec 21, the user's video) SEQ on a synth track while playing: the keys light the notes as they play, as HOME;
+         * stopped: the cursor step's notes */
+        uint32_t s, ka = 99, kb = 99, lit, sawb = 0, sawa = 0;
+        uint8_t na = 57, nb = 64;
+        ui_power_on(); song.sel = 0; press(B_HOME); press(B_SEQ); frames(64);
+        for (s = 0; s < TSTEP; s++) step_clear(&trk[0].step[s]), trk[0].step[s].time = ST_REST;
+        trk[0].p[P_SLEN] = 16;
+        for (s = 0; s < 27u; s++) { if (kb_map(&trk[0], s) == na) ka = s; if (kb_map(&trk[0], s) == nb) kb = s; }
+        trk[0].step[0].time = ST_NOTE; trk[0].step[0].n = 1; trk[0].step[0].note[0] = na; trk[0].step[0].vel = 100;
+        trk[0].step[8].time = ST_NOTE; trk[0].step[8].n = 1; trk[0].step[8].note[0] = nb; trk[0].step[8].vel = 100;
+        ow.sel = 0; frames(32);
+        ok = ka < 27u && kb < 27u && (lit_keys() >> ka & 1u) && !(lit_keys() >> kb & 1u);   /* stopped: step 1's note */
+        press(B_PLAY);
+        for (s = 0; s < 60u && !(sawb && sawa); s++) {      /* a bar at 120: 2 s; both notes seen lit in turn */
+            aframes(48);
+            lit = lit_keys();
+            if (trk[0].seq_n && trk[0].seq_notes[0] == nb) sawb |= (lit >> kb & 1u) && !(lit >> ka & 1u);
+            if (trk[0].seq_n && trk[0].seq_notes[0] == na) sawa |= (lit >> ka & 1u) && !(lit >> kb & 1u);
+        }
+        ok &= sawa && sawb && ow.seq_view == 0;
+        if (!ok) printf("  (keys %u %u, saw %u %u)\n", ka, kb, sawa, sawb);
+        press(B_PLAY); frames(64); press(B_HOME);
+    }
+    bad += check("SEQ, a synth track: playing, the keys light the notes as they play (as HOME); stopped, the cursor step's", ok);
 
     /* ---- install 4: hold FX, HOME keys 9..16, SEL HOLD ---- */
     ui_power_on();

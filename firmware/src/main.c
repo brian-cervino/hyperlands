@@ -110,6 +110,17 @@ static void fm1_main(void)
         ota_boot_cleanup();                             /* staging area left by an update */
 #endif
     settings_init();
+#if FM1SK_UI
+    if (!(ow_prefs & OWP_SERIAL_SET)) {                /* Hyperlands (Dec 21, the user: no USB audio in macOS): GLO SYSTEM
+                                                         * SERIAL OFF is its default, set once at the first start of a build
+                                                         * that has this (with the serial port on, macOS gives the FM-1 to its
+                                                         * serial driver and the audio input never appears); ON set
+                                                         * afterwards stays */
+        ow_prefs |= OWP_SERIAL_SET;
+        ui_prefs |= PREF_SERIAL_OFF;
+        settings_later();
+    }
+#endif
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
 #if FM1SK_UI

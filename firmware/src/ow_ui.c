@@ -1062,6 +1062,18 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         if (ow.bar >= ow_nbars())
             ow.bar = 0;
     }
+    if (drum && rec_dnote[song.sel % NTRK]) {             /* (Dec 21, the user) recorded live: the chosen drum becomes the
+                                                            * last one played, so its hits light, as when it is picked and
+                                                            * its steps entered by hand */
+        uint32_t L = ow_note_lane(rec_dnote[song.sel % NTRK] - 1u);
+        rec_dnote[song.sel % NTRK] = 0;
+        if (L < 24u && L != ow_glane()) {
+            ow.bank = (uint8_t)(L / 8u);
+            ow.lane = (uint8_t)(L % 8u);
+            ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)ow_lnote(ow_glane())) % DV_NLANE);
+            ui.force = 1;
+        }
+    }
     if (song.playing && !ow.seq_view && fm1_ms - scrn.idle >= OW_FOLLOW_MS) {   /* (Dec 15, the user: "the screen should
                                                             * follow each bar") untouched a moment: the playing bar shown,
                                                             * a synth's cursor on the same column of it */
@@ -1218,8 +1230,8 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
     ow_black_holds();
 }
 
-/* the key LEDs: lit the steps of the bar with notes (drums: the chosen drum's hits) and the playing step; the
- * selected step breathes (STEP REC: the cursor); black keys lit for the selected step's flags (drums: the chosen drum) */
+/* the key LEDs: lit the steps of the bar with notes (drums: the chosen drum's hits) and the playing step; a synth: the
+ * cursor step's notes, playing the notes as they play (as HOME); the selected step breathes (STEP REC: the cursor); black keys lit for the selected step's flags (drums: the chosen drum) */
 static uint32_t ow_key_leds(uint32_t *br)
 {
     const track_t *t = TSEL;
@@ -1229,12 +1241,15 @@ static uint32_t ow_key_leds(uint32_t *br)
         *br = 0;
     if (ow_mute_on())
         return ow_mute_leds();
-    if (ow.srec || ((song.rec >> song.sel) & 1u)) {        /* recording: the keys held, the cursor */
+    if (ow.srec || ((((song.rec & ~step_record_mask) >> song.sel) & 1u) && (song.playing || seq_counting()))) {
+                                                           /* recording live: the keys held, the cursor (Dec 21, the user:
+                                                            * stopped with PLAY, REC still armed, the steps' notes stayed
+                                                            * dark: armed and stopped, the page's own lights) */
         if (ow.srec && ow.cursor / 16u == ow.bar)
             b |= 1u << ow_key(0, ow.cursor % 16u);
         if (br)
             *br = b;
-        return fm1_in.notes & ~kb_layer;
+        return (fm1_in.notes & ~kb_layer) | play_leds();   /* (Dec 21, the user: as HOME, the notes as they play) */
     }
     if (!drum && ow.sel >= 0) {                            /* (Dec 3) a synth: the cursor step's notes on their keys;
                                                             * SEL held: the step tools' states on the black keys */
@@ -1253,7 +1268,10 @@ static uint32_t ow_key_leds(uint32_t *br)
                 m |= 1u << ow_key(1, 9);
             return m;
         }
-        if (s->time == ST_NOTE)
+        if (song.playing)                                  /* (Dec 21, the user's video) playing: the notes as they
+                                                            * play, as HOME lights them; stopped: the cursor step's */
+            m = play_leds();
+        else if (s->time == ST_NOTE)
             for (p = 0; p < 27u; p++) {
                 uint32_t n = kb_map(t, p), j;
                 for (j = 0; j < s->n; j++)
@@ -6307,6 +6325,7 @@ enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP 
 #define OW_C1_MODE 0u
 #endif
 #define OWP_CPU2_SET 0x80u                                 /* (Dec 10) 2ND CORE's default (ON) applied once (main.c) */
+#define OWP_SERIAL_SET 0x40u                               /* (Dec 21) SERIAL's default (OFF) applied once (main.c) */
 typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
 #define OW_GLO_N 11u
 static const char *const OW_GLO_PAGE[OW_GLO_N] = {"GUIDE", "AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL",

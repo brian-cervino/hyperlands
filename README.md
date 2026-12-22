@@ -62,9 +62,11 @@ The home screen is a world that moves with every track. Each song picks one of f
 2. Open the [Hyperlands installer](https://brian-cervino.github.io/hyperlands/webapp/installer/) in Chrome or Edge.
 3. Press **Install** and leave the FM-1 connected until it finishes.
 
-The installer page also backs up your songs, puts your setlist in order, and exports or imports songs as MIDI.
+The same page backs up your songs and sounds.
 
-**Going back.** **Return to official firmware** on the installer page saves a backup of your music, then installs M-VAVE's own firmware from the file you download from M-VAVE (V15 or V16).
+**Editing on your computer.** The [Hyperlands editor](https://brian-cervino.github.io/hyperlands/webapp/editor/) shows every setting of a sound at once and changes it on the FM-1 as you listen. It also keeps your 128 sounds and your setlist in order, and exports or imports songs as MIDI.
+
+**Going back.** **Go back to the official firmware** on the installer page saves a backup of your music, then installs M-VAVE's own firmware from the file you download from M-VAVE (V15 or V16).
 
 Hyperlands is based on Felucca 1.8.3, which supports the newer FM-1 units with UC25HQ80 flash. If an install ever fails and the FM-1 won't start, recovery needs an [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter).
 

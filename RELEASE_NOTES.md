@@ -1,3 +1,13 @@
+# Hyperlands 1.0.7
+
+- Edit your sounds on a big screen. The new sound editor is a web page that shows every setting of a sound at once: move a slider and hear it on the FM-1 while your song plays, or turn a knob and watch the slider follow. Compare your change with the original, then save it to the FM-1. Open it at brian-cervino.github.io/hyperlands/webapp/editor/ in Chrome or Edge.
+- Save sounds as files, to keep or to share. Rename, move and delete your saved sounds from the editor too. The setlist, song files and MIDI import and export are now on its Songs tab.
+- Three new drum kits, each with its own six signature sounds. BODY is hard, dry EBM. ITALO is bright 80s disco. WITCH is slow and heavy. The EBM, ITALO and WITCH patterns now start with them.
+- The kits made for these genres come first when you turn PRESETS. Songs you've saved keep their kits.
+- Room for 128 of your own sounds, up from 32. The ones you've saved stay where they are.
+- After you save a sound, the track stays on it, so the song you save next uses your version. Saved sounds show in the colour of their kind: a pad you saved is green, like every pad.
+- A simpler install page, with a progress bar and one backup file for your songs and sounds.
+
 # Hyperlands 1.0.6
 
 - Many more notes at once. The four tracks used to share 8 voices, so long pads and busy drums cut each other off. Now the FM-1 plays as many as its processor has room for: chords ring out, tails finish, and drums play over them. Your songs need no changes.

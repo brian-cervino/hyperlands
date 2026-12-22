@@ -50,7 +50,7 @@ static struct {
     char ph[NM_LEN + 1u];                              /* what an empty name saves as / shows ("PROJECT A") */
 } nm __attribute__((section(".pool")));                /* (zero-initialised; main loop only: off the audio code's .bss) */
 
-static int name_on(void) { return nm.kind != NK_NONE; }
+static int name_on(void) { return !FM1SK_UI && nm.kind != NK_NONE; }   /* (Hyperlands: not opened, ui.c UI_HOME) */
 static void name_close(void)
 {
     if (nm.kind)
@@ -62,7 +62,7 @@ static void name_close(void)
 static uint32_t keys_mode(void)
 {
 #if FM1SK_UI
-    if (ow_seq_on() && !ui.layer)
+    if (ow_seq_on() && !UI_LAYER)
         return ow_keys_mode();
 #endif
     return name_on() ? 2u : grid_on() ? 1u : song_keys_on() ? 3u : 0u;

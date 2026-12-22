@@ -79,24 +79,25 @@ enum {
 #define DV_NKIT 8                                        /* (1.5.6, #216: DEEP TIGHT PERC after 77) */
 #define DV_KITOF(t) ((uint32_t)(t) >> 4)
 #define DV_KTYPE(kit, lane) ((uint8_t)(((kit) << 4) | (lane)))
-/* FM-1 SK: a lane of the SK-ONE kit (KIT SK-ONE, eng_drum.c): 0xF0 + the lane; it plays an SK voice (sk_voice.c),
+/* FM-1 SK: a lane of the SK-ONE kit (KIT SK-ONE, eng_drum.c): 0x18 + the lane (Dec 22; before 0xF0, now a kit's); it plays an SK voice (sk_voice.c),
  * the drum the lane holds in SK-ONE (DV_SK_DRUM: KICK SNARE, HI TOM on CLAP, the hats, LOW TOM on TOM, CLAVE on RIM,
  * the cymbal on BELL) */
-#define DV_SKTYPE(lane) ((uint8_t)(0xF0u | (lane)))
-#define DV_IS_SK(t) (((uint32_t)(t) & 0xF8u) == 0xF0u)
+#define DV_SKTYPE(lane) ((uint8_t)(0x18u | (lane)))
+#define DV_IS_SK(t) (((uint32_t)(t) & 0xF8u) == 0x18u)
 static const uint8_t DV_SK_DRUM[8] = {0, 1, 6, 2, 3, 5, 7, 4};
 #include "sk_voice.c"
 /* FM-1 SK: a lane of a kit of kv_voice.c (KIT ANALOG 80 .. COLD MACHINE): 0x90 + 8 x the kit + the lane; the kit's drums
  * on the lanes by role (DV_KV_DRUM: KICK SNARE, its 8th drum (clap, claves) on CLAP, the hats, LOW TOM on TOM, HI TOM on
  * RIM, the cymbal on BELL) */
 #define DV_KVTYPE(kit, lane) ((uint8_t)(0x90u + 8u * (kit) + (lane)))
-/* Hyperlands (Dec 15): a kit's signature hit j (keys 18-23, eng_drum.c OW_XNOTE): 0xD8 + j, after the kits' lanes; the
+/* Hyperlands (Dec 15): a kit's signature hit j (keys 18-23, eng_drum.c OW_XNOTE): 0xF0 + j, after the kits' lanes; the
  * kit it belongs to is the part's (dv_xkit, drum_render sets it before the run strikes) */
 #define DV_KXTYPE(j) ((uint8_t)(0x90u + 8u * KV_NKIT + (j)))
 #define DV_IS_KV(t) ((uint32_t)(t) - 0x90u < 8u * KV_NKIT + KV_NX)
 #define DV_IS_KX(t) ((uint32_t)(t) - (0x90u + 8u * KV_NKIT) < KV_NX)
 static const uint8_t DV_KV_DRUM[8] = {0, 1, 7, 2, 3, 5, 6, 4};
 #include "kv_voice.c"
+_Static_assert(0x90u + 8u * KV_NKIT + KV_NX <= 256u, "a drum's type is 8 bits: 12 kits at most");
 static int16_t *dv_room;                                 /* the part's room line for kv_run (drum_render sets it) */
 static uint8_t dv_xkit;                                  /* the part's kit for a signature hit (KV_NKIT: SK-ONE) */
 

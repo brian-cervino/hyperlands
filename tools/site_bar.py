@@ -7,6 +7,7 @@ pages, written between <!--HLBAR--> and <!--/HLBAR--> in each (run again after c
   web/landing.html        the home page          (links relative: ./)
   web/emu/index.html      the emulator           (../../, published as webapp/emu/)
   web/index_pkg.html      the installer          (../../, published as webapp/installer/)
+  web/editor/index.html   the editor             (../../, published as webapp/editor/)
   MANUAL_HTML             the manual (Field Guide), also published elsewhere: absolute links, not sticky
 """
 import re
@@ -37,7 +38,7 @@ def bar(base, current=None, flat=False):
         cur = ' aria-current="page"' if key == current else ""
         return f'<a href="{href}"{cur}>{label}</a>'
     nav = "".join([a(base + "#video", "Watch", "watch"), a(base + "#how", "How it works", "how"),
-                   a(base + "webapp/emu/", "Emulator", "emu"), a(base + "guide/", "Manual", "manual"),
+                   a(base + "webapp/emu/", "Emulator", "emu"), a(base + "guide/", "Manual", "manual"), a(base + "webapp/editor/", "Editor", "editor"),
                    a("https://github.com/brian-cervino/hyperlands", "Source", "src")])
     return (f'<!--HLBAR-->{CSS}\n<header class="hlbar{" flat" if flat else ""}"><div class="hlbar-in">'
             f'<a class="hlbar-brand" href="{base or "./"}">HYPERLANDS</a><nav aria-label="Hyperlands">{nav}</nav>'
@@ -57,6 +58,7 @@ def main():
     put(ROOT / "web" / "landing.html", bar(""))
     put(ROOT / "web" / "emu" / "index.html", bar("../../", "emu"))
     put(ROOT / "web" / "index_pkg.html", bar("../../"))
+    put(ROOT / "web" / "editor" / "index.html", bar("../../", "editor"))
     if len(sys.argv) > 1:
         put(Path(sys.argv[1]), bar(SITE, "manual", flat=True))
 

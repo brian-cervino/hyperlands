@@ -390,6 +390,10 @@ if [ -f build/gen/felucca_tables.h ]; then
     # Hyperlands (Dec 16): the songs in the full backup (ids 40..71): list, read across chunks, restore, checks first
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/song_backup_test" tests/song_backup_test.c -lm
     run "song backup (Hyperlands): 32 song slots listed, read byte for byte, restored after CRC and magic checks" "$OUT/song_backup_test"
+    # Hyperlands (Dec 22): 128 user presets in the flash (upreset.c OW_UP), as the firmware is built: every slot, 1.0.6's
+    # presets in place, power cuts, failures, the backup's new objects
+    $CC -O1 -w $HALI -Ibuild/gen -Ifirmware/src -o "$OUT/up128_test" tests/up128_test.c -lm
+    run "128 user presets (Hyperlands): every slot, 1.0.6's kept in place, power cuts, failed writes, backup" "$OUT/up128_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/fm6bank_test" tests/fm6bank_test.c -lm
     run "FM6 voice bank (1.4.1): write / read, power cuts, CRC, SLOT B1..B32, stored SLOT values as before" "$OUT/fm6bank_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test" tests/editor_test.c -lm
@@ -617,6 +621,8 @@ elif ! command -v node >/dev/null 2>&1 || [ ! -f build/gen/felucca_tables.h ]; t
     echo "== skip the browser emulator (needs node and build/gen)"
 else
     run "browser emulator: the firmware to WebAssembly (web/emu/build.sh -> build/emu)" sh web/emu/build.sh
+    run "editor page: the stand-in FM-1 (web/editor/build_sim.sh)" sh web/editor/build_sim.sh
+    run "editor page (Hyperlands): sounds, songs, backups against the firmware's code" node web/test_editor.mjs
     cc -O2 -ffp-contract=off -w $HALI -Ibuild/gen -Ifirmware/src -o "$OUT/emu_native" web/emu/native_check.c -lm
     run "browser emulator: the same song from the native build" "$OUT/emu_native" "$OUT/emu_native.f32"
     run "browser emulator: boot, keys, MIDI, screen, LEDs, PLAY, a save kept across instances, = native, cost" \

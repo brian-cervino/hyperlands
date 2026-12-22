@@ -7,7 +7,8 @@
   firmware/felucca-VER.fwsc   the package (+ LICENSE, LICENSING.md, LICENSES/: the package holds
                               JieLi SDK files under Apache-2.0, see LICENSING.md)
   webapp/installer/index.html index_pkg.html, self-contained (fm1pkg.js, fm1ota.js, metadata inlined)
-  webapp/editor/index.html    editor.html (+ fukiai.ttf, FUKIAI-LICENSE.txt)
+  webapp/editor/index.html    editor/index.html, self-contained (the same code, and the firmware's own list of settings:
+                              web/editor/sim.c, compiled here with cc; needs build/gen)
   src/                        not touched
 
   web/make_site.py build/felucca-X.Y.fwsc X.Y OUT_DIR
@@ -19,12 +20,12 @@ the install.
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SHIP_EDITOR = False   # (Hyperlands 1.0, Dec 18, the user: "leave the editor out of 1.0": Felucca's editor describes Felucca's
-                      # engines, not Hyperlands'; songs and setlists are on the installer page)
+SHIP_EDITOR = False   # Felucca's own editor (web/editor.html) stays out: it describes Felucca's engines. Hyperlands' is web/editor/
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
 
 
@@ -38,6 +39,31 @@ def product_of(raw):
     return "".join(chr((m - i - 1) & 0xFF) for i in range(BLOCKS) if (m := raw[i * BLK + KEEP]) != 0x7D)
 
 
+def lib(*names):
+    """the pages' shared code, one module"""
+    return "\n".join(strip_module((HERE / n).read_text(encoding="utf-8")) for n in names)
+
+
+def editor_data(root):
+    """the editor's controls, value texts and sound list, printed by the firmware's own code (web/editor/sim.c)"""
+    exe = root / "build" / "editor" / "layout"
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    inc = [f"-I{root / d}" for d in ("build/gen", "firmware/src", "firmware/hal", "firmware/bsp/chip", "firmware/bsp/boards/fm1")]
+    subprocess.run(["cc", "-O1", "-w", "-std=gnu99", "-ffp-contract=off", "-DSIM_LAYOUT", "-DFM1SK_UI=1", "-DFM1SK_SONG=1", *inc,
+                    "-o", str(exe), str(HERE / "editor" / "sim.c"), "-lm"], check=True)
+    out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
+    json.loads(out)
+    return out.strip().replace("<", "\\u003c")
+
+
+def fill(html, marks, name):
+    for mark, text in marks.items():
+        if html.count(mark) != 1:
+            raise SystemExit(f"{name} must contain {mark} once; update make_site.py")
+        html = html.replace(mark, text)
+    return html
+
+
 def main(pkg, version, out):
     pkg, out = Path(pkg), Path(out)
     raw = pkg.read_bytes()
@@ -48,24 +74,20 @@ def main(pkg, version, out):
         raise SystemExit(f"{pkg}: no Felucca loader in it; the site ships only fm1pkg_make.py packages "
                          "(a package patched from an official one carries vendor files)")
     html = (HERE / "index_pkg.html").read_text(encoding="utf-8")
-    lib = strip_module((HERE / "fm1pkg.js").read_text(encoding="utf-8")) + "\n" + \
-        strip_module((HERE / "fm1ota.js").read_text(encoding="utf-8")) + "\n" + \
-        strip_module((HERE / "fm1backup.js").read_text(encoding="utf-8")) + "\n" + \
-        strip_module((HERE / "hlsong.js").read_text(encoding="utf-8"))      # (Hyperlands, Dec 18: the song tools)
     name = f"hyperlands-{re.sub(r'[^A-Za-z0-9.-]', '-', version)}.fwsc"
     meta = json.dumps({"version": version, "product": product, "pkg": "../../firmware/" + name})
-    for mark in ("/*LIB*/", "/*META*/"):
-        if html.count(mark) != 1:
-            raise SystemExit(f"index_pkg.html must contain {mark} once; update make_site.py")
-    html = html.replace("/*LIB*/", lib).replace("/*META*/", meta)
+    html = fill(html, {"/*LIB*/": lib("fm1pkg.js", "fm1ota.js", "fm1backup.js", "hllink.js"), "/*META*/": meta}, "index_pkg.html")
+    editor = fill((HERE / "editor" / "index.html").read_text(encoding="utf-8"),
+                  {"/*LIB*/": lib("fm1backup.js", "hlsong.js", "hllink.js"), "/*DATA*/": editor_data(HERE.parent)}, "editor/index.html")
     inst, ed, fw = out / "webapp" / "installer", out / "webapp" / "editor", out / "firmware"
-    if not SHIP_EDITOR and ed.exists():
-        shutil.rmtree(ed)                          # (a site made before: no editor left behind)
-    for d in ((inst, fw) if not SHIP_EDITOR else (inst, ed, fw)):
+    if ed.exists():
+        shutil.rmtree(ed)                          # (what a site made before left there)
+    for d in (inst, ed, fw):
         d.mkdir(parents=True, exist_ok=True)
     for old in [*fw.glob("felucca-*.fwsc"), *fw.glob("hyperlands-*.fwsc")]:          # one package: the current one
         old.unlink()
     (inst / "index.html").write_text(html, encoding="utf-8")
+    (ed / "index.html").write_text(editor, encoding="utf-8")
     shutil.copy(pkg, fw / name)
     lic = HERE.parent / "LICENSES"                  # the package holds JieLi SDK files (Apache-2.0): their
     (fw / "LICENSES").mkdir(exist_ok=True)          # licence travels next to it, with Felucca's own
@@ -79,11 +101,6 @@ def main(pkg, version, out):
         encoding="utf-8")
     for doc in ("LICENSE", "LICENSING.md"):
         shutil.copy(HERE.parent / doc, fw / doc)
-    if SHIP_EDITOR:
-        shutil.copy(HERE / "editor.html", ed / "index.html")
-        for f in ("fukiai.ttf", "FUKIAI-LICENSE.txt", "fm1backup.js"):
-            if (HERE / f).exists():
-                shutil.copy(HERE / f, ed / f)
     emu = HERE.parent / "build" / "emu"                 # (Hyperlands, Dec 18: the browser emulator, web/emu/build.sh)
     if (emu / "felucca.wasm").exists():
         if (out / "webapp" / "emu").exists():
@@ -100,8 +117,7 @@ def main(pkg, version, out):
         '<!doctype html><meta charset="utf-8"><title>Hyperlands</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
         '<a href="webapp/installer/">Hyperlands installer</a>\n', encoding="utf-8")
-    ed_note = ", webapp/editor" if SHIP_EDITOR else ""
-    print(f"site: {out}: webapp/installer ({len(html)} B){ed_note}, firmware/{name} ({len(raw)} B, {product})")
+    print(f"site: {out}: webapp/installer ({len(html)} B), webapp/editor ({len(editor)} B), firmware/{name} ({len(raw)} B, {product})")
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ static void led_clear(uint8_t *nl, uint32_t id)
 static const uint8_t FAM_BTN[FAM_COUNT] = {B_HOME, B_ENV, B_LFO, B_FX, B_SCL, B_EDIT, B_GLO, B_SAVE,
                                            B_ARP, B_SEQ, B_HOME};   /* MIXER: HOME's (1.2); REC is transport */
 
-static uint32_t cur_fam(void) { return ui.home ? FAM_HOME : cur_page()->fam; }
+static uint32_t cur_fam(void) { return UI_HOME ? FAM_HOME : cur_page()->fam; }
 
 /* 1.8 AFTERTOUCH: SENS turned on (ui_input.c): with no DEST yet, the engine's (CUT; DRUM, whose hits have no
  * filter, DIST), AMT +32; and the note that only F3 .. C5 sense pressure (the top seven keys have no converter) */
@@ -73,7 +73,7 @@ static int layer_set_open(void);                       /* (ui_layer.c) */
  * turned opened LFO's page on release before, and edited the page under it for good. The values: ui.c mom */
 static int mom_down(void)                              /* LFO held where its turns are momentary */
 {
-    return ((fm1_in.buttons >> panel.btn[B_LFO]) & 1u) && !ui.menu && !ui.confirm && !name_on() && !ui.layer && !ui.uboot;
+    return ((fm1_in.buttons >> panel.btn[B_LFO]) & 1u) && !UI_MENU && !ui.confirm && !name_on() && !UI_LAYER && !ui.uboot;
 }
 /* KNOB k turned s with LFO held: 1 = taken (a momentary value, or refused full), 0 = not a momentary value (the turn
  * goes as ever: the column picks, steps, acts) */
@@ -83,8 +83,8 @@ static int mom_turn(uint32_t k, int32_t s)
     const param_desc_t *d;
     int16_t *vp = 0;
     uint32_t i, g;
-    const track_t *t = ui.home ? home_trk(k) : TSEL;     /* (HOME LEVELS: KNOB k is track k's) */
-    if (ui.home) {
+    const track_t *t = UI_HOME ? home_trk(k) : TSEL;     /* (HOME LEVELS: KNOB k is track k's) */
+    if (UI_HOME) {
         d = home_param(k, &vp);
     } else if (pg->scope == SC_TRK && !lock_held()) {  /* MIXER (#195): the selected track's LEVEL PAN REV MUTE */
         static const uint8_t MIX_ID[4] = {P_LEVEL, P_PAN, P_REV, P_MUTE};   /* (tracks_edit's knobs) */
@@ -143,12 +143,12 @@ static void sel_play(uint32_t m, int32_t s)
 
 static uint32_t oct_leds(void)
 {
-    if (name_on() && !ui.confirm && !ui.menu)           /* NAME: OCT- cancels, OCT+ (breathing) writes */
+    if (name_on() && !ui.confirm && !UI_MENU)           /* NAME: OCT- cancels, OCT+ (breathing) writes */
         return 1u | OCT_BREATH;
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing */
         return 1u;
-    if (ui.menu && !ui.confirm)
-        return ui.menu >= 2u ? 1u :                    /* (INFO, ABOUT: OCT- back, lit) */
+    if (UI_MENU && !ui.confirm)
+        return UI_MENU >= 2u ? 1u :                    /* (INFO, ABOUT: OCT- back, lit) */
                ui.menu_sel == MI_LCLEAR ? (ml_count() ? OCT_BREATH : 0u) :   /* LEARN CLEAR: while CCs are learned */
                ui.menu_sel >= MI_VALUES ? OCT_BREATH :  /* CLEAR ALL / CALIBRATION / INFO / ABOUT: OCT+ opens */
                (menu_step(ui.menu_sel, -1) != menu_get(ui.menu_sel) ? OCT_BREATH_DN : 0u) |   /* a value: each */
@@ -281,7 +281,7 @@ static uint32_t step_leds(void)
     const track_t *t = TSEL;
     const step_t *st;
     uint32_t i, k, note, used = 0, m = 0;
-    if (ui.home || ui.menu || ui.confirm || !song.seq_mode || cur_page()->graph != GR_ROLL || song.playing ||
+    if (UI_HOME || UI_MENU || ui.confirm || !UI_SEQMODE || cur_page()->graph != GR_ROLL || song.playing ||
         chain_busy() || ui.cursor >= NSTEP)
         return 0;
     st = &t->step[ui.cursor];
@@ -303,12 +303,12 @@ static uint32_t step_leds(void)
 static int keys_own(void)
 {
 #if FM1SK_UI
-    if ((ow_seq_on() || ow_mute_on() || ow_fx_on()) && !ui.layer)
+    if ((ow_seq_on() || ow_mute_on() || ow_fx_on()) && !UI_LAYER)
         return 1;
 #endif
-    return (name_on() && !ui.menu) || ui.layer || grid_on()
+    return (name_on() && !UI_MENU) || UI_LAYER || grid_on()
 #if FELUCCA_SLICE
-           || (!ui.menu && !name_on() && slice_page_on())
+           || (!UI_MENU && !name_on() && slice_page_on())
 #endif
         ;
 }
@@ -358,7 +358,7 @@ static uint32_t song_leds(void);
 static int idle_leds(void)
 {
     int due = (ui_idle & 1u) && !(ui_prefs & PREF_ANIM_OFF) && !song.playing && !seq_counting() && !chain_busy() &&
-              !song.rec && !transport_req && !ui.layer && !ui.lock && !ui.menu && !ui.confirm && !ui.uboot && !name_on() &&
+              !song.rec && !transport_req && !UI_LAYER && !UI_LOCK && !UI_MENU && !ui.confirm && !ui.uboot && !name_on() &&
               !(fm1_in.notes | fm1_in.buttons) && !panel_moved && !play_leds() && fm1_ms - scrn.idle >= IDLE_LEDS_MS;
     if (!due) {
         if (fm1_led_idle_on())
@@ -382,17 +382,17 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
         return 0;
     if (ow_mute_on())
         return ow_mute_leds();
-    if (ow_seq_on() && !ui.layer)
+    if (ow_seq_on() && !UI_LAYER)
         return ow_key_leds(br);
 #endif
-    c = name_on() && !ui.menu ? name_leds() : ui.layer ? layer_leds(br) : grid_on() ? grid_leds() :
+    c = name_on() && !UI_MENU ? name_leds() : UI_LAYER ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds() | (song_keys_on() ? song_leds() : 0u);
 #if FM1SK_UI
-    if (!ui.layer && !ui.menu && !name_on() && !grid_on())   /* (Dec 20, the user) HOLD: the latched keys stay lit */
+    if (!UI_LAYER && !UI_MENU && !name_on() && !grid_on())   /* (Dec 20, the user) HOLD: the latched keys stay lit */
         c |= hold_keys[song.sel % NTRK];
 #endif
 #if FELUCCA_SLICE
-    if (!ui.layer && !ui.menu && !name_on() && slice_page_on())
+    if (!UI_LAYER && !UI_MENU && !name_on() && slice_page_on())
         c |= slice_leds();                              /* SLICES: and the keys of the selected slice */
 #endif
     return c;
@@ -431,7 +431,7 @@ static void ui_leds(void)
         led_pos_init();
         ready = 1;
     }
-    if (!ui.layer || FAM_BTN[fam] != layer_btn())
+    if (!UI_LAYER || FAM_BTN[fam] != layer_btn())
         led_put(nl, panel.btn[FAM_BTN[fam]], 1);
 #if FM1SK_UI
     if (ow_seq_on()) {                                  /* our SEQ page: SEQ lit (HOME is the page underneath) */
@@ -452,20 +452,20 @@ static void ui_leds(void)
         led_put(nl, panel.btn[ow_pg_btn()], 1);
     }
 #endif
-    if ((k = arp_led()) != 2u && (!ui.layer || layer_btn() != B_ARP))
+    if ((k = arp_led()) != 2u && (!UI_LAYER || layer_btn() != B_ARP))
         led_put(nl, panel.btn[B_ARP], FAM_BTN[fam] == B_ARP ? !k : (int)k);   /* (on ARP's page: dark flashes) */
-    if (!ui.layer && (perf_latched || perf_k[0] || perf_k[1] || perf_k[2] || perf_k[3]))
+    if (!UI_LAYER && (perf_latched || perf_k[0] || perf_k[1] || perf_k[2] || perf_k[3]))
         led_put(nl, panel.btn[B_FX], 1);                /* FX LATCH: lit while an effect or a macro is on */
-    if (ui.layer)                                       /* the layer's button breathes while its map is up */
+    if (UI_LAYER)                                       /* the layer's button breathes while its map is up */
         led_put(nb, panel.btn[layer_btn()], 1);
-    led_put(nl, panel.btn[B_REC], song.rec != 0u && ui.layer != LAYER_REC);   /* (its layer: it breathes) */
+    led_put(nl, panel.btn[B_REC], song.rec != 0u && UI_LAYER != LAYER_REC);   /* (its layer: it breathes) */
     k = oct_leds();
     led_put(nl, panel.btn[B_OCTDN], (int)(k & 1u));
     led_put(nl, panel.btn[B_OCTUP], (int)((k >> 1) & 1u));
     led_put(nb, panel.btn[B_OCTUP], (int)(k & OCT_BREATH));
     led_put(nb, panel.btn[B_OCTDN], (k & OCT_BREATH_DN) != 0u);
     c = key_leds(&br);
-    g = !keys_map ? 0u : grid_on() && !ui.layer && !name_on() ? grid_glow() : 0u;   /* (key_leds: the grid's map) */
+    g = !keys_map ? 0u : grid_on() && !UI_LAYER && !name_on() ? grid_glow() : 0u;   /* (key_leds: the grid's map) */
     beat = g ? grid_beats() & ~c : 0u;                  /* (the grid's empty beat starts: brighter than the glow) */
     sc = keys_map ? 0u : scale_leds(&sr);               /* SCALE LEDS: the scale's keys glow, the root's brighter */
     for (k = 0; k < 27u; k++) {
@@ -574,7 +574,7 @@ static void tracks_edit(uint32_t slot, int32_t steps)
 /* SEQ > STEP's piano roll (not the DRUM grid, whose white keys stay its steps): where step recording writes */
 static int roll_on(void)
 {
-    return !ui.home && !ui.menu && !ui.confirm && song.seq_mode && cur_page()->graph == GR_ROLL && !drum_track(TSEL);
+    return !UI_HOME && !UI_MENU && !ui.confirm && UI_SEQMODE && cur_page()->graph == GR_ROLL && !drum_track(TSEL);
 }
 
 /* SONG: + ADD selected (song_row == count < CHAIN_ROWS): a section there, copying the one before it (the first: every
@@ -649,7 +649,7 @@ static int rec_tap(void)                                /* 1: the arming changed
         ui_message("STOP TO RECORD");
         return 0;
     }
-    if (!ui.home && cur_page()->graph == GR_SONG && !(song.rec & bit)) {
+    if (!UI_HOME && cur_page()->graph == GR_SONG && !(song.rec & bit)) {
         ui_message("[SEQ] TO RECORD");
         return 0;
     }
@@ -669,7 +669,7 @@ static int rec_tap(void)                                /* 1: the arming changed
         transport_req = 1;
     if ((song.rec & bit) && grid_on())
         ui_message("LANE KEYS RECORD");               /* (the white keys stay the steps) */
-    else if ((song.rec & bit) && !ui.home && cur_page()->graph == GR_ROLL)
+    else if ((song.rec & bit) && !UI_HOME && cur_page()->graph == GR_ROLL)
         ui_message("KEYS RECORD LIVE");               /* (seq_entry pauses while armed and playing) */
     return 1;
 }
@@ -718,7 +718,7 @@ static void cursor_move(int32_t c)
     cursor_set(c);
     follow_hold();                                      /* (1.6, #242: the roll stays where the cursor is) */
     if ((ui_prefs2 & (PREF_PREVIEW >> 16)) && !song.playing && !seq_counting() && transport_req != 1u && !chain_busy() &&
-        !ui.home && song.seq_mode && cur_page()->graph == GR_ROLL)
+        !UI_HOME && UI_SEQMODE && cur_page()->graph == GR_ROLL)
         aud_req = (uint16_t)((uint32_t)ui.cursor << 8 | (song.sel + 1u));
 }
 
@@ -807,7 +807,7 @@ static uint64_t lock_held(void)
     const track_t *t = TSEL;
     uint32_t k, len = (uint32_t)t->p[P_SLEN], keys = fm1_in.notes & ~kb_layer;
     uint64_t m = 0;
-    if (ui.home || ui.menu || ui.confirm || ui.layer || name_on() || !song.seq_mode || cur_page()->graph != GR_ROLL ||
+    if (UI_HOME || UI_MENU || ui.confirm || UI_LAYER || name_on() || !UI_SEQMODE || cur_page()->graph != GR_ROLL ||
         !keys || detail_on())                           /* (DETAIL: its knobs are the step's own fields, sd_turn) */
         return 0;
     if (!grid_on())                                     /* the roll: the step being entered */
@@ -922,7 +922,7 @@ static uint64_t sd_held(void)                           /* the grid's step keys 
 {
     uint32_t k, len = (uint32_t)TSEL->p[P_SLEN], keys = fm1_in.notes & ~kb_layer;
     uint64_t m = 0;
-    if (!keys || !detail_on() || !grid_on() || ui.layer || name_on())
+    if (!keys || !detail_on() || !grid_on() || UI_LAYER || name_on())
         return 0;
     for (k = 0; k < 27u; k++)
         if (((keys >> k) & 1u) && !key_black(k) && ui.bank * 16u + key_place(k) < len)
@@ -1413,7 +1413,7 @@ static void presets_turn(int32_t s)
         nudge_turn(held, s);
         return;
     }
-    if (ui.home || g == GR_BROWSE) {
+    if (UI_HOME || g == GR_BROWSE) {
         preset_step(s);
     } else if (g == GR_ROLL || g == GR_USER || g == GR_SLOTS || g == GR_PATS || g == GR_SONG || g == GR_EVENTS) {
         edit_param(0, s);                                 /* KNOB 1's (STEP: STOP TO EDIT while a song plays) */
@@ -1469,7 +1469,6 @@ static void layer_lock_input(uint32_t pressed);
  * PROJECT, AUTOMATION) instead of opening a page */
 static int page_tap(uint32_t b)
 {
-    uint32_t f;
 #if FM1SK_UI
     if (b == B_SEQ) {                                   /* FM-1 SK: SEQ is our page (ow_ui.c) */
         ow_seq_tap();
@@ -1477,9 +1476,10 @@ static int page_tap(uint32_t b)
     }
     if (ow_page_tap(b))                                 /* .. ENV FX LFO EDIT ARP: our track pages */
         return 1;
-    if (b == B_SCL)                                     /* .. SEL: ow_sel_btn (tap HOLD / a fill, held a 2-bar fill) */
-        return 1;
-#endif
+    return 1;                                           /* .. SEL: ow_sel_btn (tap HOLD / a fill, held a 2-bar fill); no
+                                                         * other button comes here (ui_input: pg_down) */
+#else
+    uint32_t f;
     if (b == B_EDIT && detail_on()) {                    /* DETAIL (1.5.1): the step's CHANCE RATCH NUDGE VEL back */
         if (chain_busy())
             ui_message("STOP TO EDIT");
@@ -1487,7 +1487,7 @@ static int page_tap(uint32_t b)
             sd_reset();
         return 1;
     }
-    if (b == B_EDIT && song.seq_mode && !ui.home && cur_page()->graph == GR_ROLL) {   /* STEP: EDIT clears the step */
+    if (b == B_EDIT && UI_SEQMODE && !UI_HOME && cur_page()->graph == GR_ROLL) {   /* STEP: EDIT clears the step */
         uint64_t held = lock_held();
         if (chain_busy()) { ui_message("STOP TO EDIT"); return 1; }
         if (held) {                                     /* a step held: its locks (the step stays) */
@@ -1503,11 +1503,11 @@ static int page_tap(uint32_t b)
         str_cpy(ui.msg2, "[SAVE] HOLD TO UNDO", sizeof ui.msg2);
         return 1;
     }
-    if (b == B_EDIT && !ui.home && cur_page()->graph == GR_EVENTS) {   /* AUTOMATION: EDIT deletes the row's record */
+    if (b == B_EDIT && !UI_HOME && cur_page()->graph == GR_EVENTS) {   /* AUTOMATION: EDIT deletes the row's record */
         ev_delete();
         return 1;
     }
-    if (b == B_EDIT && !ui.home && (cur_page()->graph == GR_USER || cur_page()->graph == GR_SLOTS)) {
+    if (b == B_EDIT && !UI_HOME && (cur_page()->graph == GR_USER || cur_page()->graph == GR_SLOTS)) {
         name_rename();                                  /* SAVE > USER / PROJECT: EDIT renames the slot */
         return 1;
     }
@@ -1517,6 +1517,7 @@ static int page_tap(uint32_t b)
             return 0;
         }
     return 0;
+#endif
 }
 
 /* a track whose sound's sample is missing (engines.c snd_missing: an empty user slot, a built-in set this build lacks;
@@ -1581,7 +1582,7 @@ static int midi_follow(void)
     cand = seen & ~(1u << song.sel);
     k = 0;
     if (cand && !((seen >> song.sel) & 1u) && (ui_rec_prefs & (PREF_MIDI_FOLLOW >> 8)) && song.g[G_ROUTE] != ROUTE_SEL &&
-        !ui.menu && !ui.layer && !mf_busy() && (!lit || now - lit >= MF_HOLD_MS) &&
+        !UI_MENU && !UI_LAYER && !mf_busy() && (!lit || now - lit >= MF_HOLD_MS) &&
         (!sw_ms || now - sw_ms >= MF_HOLD_MS)) {
         while (!((cand >> k) & 1u))
             k++;
@@ -1626,6 +1627,10 @@ static void ui_input(void)
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
     static uint32_t lock_ms;                            /* BPM LOCK: the last locked SELECT turn (fm1_ms | 1; 0 none) */
+#if FM1SK_UI
+    ui_btn = fm1_in.buttons;                            /* (the buttons down, as of this pass's edges: ui.c) */
+    ui_btn &= ~fm1_in.pressed;
+#endif
     midi_take();                                        /* (MIDI IN notes: lights, SCREEN WAKE, AUTO SELECT's) */
     midi_pc_poll();                                     /* MIDI Program Change (before fm6_poll: a bank voice) */
     fm6_poll();                                         /* FM6: PTCH turned -> its patch */
@@ -1639,7 +1644,7 @@ static void ui_input(void)
     fx_usb_fixed = (ui_prefs & PREF_USB_FIXED) != 0u;   /* (MENU > USB LEVEL: fx.c, audio.c) */
     scope_mix = (ui_prefs2 & (PREF_SCOPE_MIX >> 16)) != 0u;   /* (MENU > SCOPE: fx.c, audio.c) */
     rp_apply();                                         /* (MENU > CLICK, CLICK LEVEL, COUNT-IN: click.c, seq.c) */
-    if (!ui.menu)
+    if (!UI_MENU)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
     settings_later_poll();                              /* (#197: LIST / FAV written once the view is left or idle) */
     follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
@@ -1663,18 +1668,18 @@ static void ui_input(void)
 #if FM1SK_UI
     save = BT_NONE;                                     /* (FM-1 SK: SAVE is ow_save_btn: tap saves, held the SAVE menu) */
 #else
-    save = btn_hold(&ui.save_t0, B_SAVE, now, !ui.menu && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
+    save = btn_hold(&ui.save_t0, B_SAVE, now, !UI_MENU && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
 #endif
     layer_lock_input(pressed);                          /* (#83: a button closes a locked layer) */
     layer_arm(pressed, now);
-    if (((pressed >> panel.btn[B_REC]) & 1u) && ui.ly == LAYER_REC)
+    if (((pressed >> panel.btn[B_REC]) & 1u) && UI_LY == LAYER_REC)
         ui.rec_t0 |= 2u;                                /* (REC is its layer's button now: its tap is layer_tap's) */
     layer_oct_open(pressed);                            /* (OCT± with a SET layer's button down: it opens now) */
-    oct = oct_taps(pressed, ui.menu || ui.confirm || act_cols() || name_on() || layer_set_open() || ui.ml.on);
+    oct = oct_taps(pressed, UI_MENU || ui.confirm || act_cols() || name_on() || layer_set_open() || ui.ml.on);
     oct = layer_oct(pressed, oct);                      /* (a SET layer's OCT-: put back) */
     layer_masks();                                      /* seq.c: keys pressed with a layer's button are its own */
     lay = layer_held();
-    glo = lay && ui.ly == LAYER_GLO;                    /* GLO held: SELECT is the tempo, BPM LOCK or not (#58) */
+    glo = lay && UI_LY == LAYER_GLO;                    /* GLO held: SELECT is the tempo, BPM LOCK or not (#58) */
     if (!layer_allowed()) {
         perf_kill = 1;                                  /* (effects off until their keys are let go) */
         perf_latched = 0;                               /* (FX LATCH: the latched ones and the macros off) */
@@ -1693,7 +1698,7 @@ static void ui_input(void)
     notes &= ~kb_layer;
 #if FM1SK_UI
     ow_gd_note(pressed);                                /* (Dec 18: GLO's GUIDE opens on the screen it came from) */
-    home = ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
+    (void)ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
     ow_fx_btn(pressed);
     ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */
     ow_sel_btn(pressed);                                       /* .. SEL tapped = HOLD / a fill, held on drums = a 2-bar fill */
@@ -1701,8 +1706,8 @@ static void ui_input(void)
     ow_fill_poll();                                     /* .. a drum fill in time, its steps put back */                                        /* .. FX held = FX setup, tapped = the FX page */
 #endif
     if (lay) {                                          /* a layer's button held: keys, knobs and buttons are combos */
-        combo |= (pressed & ~ly_bit(ui.ly) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */
-                  ~(ui.ly == LAYER_REC ? 1u << panel.btn[B_PLAY] : 0u)) != 0u;   /* a tap, it arms: as before) */
+        combo |= (pressed & ~ly_bit(UI_LY) &            /* (REC + PLAY: PLAY plays and REC let go soon is still */
+                  ~(UI_LY == LAYER_REC ? 1u << panel.btn[B_PLAY] : 0u)) != 0u;   /* a tap, it arms: as before) */
         notes = 0;                                      /* (the keys are the layer's, not the grid's or a step's) */
         if (pressed & (1u << panel.btn[B_SAVE]))       /* no UNDO, no page */
             ui.save_t0 |= 2u;
@@ -1711,11 +1716,11 @@ static void ui_input(void)
         for (k = 0; k < 4u; k++)                        /* KNOB 1..4: the layer's (ui_layer.c layer_knob) */
             if ((ks[k] = panel_enc(EN_K1 + k)) != 0)
                 combo = 1;
-        if ((s = panel_enc(EN_PRESET)) != 0 && ui.ly == LAYER_FX) {   /* (a stray turn would load another sound) */
+        if ((s = panel_enc(EN_PRESET)) != 0 && UI_LY == LAYER_FX) {   /* (a stray turn would load another sound) */
             fx_assign(s);                               /* FX: the white key held takes the next effect */
             combo = 1;
         }
-        if (ui.ly == LAYER_FX && ((pressed >> panel.btn[B_EDIT]) & 1u))
+        if (UI_LY == LAYER_FX && ((pressed >> panel.btn[B_EDIT]) & 1u))
             fx_default();                               /* .. EDIT: its default back */
         panel_enc(EN_ALGO);                             /* (another track: OCT- puts back the layer's track only) */
         if (glo && (sel = panel_enc(EN_SELECT)) != 0)   /* GLO + SELECT: the tempo, a combo (OCT- puts it back) */
@@ -1735,11 +1740,11 @@ static void ui_input(void)
             ui.hot_t = 40;
         }
     song.grid = (uint8_t)keys_mode();                 /* (the menu, a dialog: the keys play again; NAME: silent) */
-    if (home == BT_TAP && ui.menu) {                    /* HOME (pressed, or held) closes the menu, from ABOUT too; */
+    if (home == BT_TAP && UI_MENU) {                    /* HOME (pressed, or held) closes the menu, from ABOUT too; */
         menu_close();                                   /* the release of the hold that opened it is no tap */
         home = BT_NONE;                                 /* (menu_close went HOME already) */
     } else if (home == BT_HOLD) {                       /* HOME held: open the menu, or leave it */
-        if (ui.menu) {
+        if (UI_MENU) {
             menu_close();
         } else {
             ui.menu = 1;                                /* (at the tab and row it was left at) */
@@ -1749,18 +1754,18 @@ static void ui_input(void)
             song.seq_mode = 0;
         }
     }
-    if (rec == BT_TAP && !ui.menu && !ui.confirm && !name_on()) {   /* REC pressed in another layer (REC alone: */
+    if (rec == BT_TAP && !UI_MENU && !ui.confirm && !name_on()) {   /* REC pressed in another layer (REC alone: */
         if (fm1_in.buttons & (1u << panel.btn[B_SEQ]))  /* its layer's tap); nothing in the menu, a dialog or NAME; */
             step_rec_toggle();                          /* SEQ held: STEP REC / LIVE REC (#256) */
         else
             rec_tap();
     }
-    if ((ui.menu || ui.confirm || name_on()) && ((pressed >> panel.btn[B_PLAY]) & 1u) &&
+    if ((UI_MENU || ui.confirm || name_on()) && ((pressed >> panel.btn[B_PLAY]) & 1u) &&
         (song.playing || chain_busy() || seq_counting()))
         transport_req = 2;                              /* PLAY stops a transport from the menu, a dialog, NAME (1.8;
                                                          * NAME: one started meanwhile, MIDI Start, the editor, so the
                                                          * name can be saved); here it never starts one */
-    if (!FM1SK_UI && ui.menu) {                         /* SAVE / REC taps do nothing here (HOME: above; FM-1 SK: no
+    if (!FM1SK_UI && UI_MENU) {                         /* SAVE / REC taps do nothing here (HOME: above; FM-1 SK: no
                                                          * MENU, GLO's pages instead) */
         if (ui.save_t0)
             ui.save_t0 |= 2u;
@@ -1785,6 +1790,8 @@ static void ui_input(void)
     if (ui.confirm) {                                   /* OCT- cancels, OCT+ does it; nothing else reacts */
         if (oct & 2u) {
             uint32_t kind = ui.confirm;
+            if (!UI_CONFIRM_KIND(kind))                 /* (Hyperlands: none of the others is ever opened) */
+                kind = CF_NONE;
             ui.confirm = 0;
             ui.force = 1;
             if (kind == CF_OVR_PROJ) {                  /* overwrite: the NAME screen writes it */
@@ -1825,7 +1832,7 @@ static void ui_input(void)
                 (void)project_new();
             } else if (kind == CF_CLEAN_SOUND) {
                 if (!chain_busy()) { clean_engine(); ui_message("CLEAN INIT"); }
-            } else {
+            } else if (!FM1SK_UI) {                     /* (CF_CLEAR_SEQ, CF_CLEAR_TRK) */
                 track_t *t = &trk[ui.confirm_trk % NTRK];
                 load_begin(t, UNDO_PAT);
                 track_defaults_steps(t);
@@ -1872,7 +1879,7 @@ static void ui_input(void)
                 break;
             if (song.playing || chain_busy() || seq_counting())   /* (a count-in: PLAY stops it) */
                 transport_req = 2;
-            else if (!ui.home && cur_page()->graph == GR_SONG)
+            else if (!UI_HOME && cur_page()->graph == GR_SONG)
                 chain_play_ui();
             else
                 transport_req = 1;
@@ -1933,14 +1940,14 @@ static void ui_input(void)
         slice_keys_pick(notes);
 #endif
     lock_keys();                                        /* (a grid key on a hit let go: the hit goes) */
-    if (song.grid == 3u) {
+    if (!FM1SK_UI && song.grid == 3u) {                 /* (Felucca's SONG page) */
         song_keys(notes);
     } else if (song.grid) {
         grid_keys(notes);
     }
 #if !FM1SK_UI                                           /* (FM-1 SK: Felucca's STEP page is not in our UI: our SEQ page's
                                                          * step entry is its own, ow_ui.c) */
-    else if (song.seq_mode && cur_page()->graph == GR_ROLL) {   /* STEP */
+    else if (UI_SEQMODE && cur_page()->graph == GR_ROLL) {   /* STEP */
         if (seq_counting() || live_rec_sel() || !((song.rec >> song.sel) & 1u)) /* LIVE REC uses the playhead;
                                                          * unarmed keys only play */
             ui.entry_open = 0;
@@ -1983,7 +1990,7 @@ static void ui_input(void)
 #endif
         if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
             sel_play(sel_mode(), s);
-        } else if (!glo && sel_mode() == SEL_PAGE) {   /* MENU > SELECT PAGE (1.5.5, #188): the pages, a detent
+        } else if (!FM1SK_UI && !glo && sel_mode() == SEL_PAGE) {   /* MENU > SELECT PAGE (1.5.5, #188): the pages, a detent
                                                          * each (ui.c page_turn); the tempo is GLO + SELECT, CLOCK's
                                                          * KNOB 1 and TAP. Not while a layer's button is down or
                                                          * letting go, LFO is held (MOMENTARY) or steps are held */
@@ -2027,21 +2034,21 @@ static void ui_input(void)
             ui.hot_t = 40;
             continue;
         }
-        if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
+        if (UI_HOME || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)
             || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)) {   /* (not an empty
                                                                                                           * column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
         }
-        if (ui.home) {
+        if (UI_HOME) {
             int16_t *vp;
             const param_desc_t *d = home_param(k, &vp);
             *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
             motion_capture(home_trk(k), (uint32_t)(vp - home_trk(k)->p), *vp);   /* (LEVELS: that track's, as MIXER) */
             ml_knob(home_trk(k), (uint32_t)(vp - home_trk(k)->p));
         }
-#if !FM1SK_UI                                           /* (FM-1 SK: our pages are ui.home: their knobs go above) */
+#if !FM1SK_UI                                           /* (FM-1 SK: our pages are UI_HOME: their knobs go above) */
         else {
             edit_param(k, s);
         }

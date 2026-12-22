@@ -42,7 +42,7 @@
  * it. No layer in the menu, a dialog, NAME or the UPDATE MODE countdown. After a tap, until the layer has been opened
  * once: "HOLD [GLO] QUICK" (the seen bits are kept with the settings, favorites.c spare byte).
  * The lock (Discussion #83): a double tap (the second press within LY_DTAP_MS of the first tap, both let go before
- * HOLD, nothing else touched) opens the map and keeps it open with no button held (ui.lock): ly_down() counts the lock
+ * HOLD, nothing else touched) opens the map and keeps it open with no button held (UI_LOCK): ly_down() counts the lock
  * as the button held, so the keys (seq.c keyboard_block: kb_lock), KNOB 1..4, OCT- act exactly as held (PLAY starts
  * and stops: GLO's RESTART needs GLO held, layer_play). A tap of its button closes it (the press hands it back to the
  * button: held on, a peek; let go, closed; never a tap), so do another page button, HOME, SAVE, SEQ (each then acts as
@@ -120,9 +120,9 @@ static struct {
 #define LY_QUIET_MS 250u
 #define LY_DTAP_MS 300u                /* #83: the second press of a double tap at most this long after the first tap */
 
-static int layer_allowed(void) { return !ui.menu && !ui.confirm && !ui.uboot && !name_on(); }
+static int layer_allowed(void) { return !UI_MENU && !ui.confirm && !ui.uboot && !name_on(); }
 static uint32_t ly_bit(uint32_t l) { return 1u << panel.btn[LAYERS[l].btn]; }
-static uint32_t ly_down(uint32_t l) { return l && ((fm1_in.buttons & ly_bit(l)) != 0u || ui.lock == l); }   /* (locked: held) */
+static uint32_t ly_down(uint32_t l) { return l && ((fm1_in.buttons & ly_bit(l)) != 0u || UI_LOCK == l); }   /* (locked: held) */
 static uint32_t layer_bits(void)
 {
     uint32_t l, m = 0;
@@ -130,14 +130,14 @@ static uint32_t layer_bits(void)
         m |= ly_bit(l);                                 /* (1.2: every layer on every page, SEQ's too) */
     return m;
 }
-static uint32_t layer_btn(void) { return LAYERS[ui.layer % LAYER_N].btn; }
-static const char *layer_head(void) { return ui.layer == LAYER_FX && perf_latch_on ? "[FX] LATCH" : LAYERS[ui.layer % LAYER_N].head; }
-static uint32_t layer_open(void) { return ui.ly && (ui.ly_t0 & LY_OPEN) && ly_down(ui.ly) && layer_allowed() ? ui.ly : 0u; }
+static uint32_t layer_btn(void) { return LAYERS[UI_LAYER % LAYER_N].btn; }
+static const char *layer_head(void) { return UI_LAYER == LAYER_FX && perf_latch_on ? "[FX] LATCH" : LAYERS[UI_LAYER % LAYER_N].head; }
+static uint32_t layer_open(void) { return UI_LY && (ui.ly_t0 & LY_OPEN) && ly_down(UI_LY) && layer_allowed() ? UI_LY : 0u; }
 static int layer_set_open(void)                 /* (FX LATCH: FX is one too, OCT- turns all off) */
 {
     return layer_open() && (LAYERS[layer_open()].kind == LK_SET || (layer_open() == LAYER_FX && perf_latch_on));
 }
-static uint32_t layer_held(void) { return ui.ly && ly_down(ui.ly) && layer_allowed(); }
+static uint32_t layer_held(void) { return UI_LY && ly_down(UI_LY) && layer_allowed(); }
 
 /* each pass, before the keys: what the ISR (seq.c keyboard_block) gives to a layer. Armed: its button; none
  * armed: any layer button not already down (one pressed meanwhile is armed below; one held over from before
@@ -145,10 +145,10 @@ static uint32_t layer_held(void) { return ui.ly && ly_down(ui.ly) && layer_allow
  * since): nothing, its keys stay notes and FX starts no effect with no map shown; FX's effects only with FX */
 static void layer_masks(void)
 {
-    uint32_t m = !layer_allowed() || (ui.ly && (ui.ly_t0 & LY_DEAD)) ? 0u
-               : ui.ly ? ly_bit(ui.ly) : layer_bits() & ~fm1_in.buttons;
+    uint32_t m = !layer_allowed() || (UI_LY && (ui.ly_t0 & LY_DEAD)) ? 0u
+               : UI_LY ? ly_bit(UI_LY) : layer_bits() & ~fm1_in.buttons;
 #if FM1SK_UI
-    if (!ui.ly && layer_allowed() && !ui.menu && !ui.confirm && !name_on()) {
+    if (!UI_LY && layer_allowed() && !UI_MENU && !ui.confirm && !name_on()) {
         m |= 1u << panel.btn[B_HOME] | 1u << panel.btn[B_FX];   /* FM-1 SK: keys with HOME held: mute / solo, effects;
                                                          * with FX held: none (FX setup) */
         if (ow_seq_on())                                /* with SEQ held on our SEQ page: the song view's (ow_ui.c) */
@@ -160,9 +160,9 @@ static void layer_masks(void)
 #if FM1SK_UI
     perf_mask = 0;                                      /* (FM-1 SK: the effects are hold HOME's keys 9..16, ow_ui.c) */
 #endif
-    kb_lock = (uint8_t)(m && ui.lock ? 1u | (ui.lock == LAYER_FX ? 2u : 0u) : 0u);   /* (no button held: the ISR's) */
+    kb_lock = (uint8_t)(m && UI_LOCK ? 1u | (UI_LOCK == LAYER_FX ? 2u : 0u) : 0u);   /* (no button held: the ISR's) */
 #if FM1SK_UI
-    if (!ui.ly && ow_keys_locked())                     /* FM-1 SK: a hold view latched open: its keys, none sounds */
+    if (!UI_LY && ow_keys_locked())                     /* FM-1 SK: a hold view latched open: its keys, none sounds */
         kb_lock = 1;
 #endif
 }
@@ -171,7 +171,7 @@ static void layer_masks(void)
 static void layer_arm(uint32_t pressed, uint32_t now)
 {
     uint32_t l;
-    if (ui.ly)
+    if (UI_LY)
         return;
     for (l = LAYER_FX; l < LAYER_N; l++)
         if ((pressed & ly_bit(l))
@@ -198,7 +198,7 @@ static void layer_let_go(uint32_t quiet)
 {
     if (eu.on)                                          /* (SEQ TOOLS: an open EUCLID is applied) */
         eu_close(&trk[lys.trk % NTRK], 1);
-    if (ui.ly == LAYER_FX && !perf_latch_on)
+    if (UI_LY == LAYER_FX && !perf_latch_on)
         perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;
     if (lys.rp_dirty) {                                 /* REC: its settings kept, as MENU does when it closes (FX: the map) */
         lys.rp_dirty = 0;
@@ -221,18 +221,18 @@ static uint32_t fx_key_held(void);
 static void layer_lock_input(uint32_t pressed)
 {
     uint32_t keep = 1u << panel.btn[B_PLAY] | 1u << panel.btn[B_REC] | 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
-    if (ui.lock == LAYER_FX && fx_key_held())           /* (FX's lock, a key held: EDIT puts its default back) */
+    if (UI_LOCK == LAYER_FX && fx_key_held())           /* (FX's lock, a key held: EDIT puts its default back) */
         keep |= 1u << panel.btn[B_EDIT];
     if (lys.dt_l && (pressed & ~ly_bit(lys.dt_l)))
         lys.dt_l = 0;
-    if (!ui.lock)
+    if (!UI_LOCK)
         return;
-    if (pressed & ly_bit(ui.lock))
+    if (pressed & ly_bit(UI_LOCK))
         ui.lock = 0;
     else if (pressed & ~keep)
         layer_let_go(1);
 }
-static int layer_locked(void) { return ui.lock && ui.layer == ui.lock; }   /* (the map's header: the lock's mark) */
+static int layer_locked(void) { return UI_LOCK && UI_LAYER == UI_LOCK; }   /* (the map's header: the lock's mark) */
 
 static void layer_opened(uint32_t l);
 /* #83: the second tap of a double tap: the page the first one left comes back, and the layer locks open over it */
@@ -298,7 +298,7 @@ static void layer_opened(uint32_t l)
 /* the armed button: 0, or the layer whose button was tapped (let go) */
 static uint32_t layer_gesture(uint32_t now, uint32_t combo)
 {
-    uint32_t *t0 = &ui.ly_t0, l = ui.ly;
+    uint32_t *t0 = &ui.ly_t0, l = UI_LY;
     if (!l)
         return 0;
     if (!layer_allowed()) {
@@ -330,14 +330,14 @@ static int layer_knobs_quiet(void)
 {
     if (lys.quiet && fm1_ms - lys.quiet_t >= LY_QUIET_MS)
         lys.quiet = 0;
-    return layer_allowed() && (ui.ly || ui.layer || lys.quiet);
+    return layer_allowed() && (UI_LY || UI_LAYER || lys.quiet);
 }
 
 /* the map shows while the button is held open, and after it while its keys are still held */
 static void layer_show(void)
 {
-    uint32_t show = layer_allowed() ? (layer_open() ? layer_open() : kb_layer ? ui.layer : 0u) : 0u;
-    if (show != ui.layer) {
+    uint32_t show = layer_allowed() ? (layer_open() ? layer_open() : kb_layer ? UI_LAYER : 0u) : 0u;
+    if (show != UI_LAYER) {
         ui.layer = (uint8_t)show;
         ui.force = 1;
     }
@@ -349,10 +349,10 @@ static void layer_tap(uint32_t l)
 {
     uint8_t m = ui.msg_t;
     int acted;
-    lys.nv.home = ui.home;                              /* (#83: the page this tap leaves, for a double tap) */
+    lys.nv.home = UI_HOME;                              /* (#83: the page this tap leaves, for a double tap) */
     lys.nv.page = ui.page;
     lys.nv.act = ui.act;
-    lys.nv.seq = song.seq_mode;
+    lys.nv.seq = UI_SEQMODE;
     memcpy(lys.nv.fam, ui.fam_last, sizeof lys.nv.fam);
     lys.nv.rec = song.rec;
     lys.nv.step_rec = step_record_mask;
@@ -364,13 +364,13 @@ static void layer_tap(uint32_t l)
         acted = page_tap(LAYERS[l].btn);
     }
     lys.dt_hint = 0;
-    if (!FM1SK_UI && !((layer_seen >> l) & 1u) && ui.msg_t == m && !name_on() && !ui.confirm && !ui.menu) {
+    if (!FM1SK_UI && !((layer_seen >> l) & 1u) && ui.msg_t == m && !name_on() && !ui.confirm && !UI_MENU) {
         ui_say("HOLD [", KC[LY_KC[l]].label);           /* (Hyperlands, Dec 17: not ours; "HOLD [REC] QUICK" on the first REC tap) */
         str_cpy(ui.msg + str_len(ui.msg), "] QUICK", sizeof ui.msg - str_len(ui.msg));
         ui.msg_t = 90;                                  /* ~1.5 s */
         lys.dt_hint = 1;
     }
-    if (!acted && !name_on() && !ui.confirm && !ui.menu) {   /* a page opened: a second tap soon locks the layer */
+    if (!acted && !name_on() && !ui.confirm && !UI_MENU) {   /* a page opened: a second tap soon locks the layer */
         lys.dt_l = (uint8_t)l;
         lys.dt_ms = fm1_ms;
     }
@@ -531,7 +531,7 @@ static void fx_map_sync(void)
 /* the white key PRESETS assigns: the last pressed in the FX layer, while still held (+ 1; 0 none) */
 static uint32_t fx_key_held(void)
 {
-    return lys.fxk && ui.ly == LAYER_FX && ((kb_layer >> (lys.fxk - 1u)) & 1u) ? lys.fxk : 0u;
+    return lys.fxk && UI_LY == LAYER_FX && ((kb_layer >> (lys.fxk - 1u)) & 1u) ? lys.fxk : 0u;
 }
 /* "B4 FLANGER": white key k's note (F3 .. G5) and effect e */
 static void fx_say(uint32_t k, uint32_t e, const char *tail)
@@ -717,7 +717,7 @@ static void layer_key(uint32_t l, uint32_t k)
 /* each pass: the keys the layer got now; then GLO's solo: the tracks of its keys still held (perform.c) */
 static void layer_keys(uint32_t keys)
 {
-    uint32_t k, l = layer_open() ? layer_open() : ui.layer, s = 0;
+    uint32_t k, l = layer_open() ? layer_open() : UI_LAYER, s = 0;
     for (k = 0; keys && k < 27u; k++)
         if ((keys >> k) & 1u)
             layer_key(l, k);
@@ -762,7 +762,7 @@ static void layer_knob(uint32_t k, int32_t s)
     } else if ((LY_SEQ_ON && l == LAYER_SEQ) && eu.on) {               /* EUCLID: HITS STEPS ROT (KNOB 4: none) */
         eu_knob(TSEL, k, s);
     } else if (l) {                                     /* the page's knobs, wherever the page is */
-        uint8_t h = ui.home, pg = ui.page;
+        uint8_t h = UI_HOME, pg = ui.page;
         ui.home = 0;
         ui.page = (uint8_t)page_first(LAYERS[l].fam);
         page_over = ly_page(l);
@@ -795,7 +795,7 @@ static int layer_play(void)
  * before oct_taps and layer_oct read it (else the press was nobody's: no put back / ALL OFF, no octave) */
 static void layer_oct_open(uint32_t pressed)
 {
-    uint32_t l = ui.ly, oct = 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
+    uint32_t l = UI_LY, oct = 1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP];
     if ((pressed & oct) && l && !(ui.ly_t0 & (LY_OPEN | LY_DEAD)) && layer_held() &&
         (LAYERS[l].kind == LK_SET || (l == LAYER_FX && perf_latch_on))) {
         ui.ly_t0 |= LY_OPEN | LY_COMBO;
@@ -877,7 +877,7 @@ static int glo_sounding(uint32_t t) { return !trk[t].p[P_MUTE] && (!perf_solo ||
 static int rec_clearable(void) { return !seq_is_empty(TSEL) || motion_count(TSEL) != 0u; }
 static uint32_t layer_leds(uint32_t *br)
 {
-    uint32_t k, m = 0, n = 0, l = ui.layer, held = perf_held | perf_latched, ok = perf_avail();
+    uint32_t k, m = 0, n = 0, l = UI_LAYER, held = perf_held | perf_latched, ok = perf_avail();
     uint32_t mask = scale_mask(TSEL), root = (uint32_t)TSEL->p[P_ROOT] % 12u;
     const eqa_t *a;
     for (k = 0; k < 27u; k++) {
@@ -1253,7 +1253,7 @@ static void layer_cards(uint32_t l)
         }
         draw_column(3, "", "", "", T_THEME, -1, ICON_NONE);
     } else {                                            /* the page's four (SCL: LY_SCL) */
-        uint8_t h = ui.home, pg = ui.page;
+        uint8_t h = UI_HOME, pg = ui.page;
         ui.home = 0;
         ui.page = (uint8_t)page_first(LAYERS[l].fam);
         page_over = ly_page(l);
@@ -1267,10 +1267,10 @@ static void layer_cards(uint32_t l)
 static void draw_layer(void)
 {
 #if FM1SK_UI
-    ow_layer_draw(ui.layer % LAYER_N);                  /* FM-1 SK: REC and SCL held, in our look (ow_ui.c) */
+    ow_layer_draw(UI_LAYER % LAYER_N);                  /* FM-1 SK: REC and SCL held, in our look (ow_ui.c) */
 }
 #else
-    uint32_t l = ui.layer % LAYER_N, sig = l * 7919u + ux.gen * 977u;
+    uint32_t l = UI_LAYER % LAYER_N, sig = l * 7919u + ux.gen * 977u;
     static uint8_t fx_foot;                             /* FX: the footer for a key held (PRESETS ASSIGN, EDIT DEFAULT) */
     if (fx_foot != (l == LAYER_FX && fx_key_held())) {
         fx_foot = (uint8_t)(l == LAYER_FX && fx_key_held());
@@ -1320,7 +1320,7 @@ static void draw_layer(void)
     if (ui.force) {                                     /* the footer: what the keys, knobs and buttons do */
         cv_begin(240, H_FOOT, T_BG);
         const khint_t *ft = l == LAYER_FX && fx_key_held() ? FX_KEY_FOOT : l == LAYER_FX && perf_latch_on ? FX_LATCH_FOOT :
-                            (LY_GLO_ON && l == LAYER_GLO) && ui.lock == LAYER_GLO ? GLO_LOCK_FOOT : (LY_SEQ_ON && l == LAYER_SEQ) && eu.on ? EU_FOOT :
+                            (LY_GLO_ON && l == LAYER_GLO) && UI_LOCK == LAYER_GLO ? GLO_LOCK_FOOT : (LY_SEQ_ON && l == LAYER_SEQ) && eu.on ? EU_FOOT :
                             LAYERS[l].foot;
         int h = help_on() && help_row((LY_SEQ_ON && l == LAYER_SEQ) && eu.on ? H_EUCLID : HELP_LAYER[l], 21);   /* 1.5, HELP ON: a
                                                          * second row, what this one does not say */

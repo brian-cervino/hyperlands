@@ -42,7 +42,7 @@ static int favorite_has(uint32_t engine, uint32_t preset)
 {
     uint8_t m, *b;
     if (engine == NENGINES)
-        return preset < UP_SLOTS && ((favorites.user >> preset) & 1u);
+        return preset < UP_SLOTS && preset < 32u && ((favorites.user >> preset) & 1u);   /* (stars: presets 1..32) */
     b = fav_bit(engine, preset, &m);
     return b && (*b & m);
 }
@@ -50,7 +50,7 @@ static int favorite_set(uint32_t engine, uint32_t preset, int on)
 {
     uint8_t m, *b;
     if (engine == NENGINES) {
-        if (preset >= UP_SLOTS || favorite_has(engine, preset) == !!on)
+        if (preset >= UP_SLOTS || preset >= 32u || favorite_has(engine, preset) == !!on)
             return 0;
         if (on) favorites.user |= 1u << preset;
         else favorites.user &= ~(1u << preset);

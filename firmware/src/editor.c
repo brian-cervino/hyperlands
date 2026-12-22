@@ -440,11 +440,13 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         autosave_hold();                                /* (a transfer: no autosave meanwhile, project.c) */
     ed_begin(cmd);
 #if FM1SK_UI
-    /* FM-1 SK (Dec 2): no live editing from a computer (Felucca's editor page; the app slot was full): the device's
-     * INFO and PING, the user samples, the user presets and the backups stay (the installer's backup, a samples page) */
+    /* FM-1 SK (Dec 2): Felucca's editor page is out: the device's INFO and PING, the user samples, the user presets and
+     * the backups stay. Hyperlands (Dec 22): its own editor page (web/editor/) shapes the selected track's sound while it
+     * plays: its values (GET SET DUMP), a library sound (PRESET), the track (TRACK), live sync (WATCH), an FM6 patch */
     if (ed_backup_handle(cmd, a, na)) { ed_send(); return; }
-    if (!(cmd == ED_INFO || cmd == ED_PING || (cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) ||
-          (cmd >= ED_UP_LIST && cmd <= ED_UP_ERASE))) {
+    if (ed_fm6_handle(cmd, a, na)) { ed_send(); return; }
+    if (!((cmd >= ED_INFO && cmd <= ED_DUMP) || cmd == ED_PRESET || cmd == ED_PING || cmd == ED_WATCH || cmd == ED_TRACK ||
+          (cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) || (cmd >= ED_UP_LIST && cmd <= ED_UP_ERASE))) {
         ed_send();                                      /* (an empty answer: "not here") */
         return;
     }
@@ -538,6 +540,10 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             ed_v(motion_base_value(TSEL, i));
         for (i = 0; i < G_COUNT; i++)
             ed_v(song.g[i]);
+        #if OW_UP
+        ed_b(TSEL->user);                                  /* (Hyperlands) the user preset the track plays + 1 (0 none), 14 bits */
+        ed_b(TSEL->user >> 7);
+#endif
         break;
     case ED_DESC:
         if (na < 2u || !(d = ed_desc(a[0], a[1], &vp)))
@@ -689,7 +695,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
             cnt = UP_SLOTS - s0;
         ed_b(s0);
         ed_b(cnt);
-        ed_b(UP_SLOTS);
+        ed_b(UP_SLOTS > 127u ? 127u : UP_SLOTS);           /* (a 7-bit byte: the count itself is at the end) */
         for (i = s0; i < s0 + cnt; i++) {
             char nm[13] = {0};
             uint32_t j, u = (uint32_t)up_used(i);
@@ -701,6 +707,12 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         }
         for (i = s0; i < s0 + cnt; i++)
             ed_b(up_used(i) ? up_cat(i) : 0u);
+#if OW_UP                                                  /* (Hyperlands, Dec 22) the slots there are, 14 bits */
+        ed_b(UP_SLOTS);
+        ed_b(UP_SLOTS >> 7);
+        for (i = s0; i < s0 + cnt; i++)                    /* .. then per slot listed its sound bank + 1 (its colour), 0 unused */
+            ed_b(up_used(i) ? up_ix[i].bank : 0u);
+#endif
         break;
     }
     case ED_UP_GET: {                                      /* slot -> slot, used, engine, name, P_COUNT x v14, 16 x (note,
@@ -732,6 +744,9 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         for (i = 0; u && up_grid(r) && i < 16u; i++)   /* hits (bit 0) and accents (bit 1) */
             ed_b((uint32_t)(r->note[i] >> 7) | (uint32_t)(r->flags[i] >> 7) << 1);
         ed_b(u ? up_cat_of(r) : 0u);            /* 1.2: the category (an older editor stops before it) */
+#if OW_UP
+        ed_b(u ? up_ix[a[0]].bank : 0u);        /* (Hyperlands) its sound bank + 1, as UP_LIST */
+#endif
         break;
     }
     case ED_UP_PUT: {                                      /* slot, engine, name, values, pattern -> slot, rc */
@@ -909,7 +924,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         } else if (op == 2u) rc = chain_prepare();
         else if (op == 3u) transport_req = 2;
         ed_b(a[0]); ed_b(rc); ed_b(chain_config.count);
-        ed_b(chain.running); ed_b(chain.row); ed_b(chain.remaining);
+        ed_b(CHAIN_RUN); ed_b(chain.row); ed_b(chain.remaining);
         for (i = 0; i < chain_config.count; i++) {
             const chain_row_t *r = &chain_config.row[i];
             if (lanes)
@@ -933,9 +948,7 @@ static int ed_service(void)
 {
     const uint8_t *p;
     uint32_t n;
-#if !FM1SK_UI
-    ed_sync();                                             /* v2 pushes (while watched; FM-1 SK: no live editing) */
-#endif
+    ed_sync();                                             /* v2 pushes, while watched (Hyperlands, Dec 22: its editor page) */
     if (!ota_frame_get(&p, &n))
         return 0;
     if (n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)

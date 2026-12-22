@@ -1,36 +1,60 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments -->
-<html lang="ja">
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments; Hyperlands -->
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hyperlands</title>
+<title>Install Hyperlands on your FM-1</title>
 <style>
-  :root { --bg: #fff; --fg: #000; --dim: #777; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #000; --fg: #fff; --dim: #888; }
-  }
-  :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; }
-  body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
-  main { max-width: 520px; margin: 0 auto; padding: 48px 16px; }
-  h1 { font-size: 24px; font-weight: 600; margin: 0 0 24px; }
-  .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; color: var(--dim); }
-  p { margin: 0 0 16px; }
-  button { font: inherit; background: var(--fg); color: var(--bg); border: 0; padding: 8px 20px; cursor: pointer; }
-  button:disabled { opacity: .3; cursor: default; }
-  #status { margin-top: 16px; min-height: 1.6em; }
-  .small { color: var(--dim); font-size: 13px; }
-  progress { width: 100%; height: 4px; margin-top: 16px; }
-  pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
-  button.lite { background: none; color: var(--fg); border: 1px solid var(--dim); padding: 2px 10px; font-size: 13px; }
-  #set-list { list-style: none; padding: 0; margin: 0 0 16px; }
-  #set-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); }
-  #set-list .nm { flex: 1 1 150px; min-width: 0; font-variant-numeric: tabular-nums; }
-  #set-list .empty .nm { color: var(--dim); }
-  select { font: inherit; font-size: 14px; max-width: 100%; }
-  #imp label { display: block; margin: 6px 0; }
+:root{--bg:#06070c;--card:#11121b;--line:#24263a;--line2:#3a3d55;--tx:#ececf3;--mut:#9a9eb6;--bass:#e0a050;--lead:#3fb8e8;--pad:#2fc4a0;--keys:#e8609e;--tex:#9b7cf0;--ok:#2ee67f;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:56px 24px 64px}
+h1{margin:0;font-size:clamp(36px,5vw,52px);line-height:1.05;font-weight:800;text-wrap:balance}
+h2{margin:0;font-size:clamp(26px,3.4vw,36px);line-height:1.1;font-weight:800;text-wrap:balance}
+p{margin:0}a{color:inherit}.mut{color:var(--mut)}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--tx);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:hover:not(:disabled),.btn:hover{border-color:#6a6e8e}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--lead);outline-offset:3px}
+.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.big{min-height:58px;font-size:18px;width:100%}
+.link{background:none;border:0;padding:0;min-height:32px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+.left{display:flex;flex-direction:column;gap:32px}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:22px}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:16px}
+.steps i{font-style:normal;width:44px;height:44px;border-radius:50%;border:2px solid;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px}
+.steps b{font-size:19px;display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;display:flex;flex-direction:column;gap:20px;min-height:340px}
+.conn{display:flex;align-items:center;gap:10px;font-size:15px;min-height:24px;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%;background:#565a75;flex:none}.on .dot{background:var(--ok)}
+.ver{font-size:34px;font-weight:800;line-height:1.1}
+.acts{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:15px}
+#busy{display:flex;flex-direction:column;gap:14px;flex:1;justify-content:center}
+.pct{font-size:64px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.track{height:14px;border-radius:7px;background:#24263a;overflow:hidden}
+.track i{display:block;height:100%;width:0;border-radius:7px;background:var(--pad);transition:width .25s linear}
+.step{font-weight:700;font-size:19px}
+.msg{font-size:15px}.msg:empty{display:none}.msg.bad{color:var(--bad)}.msg.good{color:var(--ok)}
+.ed{margin-top:72px;border:1px solid var(--line);border-radius:18px;background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);overflow:hidden}
+.ed-t{padding:40px;display:flex;flex-direction:column;gap:18px;align-items:flex-start;justify-content:center}
+.ed-t p{max-width:44ch}
+.ed-v{background:#0b0c14;border-left:1px solid var(--line);padding:32px;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-content:center}
+.ed-v div{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
+.ed-v svg{display:block;width:100%;height:auto}.ed-v b{font-size:14px;display:block;margin-bottom:8px}
+.fold{margin-top:56px;max-width:760px}
+details{border-top:1px solid var(--line);padding:16px 0}
+summary{font-weight:700;font-size:17px;cursor:pointer}
+details>*+*{margin-top:12px}details p,details label{color:var(--mut);max-width:68ch}
+details .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.small{font-size:14px}
+pre{font-size:12px;color:var(--mut);white-space:pre-wrap;margin:0}
+.lang{font-size:14px;color:var(--mut)}
+[hidden]{display:none!important}
+@media (max-width:860px){.hero,.ed{grid-template-columns:minmax(0,1fr)}.hero{gap:36px}.ed-v{border-left:0;border-top:1px solid var(--line);padding:20px}.ed-t{padding:28px}main{padding-top:36px}.ed{margin-top:48px}}
+@media (prefers-reduced-motion:reduce){.track i{transition:none}}
 </style>
 </head>
 <body>
@@ -48,96 +72,104 @@
 @media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
 @media print{.hlbar{display:none}}
 </style>
-<header class="hlbar"><div class="hlbar-in"><a class="hlbar-brand" href="../../">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="../../#video">Watch</a><a href="../../#how">How it works</a><a href="../../webapp/emu/">Emulator</a><a href="../../guide/">Manual</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="../../webapp/installer/">Install</a></div></header><!--/HLBAR-->
+<header class="hlbar"><div class="hlbar-in"><a class="hlbar-brand" href="../../">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="../../#video">Watch</a><a href="../../#how">How it works</a><a href="../../webapp/emu/">Emulator</a><a href="../../guide/">Manual</a><a href="../../webapp/editor/">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="../../webapp/installer/">Install</a></div></header><!--/HLBAR-->
 <main>
-  <button class="lang" id="lang"></button>
-  <h1>Hyperlands</h1>
-  <p data-t="intro"></p>
-  <p data-t="warn"></p>
-  <p class="small" data-t="direct"></p>
-  <p class="small" data-t="beta"></p>
-  <p class="small"><span data-t="brick"></span>
-    <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener" style="color:inherit">FM-1-transporter</a></p>
-  <p><button id="go" disabled data-t="install"></button></p>
-  <section style="margin-top:24px">
-    <p><b data-t="songsTitle"></b><br><span class="small" data-t="songsHelp"></span></p>
-    <p><button id="songs-save" data-t="songsSave"></button>
-      <button id="songs-load" data-t="songsLoad"></button><input id="songs-file" type="file" accept=".json,application/json" hidden></p>
-  </section>
-  <section style="margin-top:24px">
-    <p><b data-t="setTitle"></b><br><span class="small" data-t="setHelp"></span></p>
-    <p><button id="set-show" data-t="setShow"></button></p>
-    <ol id="set-list"></ol>
-    <div id="set-tools" hidden>
-      <p><button id="set-loadone" class="lite" data-t="setLoadOne"></button><input id="set-file" type="file" accept=".hlsong,.json,application/json" hidden>
-        <button id="set-midi" class="lite" data-t="setImport"></button><input id="set-midifile" type="file" accept=".mid,.midi,audio/midi" hidden></p>
-      <div id="imp" hidden>
-        <p class="small" id="imp-what"></p>
-        <label><span data-t="impSlot"></span><br><select id="imp-slot"></select></label>
-        <label><span data-t="impSounds"></span><br><select id="imp-tpl"></select></label>
-        <div id="imp-map"></div>
-        <p><button id="imp-go" data-t="impGo"></button> <button id="imp-cancel" class="lite" data-t="impCancel"></button></p>
+  <div class="hero">
+    <div class="left">
+      <h1 data-t="title"></h1>
+      <ol class="steps">
+        <li><i style="color:var(--bass)" aria-hidden="true">1</i><div><b data-t="s1"></b><span class="mut" data-t="s1b"></span></div></li>
+        <li><i style="color:var(--pad)" aria-hidden="true">2</i><div><b data-t="s2"></b><span class="mut" data-t="s2b"></span></div></li>
+        <li><i style="color:var(--lead)" aria-hidden="true">3</i><div><b data-t="s3"></b><span class="mut" data-t="s3b"></span></div></li>
+      </ol>
+    </div>
+    <section class="card" aria-label="Install">
+      <div class="conn" id="conn"><span class="dot" aria-hidden="true"></span><b id="conn-t"></b><span class="mut" id="conn-v"></span></div>
+      <div id="idle" style="display:contents">
+        <div><div class="ver" id="ver"></div><p class="mut" style="margin-top:6px" data-t="news"></p></div>
+        <button id="go" class="pri big" disabled></button>
+        <div class="acts"><button class="link" id="save" data-t="backupAll"></button><button class="link" id="load" data-t="restoreAll"></button>
+          <input id="load-file" type="file" accept=".json,application/json" hidden></div>
       </div>
+      <div id="busy" hidden>
+        <div class="pct" id="pct">0%</div>
+        <div class="track" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="step"><i></i></div>
+        <div><div class="step" id="step"></div><p class="mut" id="keep"></p></div>
+      </div>
+      <p class="msg" id="status" role="status" aria-live="polite"></p>
+      <a class="btn" id="after" href="../editor/" data-t="edGo" hidden></a>
+    </section>
+  </div>
+
+  <section class="ed">
+    <div class="ed-t">
+      <h2 data-t="edTitle"></h2>
+      <p class="mut" data-t="edText"></p>
+      <a class="btn pri" href="../editor/" data-t="edGo"></a>
+    </div>
+    <div class="ed-v" aria-hidden="true">
+      <div><b style="color:var(--pad)">FILTER</b><svg viewBox="0 0 200 80"><path d="M0 38H92C112 38 114 8 122 8S146 56 176 80H0Z" fill="#2fc4a0" fill-opacity=".16"/><path d="M0 38H92C112 38 114 8 122 8S146 56 176 80" fill="none" stroke="#2fc4a0" stroke-width="2.5"/></svg></div>
+      <div><b style="color:var(--pad)">ENV</b><svg viewBox="0 0 200 80"><path d="M4 76 34 8 70 32H128L196 76Z" fill="#2fc4a0" fill-opacity=".16"/><path d="M4 76 34 8 70 32H128L196 76" fill="none" stroke="#2fc4a0" stroke-width="2.5"/></svg></div>
+      <div><b style="color:var(--lead)">COLD LEAD</b><svg viewBox="0 0 200 80"><g stroke="#24263a" stroke-width="5" stroke-linecap="round"><path d="M6 16H194M6 40H194M6 64H194"/></g><g stroke="#3fb8e8" stroke-width="5" stroke-linecap="round"><path d="M6 16H130M6 40H72M6 64H160"/></g><g fill="#ececf3"><circle cx="130" cy="16" r="8"/><circle cx="72" cy="40" r="8"/><circle cx="160" cy="64" r="8"/></g></svg></div>
+      <div><b style="color:var(--bass)">BUNKER BASS</b><svg viewBox="0 0 200 80"><g stroke="#24263a" stroke-width="5" stroke-linecap="round"><path d="M6 16H194M6 40H194M6 64H194"/></g><g stroke="#e0a050" stroke-width="5" stroke-linecap="round"><path d="M6 16H60M6 40H150M6 64H104"/></g><g fill="#ececf3"><circle cx="60" cy="16" r="8"/><circle cx="150" cy="40" r="8"/><circle cx="104" cy="64" r="8"/></g></svg></div>
     </div>
   </section>
-  <details style="margin-top:24px">
-    <summary data-t="stockTitle"></summary>
-    <p class="small" data-t="back"></p>
-    <p class="small"><a href="https://www.m-vave.com/download" target="_blank" rel="noopener" style="color:inherit">M-VAVE Downloads</a></p>
-    <p><label><span data-t="stockFile"></span><br><input id="stock-file" type="file" accept=".fwsc"></label></p>
-    <p><button id="stock-go" disabled data-t="stockGo"></button></p>
-    <p class="small" data-t="stockBackup"></p>
-    <p class="small"><label><input id="stock-recovery" type="checkbox"> <span data-t="stockRecovery"></span></label></p>
-  </details>
-  <progress id="bar" max="100" value="0"></progress>
-  <p id="status"></p>
-  <pre id="log"></pre>
-  <p class="small">Hyperlands is built on Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a>, including its drum engine, effects and Fukiai icons (MIT). FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0).<br>
-    Synth engines from Guru-600 (Marc Massé), FM-106 (PatttF), M-vance (bk40-home), FMini-1 (ruppert), MONODRONE (monoeater, MPL-2.0) and OberVave (zvenson); GPL-3.0 unless noted. Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1).<br>
-    The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="../../firmware/LICENSING.md" style="color:inherit">Licences</a>: <a href="../../firmware/LICENSE" style="color:inherit">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt" style="color:inherit">Apache-2.0</a>, <a href="../../firmware/LICENSES/" style="color:inherit">all</a>.<br>
-    M-VAVE and FM-1 are trademarks of their respective owners.<br>
-    <span data-t="license"></span> <a href="https://github.com/brian-cervino/hyperlands" target="_blank" rel="noopener" style="color:inherit">github.com/brian-cervino/hyperlands</a></p>
+
+  <div class="fold">
+    <details id="fail"><summary data-t="failTitle"></summary><p data-t="failText"></p>
+      <p><a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener">FM-1-transporter</a></p><pre id="log"></pre></details>
+    <details><summary data-t="stockTitle"></summary>
+      <p data-t="back"></p>
+      <p><a href="https://www.m-vave.com/download" target="_blank" rel="noopener">M-VAVE Downloads</a></p>
+      <div><label for="stock-file" data-t="stockFile"></label><br><input id="stock-file" type="file" accept=".fwsc" style="margin-top:6px;max-width:100%"></div>
+      <p data-t="stockBackup"></p>
+      <label><input id="stock-recovery" type="checkbox"> <span data-t="stockRecovery"></span></label>
+      <div class="row"><button id="stock-go" disabled data-t="stockGo"></button></div></details>
+    <details><summary data-t="riskTitle"></summary><p data-t="risk"></p>
+      <p><a href="https://github.com/brian-cervino/hyperlands/issues" target="_blank" rel="noopener" data-t="report"></a></p></details>
+    <details class="small"><summary data-t="credTitle"></summary>
+      <p>Hyperlands is built on Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>, including its drum engine, effects and Fukiai icons (MIT). FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0).</p>
+      <p>Synth engines from Guru-600 (Marc Massé), FM-106 (PatttF), M-vance (bk40-home), FMini-1 (ruppert), MONODRONE (monoeater, MPL-2.0) and OberVave (zvenson); GPL-3.0 unless noted. Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1).</p>
+      <p>The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="../../firmware/LICENSING.md">Licences</a>: <a href="../../firmware/LICENSE">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt">Apache-2.0</a>, <a href="../../firmware/LICENSES/">all</a>.</p>
+      <p>M-VAVE and FM-1 are trademarks of their respective owners.</p>
+      <p><span data-t="license"></span> <a href="https://github.com/brian-cervino/hyperlands" target="_blank" rel="noopener">github.com/brian-cervino/hyperlands</a></p></details>
+    <p style="border-top:1px solid var(--line);padding-top:12px"><button class="link lang" id="lang"></button></p>
+  </div>
 </main>
 <script type="module">
 /*LIB*/
 const $ = (id) => document.getElementById(id);
 const TEXT = {
   ja: {
-    intro: "Hyperlands は M-VAVE FM-1 用のインダストリアル／EBM／シンセポップ向けファームウェアです。FM-1 を USB で接続して「インストール」を押してください（Chrome か Edge で使えます）。",
-    warn: "書き込み中は USB を抜かないでください。",
-    install: "インストール", other: "English",
-    songsTitle: "ソング", songsHelp: "U01〜U32 のソングをこのパソコンにファイルで保存し、あとで戻せます。再生を止めて、USB を接続したままにしてください。",
-    songsSave: "ソングを保存", songsLoad: "ソングを戻す", songsSaving: "ソングを保存中 ", songsSaved: "ソングを保存しました: ",
-    songsRestoring: "ソングを戻しています ", songsRestored: "ソングを戻しました: ", songsNone: "保存されたソングがありません。",
-    songsConfirm: "ファイルのソングを FM-1 の同じスロットに書き込みますか？ そのスロットの今のソングは置き換えられます。ファイルにないスロットはそのままです。",
-    songsOld: "この FM-1 のファームウェアはソングの保存に対応していません。先に最新のビルドをインストールしてください。",
-    setTitle: "セットリスト", setHelp: "演奏する順にソングを並べます。ソングの END が NEXT SONG なら、リストの次のソングが再生されます。1 曲をファイルに保存、MIDI に書き出し、MIDI ファイルの読み込みもできます。再生を止めて、USB を接続したままにしてください。",
-    setShow: "ソングを表示", setRefresh: "更新", setReading: "ソングを読み込み中…", setEmpty: "空き",
-    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む",
-    setLoadOne: "ソングファイルを読み込む…", setImport: "MIDI を読み込む…", setMoving: "移動中…", setMoved: "移動しました",
-    setDelConfirm: "このソングを FM-1 から削除しますか？ 元に戻せません（必要なら先にファイルに保存してください）: ",
-    setDeleted: "削除しました ", setSaved: "このパソコンに保存しました: ", setExported: "MIDI を保存しました: ",
-    setLoadConfirm: "このソングを ", setLoadConfirm2: " に書き込みますか？ 今のソングは置き換えられます。", setLoaded: "書き込みました: ",
-    setNoSlot: "空きスロットがありません。先にソングを削除してください。", setNeedSong: "先に FM-1 でソングを 1 曲保存してください。読み込みには保存済みソングの音色を使います。",
-    impSlot: "書き込むスロット", impSounds: "音色（各トラックはこのソングの音色を使います）", impTrack: "トラック ", impKeep: "このソングのパートのまま",
-    impGo: "読み込む", impCancel: "キャンセル", impDone: "MIDI を読み込みました: ", impNotes: " 音",
-    impWhat: "各トラックで鳴らす MIDI パートを選んでください。ノートは 1/16 のステップに置かれます（同時に 4 音まで、64 小節まで）。ドラムトラックではキットの音がレーンに入ります。",
-    direct: "USB ケーブルはパソコンに直接つないでください。Probe や Transporter などの機材は不要です。",
-    brick: "万一インストールに失敗して起動しなくなった場合は、復旧に Transporter が必要です:",
-    beta: "Hyperlands はコミュニティ向けのリリースです。不具合は GitHub で知らせてください。カスタムファームウェアのため自己責任でお使いください。FM-1 が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。公式ファームウェアにはいつでも戻せます（下記）。",
+    title: "Hyperlands をインストール", other: "English",
+    s1: "FM-1 をパソコンにつなぐ", s1b: "USB ケーブルで直接つなぎ、Chrome か Edge でこのページを開きます。",
+    s2: "「インストール」を押す", s2b: "ブラウザが MIDI の使用をたずねたら、許可してください。",
+    s3: "再起動するまで抜かない", s3b: "ソングと保存した音色は FM-1 に残ります。",
+    news: "音色をパソコンで編集できるエディター、128 個の音色スロット、新しいドラムキット 3 つ。",
+    version: "バージョン ", install: "インストール ", again: "もう一度試す",
+    connYes: "FM-1 接続中", connNo: "FM-1 はまだつながっていません", running: "現在のバージョン ",
+    backupAll: "先にソングと音色を保存", restoreAll: "バックアップを戻す",
+    edTitle: "音色づくりはパソコンで", edText: "すべてのつまみを一画面に。スライダーを動かすと FM-1 の音がその場で変わります。128 個の音色の整理、セットリスト、MIDI の読み込みもここで。", edGo: "エディターを開く",
+    failTitle: "インストールに失敗したとき", failText: "USB を挿し直して、もう一度「インストール」を押してください。FM-1 は終わるまで書き込みモードで待っています。それでも FM-1 が起動しない場合は、復旧に Transporter が必要です。",
+    riskTitle: "自己責任でお使いください", risk: "Hyperlands はコミュニティによるカスタムファームウェアです。FM-1 が壊れたり不具合が起きたりしても、作者は責任を負いません。公式ファームウェアにはいつでも戻せます。", report: "GitHub で不具合を知らせる",
+    credTitle: "クレジットとライセンス",
+    keepIn: "USB を抜かず、このページを開いたままにしてください。", keepShort: "USB を接続したままにしてください。",
+    saving: "ソングと音色を保存中", saved: "このパソコンに保存しました: ", restoring: "バックアップを戻しています", restored: "FM-1 に戻しました: ",
+    nothing: "保存するものはまだありません。この FM-1 にはソングも音色も保存されていません。", nSong: " ソング", nSongs: " ソング", nSounds: "音色", restoreConfirm: "FM-1 の同じスロットのソングと音色は、このファイルの内容に置き換えられます。続けますか？",
+    oldFw: "この FM-1 のファームウェアはバックアップに対応していません。先に最新版をインストールしてください。",
     back: "M-VAVEから公式FM-1 V15かV16を取得し、未変更のFM-1.fwscを選んでください。ファイルはこのブラウザ内で検証し、サーバーへ送りません。",
     stockTitle: "公式ファームウェア（V15 / V16）に戻す", stockFile: "公式FM-1.fwsc", stockGo: "バックアップして公式ファームウェアへ戻す",
-    stockBackup: "現在の曲・保存曲・音色バンク・サンプル・設定を先に保存します。全体バックアップ非対応版は、先に更新してから行ってください。ソングは、再インストール後に「ソングを戻す」でこのファイルから戻せます。",
+    stockBackup: "現在の曲・保存曲・音色・設定を先にこのパソコンへ保存します。Hyperlands を再インストールしたあと、「バックアップを戻す」でこのファイルからソングと音色を戻せます。",
     stockRecovery: "更新中断の再開：全体バックアップはすでにパソコンへ保存済み",
     stockValid: "公式ファームウェアを確認しました: ", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式ファームウェアへ戻します。Hyperlandsのソングは公式ファームウェアでは開けません。",
     stockNeedBackup: "書き込みモードからはバックアップできません。保存済みバックアップがある場合だけ、更新中断の再開にチェックしてください。",
     stockUnsupported: "このファームウェアは全体バックアップに未対応です。先に最新の Hyperlands をインストールしてください。",
-    backup: "全体バックアップ保存中 ", stockError: "公式ファイルを確認できません: ",
+    backup: "全体バックアップ保存中", stockError: "公式ファイルを確認できません: ",
     nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", loadfail: "読み込めませんでした: ",
     start: "開始します", verify: "確認中", loader: "書き込みモードに切り替え中", write: "書き込み中",
-    reboot: "再起動中", done: "完了しました", stopped: "途中で止まりました。USB を挿し直してもう一度押してください。",
+    reboot: "再起動中", done: "完了しました。FM-1 で Hyperlands が動いています: ", doneStock: "完了しました。公式ファームウェアに戻りました。", stopped: "途中で止まりました。USB を挿し直してもう一度押してください。",
     error: "エラー: ",
-    denied: "MIDI（SysEx）の使用が許可されませんでした。アドレスバーのサイト設定で MIDI を許可して、もう一度押してください。",
+    denied: "MIDI の使用が許可されませんでした。アドレスバーのサイト設定で MIDI を許可して、もう一度押してください。",
     notfound: "FM-1 が見つかりません。USB ケーブル（データ通信用か）を確かめ、MIDI を使う他のアプリを閉じてから、もう一度押してください。",
     model: "接続されている機器は FM-1 ではありません。",
     lost: "USB の接続が切れました。挿し直してもう一度押してください。",
@@ -149,350 +181,214 @@ const TEXT = {
     license: "GPL-3.0、無保証。ソース:",
   },
   en: {
-    intro: "Hyperlands is industrial, EBM and synthpop firmware for the M-VAVE FM-1. Connect your FM-1 by USB and press Install (Chrome or Edge).",
-    warn: "Do not unplug the USB cable while writing.",
-    install: "Install", other: "日本語",
-    songsTitle: "Your songs", songsHelp: "Save songs U01–U32 to a file on this computer, and put them back later. Stop playback and keep USB connected.",
-    songsSave: "Save songs", songsLoad: "Restore songs", songsSaving: "Saving songs ", songsSaved: "Songs saved: ",
-    songsRestoring: "Restoring songs ", songsRestored: "Songs restored: ", songsNone: "There are no saved songs on the FM-1.",
-    songsConfirm: "Write the file's songs into the same slots on the FM-1? The songs in those slots now are replaced. Slots not in the file stay as they are.",
-    songsOld: "This FM-1's firmware cannot back up songs. Install the current build first.",
-    setTitle: "Setlist", setHelp: "Put your songs in the order you'll play them: at a song's END, NEXT SONG plays the next one down the list. Save one song to a file, export it as MIDI, or bring in a MIDI file. Stop playback and keep USB connected.",
-    setShow: "Show songs", setRefresh: "Refresh", setReading: "Reading songs…", setEmpty: "empty",
-    setUp: "▲", setDown: "▼", setSave: "Save", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here",
-    setLoadOne: "Load a song file…", setImport: "Import MIDI…", setMoving: "Moving…", setMoved: "Moved",
-    setDelConfirm: "Delete this song from the FM-1? This can't be undone (save it to a file first if you might want it back): ",
-    setDeleted: "Deleted ", setSaved: "Saved to this computer: ", setExported: "MIDI saved: ",
-    setLoadConfirm: "Write this song into ", setLoadConfirm2: "? The song there now is replaced.", setLoaded: "Song written into ",
-    setNoSlot: "Every slot is full. Delete a song first.", setNeedSong: "Save at least one song on the FM-1 first: an import uses a saved song's sounds.",
-    impSlot: "Into slot", impSounds: "Sounds from (each track keeps that song's sound)", impTrack: "Track ", impKeep: "keep that song's own part",
-    impGo: "Import", impCancel: "Cancel", impDone: "MIDI imported into ", impNotes: " notes",
-    impWhat: "Pick which MIDI part plays on each track. Notes are placed on 1/16 steps (up to 4 at once), up to 64 bars; on a drum track, kit notes go to its lanes.",
-    direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
-    brick: "If an install fails and the FM-1 no longer starts, recovering it needs a Transporter:",
-    beta: "Hyperlands is a community release. Please report problems on GitHub. It is custom firmware, used at your own risk: the authors accept no responsibility if your FM-1 is damaged or misbehaves. You can return to the official firmware at any time (below).",
-    back: "Get official FM-1 V15 or V16 from M-VAVE and select the unmodified FM-1.fwsc. The browser validates it locally; it is not sent to a server.",
-    stockTitle: "Return to official firmware (V15 / V16)", stockFile: "Official FM-1.fwsc", stockGo: "Back up and return to official firmware",
-    stockBackup: "Current music, saved music, sound banks, samples and settings are saved first. Older firmware needs an update first for complete backups. To bring your songs back later, reinstall and use Restore songs with that file.",
-    stockRecovery: "Resume an interrupted update: I already saved a complete backup to this computer",
-    stockValid: "Official firmware verified: ", stockConfirm: "Has the complete backup file been saved to this computer? Continue to return to official firmware. Official firmware cannot open Hyperlands songs.",
-    stockNeedBackup: "An update loader cannot export a backup. Only select resume if you already saved a complete backup.",
-    stockUnsupported: "This firmware does not support complete backups. Install the current Hyperlands first.",
-    backup: "Saving complete backup ", stockError: "Cannot validate official firmware: ",
-    nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", loadfail: "Could not load: ",
-    start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",
-    reboot: "Restarting", done: "Done", stopped: "Stopped. Replug the USB cable and press Install again.",
+    title: "Install Hyperlands", other: "日本語",
+    s1: "Plug your FM-1 into this computer", s1b: "Use a USB cable straight to the computer, and open this page in Chrome or Edge.",
+    s2: "Press Install", s2b: "Allow MIDI when your browser asks.",
+    s3: "Leave it plugged in until it restarts", s3b: "Your songs and saved sounds stay on the FM-1.",
+    news: "Edit your sounds from this computer, keep 128 of them, and play three new drum kits.",
+    version: "Version ", install: "Install ", again: "Try again",
+    connYes: "FM-1 connected", connNo: "No FM-1 connected yet", running: "running ",
+    backupAll: "Back up my songs and sounds first", restoreAll: "Restore a backup",
+    edTitle: "Shape your sounds on a big screen", edText: "See every setting at once. Move a slider and hear it on your FM-1 while it plays. Organize your 128 sounds, order your setlist and bring in MIDI files.", edGo: "Open the editor",
+    failTitle: "If an install fails", failText: "Replug the USB cable and press Install again: the FM-1 waits in update mode until it's finished. If it still doesn't start, bringing it back needs a Transporter.",
+    riskTitle: "Use at your own risk", risk: "Hyperlands is custom firmware made by the community. The authors take no responsibility if your FM-1 is damaged or misbehaves. You can go back to the official firmware at any time.", report: "Report a problem on GitHub",
+    credTitle: "Credits and licences",
+    keepIn: "Keep the cable in and this page open.", keepShort: "Keep the cable in.",
+    saving: "Saving your songs and sounds", saved: "Saved to this computer: ", restoring: "Restoring your backup", restored: "Back on your FM-1: ",
+    nothing: "Nothing to back up yet: this FM-1 has no saved songs or sounds.", nSong: " song", nSongs: " songs", nSounds: "your sounds", restoreConfirm: "The songs and sounds in the same slots on your FM-1 are replaced by the ones in this file. Continue?",
+    oldFw: "This FM-1's firmware can't back up. Install the current version first.",
+    back: "Get official FM-1 V15 or V16 from M-VAVE and choose the unmodified FM-1.fwsc here. Your browser checks the file; it isn't sent anywhere.",
+    stockTitle: "Go back to the official firmware (V15 / V16)", stockFile: "Official FM-1.fwsc", stockGo: "Back up and go back",
+    stockBackup: "Your music, sounds and settings are saved to this computer first. If you install Hyperlands again, Restore a backup brings your songs and sounds back from that file.",
+    stockRecovery: "Resume an interrupted update: I already have a complete backup on this computer",
+    stockValid: "Official firmware checked: ", stockConfirm: "Is the backup file saved on this computer? Continue to go back to the official firmware. It can't open Hyperlands songs.",
+    stockNeedBackup: "In update mode the FM-1 can't export a backup. Tick the resume box only if you already have one.",
+    stockUnsupported: "This firmware doesn't support complete backups. Install the current Hyperlands first.",
+    backup: "Saving a complete backup", stockError: "This isn't an official firmware file: ",
+    nomidi: "This browser can't install it. Open this page in Chrome or Edge.", loadfail: "Could not load: ",
+    start: "Starting", verify: "Checking", loader: "Switching to update mode", write: "Writing",
+    reboot: "Restarting your FM-1", done: "Done. Your FM-1 now runs Hyperlands ", doneStock: "Done. Your FM-1 is back on the official firmware.", stopped: "It stopped. Replug the USB cable and press the button again.",
     error: "Error: ",
-    denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",
-    notfound: "FM-1 not found. Check the USB cable (a data cable), close other apps that use MIDI, and press Install again.",
+    denied: "MIDI wasn't allowed. Allow it in the site settings (left of the address), then try again.",
+    notfound: "No FM-1 found. Check that the USB cable carries data, close other apps that use MIDI, and try again.",
     model: "The connected device is not an FM-1.",
-    lost: "The USB connection was lost. Replug it and press Install again.",
-    noloader: "The FM-1 in update mode was not found. Replug the USB cable and press Install again (it stays in update mode until it is finished).",
-    noreturn: "The FM-1 did not come back. Power-cycle it.",
+    lost: "The USB connection was lost. Replug it and try again.",
+    noloader: "The FM-1 in update mode was not found. Replug the USB cable and try again. It stays in update mode until it is finished.",
+    noreturn: "The FM-1 did not come back. Turn it off and on again.",
     mismatch: "Written, but the FM-1 reports another version: ",
     badpkg: "The file to install is damaged. Reload the page.",
     leave: "Writing. Do not close the page.",
     license: "GPL-3.0, no warranty. Source:",
   },
 };
+const meta = /*META*/;
 let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
 const t = (k) => TEXT[lang][k];
-let lastKey = null, lastArg = "";
+let last = null, fm1 = null, failed = false, image = null, stock = null, stockEpoch = 0, writing = false, stepKey = "start", keepKey = "keepIn";
 function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
-  $("lang").textContent = t("other");
-  if (lastKey) $("status").textContent = t(lastKey) + lastArg;
+  $("lang").textContent = t("other"); $("lang").lang = lang === "ja" ? "en" : "ja";
+  $("ver").textContent = t("version") + meta.version;
+  $("go").textContent = failed ? t("again") : t("install") + meta.version;
+  $("step").textContent = t(stepKey); $("keep").textContent = t(keepKey);
+  drawConn(); if (last) $("status").textContent = t(last[0]) + last[1];
+}
+function drawConn() {
+  $("conn").classList.toggle("on", !!fm1);
+  $("conn-t").textContent = t(fm1 ? "connYes" : "connNo");
+  $("conn-v").textContent = fm1?.version ? t("running") + fm1.version : "";
 }
 $("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });
-applyLang();
-const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textContent = t(k) + arg; };
-const say = (txt) => { lastKey = null; $("status").textContent = txt; };
-const log = (t) => { $("log").textContent += t + "\n"; };
-let image = null;
-const meta = /*META*/;
+const say = (k, arg = "", kind = "") => { last = k ? [k, arg] : null; $("status").textContent = k ? t(k) + arg : ""; $("status").className = "msg " + kind; };
+const bad = (k, arg = "") => say(k, arg, "bad");
+const log = (s) => { $("log").textContent += s + "\n"; };
+const failWith = (e) => { if (e?.code && TEXT[lang][e.code]) bad(e.code, e.detail || ""); else bad("error", e?.message || String(e)); log(String(e?.stack || e)); };
 
-let writing = false, stock = null, stockFileEpoch = 0;
-const lockInstaller = (on) => { writing = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
-  $("songs-save").disabled = on; $("songs-load").disabled = on;
-  document.querySelectorAll("#set-show, #set-list button, #set-tools button").forEach((b) => { b.disabled = on; }); };
+// ---- the progress view: it takes the card while anything is read or written
+function progress(share, key) {
+  if (key) { stepKey = key; $("step").textContent = t(key); }
+  if (share == null) return;
+  const p = Math.max(0, Math.min(100, Math.round(share * 100)));
+  $("pct").textContent = p + "%"; $("bar").firstElementChild.style.width = p + "%"; $("bar").setAttribute("aria-valuenow", p);
+}
+function busy(on, key = "start", keep = "keepIn") {
+  writing = on;
+  if (on) { keepKey = keep; $("keep").textContent = t(keep); say(null); finished(false); progress(0, key); $("bar").scrollIntoView?.({ block: "nearest" }); }
+  $("idle").style.display = on ? "none" : "contents"; $("busy").hidden = !on; $("conn").hidden = on;
+  $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
+}
 window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
+// an install's steps as one bar: 74 pieces checked, 1167 written, the rest is waiting for the FM-1
+const VERIFY = 74, WRITE = 1167;
+const installStep = (k, n) => {
+  log(`${k} ${n ?? ""}`);
+  if (k === "start") progress(0.01, k);
+  if (k === "verify") progress(0.01 + 0.07 * Math.min(1, n / VERIFY), k);
+  if (k === "loader") progress(0.09, k);
+  if (k === "write") progress(0.1 + 0.86 * Math.min(1, n / WRITE), k);
+  if (k === "reboot") progress(0.97, k);
+  if (k === "done") progress(1, "reboot");
+};
+applyLang();
 
+// ---- the FM-1: shown when it is plugged in (only once the browser already allows MIDI: no question on opening the page)
+let access = null, looking = false;
+async function midi() {
+  if (!access) { access = await navigator.requestMIDIAccess({ sysex: true }); access.onstatechange = () => setTimeout(look, 400); }
+  return access;
+}
+async function look() {
+  if (writing || looking || !access) return;
+  looking = true;
+  try { const f = await findFm1(access); fm1 = f ? { version: f.info.version } : null; f?.link.close(); } catch { fm1 = null; }
+  looking = false; if (!writing) drawConn();
+}
+async function open() {                    // a connection for one job, or null (the reason said)
+  let m; try { m = await midi(); } catch { bad("denied"); return null; }
+  while (looking) await new Promise((r) => setTimeout(r, 100));
+  const f = await findFm1(m);
+  if (!f) { bad("notfound"); return null; }
+  if (!f.info.backup) { f.link.close(); bad("oldFw"); return null; }
+  return f;
+}
 (async () => {
-  if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }
+  if (!navigator.requestMIDIAccess) { bad("nomidi"); $("save").disabled = $("load").disabled = true; return; }
+  navigator.permissions?.query({ name: "midi", sysex: true }).then(async (p) => { if (p.state === "granted") { await midi(); look(); } }).catch(() => {});
   try {
     const r = await fetch(meta.pkg);
     if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);
     const pkg = new Uint8Array(await r.arrayBuffer());
-    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
+    if (productOf(pkg) !== meta.product) { bad("badpkg"); return; }
     image = logicalImage(pkg);
-    say(`Hyperlands ${meta.version}`);
-    $("go").disabled = false;
-  } catch (e) { sayK("loadfail", e.message); }
+    $("go").disabled = writing;
+  } catch (e) { bad("loadfail", e.message); }
 })();
 
 $("go").addEventListener("click", async () => {
-  if (writing) return;
-  lockInstaller(true);
-  let midi;
-  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
-  catch (e) { sayK("denied"); lockInstaller(false); return; }
+  if (writing || !image) return;
+  let m; try { m = await midi(); } catch { bad("denied"); return; }
+  busy(true); let ok = false;
+  while (looking) await new Promise((r) => setTimeout(r, 100));
   try {
-    const up = new Updater(midi, log);
-    const total = 74 + 1167;
-    const step = (k, a) => {
-      log(`${k} ${a ?? ""}`);
-      if (k === "start") sayK("start");
-      if (k === "verify") { sayK("verify"); $("bar").value = (a / total) * 100; }
-      if (k === "loader") sayK("loader");
-      if (k === "write") { sayK("write"); $("bar").value = ((74 + a) / total) * 100; }
-      if (k === "reboot") sayK("reboot");
-      if (k === "done") { $("bar").value = 100; sayK("done"); }
-    };
+    const up = new Updater(m, log);
     const ota = await up.find((id) => /^ota-/i.test(id.model));
-    if (ota) {
-      ota.link.close();
-      sayK((await up.resume(image, step, meta.product)) ? "done" : "stopped");
-    } else {
-      await up.install(image, meta.product, step);
-    }
-  } catch (e) {
-    if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
-    else sayK("error", e && e.message);
-    log(String(e && e.stack || e));
-  }
-  lockInstaller(false);
+    if (ota) { ota.link.close(); progress(0.1, "write"); ok = await up.resume(image, installStep, meta.product); if (!ok) bad("stopped"); }
+    else { await up.install(image, meta.product, installStep); ok = true; }
+  } catch (e) { failWith(e); }
+  failed = !ok; busy(false); $("go").textContent = failed ? t("again") : t("install") + meta.version;
+  if (ok) { say("done", meta.version + ".", "good"); finished(true); }
+  look();
 });
 
+// ---- songs and sounds, to one file and back
+// after an install the next step is the editor: its button takes the first place
+const finished = (on) => { $("after").hidden = !on; $("after").classList.toggle("pri", on); $("go").classList.toggle("pri", !on); };
+const what = (songs, sounds) => [songs ? songs + (songs === 1 ? t("nSong") : t("nSongs")) : "", sounds ? t("nSounds") : ""].filter(Boolean).join(lang === "ja" ? "、" : ", ") + (lang === "ja" ? "" : ".");
+$("save").addEventListener("click", async () => {
+  if (writing) return;
+  busy(true, "saving", "keepShort"); let c = null;
+  try {
+    c = await open(); if (!c) return;
+    const f = await captureAll((r, o) => c.link.request(r, o), c.info.version, (x) => progress(x));
+    if (!f.songs.length && !f.sounds.length) { say("nothing"); return; }
+    saveFile(JSON.stringify(f), `Hyperlands-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    say("saved", what(f.songs.length, f.sounds.length), "good");
+  } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
+});
+$("load").addEventListener("click", () => { if (!writing) $("load-file").click(); });
+$("load-file").addEventListener("change", async () => {
+  const file = $("load-file").files[0]; $("load-file").value = "";
+  if (!file || writing) return;
+  let text, f; try { text = await file.text(); f = readAll(text); } catch (e) { failWith(e); return; }
+  if (!confirm(t("restoreConfirm") + "\n\n" + what(f.songCount, f.sounds.length))) return;
+  busy(true, "restoring", "keepIn"); let c = null;
+  try {
+    c = await open(); if (!c) return;
+    await restoreAll((r, o) => c.link.request(r, o), text, (x) => progress(x));
+    say("restored", what(f.songCount, f.sounds.length), "good");
+  } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
+});
+
+// ---- back to the official firmware
 $("stock-file").addEventListener("change", async () => {
-  const epoch = ++stockFileEpoch, file = $("stock-file").files[0]; stock = null; lockInstaller(false);
+  const epoch = ++stockEpoch, file = $("stock-file").files[0]; stock = null; $("stock-go").disabled = true;
   if (!file) return;
   try {
     if (!STOCK_SIZES.includes(file.size)) throw new Error("FM-1 V15 / V16 FM-1.fwsc");
-    const verified = await validateStockPackage(new Uint8Array(await file.arrayBuffer()));
-    if (epoch !== stockFileEpoch) return;
-    stock = verified; sayK("stockValid", verified.version); lockInstaller(false);
-  } catch (e) { if (epoch === stockFileEpoch) sayK("stockError", e.message); }
+    const v = await validateStockPackage(new Uint8Array(await file.arrayBuffer()));
+    if (epoch !== stockEpoch) return;
+    stock = v; say("stockValid", v.version, "good"); $("stock-go").disabled = writing;
+  } catch (e) { if (epoch === stockEpoch) bad("stockError", e.message); }
 });
-function saveArchive(archive) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], {type:"application/json"}));
-  const a = document.createElement("a"); a.href = url; a.download = `Hyperlands-backup-${new Date().toISOString().slice(0,10)}.json`;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function archiveInfo(a) {
-  let pos = a.indexOf(0); if (pos < 0) throw new Error("Invalid INFO");
-  const version = String.fromCharCode(...a.slice(0,pos)); pos++;
-  const engines = a[pos]; pos += 5;
-  for (let i = 0; i < engines; i++) { const end = a.indexOf(0,pos); if (end < 0) throw new Error("Invalid INFO"); pos = end + 1; }
-  const ext = a.slice(pos + 1);
-  const supported = /^FELUCCA /i.test(version) && ext[0] === 16 && ext[1] === 0x55 && ext[2] === 1 &&
-    ext[4] === 0x4d && ext[5] === 1 && ext[8] === 0x42 && ext[9] === 1 && (ext[10] & 1);
-  return {version,supported};
-}
 $("stock-go").addEventListener("click", async () => {
   if (!stock || writing) return;
-  const selected = stock; lockInstaller(true);
-  let link = null;
+  const selected = stock; let c = null, ok = false;
+  let m; try { m = await midi(); } catch { bad("denied"); return; }
+  busy(true, "backup");
+  while (looking) await new Promise((r) => setTimeout(r, 100));
   try {
-    let midi;
-    try { midi = await navigator.requestMIDIAccess({sysex:true}); } catch (e) { sayK("denied"); return; }
-    const up = new Updater(midi, log);
-    const step = (k, n) => { log(`${k} ${n ?? ""}`); if (["start","verify","loader","write","reboot","done"].includes(k)) sayK(k); if (k === "done") $("bar").value = 100; };
-    const loader = await up.find(id => id.model === "ota-FM-1");
+    const up = new Updater(m, log);
+    const loader = await up.find((id) => id.model === "ota-FM-1");
     if (loader) {
       loader.link.close();
-      if (!$("stock-recovery").checked) { sayK("stockNeedBackup"); return; }
+      if (!$("stock-recovery").checked) { bad("stockNeedBackup"); return; }
       if (!confirm(t("stockConfirm"))) return;
-      sayK(await up.resume(selected.image, step, selected.product) ? "done" : "stopped");
+      progress(0.1, "write"); ok = await up.resume(selected.image, installStep, selected.product); if (!ok) bad("stopped");
     } else {
-      const device = await up.find(id => id.model === "FM-1");
-      if (!device) { sayK("notfound"); return; }
-      const input = device.link.input, output = device.link.output; device.link.close();
-      link = new BackupConnection(input, output);
-      const info = archiveInfo(await link.request([1,[]]));
-      if (!info.supported) { sayK("stockUnsupported"); return; }
-      const archive = await captureBackup((r,o) => link.request(r,o), info.version,
-        (done,total) => sayK("backup", `${Math.round(done / Math.max(1,total) * 100)}%`));
-      saveArchive(archive); link.close(); link = null;
+      c = await findFm1(m);
+      if (!c) { bad("notfound"); return; }
+      if (!c.info.backup) { bad("stockUnsupported"); return; }
+      const req = (r, o) => c.link.request(r, o);
+      const archive = await captureBackup(req, c.info.version, (d, n) => progress(0.9 * d / Math.max(1, n)));
+      archive.more = (await captureSounds(req)).filter((o) => o.id >= 10);        // the sounds in slots 33..128
+      progress(1); saveFile(JSON.stringify(archive), `Hyperlands-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      c.link.close(); c = null;
       if (!confirm(t("stockConfirm"))) return;
-      await up.install(selected.image, selected.product, step);
+      progress(0, "start"); await up.install(selected.image, selected.product, installStep); ok = true;
     }
-  } catch (e) {
-    if (e.code && TEXT[lang][e.code]) sayK(e.code,e.detail || ""); else sayK("error",e.message);
-    log(String(e.stack || e));
-  } finally { if (link) link.close(); lockInstaller(false); }
-});
-
-// Hyperlands (Dec 16): "Your songs": U01..U32 to a file and back (fm1backup.js captureSongs / restoreSongs)
-async function songLink() {
-  let midi;
-  try { midi = await navigator.requestMIDIAccess({ sysex: true }); } catch (e) { sayK("denied"); return null; }
-  const up = new Updater(midi, log);
-  const device = await up.find((id) => id.model === "FM-1");
-  if (!device) { sayK("notfound"); return null; }
-  const input = device.link.input, output = device.link.output; device.link.close();
-  const link = new BackupConnection(input, output);
-  const info = archiveInfo(await link.request([1, []]));
-  if (!info.supported) { link.close(); sayK("songsOld"); return null; }
-  return { link, info };
-}
-const songCount = (f) => f.songs.map((s) => "U" + String(s.slot).padStart(2, "0")).join(" ");
-$("songs-save").addEventListener("click", async () => {
-  if (writing) return;
-  lockInstaller(true); let c = null;
-  try {
-    c = await songLink(); if (!c) return;
-    const file = await captureSongs((r, o) => c.link.request(r, o), c.info.version,
-      (done, total) => { sayK("songsSaving", `${Math.round(done / Math.max(1, total) * 100)}%`); $("bar").value = done / Math.max(1, total) * 100; });
-    if (!file.songs.length) { sayK("songsNone"); return; }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
-    const a = document.createElement("a"); a.href = url; a.download = `Hyperlands-songs-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    sayK("songsSaved", songCount(file));
-  } catch (e) { if (e.message === "This firmware cannot back up songs. Install the current Hyperlands build first.") sayK("songsOld"); else sayK("error", e.message); log(String(e.stack || e)); }
-  finally { if (c) c.link.close(); lockInstaller(false); }
-});
-$("songs-load").addEventListener("click", () => { if (!writing) $("songs-file").click(); });
-$("songs-file").addEventListener("change", async () => {
-  const f = $("songs-file").files[0]; $("songs-file").value = "";
-  if (!f || writing) return;
-  let file;
-  try { file = readSongs(await f.text()); } catch (e) { sayK("error", e.message); return; }
-  if (!confirm(t("songsConfirm") + "\n\n" + songCount(file))) return;
-  lockInstaller(true); let c = null;
-  try {
-    c = await songLink(); if (!c) return;
-    await restoreSongs((r, o) => c.link.request(r, o), file,
-      (done, total) => { sayK("songsRestoring", `${Math.round(done / Math.max(1, total) * 100)}%`); $("bar").value = done / Math.max(1, total) * 100; });
-    sayK("songsRestored", songCount(file));
-  } catch (e) { sayK("error", e.message); log(String(e.stack || e)); }
-  finally { if (c) c.link.close(); lockInstaller(false); }
-});
-
-// Hyperlands (Dec 18): "Setlist": the 32 slots in their order (NEXT SONG plays the next one down), moved, saved one at a
-// time, exported as MIDI, deleted; a song file or a MIDI file brought in (web/hlsong.js)
-let setSongs = null;
-const slotName = (n) => "U" + String(n).padStart(2, "0");
-const fileSafe = (s) => (s || "song").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "song";
-function download(bytes, name, type) {
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  const a = document.createElement("a"); a.href = url; a.download = name;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-async function withSongs(work) {   // a connection for one action; the list read again after it
-  if (writing) return;
-  lockInstaller(true); let c = null;
-  try {
-    c = await songLink(); if (!c) return;
-    const req = (r, o) => c.link.request(r, o);
-    await work(req);
-    const k = lastKey, arg = lastArg;
-    if (!k) sayK("setReading");
-    setSongs = await listSongs(req); drawSet();
-    if (k) sayK(k, arg); else say("");
-  } catch (e) {
-    if (/no song tools|cannot back up songs/.test(e.message)) sayK("songsOld"); else sayK("error", e.message);
-    log(String(e.stack || e));
-  } finally { if (c) c.link.close(); lockInstaller(false); }
-}
-function drawSet() {
-  const ol = $("set-list"); ol.textContent = "";
-  $("set-tools").hidden = !setSongs; $("set-show").textContent = t(setSongs ? "setRefresh" : "setShow");
-  if (!setSongs) return;
-  for (const s of setSongs) {
-    const li = document.createElement("li"); if (!s.size) li.className = "empty";
-    const nm = document.createElement("span"); nm.className = "nm";
-    nm.textContent = `${slotName(s.slot)}  ${s.size ? s.name || "—" : t("setEmpty")}`;
-    li.append(nm);
-    const btn = (key, fn, dis) => { const b = document.createElement("button"); b.className = "lite"; b.textContent = t(key); b.disabled = !!dis; b.addEventListener("click", fn); li.append(b); };
-    btn("setUp", () => moveSong(s.slot, -1), s.slot === 1);
-    btn("setDown", () => moveSong(s.slot, 1), s.slot === setSongs.length);
-    if (s.size) {
-      btn("setSave", () => saveOne(s));
-      btn("setMidi", () => midiOne(s));
-      btn("setDel", () => delOne(s));
-    } else btn("setLoadHere", () => { loadSlot = s.slot; $("set-file").click(); });
-    ol.append(li);
-  }
-}
-$("set-show").addEventListener("click", () => withSongs(async () => {}));
-function moveSong(slot, d) {
-  withSongs(async (req) => { sayK("setMoving"); await swapSongs(req, setSongs, slot, slot + d); sayK("setMoved"); });
-}
-function saveOne(s) {
-  withSongs(async (req) => {
-    const b = await getSong(req, s);
-    download(songFile(b, s.name), `${slotName(s.slot)}-${fileSafe(s.name)}.hlsong`, "application/json");
-    sayK("setSaved", `${slotName(s.slot)} ${s.name}`);
-  });
-}
-function midiOne(s) {
-  withSongs(async (req) => {
-    const song = decodeSong(await getSong(req, s));
-    download(exportMidi(song), `${slotName(s.slot)}-${fileSafe(s.name)}.mid`, "audio/midi");
-    sayK("setExported", `${slotName(s.slot)} ${s.name}`);
-  });
-}
-function delOne(s) {
-  if (!confirm(t("setDelConfirm") + `${slotName(s.slot)} ${s.name}`)) return;
-  withSongs(async (req) => { await deleteSong(req, s.slot); sayK("setDeleted", `${slotName(s.slot)} ${s.name}`); });
-}
-let loadSlot = 0;
-$("set-loadone").addEventListener("click", () => {
-  const free = setSongs && setSongs.find((s) => !s.size);
-  if (!free) { sayK("setNoSlot"); return; }
-  loadSlot = free.slot; $("set-file").click();
-});
-$("set-file").addEventListener("change", async () => {
-  const f = $("set-file").files[0]; $("set-file").value = "";
-  if (!f || !loadSlot) return;
-  let bytes;
-  try { bytes = readSongFile(await f.text()); } catch (e) { sayK("error", e.message); return; }
-  const slot = loadSlot; loadSlot = 0;
-  if (setSongs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
-  withSongs(async (req) => { await putSong(req, slot, bytes); sayK("setLoaded", slotName(slot)); });
-});
-// MIDI import: the file, then where, on which song's sounds, and which part on each track
-let impMidi = null, impName = "";
-$("set-midi").addEventListener("click", () => {
-  if (!setSongs.some((s) => s.size)) { sayK("setNeedSong"); return; }
-  $("set-midifile").click();
-});
-$("set-midifile").addEventListener("change", async () => {
-  const f = $("set-midifile").files[0]; $("set-midifile").value = "";
-  if (!f) return;
-  try { impMidi = parseMidi(new Uint8Array(await f.arrayBuffer())); } catch (e) { sayK("error", e.message); return; }
-  if (!impMidi.tracks.length) { sayK("error", "no notes in this MIDI file"); return; }
-  impName = f.name.replace(/\.midi?$/i, "").toUpperCase().slice(0, 12);
-  $("imp-what").textContent = t("impWhat");
-  const opt = (sel, v, txt) => { const o = document.createElement("option"); o.value = v; o.textContent = txt; sel.append(o); };
-  const slot = $("imp-slot"), tpl = $("imp-tpl"), map = $("imp-map");
-  slot.textContent = ""; tpl.textContent = ""; map.textContent = "";
-  for (const s of setSongs) opt(slot, s.slot, `${slotName(s.slot)}  ${s.size ? s.name : t("setEmpty")}`);
-  slot.value = String((setSongs.find((s) => !s.size) || setSongs[0]).slot);
-  for (const s of setSongs.filter((x) => x.size)) opt(tpl, s.slot, `${slotName(s.slot)}  ${s.name}`);
-  for (let k = 0; k < 4; k++) {
-    const l = document.createElement("label"), sp = document.createElement("span"), sel = document.createElement("select");
-    sp.textContent = t("impTrack") + (k + 1); sel.id = "imp-t" + k;
-    opt(sel, -1, t("impKeep"));
-    impMidi.tracks.forEach((m, i) => opt(sel, i, `${m.name || "Part " + (i + 1)} · ch ${m.channel + 1}${m.channel === 9 ? " (drums)" : ""} · ${m.notes.length}${t("impNotes")}`));
-    sel.value = String(k < impMidi.tracks.length ? k : -1);
-    l.append(sp, document.createElement("br"), sel); map.append(l);
-  }
-  $("imp").hidden = false;
-});
-$("imp-cancel").addEventListener("click", () => { $("imp").hidden = true; impMidi = null; });
-$("imp-go").addEventListener("click", () => {
-  const slot = +$("imp-slot").value, tplSlot = +$("imp-tpl").value;
-  const map = [0, 1, 2, 3].map((k) => +$("imp-t" + k).value);
-  if (setSongs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
-  withSongs(async (req) => {
-    const tpl = decodeSong(await getSong(req, setSongs.find((s) => s.slot === tplSlot)));
-    const song = importMidi(impMidi, tpl, map, impName);
-    await putSong(req, slot, encodeSong(song));
-    $("imp").hidden = true; impMidi = null;
-    sayK("impDone", `${slotName(slot)} ${impName}`);
-  });
+  } catch (e) { failWith(e); }
+  finally { c?.link.close(); busy(false); if (ok) say("doneStock", "", "good"); look(); }
 });
 </script>
 </body>

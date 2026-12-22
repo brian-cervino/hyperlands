@@ -373,6 +373,45 @@ KIT_DEFS = {
               ("drive", ("metal", dict(dec=20, length=.3, noise=.2, hp=3000)), 3), .5)),
         (1, ("mix", ("kick", dict(f=40, f0=120, k=22, dec=5, length=.7, click=.5, drive=3)),
              ("room", ("drive", ("noise_hit", dict(bp=600, q=.6, dec=9, length=.45)), 2.5), dict(mix=.6, lp=2500)), .9))],
+    # Dec 22 (the user: "a few more drum kits in our genres"): three kits of this file's own, firmware first (as the signature hits)
+    "BODY": [   # hard, dry, driving EBM: a short kick with its weight in the low mids, driven low toms made for tom lines
+        (1, ("mix", ("kick", dict(f=57, f0=245, k=52, dec=7.6, length=.36, click=.7, drive=3.2)),
+             ("noise_hit", dict(bp=2600, q=.8, dec=110, length=.025)), .42)),
+        (.9, ("mix", ("drive", ("snare", dict(f1=208, f2=352, tdec=24, ndec=16, nmix=.62, hp=1000, length=.27)), 2.4),
+              ("metal", dict(fr=[420, 640, 910, 1240, 1570, 1980], bp=3400, q=1, dec=36, length=.11)), .4)),
+        (.5, ("drive", ("metal", dict(dec=92, length=.055, noise=.7, hp=7600)), 1.7)),
+        (.46, ("drive", ("metal", dict(dec=12.5, length=.28, noise=.7, hp=6800)), 1.7)),
+        (.55, ("mix", ("drive", ("metal", dict(fr=[365, 548, 731, 1004, 1370, 1735], bp=2700, q=.8, dec=6.5, length=.55, noise=.35)), 2.2),
+               ("noise_hit", dict(bp=6200, q=.7, dec=16, length=.3)), .5)),
+        (.92, ("drive", ("tone", dict(f=80, f0=208, k=22, dec=8, length=.44, noise=.25, ndec=90)), 2.8)),
+        (.86, ("drive", ("tone", dict(f=134, f0=330, k=22, dec=9, length=.38, noise=.25, ndec=90)), 2.8)),
+        (.78, ("drive", ("clap", dict(bursts=2, gap=.009, gate=.075, length=.12, bp=1750, q=1.2)), 1.8))],
+    "ITALO": [   # bright and polished: a round disco kick, a big snare with a clap on it, long falling electronic toms
+        (1, ("mix", ("kick", dict(f=53, f0=150, k=30, dec=5.2, length=.5, click=.3, drive=1.6)),
+             ("noise_hit", dict(bp=4600, q=1, dec=150, length=.018)), .3)),
+        (.88, ("mix", ("snare", dict(f1=186, f2=318, tdec=15, ndec=11, nmix=.68, hp=1700, length=.34)),
+               ("clap", dict(bursts=3, gap=.008, bp=1900, q=1, tail=20, length=.3)), .55)),
+        (.5, ("mix", ("metal", dict(dec=62, length=.075, noise=.3, hp=8600)), ("noise_hit", dict(bp=11000, q=1.4, dec=80, length=.06)), .7)),
+        (.48, ("mix", ("metal", dict(dec=5.2, length=.55, noise=.3, hp=8000)), ("noise_hit", dict(bp=10500, q=1.2, dec=6.5, length=.5)), .6)),
+        (.45, ("cymbal", dict(fr=[3450, 4620, 5870, 7240, 8800, 10400], dec=1.5, length=1.7, hp=5000, bps=(7200, 9800, 12500),
+                              noise=.7))),
+        (.88, ("tone", dict(f=92, f0=300, k=7.5, dec=4.2, length=.75, noise=.3, ndec=70))),
+        (.84, ("tone", dict(f=158, f0=470, k=7.5, dec=4.8, length=.65, noise=.3, ndec=70))),
+        (.82, ("room", ("clap", dict(bursts=4, gap=.0105, bp=1450, q=1.1, tail=11, length=.4)), dict(mix=.35, lp=8000)))],
+    "WITCH": [   # slow and heavy: a long driven sub kick, a low cavernous snare, thin chopped hats
+        (1, ("mix", ("kick", dict(f=38, f0=132, k=26, dec=1.7, length=1.5, click=.35, drive=2.6)),
+             ("noise_hit", dict(bp=1500, q=.8, dec=70, length=.04)), .22)),
+        (.9, ("mix", ("snare", dict(f1=132, f2=236, tdec=12, ndec=9, nmix=.55, hp=700, length=.45)),
+              ("room", ("snare", dict(f1=128, f2=230, tdec=40, ndec=5, nmix=.95, bp=1500, length=.5)), dict(mix=.6, lp=3600)), .7)),
+        (.46, ("metal", dict(fr=[310, 456, 558, 789, 815, 1208], dec=110, length=.04, noise=.2, hp=10000))),
+        (.42, ("stutter", ("metal", dict(fr=[310, 456, 558, 789, 815, 1208], dec=14, length=.05, noise=.4, hp=9000)),
+               dict(n=3, gate=.034, gap=.062))),
+        (.45, ("crush", ("cymbal", dict(fr=[1900, 2660, 3480, 4560, 5900], dec=1.6, length=1.6, hp=1800, bps=(3000, 4700, 7000),
+                                        noise=.8)), 7, 15000)),
+        (.9, ("tone", dict(f=62, f0=118, k=9, dec=3.6, length=.95, noise=.2, ndec=50))),
+        (.85, ("tone", dict(f=98, f0=176, k=9, dec=4.0, length=.85, noise=.2, ndec=50))),
+        (.8, ("mix", ("clap", dict(bursts=3, gap=.014, bp=950, q=1, tail=7, length=.55)),
+              ("noise_hit", dict(bp=2400, q=.8, dec=11, length=.4)), .35))],
 }
 # Hyperlands (Dec 15, the user: "unique drums on keys 9-24 matched to each genre kit"): each kit's six signature hits,
 # keys 18-23 of the drum keyboard (eng_drum.c OW_XNOTE: the notes of TAMBOURINE SHAKER CONGA CRASH 2 BONGO RIDE 2),
@@ -487,6 +526,42 @@ EXTRA_DEFS = {   # (Dec 16, the user: "a little sterile ... Anvil sounds like an
                                                  noise=.4, nbp=1400, nq=.9, ndec=70))),
         ("CHINA", "CHNA", .45, ("cymbal", dict(fr=[1780, 2490, 3270, 4280, 5380, 6660], dec=1.9, length=2, hp=2000,
                                                bps=(3400, 5600, 8200), noise=1)))],
+    "BODY": [
+        ("DRILL SHOUT", "SHOT", .7, ("drive", ("partials", dict(lst=[[185, 1, 9, 240, 28], [555, .7, 10], [740, .75, 11], [1110, .5, 13],
+                                                                    [1665, .3, 15], [2590, .2, 18]], length=.3, noise=.5, nbp=1500,
+                                                               nq=.9, ndec=16, att=.008)), 3)),
+        ("WRENCH", "WRNC", .6, ("drive", ("partials", dict(lst=[[815, 1, 9], [1290, .8, 10], [2140, .6, 12], [3380, .4, 15],
+                                                                [4720, .2, 20]], length=.5, noise=.6, nbp=3600, nq=.8, ndec=60)), 2.4)),
+        ("TIGHT TOM", "TTOM", .82, ("drive", ("tone", dict(f=205, f0=460, k=26, dec=12, length=.28, noise=.3, ndec=100)), 2.8)),
+        ("BOOT STOMP", "STMP", .95, ("mix", ("kick", dict(f=66, f0=150, k=60, dec=13, length=.24, click=1, drive=4)),
+                                     ("drive", ("noise_hit", dict(bp=950, q=.6, dec=26, length=.18)), 2.6), .75)),
+        ("VALVE", "VALV", .48, ("shaker", dict(bp=5200, att=.004, dec=11, length=.34))),
+        ("SEQ BLIP", "SBLP", .55, ("drive", ("sweep", dict(f0=620, f1=208, k=70, dec=20, length=.16, sq=True)), 1.6))],
+    "ITALO": [
+        ("DISCO TOM", "DTOM", .85, ("drive", ("tone", dict(f=120, f0=880, k=5.5, dec=3.2, length=.95, noise=.2, ndec=60)), 1.4)),
+        ("LASER", "LASR", .55, ("sweep", dict(f0=5200, f1=160, k=14, dec=7, length=.42))),
+        ("CONGA", "CNGA", .72, ("partials", dict(lst=[[330, 1, 9, 372, 50], [560, .28, 14], [815, .14, 20]], length=.42, noise=.35,
+                                                 nbp=1700, nq=1, ndec=85))),
+        ("COWBELL", "COWB", .55, ("drive", ("partials", dict(lst=[[587, 1, 9], [880, .9, 9.5], [1760, .35, 13], [2640, .25, 14],
+                                                                  [3520, .1, 18]], length=.45, noise=.2, nbp=3000, nq=1.2, ndec=110)), 1.5)),
+        ("TAMBOURINE", "TAMB", .5, ("mix", ("metal", dict(fr=[1350, 1580, 1810, 2060, 2330, 2610], hp=6000, dec=11, length=.34, noise=.4)),
+                                    ("shaker", dict(bp=9000, att=.002, dec=20, length=.26)), .8)),
+        ("STAR CHIME", "CHIM", .5, ("partials", dict(lst=[[1760, 1, 3.4], [2637, .7, 3.8], [3520, .55, 4.4], [5274, .35, 6],
+                                                          [7040, .18, 8]], length=1.3)))],
+    "WITCH": [
+        ("SLOWED VOX", "VOX", .7, ("crush", ("partials", dict(lst=[[92, 1, 3.4, 128, 6], [276, .8, 4], [460, .7, 4.6], [644, .5, 5.4],
+                                                                   [1150, .3, 7]], length=.8, noise=.35, nbp=620, nq=1, ndec=6,
+                                                              att=.03)), 7, 11000)),
+        ("HAT ROLL", "ROLL", .45, ("stutter", ("metal", dict(fr=[310, 456, 558, 789, 815, 1208], dec=70, length=.03, noise=.3, hp=9500)),
+                                   dict(n=3, gate=.026, gap=.036))),
+        ("SUB FALL", "FALL", 1, ("drive", ("sweep", dict(f0=98, f1=33, k=3.2, dec=1.9, length=1.6)), 2)),
+        ("GLASS", "GLAS", .5, ("mix", ("partials", dict(lst=[[2110, 1, 11], [3470, .8, 13], [4930, .6, 16], [6780, .4, 20],
+                                                             [8900, .2, 26]], length=.5)),
+                               ("crackle", dict(length=.4, density=420, lp=11000)), .7)),
+        ("LOW COWBELL", "LCOW", .55, ("drive", ("partials", dict(lst=[[352, 1, 5], [521, .85, 5.5], [1056, .35, 8], [1563, .25, 9],
+                                                                      [2110, .12, 12]], length=.8, noise=.15, nbp=1900, nq=1.2,
+                                                                 ndec=80)), 2)),
+        ("BREATH", "BRTH", .45, ("shaker", dict(bp=2600, att=.32, dec=2.8, length=.95)))],
 }
 # (Dec 17, the user: "hi hats and cymbals all sound very much the same ... literally the same exact thing when I hit two
 # different keys") each kit's own PEDAL HAT, CRASH, RIDE, RIDE BELL, SPLASH and SNARE 2: keys 4, 9, 11, 14, 16, 13, designed
@@ -596,11 +671,44 @@ PIECES = {
         ("RIDE BELL", "BELL", .5, ("crush", ("partials", dict(lst=[[1175, 1, 6], [1765, .6, 7], [2790, .35, 9]], length=.8)), 6, 9000)),
         ("SPLASH", "SPLS", .45, ("crush", ("noise_hit", dict(hp=3600, dec=8, length=.45)), 6, 9000)),
         ("SNARE 2", "SNR2", .7, ("crush", ("snare", dict(f1=240, f2=400, tdec=30, ndec=18, nmix=.7, hp=1500, length=.2)), 6, 9000))],
+    "BODY": [
+        ("PEDAL HAT", "PH", .45, ("drive", ("metal", dict(dec=34, length=.15, noise=.6, hp=7200)), 1.8)),
+        ("CRASH", "CRSH", .46, ("mix", ("drive", ("metal", dict(fr=[365, 548, 731, 1004, 1370, 1735], hp=4200, dec=2.4, length=1.3,
+                                                                noise=.6)), 1.8), ("noise_hit", dict(hp=6500, dec=3.2, length=1.1)), .6)),
+        ("RIDE", "RIDE", .42, ("drive", ("metal", dict(fr=[488, 671, 850, 1163, 1495, 1912], bp=5200, q=2.4, dec=4.6, length=.9,
+                                                       noise=.12)), 1.6)),
+        ("RIDE BELL", "BELL", .5, ("drive", ("partials", dict(lst=[[1620, 1, 8], [2430, .6, 10], [3920, .4, 13], [5860, .2, 17]],
+                                                             length=.75)), 1.8)),
+        ("SPLASH", "SPLS", .43, ("drive", ("noise_hit", dict(hp=5800, dec=8.5, length=.38)), 1.8)),
+        ("SNARE 2", "SNR2", .86, ("mix", ("drive", ("snare", dict(f1=262, f2=440, tdec=34, ndec=24, nmix=.5, hp=1800, length=.18)), 2.6),
+                                  ("click", dict(hp=2600, length=.02, dec=240, noise=.7)), .6))],
+    "ITALO": [
+        ("PEDAL HAT", "PH", .44, ("mix", ("metal", dict(dec=27, length=.18, noise=.3, hp=8200)),
+                                  ("noise_hit", dict(bp=1200, q=1.2, dec=90, length=.035)), .3)),
+        ("CRASH", "CRSH", .48, ("cymbal", dict(fr=[3050, 4080, 5210, 6480, 7950, 9600], dec=1.05, length=2.4, hp=4200,
+                                               bps=(6000, 8700, 11800), noise=.95))),
+        ("RIDE", "RIDE", .43, ("cymbal", dict(fr=[2780, 3640, 4490, 5620, 6890], dec=2.3, length=1.7, hp=3200, bps=(5000, 7400, 10200),
+                                              noise=.22, ping=3750))),
+        ("RIDE BELL", "BELL", .5, ("partials", dict(lst=[[1175, 1, 5.5], [1762, .65, 6.5], [2790, .45, 8.5], [3990, .28, 11],
+                                                         [5880, .14, 15]], length=1.1, noise=.1, nbp=6000, nq=1, ndec=70))),
+        ("SPLASH", "SPLS", .43, ("cymbal", dict(fr=[4400, 5850, 7300, 9100], dec=5.2, length=.6, hp=6200, noise=.8))),
+        ("SNARE 2", "SNR2", .85, ("snare", dict(f1=222, f2=372, tdec=22, ndec=8, nmix=.82, hp=2500, length=.4)))],
+    "WITCH": [
+        ("PEDAL HAT", "PH", .4, ("metal", dict(fr=[310, 456, 558, 789, 815, 1208], dec=38, length=.12, noise=.2, hp=8200))),
+        ("CRASH", "CRSH", .46, ("mix", ("cymbal", dict(fr=[1450, 2040, 2760, 3620, 4700, 6050], dec=1.0, length=2.4, hp=1400,
+                                                       bps=(2600, 4200, 6400), noise=1)), ("noise_hit", dict(hp=2600, dec=1.6,
+                                                                                                          length=2.0)), .4)),
+        ("RIDE", "RIDE", .4, ("crush", ("partials", dict(lst=[[1330, .7, 3.4], [1985, .6, 3.8], [2870, .5, 4.4], [4120, .35, 5.2]],
+                                                         length=1.3, noise=.2, nbp=3600, nq=1.2, ndec=5)), 7, 15000)),
+        ("RIDE BELL", "BELL", .5, ("partials", dict(lst=[[392, 1, 2.6], [622, .7, 3], [932, .5, 3.6], [1480, .35, 4.8], [2350, .2, 7]],
+                                                    length=1.7))),
+        ("SPLASH", "SPLS", .42, ("crush", ("noise_hit", dict(hp=3200, dec=6, length=.5)), 6, 11000)),
+        ("SNARE 2", "SNR2", .85, ("drive", ("snare", dict(f1=172, f2=290, tdec=20, ndec=17, nmix=.7, bp=2100, length=.26)), 2.2))],
 }
 for _k in PIECES:
     EXTRA_DEFS[_k] = EXTRA_DEFS[_k] + PIECES[_k]
 EXTRA_KITS = ["ANALOG 80", "RHYTHM 78", "ELECTRO 09", "NEON 84", "COLD MACHINE", "GLITCH POP", "MICRO CUTS", "INDUSTRIAL",
-              "ACOUSTIC", "SK-ONE"]   # (gen_kv_tables.py's kit order, SK-ONE last)
+              "ACOUSTIC", "BODY", "ITALO", "WITCH", "SK-ONE"]   # (gen_kv_tables.py's kit order, SK-ONE last)
 
 
 def all_extras():
@@ -659,7 +767,10 @@ def main():
     for kit, drums in all_kits().items():
         for lane, y in enumerate(drums):
             s, s2, a = sum(y), sum(v * v for v in y), sum(abs(v) for v in y)
-            n, cs, cs2, ca, c100 = CHECK[kit][lane]
+            if kit in CHECK:
+                n, cs, cs2, ca, c100 = CHECK[kit][lane]
+            else:                                        # (designed here: no prototype to match)
+                n, cs, cs2, ca, c100 = len(y), s, s2, a, y[100]
             ok = (len(y) == n and abs(s - cs) < 1e-4 and abs(s2 - cs2) < 1e-4 and abs(a - ca) < 1e-4
                   and y[100] == f32(c100))
             bad += not ok

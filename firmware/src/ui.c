@@ -26,8 +26,12 @@ static uint32_t up_pat_nth(uint32_t n);
 static uint32_t up_pat_rank(uint32_t slot);
 static void up_pat_load(track_t *t, uint32_t k);
 static void up_auto_name(char *b, uint32_t e, uint32_t k);   /* naming (ui_name.c) */
-static void up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat);
+static int up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat);
 static uint32_t up_cat(uint32_t k);
+#if OW_UP
+static uint32_t up_obank(uint32_t k);        /* (Hyperlands) the sound bank a user sound belongs to: its colour */
+static uint32_t ow_trk_cat(const track_t *t);   /* .. and a track's sound (ow_ui.c) */
+#endif
 static int project_save_as(uint32_t slot, const char *name);
 static int project_name(uint32_t slot, char *b);
 static int project_info(uint32_t slot, char *b, uint16_t *len48, uint32_t *den, uint8_t *n);
@@ -90,6 +94,10 @@ static int song_save_as(uint32_t s, const char *name);
 #endif
 static void ow_fill_poll(void);
 static int ow_sel_led(void);
+/* The buttons down, taken with ui_input's edges (Dec 22). Read live, a button that went down after the edges were taken was
+ * down with no edge: SAVE in the open menu passed for a new tap, nothing was saved and the menu came back at SONG. One whose
+ * edge is still to come is not down yet (buttons read first, then the edges waiting: the interrupt may come between) */
+static uint32_t ui_btn;
 static void ow_save_btn(uint32_t pressed);
 static void ow_glo_btn(uint32_t pressed);
 static void ow_gd_note(uint32_t pressed);
@@ -285,6 +293,28 @@ static struct {
     volatile uint8_t mpc[NTRK];  /* MIDI Program Change per track, 0x80 | program, 0 none (midi_control.c mpc_io: here
                                   * for the same reason as ml.io; midi_pc_poll) */
 } ui;
+enum { LAYER_NONE, LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_REC, LAYER_N };
+/* Hyperlands (Dec 22): Felucca's pages, its MENU and its NAME screen are not in our UI (ow_ui.c has the pages; the MENU's
+ * settings are GLO's). Told to the compiler as facts, so what only they reach is left out of the app: ui.home is always
+ * 1 and ui.menu always 0 there (tests/zz_monkey.c: random input, the same screens, lights, sound and song as before) */
+#if FM1SK_UI
+#define UI_HOME 1
+#define UI_MENU 0
+#define UI_REC_ONLY(l) ((l) ? LAYER_REC : LAYER_NONE)   /* (of the quick layers only REC's opens: layer_arm) */
+#define UI_LY UI_REC_ONLY(ui.ly)
+#define UI_LAYER UI_REC_ONLY(ui.layer)
+#define UI_LOCK UI_REC_ONLY(ui.lock)
+#define UI_SEQMODE 0                                    /* (song.seq_mode: Felucca's SEQ pages) */
+#define UI_CONFIRM_KIND(k) ((k) == CF_LOAD_PROJ || (k) == CF_LEARN_CLEAR || (k) == CF_CLEAR_ALL)   /* (the dialogs ow_ui.c opens) */
+#else
+#define UI_HOME ui.home
+#define UI_MENU ui.menu
+#define UI_SEQMODE song.seq_mode
+#define UI_LY ui.ly
+#define UI_LAYER ui.layer
+#define UI_LOCK ui.lock
+#define UI_CONFIRM_KIND(k) 1
+#endif
 
 enum { CF_NONE, CF_CLEAR_SEQ, CF_CLEAR_TRK, CF_OVR_PROJ, CF_OVR_USER, CF_LOAD_PAT,
        CF_DEL_ROW, CF_CLEAR_SONG, CF_INIT_SOUND, CF_CLEAR_MOTION, CF_ERASE_USER, CF_ERASE_PROJ, CF_CLEAN_SOUND,
@@ -449,9 +479,9 @@ static uint32_t large_kind(void)
     uint32_t g;
     if (!(ui_prefs & PREF_LARGE))
         return LK_OFF;
-    if (ui.layer)
+    if (UI_LAYER)
         return LK_LABEL;
-    if (ui.home)                                        /* (HOME > TRACKS: its rows need the panel, the cards as on */
+    if (UI_HOME)                                        /* (HOME > TRACKS: its rows need the panel, the cards as on */
         return home_tracks() ? LK_LABEL : LK_TALL;      /* a list page; the rows' names in M: draw_home_tracks) */
     g = cur_page()->graph;
     return g == GR_BROWSE || g == GR_SLOTS || g == GR_USER || g == GR_PATS || g == GR_SONG || g == GR_ROLL ||
@@ -476,7 +506,7 @@ static int32_t ink_w(const aafont_t *f, const char *s)
 }
 
 /* the quick layers (ui_layer.c): a button held, the keys and KNOB 1..4 are its shortcuts, its map over the page */
-enum { LAYER_NONE, LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_REC, LAYER_N };
+/* (LAYER_NONE ..: above, with UI_LAYER) */
 static void draw_layer(void);
 static const char *layer_head(void);
 static int layer_locked(void);
@@ -533,7 +563,7 @@ static void ui_message(const char *s) { ui_say(s, ""); }
  * for the header's 130 px after the icon) */
 #define MSG_NO_SAMPLE MSG_NOFILE "NO SAMPLE"
 
-static int chain_busy(void) { return chain.running || chain.armed; }
+static int chain_busy(void) { return CHAIN_RUN || CHAIN_ARMED; }
 /* Main loop only, with interrupts enabled. PLAY may be consumed between reads;
  * take one coherent snapshot before a flash operation or song preparation. */
 static int transport_busy(void)
@@ -592,11 +622,11 @@ static void help_start(void) { ui.help_t = (uint8_t)(help_on() ? HELP_FRAMES : 0
 static void page_entered(void)
 {
     const page_t *pg = cur_page();
-    if (!ui.home && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD on the SEQ cursor's step */
+    if (!UI_HOME && pg->graph == GR_EVENTS)      /* AUTOMATION: + ADD on the SEQ cursor's step */
         ev_enter();
-    if (!ui.home && lock_page_ok(ui.page))
+    if (!UI_HOME && lock_page_ok(ui.page))
         ui.plk_src = (uint8_t)(ui.page + 1u);
-    song.seq_mode = !ui.home && pg->fam == FAM_SEQ;
+    song.seq_mode = !UI_HOME && pg->fam == FAM_SEQ;
     ui.entry_open = 0;
     ui.hot_t = 0;                                /* clear the previous page's emphasis */
     ui.act = pg->graph == GR_USER ? 4u : 0u;     /* the save screen is ready for OCT+ */
@@ -654,17 +684,17 @@ static uint32_t note_set_len(track_t *t, uint32_t i, uint32_t want)
  * down / up. KNOB 1 STEP, 2 LANE, 3 HIT, 4 ACC edit the cursor step. A sound load never converts the
  * steps: the grid shows a step's notes on their lanes (eng_drum.c step_lanes) and an edit makes the lane its
  * own (grid_own). Live recording on a DRUM track writes hits (seq.c rec_note) */
-static int grid_on(void) { return !ui.home && !ui.menu && !ui.confirm && cur_page()->graph == GR_ROLL && drum_track(TSEL); }
+static int grid_on(void) { return !UI_HOME && !UI_MENU && !ui.confirm && cur_page()->graph == GR_ROLL && drum_track(TSEL); }
 /* SEQ > DETAIL (1.5.1, Discussion #199; params.c, between STEP and AUTOMATION): a step page as STEP (the cursor, the
  * roll's keys, the grid's lane and page keys), its knobs the cursor step's CHANCE RATCH NUDGE VEL (ui_input.c sd_turn),
  * its panel their lanes (ui_graph.c graph_detail). No state of its own: the page is what says so */
 static int detail_on(void)
 {
-    return !ui.home && !ui.menu && !ui.confirm && cur_page()->scope == SC_STEP && str_eq(cur_page()->title, "DETAIL");
+    return !UI_HOME && !UI_MENU && !ui.confirm && cur_page()->scope == SC_STEP && str_eq(cur_page()->title, "DETAIL");
 }
 /* GLO > SONG (1.2): the white keys A B C D (A3 B3 C4 D4, white places 2..5: seq.c song_key) set the selected cell's slot;
  * they do not sound there, the other keys play as anywhere (seq.c keyboard_block: song.grid 3) */
-static int song_keys_on(void) { return !ui.home && !ui.menu && !ui.confirm && !ui.layer && cur_page()->graph == GR_SONG; }
+static int song_keys_on(void) { return !UI_HOME && !UI_MENU && !ui.confirm && !UI_LAYER && cur_page()->graph == GR_SONG; }
 
 /* black key place p (seq.c key_place) held, 0 = not */
 static int black_held(uint32_t p)
@@ -792,7 +822,7 @@ static void follow_hold(void)
 static void follow_poll(void)
 {
     uint32_t len = (uint32_t)TSEL->p[P_SLEN], want;
-    if (!song.playing || ui.home || ui.menu || ui.confirm || cur_page()->graph != GR_ROLL || drum_track(TSEL)) {
+    if (!song.playing || UI_HOME || UI_MENU || ui.confirm || cur_page()->graph != GR_ROLL || drum_track(TSEL)) {
         follow.hold = 0;
         return;
     }
@@ -826,7 +856,7 @@ static void note_name(char *b, uint32_t n)
  * and SYSTEM in 1.2), or not shown for this track, gives the family's first */
 static void open_family(uint32_t fam)
 {
-    if (!ui.home && cur_page()->fam == fam) {          /* same button again: next page */
+    if (!UI_HOME && cur_page()->fam == fam) {          /* same button again: next page */
         uint32_t n, i = ui.page;
         for (n = 0; n < NPAGES; n++) {
             i = (i + 1u) % NPAGES;
@@ -864,7 +894,7 @@ static void go_home(void)
 static void home_tap(void)
 {
     uint32_t i = ui.page + 1u;
-    if (ui.home) {
+    if (UI_HOME) {
         ui.fam_last[FAM_TRK] = 0;                     /* (open_family: the family's first, the MIXER) */
         open_family(FAM_TRK);
     } else if (cur_page()->fam == FAM_TRK && i < NPAGES && PAGES[i].fam == FAM_TRK) {
@@ -879,13 +909,13 @@ static void home_tap(void)
  * HOME, MIXER and CLOCK are one round, as HOME's taps go. A family of one page (GLO's SONG) stays */
 static void page_turn(int32_t dir)
 {
-    uint32_t fam = ui.home ? (uint32_t)FAM_TRK : cur_page()->fam, i, m = 0, at = 0;
+    uint32_t fam = UI_HOME ? (uint32_t)FAM_TRK : cur_page()->fam, i, m = 0, at = 0;
     uint8_t ring[NPAGES + 1u];                          /* the round: page indices, 0xFF HOME */
     if (fam == FAM_TRK)
         ring[m++] = 0xFFu;
     for (i = 0; i < NPAGES; i++)
         if (PAGES[i].fam == fam && page_visible(i)) {
-            if (!ui.home && i == ui.page)
+            if (!UI_HOME && i == ui.page)
                 at = m;
             ring[m++] = (uint8_t)i;
         }
@@ -1309,7 +1339,7 @@ static void track_defaults_steps(track_t *t)
  * SLICE patterns are drum and slice numbers, and SCL TRANS / OCT transpose what plays */
 static uint32_t pat_count(void) { return NFACTORY + up_pat_count(); }   /* (FM-1 SK: GRIDS after PATTERNS) */
 
-static void pat_label(uint32_t n, char *tag, char *name)   /* tag: 4 bytes ("01", "U07"), name: 13 */
+static void pat_label(uint32_t n, char *tag, char *name)   /* tag: 5 bytes ("01", "U07"), name: 13 */
 {
     if (n < NFACTORY) {
         tag[0] = (char)('0' + (n + 1u) / 10u);
@@ -1355,7 +1385,7 @@ static uint32_t pat_pick(void)                   /* ui.ppick inside the list (us
 /* SAVE > PHRASES LOAD: pattern n into track t, "LOADED 03 MELODY" */
 static void pat_load_ui(track_t *t, uint32_t n)
 {
-    char tag[4], nm[13], b[20];
+    char tag[6], nm[13], b[20];
     pat_label(n, tag, nm);
     pat_load(t, n);
     str_cpy(b, tag, sizeof b);
@@ -1566,10 +1596,11 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     if (t->eng_req % NENGINES == ENGI_DRUM) {         /* FM-1 SK (Dec 6, the user: "INDUSTRIAL the loudest, the other kits a
                                                        * little quiet"): each kit's level toward INDUSTRIAL's (K-weighted, a
                                                        * beat of kick snare hats), its peaks kept under the limiter's */
-        static const int8_t KIT_DB[16] = {[4] = 8, [5] = 2, [6] = 6, [7] = 3, [8] = 1, [10] = 3, [11] = 2, [13] = 6,
-                                          [9] = 5, [12] = 0};   /* SK-ONE ANALOG 80 RHYTHM 78 ELECTRO 09 NEON 84 GLITCH POP
-                                                                 * MICRO CUTS ACOUSTIC COLD MACHINE INDUSTRIAL */
-        t->p[P_SGAIN] = pi < 16u ? KIT_DB[pi] : 0;
+        static const int8_t KIT_DB[17] = {[4] = 8, [5] = 2, [6] = 6, [7] = 3, [8] = 1, [10] = 3, [11] = 2, [13] = 6,
+                                          [9] = 5, [12] = 0, [14] = 3, [15] = 3, [16] = 3};   /* SK-ONE ANALOG 80 RHYTHM 78 ELECTRO 09 NEON 84 GLITCH POP
+                                                                 * MICRO CUTS ACOUSTIC COLD MACHINE INDUSTRIAL BODY
+                                                                 * ITALO WITCH */
+        t->p[P_SGAIN] = pi < sizeof KIT_DB ? KIT_DB[pi] : 0;
     }
 #endif
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
@@ -1812,13 +1843,13 @@ static void settings_later(void)
 {
     set_later.on = 1;
     set_later.page = ui.page;
-    set_later.home = ui.home;
-    set_later.layer = ui.layer;
+    set_later.home = UI_HOME;
+    set_later.layer = UI_LAYER;
 }
 static void settings_later_poll(void)                  /* ui_input, every pass */
 {
-    if (set_later.on && (set_later.page != ui.page || set_later.home != ui.home || set_later.layer != ui.layer ||
-                         ui.menu || fm1_ms - scrn.idle >= SET_LATER_MS)) {
+    if (set_later.on && (set_later.page != ui.page || set_later.home != UI_HOME || set_later.layer != UI_LAYER ||
+                         UI_MENU || fm1_ms - scrn.idle >= SET_LATER_MS)) {
         set_later.on = 0;
         settings_save();
     }
@@ -1968,7 +1999,7 @@ static uint32_t act_cols(void)                   /* the columns that are actions
 {
     const page_t *pg = cur_page();
     uint32_t c, m = 0;
-    if (ui.home)
+    if (UI_HOME)
         return 0;
     if (pg->graph == GR_EVENTS) return 16u;     /* AUTOMATION: no knob is an action; OCT+ by the row (ev_oct) */
     if (pg->graph == GR_TOOLS) return 15u;
@@ -1992,9 +2023,9 @@ static uint32_t act_cols(void)                   /* the columns that are actions
 /* the action OCT+ does: its column + 1, 0 = none picked yet (PHRASES has LOAD only) */
 static uint32_t act_col(void)
 {
-    if (!ui.home && cur_page()->graph == GR_SONG) return 1u;
-    if (!ui.home && cur_page()->graph == GR_EVENTS) return 5u;
-    return !ui.home && cur_page()->graph == GR_PATS ? 2u : ui.act;
+    if (!UI_HOME && cur_page()->graph == GR_SONG) return 1u;
+    if (!UI_HOME && cur_page()->graph == GR_EVENTS) return 5u;
+    return !UI_HOME && cur_page()->graph == GR_PATS ? 2u : ui.act;
 }
 
 static const char *act_name(uint32_t c)          /* column c's action (the footer hint) */

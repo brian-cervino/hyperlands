@@ -160,6 +160,9 @@ static struct { uint32_t stage; } felucca_dbg;
 #include "../firmware/src/ui_input.c"
 #include "../firmware/src/ui_layer.c"
 #include "../firmware/src/upreset.c"
+#if OW_UP
+static up_bank_t up_bank[1];                     /* (Felucca's checks below name it; ow_test.c does not run them) */
+#endif
 #include "../firmware/src/project.c"
 
 static int check(const char *what, int ok)
@@ -192,6 +195,9 @@ static void ui_power_on(void)
     memset(pat_last, 0, sizeof pat_last);
     memset(pat_from, 0, sizeof pat_from);                /* (the header's slot letter: none) */
     memset(proj_slot, 0, sizeof proj_slot);
+#if OW_UP                                         /* (Hyperlands: its 128 are not in up_bank: upreset.c) */
+    memset(up_ram, 0, sizeof up_ram); memset(up_ix, 0, sizeof up_ix); memset(upf_have, 0, sizeof upf_have); up_rk = 0;
+#endif
     memset(up_bank, 0, sizeof up_bank);
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;

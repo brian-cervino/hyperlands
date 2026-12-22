@@ -7,6 +7,9 @@
  * Id 8 (the FM6 patch bank of 1.0..1.0.2) is listed empty since 1.0.3; a PUT of it from an older archive moves its
  * patches into the user presets restored before it (ids 6, 7), as the first boot after the update does (up_fm6.c).
  * Id 9 is the user presets' FM6 patches (up_fm6.c), appended in 1.0.3.
+ * Hyperlands (Dec 22): ids 6, 7 and 9 hold presets 1..32 as ever; the presets from 33 on are ids 10..15 (six banks) and
+ * 16..18 (their FM6 patches), in the same forms. BACKUP_LIST without an argument lists what it always did (the pages out
+ * there check the list exactly); BACKUP_LIST [1] lists those nine (firmware before answers rc 1).
  */
 #if FM1SK_SONG
 /* (Hyperlands, Dec 16) the songs too: ids 40..71 are slots U01..U32, each the song's record as the song store keeps it
@@ -68,6 +71,41 @@ static int ed_bk_is_song(uint32_t id) { (void)id; return 0; }
 #define ED_BK_MAX ((uint32_t)sizeof proj_wire_u.raw)
 #define ED_BK_RAW (proj_wire_u.raw)  /* reuse the existing serialized main-loop scratch */
 _Static_assert(sizeof proj_wire_u.raw >= sizeof(upf_t) && sizeof proj_wire_u.raw >= sizeof(fm6_bank_t), "backup staging");
+#if OW_UP
+/* the presets' objects are read from the flash as they are stored (ids 6, 7, 9, 10..18): an id's storage object, -1 =
+ * none; its bank of presets or its object of patches */
+#define ED_BK_UP0 10u
+#define ED_BK_UPN 9u
+static int ed_bk_bank(uint32_t id) { return id == 6u || id == 7u ? (int)id - 6 : id >= 10u && id < 16u ? (int)id - 8 : -1; }
+static int ed_bk_patches(uint32_t id) { return id == 9u ? 0 : id >= 16u && id < 19u ? (int)id - 15 : -1; }
+static int ed_bk_is_up(uint32_t id) { return ed_bk_bank(id) >= 0 || ed_bk_patches(id) >= 0; }
+static uint32_t ed_bk_up_at(uint32_t id, uint32_t *crc)   /* its length, and the CRC of its commit record (0, 0: empty) */
+{
+#if FELUCCA_FLASH
+    int b = ed_bk_bank(id), o = ed_bk_patches(id), c = b >= 0 ? up_cur[b] : o >= 0 ? upf_cur[o] : -1;
+    st_hdr_t h;
+    if (c >= 0 && !st_head(b >= 0 ? up_obj((uint32_t)b) : upf_obj((uint32_t)o), (uint32_t)c, &h)) {
+        *crc = h.crc;
+        return h.len;
+    }
+#endif
+    *crc = 0;
+    return 0;
+}
+static int ed_bk_up_read(uint32_t id, uint32_t off, uint8_t *d, uint32_t n)
+{
+#if FELUCCA_FLASH
+    int b = ed_bk_bank(id), o = ed_bk_patches(id);
+    uint32_t at = b >= 0 ? st_sector(up_obj((uint32_t)b), (uint32_t)up_cur[b]) : st_sector(upf_obj((uint32_t)o), (uint32_t)upf_cur[o]);
+    return st_read(at + ST_PAYLOAD_OFF + off, d, n);
+#else
+    (void)id; (void)off; (void)d; (void)n;
+    return 1;
+#endif
+}
+#else
+static int ed_bk_is_up(uint32_t id) { (void)id; return 0; }
+#endif
 static persist_t ed_bk_settings __attribute__((section(".pool")));
 static uint8_t ed_bk_valid, ed_bk_put, ed_bk_id, ed_bk_gen, ed_bk_rt0;   /* (rt0: the runtime listed empty) */
 static uint32_t ed_bk_len, ed_bk_crc, ed_bk_pos, ed_bk_ms, ed_bk_usb;
@@ -98,16 +136,18 @@ static const uint8_t *ed_bk_object(uint32_t id, uint32_t *len)
         if (project_used(id - 2u)) *len = sizeof proj_slot[0];
         return (const uint8_t *)&proj_slot[id - 2u];
     }
+#if !OW_UP
     if (id == 6u || id == 7u) {
         if (up_bank[id - 6u].magic == UP_BANK_MAGIC) *len = sizeof up_bank[0];
         return (const uint8_t *)&up_bank[id - 6u];
     }
-    if (id == 8u)                                   /* the retired FM6 patch bank: always empty */
-        return ED_BK_RAW;
     if (id == 9u) {                                 /* the user presets' FM6 patches */
         if (upf_valid(&upf)) *len = sizeof upf;
         return (const uint8_t *)&upf;
     }
+#endif
+    if (id == 8u)                                   /* the retired FM6 patch bank: always empty */
+        return ED_BK_RAW;
     if (id >= 32u && id < 32u + SMP_USER_SLOTS) {
         uint32_t k = id - 32u;
         const smp_user_hdr_t *h = (const smp_user_hdr_t *)smp_user_xip(k);
@@ -225,6 +265,31 @@ static uint32_t ed_bk_commit(void)
         if (ed_bk_len != sizeof *p || p->magic != PERSIST_MAGIC || !palette_stored_ok(p->palette) ||
             p->lowcut > 2u || !leds_stored_ok(p->zoom) || !hold_stored_ok(p->bold) || p->favorites.filter > 1u || !ed_bk_panel_valid(&p->panel)) return 2;
         obj = OBJ_SETTINGS;
+#if OW_UP
+    } else if (ed_bk_is_up(ed_bk_id)) {             /* (Hyperlands: into the flash as they are, then their list read again) */
+        const up_bank_t *p = (const up_bank_t *)raw;
+        int b = ed_bk_bank(ed_bk_id), o = ed_bk_patches(ed_bk_id);
+        if (b >= 0 && ed_bk_len && !up_bank_ok(p, (int)ed_bk_len)) return 2;
+        if (o >= 0) {
+            if (ed_bk_len && (ed_bk_len != sizeof(upf_t) || !upf_valid((const upf_t *)raw))) return 2;
+            if (!ed_bk_len) { upf_blank((upf_t *)raw); ed_bk_len = sizeof(upf_t); }
+        }
+#if FELUCCA_FLASH
+        if (!flash_ok || st_save(b >= 0 ? up_obj((uint32_t)b) : upf_obj((uint32_t)o), raw, ed_bk_len)) return 4;
+        if (b >= 0) up_scan((uint32_t)b); else upf_scan((uint32_t)o);
+#endif
+        up_gen++; sync_reload = 1; ui.force = 1;
+        return 0;
+    } else if (ed_bk_id == 8u) {                    /* an older archive's FM6 bank: into the restored user presets */
+        if (!ed_bk_len) return 0;
+        if (ed_bk_len != sizeof(fm6_bank_t) || !fm6_bank_valid((const fm6_bank_t *)raw)) return 2;
+        sync_reload = 1; ui.force = 1;
+#if FELUCCA_FLASH
+        return upf_migrate((const fm6_bank_t *)raw, 0, ((const fm6_bank_t *)raw)->used, 0) ? 4u : 0u;
+#else
+        return 0;
+#endif
+#else
     } else if (ed_bk_id == 6u || ed_bk_id == 7u) {
         const up_bank_t *p = (const up_bank_t *)raw;
         if (ed_bk_len && (ed_bk_len != sizeof *p || p->magic != UP_BANK_MAGIC ||
@@ -243,6 +308,7 @@ static uint32_t ed_bk_commit(void)
         if (ed_bk_len) memcpy(&upf, raw, sizeof upf); else upf_empty();
         sync_reload = 1; ui.force = 1;
         return upf_save() == 2 ? 4u : 0u;           /* (a failed write keeps the restored RAM copy) */
+#endif
     } else return 1;
 #if FELUCCA_FLASH
     if (!flash_ok || st_save(obj, raw, ed_bk_len)) return 4;
@@ -262,10 +328,12 @@ static uint32_t ed_bk_commit(void)
         persist_saved = ed_bk_settings; persist_pending = 0;
 #endif
     } else {
+#if !OW_UP                                          /* (OW_UP: returned above) */
         uint32_t b = ed_bk_id - 6u;
         memset(&up_bank[b], 0, sizeof up_bank[b]);
         if (ed_bk_len) memcpy(&up_bank[b], raw, ed_bk_len);
         up_bank_check(b, (int)ed_bk_len); up_gen++;
+#endif
     }
     sync_reload = 1; ui.force = 1;
     return 0;
@@ -278,7 +346,7 @@ static int proj_store_len(uint32_t len)
 static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
 {
     /* the arguments first: a malformed request never stops the transport */
-    if (n < 2u || a[0] > 4u || (a[1] > 9u && !ed_bk_is_song(a[1]))) return 1;
+    if (n < 2u || a[0] > 4u || (a[1] > 9u && !ed_bk_is_song(a[1]) && !ed_bk_is_up(a[1]))) return 1;
 #if FM1SK_SONG
     if (a[0] == 4u) {                                     /* (Dec 18, setlists) DELETE a song: [4, id] */
         if (n != 2u || !ed_bk_is_song(a[1])) return 1;
@@ -308,6 +376,10 @@ static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
         if (len > ED_BK_MAX || (a[1] == 0u && !proj_store_len(len)) ||
             (a[1] == 1u && len != sizeof(persist_t)) ||
             (a[1] >= 2u && a[1] <= 5u && len && !proj_store_len(len)) ||
+#if OW_UP
+            (ed_bk_bank(a[1]) >= 0 && len && len != sizeof(up_bank_t)) ||
+            (ed_bk_patches(a[1]) >= 0 && len && len != sizeof(upf_t)) ||
+#endif
             ((a[1] == 6u || a[1] == 7u) && len && len != sizeof(up_bank_t)) ||
             (a[1] == 8u && len && len != sizeof(fm6_bank_t)) || (a[1] == 9u && len && len != sizeof(upf_t))) return 1;
         if (ed_flash_stop()) return 3;
@@ -343,6 +415,17 @@ static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
 }
 static int ed_backup_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
+#if OW_UP
+    if (cmd == ED_BACKUP_LIST && n == 1u && a[0] == 1u) {  /* (Hyperlands, Dec 22) the presets from 33 on */
+        uint32_t rc = ed_bk_capture(), i;
+        ed_b(1); ed_b(rc); ed_b(rc ? 0u : ED_BK_UPN);
+        for (i = 0; !rc && i < ED_BK_UPN; i++) {
+            uint32_t crc, len = ed_bk_up_at(ED_BK_UP0 + i, &crc);
+            ed_b(ED_BK_UP0 + i); ed_bk_u32(len); ed_bk_u32(crc);
+        }
+        return 1;
+    }
+#endif
     if (cmd == ED_BACKUP_LIST) {
         uint32_t rc = n ? 1u : ed_bk_capture();
         ed_b(1); ed_b(rc); ed_b(rc ? 0u : ED_BK_N);
@@ -357,6 +440,14 @@ static int ed_backup_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
                 continue;
             }
 #endif
+#if OW_UP
+            if (ed_bk_is_up(ED_BK_IDS[i])) {               /* (presets 1..32: from the flash) */
+                uint32_t crc;
+                len = ed_bk_up_at(ED_BK_IDS[i], &crc);
+                ed_b(ED_BK_IDS[i]); ed_bk_u32(len); ed_bk_u32(crc);
+                continue;
+            }
+#endif
             const uint8_t *p = ed_bk_object(ED_BK_IDS[i], &len);
             ed_b(ED_BK_IDS[i]); ed_bk_u32(len); ed_bk_u32(st_crc32(p, len));
             fm1_wdt_feed();
@@ -366,19 +457,30 @@ static int ed_backup_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
     if (cmd == ED_BACKUP_GET) {
         uint32_t len = 0, off = n >= 6u ? ed_bk_r32(a + 1) : 0u;
         uint32_t count = n == 8u ? (uint32_t)a[6] | (uint32_t)a[7] << 7 : 0u;
+        uint32_t at = off;                                 /* where in p (0: the piece alone, read into the buffer) */
         const uint8_t *p = n ? ed_bk_object(a[0], &len) : 0;
 #if FM1SK_SONG
         if (n && ed_bk_is_song(a[0])) {                   /* (Dec 16) a song: its piece read into the sample buffer */
             uint32_t sl = a[0] - ED_BK_SONG0;
             len = ed_bk_song_len(sl);
             p = (n == 8u && count && count <= 256u && off <= len && count <= len - off &&
-                 !ed_bk_song_read(sl, off, ed_smp_buf, count)) ? ed_smp_buf - off : 0;
+                 !ed_bk_song_read(sl, off, ed_smp_buf, count)) ? ed_smp_buf : 0;
+            at = 0;
+        }
+#endif
+#if OW_UP
+        if (n && ed_bk_is_up(a[0])) {                      /* (presets: their piece from the flash, the same way) */
+            uint32_t crc;
+            len = ed_bk_up_at(a[0], &crc);
+            p = (n == 8u && count && count <= 256u && off <= len && count <= len - off &&
+                 !ed_bk_up_read(a[0], off, ed_smp_buf, count)) ? ed_smp_buf : 0;
+            at = 0;
         }
 #endif
         uint32_t rc = (!ed_bk_valid || ed_bk_usb != usb.resets || (n && !a[0] && ed_bk_gen != proj_wire_gen)) ? 5u : transport_busy() ? 3u :
             n != 8u || a[5] > 15u || !p || !count || count > 256u || off > len || count > len - off ? 1u : 0u;
         ed_b(n ? a[0] : 127u); ed_b(rc); ed_bk_u32(off); ed_b(rc ? 0u : count & 127u); ed_b(rc ? 0u : count >> 7);
-        if (!rc) ed_bk_pack(p + off, count);
+        if (!rc) ed_bk_pack(p + at, count);
         return 1;
     }
     if (cmd == ED_BACKUP_PUT) {

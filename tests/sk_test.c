@@ -72,7 +72,7 @@ static double kit_cost_of(uint32_t type0, uint32_t always)
 /* the prototype's other kits (kv_voice.c): kit k's drum d into OUTDIR/kv_c_<kit>_<d>.f32, as tools/kits_ref.py names
  * them. Checks as the SK voices': no full scale, the length, a retrigger the same */
 static const char *const KV_SLUG[KV_NKIT + 1] = {"analog_80", "rhythm_78", "electro_09", "neon_84", "cold_machine",
-                                                 "glitch_pop", "micro_cuts", "industrial", "acoustic", "sk_one"};
+                                                 "glitch_pop", "micro_cuts", "industrial", "acoustic", "body", "italo", "witch", "sk_one"};
 static uint32_t kv_render(uint32_t kit, uint32_t drum, float *out, uint32_t max)
 {
     static kv_voice_t v;

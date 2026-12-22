@@ -910,10 +910,10 @@ static int pc_test(void)
                 ok &= k == P_E0 || dr->p[k] == was.p[k];
             last = dr->p[P_E0];
         }
-        ok &= n == 19u && last == d->max;                /* (1.5.6, #216: DEEP TIGHT PERC 6..8; FM-1 SK: SK-ONE .. COLD 9..15) */
+        ok &= n == 22u && last == d->max;                /* (1.5.6, #216: DEEP TIGHT PERC 6..8; FM-1 SK: SK-ONE .. COLD 9..15; BODY ITALO WITCH last) */
         pc(3, DK_COUNT + 2u); frame();
         ok &= dr->p[P_E0] == last;
-        bad += check("  DRUM: 0..18 the 19 kits (STD 80 10 66 55 77 DEEP TIGHT PERC, FM-1 SK's 10; HAND CYM H+CYM and CRUNCH skipped), only KIT; 19.. ignored", ok);
+        bad += check("  DRUM: 0..21 the 22 kits (STD 80 10 66 55 77 DEEP TIGHT PERC, Hyperlands' 13; HAND CYM H+CYM and CRUNCH skipped), only KIT; 22.. ignored", ok);
     }
 
     /* FM6: its presets, then the bank's voices */

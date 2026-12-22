@@ -49,7 +49,7 @@ The home screen is a world that moves with every track. Each song picks one of f
 
 ## What you get
 
-- **Sounds designed for your world.** 200 sounds and 10 drum kits made for industrial, EBM, darkwave and synthpop, on engines modelled on classic analog polysynths, supersaw and FM synths, with extra engines for drones, noise and choirs.
+- **Sounds designed for your world.** 200 sounds and 13 drum kits made for industrial, EBM, darkwave and synthpop, on engines modelled on classic analog polysynths, supersaw and FM synths, with extra engines for drones, noise and choirs.
 - **Get ideas out fast.** 10 genre-inspired patterns, each with its kit and a matching bass, pad and lead, or a blank sequence. Write notes step by step or record them live.
 - **From sequences to songs to sets.** Sequences up to 64 bars, named sections, arrangements with repeats, fills and drop-outs, and songs that play straight into the next one for a live set.
 - **Four tracks** in any mix of synths and drum kits. Each track has its own drive, mod or pulse effect and its own sends to the shared chorus, delay and reverb. Synth tracks add an arpeggiator and chord mode.

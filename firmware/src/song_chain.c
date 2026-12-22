@@ -14,6 +14,15 @@
  * A silent track ("-", CHAIN_SILENT) plays nothing in that section: at its start the track's sequenced notes are
  * released (seq_release, as at every section) and its automation goes back to the sound's own values (motion_restore);
  * no step, automation or lock of any slot plays there. Live keys and the arp still play it (the sound stays). */
+/* Hyperlands (Dec 22): no song chain (chain_prepare refuses, chain_start returns): a fact for the compiler, so its code
+ * is left out of the app */
+#if FM1SK_SONG
+#define CHAIN_RUN 0
+#define CHAIN_ARMED 0
+#else
+#define CHAIN_RUN chain.running
+#define CHAIN_ARMED chain.armed
+#endif
 #define CHAIN_NSRC (FM1SK_SONG ? 1u : 4u)   /* FM-1 SK: no song chain (its RAM holds the 32-bar tracks); one source */
 typedef struct {
     step_t step[NTRK][FM1SK_SONG ? 1 : NSTEP];  /* (FM-1 SK: no chain plays: no steps held) */
@@ -103,7 +112,7 @@ static int chain_owns(uint32_t id) { return (id >= P_SLEN && id <= P_SGATE) || i
 static const step_t *seq_steps(const track_t *t)
 {
     uint32_t k = (uint32_t)(t - trk), s;
-    if (!chain.running)
+    if (!CHAIN_RUN)
         return t->step;
     s = chain.lane[k];
     return s < CHAIN_NSRC ? chain.source[s].step[k] : chain_silent;
@@ -143,7 +152,7 @@ static __attribute__((noinline)) void chain_apply(void)
 static void chain_start(void)
 {
     uint32_t i;
-    if (!chain.armed || FM1SK_SONG)
+    if (!CHAIN_ARMED || FM1SK_SONG)
         return;
     chain.rec = song.rec;
     song.rec = 0;
@@ -162,7 +171,7 @@ static void chain_stop(void)
 {
     uint32_t i;
     chain.armed = 0;
-    if (!chain.running)
+    if (!CHAIN_RUN)
         return;
     for (i = 0; i < NTRK; i++) {
         memcpy(&trk[i].p[P_SLEN], chain.timing[i], sizeof chain.timing[i]);
@@ -175,7 +184,7 @@ static void chain_tick(uint32_t n)
 {
     const track_t *t = &trk[chain.clk % NTRK];
     uint32_t length;
-    if (!chain.running || t->seq_pos >= 0x7FFFFFFFu || t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
+    if (!CHAIN_RUN || t->seq_pos >= 0x7FFFFFFFu || t->seq_idx + 1u != (uint32_t)t->p[P_SLEN])
         return;
     length = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), t->seq_idx);
     if (t->seq_pos + n < length)

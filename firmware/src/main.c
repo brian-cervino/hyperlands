@@ -302,7 +302,7 @@ static void fm1_main(void)
 #endif
         felucca_dbg.ui_frames++;
         felucca_dbg.page = ui.page;
-        felucca_dbg.home = ui.home;
+        felucca_dbg.home = UI_HOME;
         felucca_dbg.stage = 1;
         ui_input();
         settings_poll();                              /* queued settings save: only while stopped */

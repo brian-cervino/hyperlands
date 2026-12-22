@@ -149,7 +149,14 @@ static volatile uint8_t ow_trim;
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
 #define NENG_SHOWN (NENGINES - !FELUCCA_FM4)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
+#if defined(FM1SK_UI) && FM1SK_UI
+#define OW_UP 1                  /* Hyperlands (Dec 22): 128 user presets, kept in the flash; RAM holds a list of them
+                                  * (upreset.c). Felucca's tests build with 0: its 32, mirrored in RAM */
+#define UP_SLOTS 128u
+#else
+#define OW_UP 0
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
+#endif
 
 /* ------------------------------------------------------- parameters --- */
 /* the engine interface (Felucca-Engines, MIT: engines/, a git submodule): param_desc_t and F_*, voice_t,

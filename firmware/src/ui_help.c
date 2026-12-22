@@ -70,7 +70,7 @@ static const char *help_page(void)
 {
     uint32_t i;
     const char *t;
-    if (ui.home)
+    if (UI_HOME)
         return home_levels() ? H_LEVELS : H_HOME;
     if (grid_on() && !detail_on())
         return H_GRID;

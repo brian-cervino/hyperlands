@@ -27,7 +27,7 @@
 #undef memset
 #undef memcpy
 #undef memcmp
-static struct { volatile uint32_t notes, buttons; } fm1_in;
+static struct { volatile uint32_t notes, buttons, pressed; } fm1_in;      /* (pressed: an edge not taken yet, ow_test.c) */
 #include "../firmware/src/core.h"
 #include "../firmware/src/engines.c"
 #include "../firmware/src/params.c"

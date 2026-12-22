@@ -1069,7 +1069,7 @@ static int32_t song_playx(const song_lay_t *L)
 {
     uint32_t r = chain.row, len, idx, reps;
     const track_t *t = &trk[chain.clk % NTRK];
-    if (!chain.running || r >= L->n)
+    if (!CHAIN_RUN || r >= L->n)
         return -1;
     len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u;
     idx = t->seq_pos >= 0x7FFFFFFFu ? 0u : t->seq_idx % len;
@@ -1082,7 +1082,7 @@ static int32_t song_playx(const song_lay_t *L)
  * the frames or ANIM OFF. Returns the view's left edge */
 static int32_t song_follow(const song_lay_t *L)
 {
-    uint32_t c = song_cur(), p = chain.running && chain.row < L->n ? chain.row : 0xFFu;
+    uint32_t c = song_cur(), p = CHAIN_RUN && chain.row < L->n ? chain.row : 0xFFu;
     int32_t a = L->x[c], b = c < L->n ? L->x[c + 1u] - SG_GAP : L->x[c] + SG_ADDW, tgt = sgv.off, d, m, end;
     int fresh = !sgv.init || ui.frame != sgv.frame + 1u, snap = fresh || ui.force || (ui_prefs & PREF_ANIM_OFF);
     if (sgv.init && sgv.frame == ui.frame)
@@ -1128,7 +1128,7 @@ static uint32_t strip_kind(void)
     uint32_t g;
     if (large_kind() != LK_TALL)
         return SK_NONE;
-    if (ui.home)
+    if (UI_HOME)
         return SK_SCOPE;
     g = cur_page()->graph;
     return g == GR_ADSR ? SK_ADSR : g == GR_LFO ? SK_LFO : g == GR_TRK ? SK_TRK : SK_TITLE;
@@ -1180,7 +1180,7 @@ static uint32_t graph_signature(void)
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
     uint32_t h = 2166136261u, i;
-    if (ui.home)
+    if (UI_HOME)
         return h ^ (ui.frame / 2u);                  /* scope: redraw every other frame */
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u + ui.page * 1291u;
     if (strip_kind() == SK_TITLE)                    /* MENU > LARGE: the page's title (its engine, its number) */
@@ -1199,7 +1199,7 @@ static uint32_t graph_signature(void)
     if (pg->graph == GR_SONG) {
         h ^= ui.song_row * 40503u + chain_config.count * 7919u + ui.song_trk * 3571u;
         h = fnv(h, chain_config.row, sizeof chain_config.row);
-        h ^= chain.running ? (chain.row + 1u) * 104729u + chain.remaining * 1299709u : 0u;
+        h ^= CHAIN_RUN ? (chain.row + 1u) * 104729u + chain.remaining * 1299709u : 0u;
         for (i = 0; i < 4u; i++) h ^= (uint32_t)graph_project_used(i) << (24u + i);
         h += graph_pname_sig;
         {                                            /* the timeline: its view (following, ui_graph.c song_follow), the playhead */
@@ -1348,7 +1348,7 @@ static void graph_browse(void)
     }
     for (row = -3; row <= 3; row++) {
         int32_t y = LIST_Y(row + 3), x1 = 212;
-        char tag[6], nm[13], pt[4], pn[13];
+        char tag[6], nm[13], pt[6], pn[13];
         uint32_t index = preset_visible(cur, total, (uint32_t)(row + 3));
         int sel = index == cur;
         int32_t hint = sel ? preset_pat_hint() : -1;    /* the suggested pattern */
@@ -1406,7 +1406,7 @@ static void graph_user(void)
     int32_t row, first = clamp((int32_t)ui.uslot - 3, 0, UP_SLOTS - 7);
     for (row = 0; row < 7; row++) {
         uint32_t k = (uint32_t)(first + row);
-        char tag[4], nm[13];
+        char tag[6], nm[13];
         int used = up_used(k);
         up_slot_label(tag, k);
         if (used)
@@ -1423,7 +1423,7 @@ static void graph_pats(void)
     int32_t row, first = clamp((int32_t)cur - 3, 0, (int32_t)n > 7 ? (int32_t)n - 7 : 0);
     for (row = 0; row < 7 && (uint32_t)(first + row) < n; row++) {
         uint32_t k = (uint32_t)(first + row);
-        char tag[4], nm[13];
+        char tag[6], nm[13];
         pat_label(k, tag, nm);
         list_row(LIST_Y(row), k == cur, tag, T_MID, nm, T_TEXT, 232);
     }
@@ -2054,7 +2054,7 @@ static void sg_block(const song_lay_t *L, int32_t off, uint32_t k, uint32_t i, u
     int32_t x0 = bx > SG_X0 ? bx : SG_X0, x1 = bx + bw < hi ? bx + bw : hi, skip[4] = {0, 0, 0, 0};
     int saved = graph_project_used(s), cur = c >= i && c < j;
     sg_fill_t F = {0, 0, 0, 0, 0};
-    uint32_t p = chain.running && chain.row >= i && chain.row < j ? chain.row : 0xFFu;
+    uint32_t p = CHAIN_RUN && chain.row >= i && chain.row < j ? chain.row : 0xFFu;
     if (x1 <= x0)
         return;
     if (!saved) {                                      /* not saved: an outline, the letter DIM */
@@ -2229,15 +2229,15 @@ static void draw_graph(void)
     const track_t *t = TSEL;
     uint16_t c = ACC;
     uint32_t sig;
-    if (!ui.home && pg->graph == GR_TRK) {
+    if (!UI_HOME && pg->graph == GR_TRK) {
         draw_tracks();
         return;
     }
-    if (ui.home && home_tracks()) {                  /* MENU > HOME TRACKS (1.3) */
+    if (UI_HOME && home_tracks()) {                  /* MENU > HOME TRACKS (1.3) */
         draw_home_tracks();
         return;
     }
-    if (!ui.home && pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) sample_wave_tick(t);
+    if (!UI_HOME && pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_SAMPLE) sample_wave_tick(t);
     sig = graph_signature();
     if (!ui.force && sig == ui.graph_sig)
         return;
@@ -2255,7 +2255,7 @@ static void draw_graph(void)
         else if (k == SK_LFO) graph_lfo(t, c);
         else graph_title();
         graph_ht = 100;
-    } else if (ui.home) {
+    } else if (UI_HOME) {
         cv_oy = 0;
         graph_scope(c);
     } else {

@@ -273,7 +273,7 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel);
 static volatile uint8_t rec_dnote[NTRK];        /* Hyperlands (Dec 21): the drum each track last recorded live, its note + 1
                                                  * (0: none); ow_ui.c makes it the chosen drum, so its hits light */
 static void rec_release(track_t *t, uint32_t note);
-static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !chain.running; }
+static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !CHAIN_RUN; }
 
 #include "motion.c"
 
@@ -441,7 +441,7 @@ static int seq_counting(void) { return cin_left != 0u; }
 static uint32_t click_beat_len(void) { return 4u * div_samples(2); }   /* DIV 2: 1/16 */
 static int click_wanted(void)                  /* CLICK REC: while a track is armed (not in a song: no recording) */
 {
-    return click_mode == CLICK_ON || (click_mode == CLICK_REC && song.rec && !chain.running);
+    return click_mode == CLICK_ON || (click_mode == CLICK_REC && song.rec && !CHAIN_RUN);
 }
 /* the arp's note list (list, its length returned; 0: nothing to play): the held notes (sorted or as played) over OCT
  * octaves, *cnt of them. #191: the notes as they play now, a key's mapped again through kb_pitch (TRN, ROOT, SCALE,
@@ -1260,7 +1260,7 @@ static __attribute__((noinline)) uint32_t seq_time(track_t *t, uint32_t idx, uin
 static const motion_store_t *chain_motion(const track_t *t)
 {
     uint32_t s = chain.lane[trk_index(t)];
-    return !chain.running ? &motion : s < CHAIN_NSRC ? &chain.source[s].motion : 0;
+    return !CHAIN_RUN ? &motion : s < CHAIN_NSRC ? &chain.source[s].motion : 0;
 }
 
 /* step idx plays: its chance (the one roll, as seq_step made it: a step that does not play applies no lock), the
@@ -1373,7 +1373,7 @@ static __attribute__((noinline)) void seq_nd_start(track_t *t, uint32_t period, 
             seq_play(t, t->seq_idx, period);
     }
     t->nd_fired = 0;
-    if ((!chain.running || nx) && (d = seq_nudge(t, &seq_steps(t)[nx])) < 0) {
+    if ((!CHAIN_RUN || nx) && (d = seq_nudge(t, &seq_steps(t)[nx])) < 0) {
         uint32_t at = step_samples(t, period, t->seq_idx), back = (uint32_t)-d * period / NUDGE_DIV;
         at = (at > back ? at - back : 0u) + 1u;
         t->nd_early = at < t->nd_late ? t->nd_late : at;   /* (never before this step's own late play) */
@@ -1415,7 +1415,7 @@ static void seq_tick(track_t *t, uint32_t n)
         if (t->seq_pos < cur_len && t->seq_pos != 0x7FFFFFFFu + n)
             break;
         top = t->seq_pos >= 0x7FFFFFFFu;            /* (PLAY, a SONG section: its first step) */
-        t->seq_pos = top ? (chain.running ? chain.carry : 0u) : t->seq_pos - cur_len;
+        t->seq_pos = top ? (CHAIN_RUN ? chain.carry : 0u) : t->seq_pos - cur_len;
 #if FM1SK_UI
         if (ar_active()) {                          /* (Dec 16) the arrangement's step (ow_arr.c) */
             t->seq_idx = (uint16_t)ar_next((uint32_t)(t - trk) % NTRK, t, len, top);
@@ -1564,7 +1564,7 @@ static void events_block(uint32_t n)
             midi_clock_transport(0xFAu, fm1_ms);
         else if (cin_left)
             ;                                       /* counting in already (the UI's PLAY stops it: seq_counting) */
-        else if (cin_bars && (song.rec & ~step_record_mask) && !song.playing && !chain.armed)
+        else if (cin_bars && (song.rec & ~step_record_mask) && !song.playing && !CHAIN_ARMED)
             cin_begin();                            /* recording from stop: the count-in first */
         else
             seq_start();
@@ -1655,7 +1655,7 @@ static void events_block(uint32_t n)
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
-    chain_tick(clock_mode && chain.running ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
+    chain_tick(clock_mode && CHAIN_RUN ? midi_seq_preview(&trk[chain.clk], seq_n) : seq_n);
 #if FM1SK_UI
     if (ar.end && song.playing)                     /* (Dec 16: a song played to its END: STOP) */
         seq_stop();

@@ -1,0 +1,549 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Hyperlands: the editor page (sounds and songs of an FM-1 over USB, web/EDITOR_PROTOCOL.md). Its controls are the
+     firmware's own (web/editor/sim.c prints them, web/make_site.py puts them in). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperlands editor</title>
+<style>
+:root{--bg:#06070c;--card:#11121b;--line:#24263a;--line2:#3a3d55;--sel:#1d2030;--tx:#ececf3;--mut:#9a9eb6;--c:#9a9eb6;--ok:#2ee67f;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:20px 24px 96px}
+h1{margin:0;font-size:clamp(28px,3.4vw,38px);line-height:1.1;font-weight:800;overflow-wrap:anywhere}
+h2{margin:0;font-size:15px;font-weight:800;letter-spacing:.02em}p{margin:0}.mut{color:var(--mut)}a{color:inherit}
+button,.btn,select,input[type=text],input[type=search]{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--tx);padding:8px 16px}
+button,.btn{font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+select{padding:8px 10px;max-width:100%}
+button:hover:not(:disabled),.btn:hover{border-color:#6a6e8e}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #3fb8e8;outline-offset:2px}
+.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-bottom:22px}
+.seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{border:0;background:none;color:var(--mut);min-height:40px;border-radius:8px;flex:1 1 auto}.seg button[aria-pressed=true]{background:#2a2d42;color:var(--tx)}
+.conn{display:flex;align-items:center;gap:10px;margin-right:auto}.dot{width:10px;height:10px;border-radius:50%;background:#565a75}.on .dot{background:var(--ok)}
+.start{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:48px 32px;display:flex;flex-direction:column;gap:18px;align-items:flex-start;max-width:720px;margin:32px auto}
+.cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:32px;align-items:start}
+aside{display:flex;flex-direction:column;gap:12px;position:sticky;top:76px;max-height:calc(100vh - 92px)}
+.list{overflow:auto;display:flex;flex-direction:column;min-height:120px;margin:0 -6px;padding:0 6px}
+.list h3{margin:14px 10px 4px;font-size:13px;font-weight:800;color:var(--c)}
+.it{display:grid;grid-template-columns:30px 12px minmax(0,1fr);align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:0;background:none;text-align:left;font-weight:500;border-radius:8px;justify-content:stretch;width:100%}
+.it.b{grid-template-columns:12px minmax(0,1fr)}
+.it:hover{background:#151723}.it.cur{background:var(--sel);font-weight:700}
+.it i{width:12px;height:12px;border-radius:3px;background:var(--c)}.it small{color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+.sub{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
+.sub button,.lite{min-height:36px;padding:4px 11px;font-size:14px;font-weight:600}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px}.head>div:first-child{flex:1 1 280px;min-width:0}
+.fam{color:var(--c);font-weight:700}
+.trk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.trk button{min-width:52px}.trk button[aria-pressed=true]{background:var(--sel);border-color:var(--c)}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));gap:14px}
+.g{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.g h2{color:var(--c)}.g svg{width:100%;height:72px;display:block}
+.g.wide{grid-column:1/-1}.g.wide .ks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 32px}
+.gh{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.gh span{font-size:14px;color:var(--mut)}
+.ks{display:flex;flex-direction:column;gap:12px}
+.k{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;align-items:center;min-height:46px}
+.k label{color:var(--mut);font-size:14px;font-weight:600}.k output{font-weight:700;font-variant-numeric:tabular-nums}
+.k input{grid-column:1/-1;width:100%;height:24px;margin:0;accent-color:var(--c)}.k select{grid-column:1/-1;min-height:40px;width:100%}
+.k .u{visibility:hidden;border:0;background:none;min-height:24px;padding:0 4px;font-size:13px;text-decoration:underline;color:var(--mut);font-weight:600}.k.ch .u{visibility:visible}.k.ch label{color:var(--tx)}
+.cmp .groups{opacity:.55;pointer-events:none}
+.songs{max-width:860px}.songs ol{list-style:none;margin:18px 0;padding:0}
+.songs li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.songs .nm{flex:1 1 180px;min-width:0;font-weight:700}.songs .nm small{color:var(--mut);font-weight:500;font-size:14px;margin-right:12px;font-variant-numeric:tabular-nums}.songs .empty .nm{color:var(--mut);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.imp{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:18px;display:grid;gap:14px;margin-bottom:18px}.imp .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.imp label{display:grid;gap:4px}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line2);border-radius:18px;padding:28px;width:min(440px,calc(100vw - 32px))}dialog::backdrop{background:rgba(3,4,8,.7)}
+dialog form{display:grid;gap:16px}dialog h2{font-size:22px}dialog label{display:grid;gap:6px;font-weight:600}dialog input,dialog select{width:100%}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1d2b;border:1px solid var(--line2);border-radius:14px;padding:14px 20px;width:min(520px,calc(100vw - 32px));z-index:60;display:grid;gap:10px}
+#toast.bad{border-color:var(--bad)}#toast .t{height:8px;border-radius:4px;background:#2c2f45;overflow:hidden}#toast .t i{display:block;height:100%;width:0;background:var(--ok)}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}aside{position:static;max-height:none}.list{max-height:320px}}
+</style>
+</head>
+<body>
+<!--HLBAR--><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+.hlbar{position:sticky;top:0;z-index:50;background:rgba(6,7,12,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #24263a;font-family:"Inter Tight",Inter,system-ui,-apple-system,sans-serif;color:#ececf3}
+.hlbar.flat{position:relative}
+.hlbar-in{max-width:1120px;margin:0 auto;padding:0 24px;min-height:60px;display:flex;align-items:center;gap:22px}
+.hlbar a{text-decoration:none;color:inherit}
+.hlbar-brand{font-weight:800;letter-spacing:.08em;font-size:15px;margin-right:auto}
+.hlbar nav{display:flex;gap:22px}
+.hlbar nav a{font-size:14px;font-weight:600;color:#9a9eb6;white-space:nowrap}
+.hlbar nav a:hover,.hlbar nav a[aria-current]{color:#ececf3}
+.hlbar-cta{font-size:14px;font-weight:700;background:#ececf3;color:#06070c!important;padding:8px 16px;border-radius:10px;white-space:nowrap}
+@media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
+@media print{.hlbar{display:none}}
+</style>
+<header class="hlbar"><div class="hlbar-in"><a class="hlbar-brand" href="../../">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="../../#video">Watch</a><a href="../../#how">How it works</a><a href="../../webapp/emu/">Emulator</a><a href="../../guide/">Manual</a><a href="../../webapp/editor/" aria-current="page">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="../../webapp/installer/">Install</a></div></header><!--/HLBAR-->
+<main id="main">
+  <div class="top">
+    <div class="seg" id="views"><button data-v="sounds" aria-pressed="true" data-t="sounds"></button><button data-v="songs" aria-pressed="false" data-t="songs"></button></div>
+    <div class="conn" id="conn"><span class="dot" aria-hidden="true"></span><b id="conn-t"></b><span class="mut" id="conn-v"></span></div>
+    <button id="backup" data-t="backup" disabled></button><button id="restore" data-t="restore" disabled></button>
+    <input id="restore-file" type="file" accept=".json,application/json" hidden>
+    <button id="lang" class="lite"></button>
+  </div>
+
+  <section class="start" id="start"><h1 data-t="startTitle"></h1><p class="mut" data-t="startText"></p><button class="pri" id="connect" data-t="connect"></button><p id="start-msg" role="status"></p></section>
+  <section class="start" id="old" hidden><h1 data-t="oldTitle"></h1><p class="mut" data-t="oldText"></p><a class="btn pri" href="../installer/" data-t="oldGo"></a></section>
+
+  <div class="cols" id="v-sounds" hidden>
+    <aside>
+      <div class="seg" id="tabs"><button data-l="mine" aria-pressed="true" data-t="mine"></button><button data-l="built" aria-pressed="false" data-t="built"></button></div>
+      <label class="vh" for="find" data-t="find"></label><input id="find" type="search" data-ph="find">
+      <div class="list" id="list"></div>
+      <div class="row"><span class="mut" id="used" style="margin-right:auto"></span><button class="lite" id="add" data-t="addFile"></button><input id="add-file" type="file" accept=".hlsound,.json,application/json" hidden></div>
+    </aside>
+    <section id="sound">
+      <div class="head"><div><h1 id="name"></h1><div class="fam" id="fam"></div></div>
+        <button id="compare" aria-pressed="false" data-t="compare"></button><button id="export" data-t="exportFile"></button><button id="savebtn" class="pri" data-t="save"></button></div>
+      <div class="trk" id="trk" role="group"></div>
+      <div class="groups" id="groups"></div>
+    </section>
+  </div>
+
+  <section class="songs" id="v-songs" hidden>
+    <h1 data-t="setTitle"></h1><p class="mut" data-t="setHelp" style="margin:8px 0 18px;max-width:68ch"></p>
+    <div class="row"><button id="set-loadone" data-t="setLoadOne"></button><input id="set-file" type="file" accept=".hlsong,.json,application/json" hidden>
+      <button id="set-midi" data-t="setImport"></button><input id="set-midifile" type="file" accept=".mid,.midi,audio/midi" hidden>
+      <button id="set-show" class="lite" data-t="setRefresh"></button></div>
+    <div id="imp" class="imp" hidden style="margin-top:18px"><p class="mut" data-t="impWhat"></p>
+      <div class="f"><label><span data-t="impSlot"></span><select id="imp-slot"></select></label><label><span data-t="impSounds"></span><select id="imp-tpl"></select></label></div>
+      <div class="f" id="imp-map"></div><div class="row"><button id="imp-go" class="pri" data-t="impGo"></button><button id="imp-cancel" data-t="impCancel"></button></div></div>
+    <ol id="set-list"></ol>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog"><h2 id="dlg-h"></h2>
+  <label id="dlg-nl"><span data-t="name"></span><input id="dlg-n" type="text" maxlength="12" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label>
+  <label id="dlg-sl"><span data-t="slot"></span><select id="dlg-s"></select></label>
+  <p class="mut" id="dlg-m"></p>
+  <div class="row"><button class="pri" value="ok" id="dlg-ok"></button><button value="" formnovalidate data-t="impCancel"></button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite" hidden><span id="toast-t"></span><div class="t" id="toast-b" hidden><i></i></div></div>
+
+<script type="module">
+/*LIB*/
+const D = /*DATA*/;
+const $ = (id) => document.getElementById(id);
+const TEXT = {
+  ja: {
+    other: "English", sounds: "音色", songs: "ソング", connYes: "FM-1 接続中", connNo: "FM-1 未接続",
+    backup: "すべてバックアップ", restore: "バックアップを戻す", startTitle: "FM-1 の音をここで作る",
+    startText: "FM-1 を USB でこのパソコンにつなぎ、「接続」を押してください。スライダーを動かすと、演奏中の音がその場で変わります。Chrome か Edge で使えます。",
+    connect: "接続", looking: "FM-1 を探しています…", oldTitle: "FM-1 の更新が必要です", oldText: "音色の編集には新しい Hyperlands が必要です。ソングと保存した音色はそのまま残ります。ソングのタブは今のままでも使えます。", oldGo: "更新する",
+    mine: "マイ音色", built: "内蔵", find: "音色を探す", addFile: "ファイルを追加…", compare: "元の音と比べる", comparing: "編集に戻る", exportFile: "ファイルに保存", save: "FM-1 に保存",
+    usedOf: (n, m) => `${m} スロット中 ${n} 使用`, none: "保存した音色はまだありません。内蔵の音色を選び、変えて、保存してください。", nofind: "見つかりません。",
+    rename: "名前", move: "移動", exportS: "書き出す", del: "削除", track: "トラック ", on: (f, e, k) => `${f} · ${e} · トラック ${k}`, edited: "編集中", extras: "EXTRAS", extrasNote: "エディターだけの設定", undo: "戻す",
+    name: "名前（12 文字まで）", slot: "スロット", empty: "空き", saveH: "音色を保存", saveGo: "保存", replaces: (n) => `このスロットの ${n} は置き換えられます。`, stops: "書き込みのあいだ再生は止まります。",
+    renameH: "名前を変える", renameGo: "変える", moveH: "音色を移動", moveGo: "移動", swaps: (n) => `${n} と入れ替わります。`, addH: "音色を FM-1 に追加", addGo: "追加",
+    delQ: (n) => `${n} を FM-1 から削除しますか？ 元に戻せません。`, lose: "保存していない変更があります。別の音色を読み込みますか？",
+    savedS: (n, k) => `${n} をスロット ${k} に保存しました`, renamed: "名前を変えました", moved: "移動しました", deleted: "削除しました", full: "空きスロットがありません。先に音色を削除してください。",
+    saving: "保存中", working: "書き込み中", backingUp: "ソングと音色を保存中", restoring: "バックアップを戻しています", restoredAll: "FM-1 に戻しました", backedUp: "このパソコンに保存しました", nothing: "保存するものはまだありません。",
+    restoreConfirm: "FM-1 の同じスロットのソングと音色は、このファイルの内容に置き換えられます。続けますか？", lostC: "FM-1 が外れました。つなぎ直すと、自動で再接続します。",
+    nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", denied: "MIDI の使用が許可されませんでした。アドレスバーのサイト設定で許可してください。", notfound: "FM-1 が見つかりません。USB ケーブル（データ通信用か）を確かめ、MIDI を使う他のアプリを閉じてください。", notHl: "この FM-1 では Hyperlands が動いていません。先にインストールしてください。", noBackup: "この FM-1 のファームウェアはバックアップに対応していません。",
+    fams: ["ベース", "ドラム", "パッド", "リード", "テクスチャー", "キー"],
+    setTitle: "セットリスト", setHelp: "演奏する順にソングを並べます。ソングの END が NEXT SONG なら、リストの次のソングが再生されます。1 曲をファイルに保存、MIDI に書き出し、MIDI ファイルの読み込みもできます。再生を止めて、USB を接続したままにしてください。",
+    setShow: "ソングを表示", setRefresh: "更新", setReading: "ソングを読み込み中…", setEmpty: "空き",
+    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む",
+    setLoadOne: "ソングファイルを読み込む…", setImport: "MIDI を読み込む…", setMoving: "移動中…", setMoved: "移動しました",
+    setDelConfirm: "このソングを FM-1 から削除しますか？ 元に戻せません（必要なら先にファイルに保存してください）: ",
+    setDeleted: "削除しました ", setSaved: "このパソコンに保存しました: ", setExported: "MIDI を保存しました: ",
+    setLoadConfirm: "このソングを ", setLoadConfirm2: " に書き込みますか？ 今のソングは置き換えられます。", setLoaded: "書き込みました: ",
+    setNoSlot: "空きスロットがありません。先にソングを削除してください。", setNeedSong: "先に FM-1 でソングを 1 曲保存してください。読み込みには保存済みソングの音色を使います。",
+    impSlot: "書き込むスロット", impSounds: "音色（各トラックはこのソングの音色を使います）", impTrack: "トラック ", impKeep: "このソングのパートのまま",
+    impGo: "読み込む", impCancel: "キャンセル", impDone: "MIDI を読み込みました: ", impNotes: " 音",
+    impWhat: "各トラックで鳴らす MIDI パートを選んでください。ノートは 1/16 のステップに置かれます（同時に 4 音まで、64 小節まで）。ドラムトラックではキットの音がレーンに入ります。",
+  },
+  en: {
+    other: "日本語", sounds: "Sounds", songs: "Songs", connYes: "FM-1 connected", connNo: "No FM-1 connected",
+    backup: "Back up everything", restore: "Restore", startTitle: "Shape your sounds on a big screen",
+    startText: "Plug your FM-1 into this computer with a USB cable and press Connect. Move a slider and you hear it on the FM-1 while it plays. Works in Chrome and Edge.",
+    connect: "Connect", looking: "Looking for your FM-1…", oldTitle: "Update your FM-1 first", oldText: "Editing sounds needs the new version of Hyperlands. Your songs and saved sounds stay on the FM-1. The Songs tab already works with the version you have.", oldGo: "Update",
+    mine: "My sounds", built: "Built-in", find: "Find a sound", addFile: "Add a file…", compare: "Compare", comparing: "Back to my edit", exportFile: "Export file", save: "Save to FM-1",
+    usedOf: (n, m) => `${n} of ${m} slots used`, none: "No saved sounds yet. Pick a built-in sound, change it and save it here.", nofind: "Nothing found.",
+    rename: "Rename", move: "Move", exportS: "Export", del: "Delete", track: "Track ", on: (f, e, k) => `${f} on ${e}, track ${k}`, edited: "edited", extras: "EXTRAS", extrasNote: "Only in the editor", undo: "Undo",
+    name: "Name (up to 12 letters)", slot: "Slot", empty: "empty", saveH: "Save this sound", saveGo: "Save", replaces: (n) => `This replaces ${n}.`, stops: "Playback stops while it saves.",
+    renameH: "Rename this sound", renameGo: "Rename", moveH: "Move this sound", moveGo: "Move", swaps: (n) => `It changes places with ${n}.`, addH: "Add this sound to your FM-1", addGo: "Add",
+    delQ: (n) => `Delete ${n} from your FM-1? This can't be undone.`, lose: "This sound has changes you haven't saved. Load another one anyway?",
+    savedS: (n, k) => `${n} is saved in slot ${k}`, renamed: "Renamed", moved: "Moved", deleted: "Deleted", full: "Every slot is full. Delete a sound first.",
+    saving: "Saving", working: "Writing", backingUp: "Saving your songs and sounds", restoring: "Restoring your backup", restoredAll: "Your songs and sounds are back on the FM-1", backedUp: "Backup saved to this computer", nothing: "Nothing to back up yet: this FM-1 has no saved songs or sounds.",
+    restoreConfirm: "The songs and sounds in the same slots on your FM-1 are replaced by the ones in this file. Continue?", lostC: "The FM-1 was unplugged. Plug it back in and the page reconnects.",
+    nomidi: "This browser can't reach your FM-1. Open this page in Chrome or Edge.", denied: "MIDI wasn't allowed. Allow it in the site settings (left of the address) and try again.", notfound: "No FM-1 found. Check that the USB cable carries data, close other apps that use MIDI, and try again.", notHl: "This FM-1 doesn't run Hyperlands. Install it first.", noBackup: "This FM-1's firmware can't back up.",
+    fams: ["Bass", "Drums", "Pad", "Lead", "Texture", "Keys"],
+    setTitle: "Setlist", setHelp: "Put your songs in the order you'll play them: at a song's END, NEXT SONG plays the next one down the list. Save one song to a file, export it as MIDI, or bring in a MIDI file. Playback stops while it writes.",
+    setShow: "Show songs", setRefresh: "Refresh", setReading: "Reading songs…", setEmpty: "empty",
+    setUp: "▲", setDown: "▼", setSave: "Export", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here",
+    setLoadOne: "Load a song file…", setImport: "Import MIDI…", setMoving: "Moving…", setMoved: "Moved",
+    setDelConfirm: "Delete this song from the FM-1? This can't be undone (save it to a file first if you might want it back): ",
+    setDeleted: "Deleted ", setSaved: "Saved to this computer: ", setExported: "MIDI saved: ",
+    setLoadConfirm: "Write this song into ", setLoadConfirm2: "? The song there now is replaced.", setLoaded: "Song written into ",
+    setNoSlot: "Every slot is full. Delete a song first.", setNeedSong: "Save at least one song on the FM-1 first: an import uses a saved song's sounds.",
+    impSlot: "Into slot", impSounds: "Sounds from (each track keeps that song's sound)", impTrack: "Track ", impKeep: "keep that song's own part",
+    impGo: "Import", impCancel: "Cancel", impDone: "MIDI imported into ", impNotes: " notes",
+    impWhat: "Pick which MIDI part plays on each track. Notes are placed on 1/16 steps (up to 4 at once), up to 64 bars; on a drum track, kit notes go to its lanes.",
+  },
+};
+const COL = ["#e0a050", "#b8ab8a", "#2fc4a0", "#3fb8e8", "#9b7cf0", "#e8609e"];           // the FM-1's layers: BASS DRUMS PAD LEAD TEXTURE KEYS
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// what the page knows of the FM-1
+let access = null, link = null, info = null, busy = false, view = "sounds", shelf = "mine", editable = false, ping = 0;
+let sel = 0, tracks = [], eng = 0, preset = 0, user = -1, p = [], orig = [], held = null, fm6 = null, slots = [], songs = null;
+const kept = new Set(D.kept);
+const req = (r, o) => link.request(r, o);
+
+// ------------------------------------------------------------------------------------------- messages ---
+let toastTimer = 0;
+function toast(text, kind = "", share = null) {
+  clearTimeout(toastTimer); $("toast").hidden = !text; if (!text) return;
+  $("toast").className = kind; $("toast-t").textContent = text;
+  $("toast-b").hidden = share == null; if (share != null) $("toast-b").firstElementChild.style.width = Math.round(share * 100) + "%";
+  if (share == null) toastTimer = setTimeout(() => { $("toast").hidden = true; }, kind === "bad" ? 9000 : 3500);
+}
+const bad = (e) => toast(typeof e === "string" ? e : e?.message || String(e), "bad");
+// one job at a time on the FM-1; the page's controls wait for it
+async function job(text, work) {
+  if (busy || !link) return undefined;
+  busy = true; $("main").inert = true; if (text) toast(text, "", 0);
+  try { await flushed(); const r = await work((x) => toast(text, "", x)); if (text && $("toast-b").hidden === false) toast(""); return r; }
+  catch (e) { console.error(e); bad(e); return undefined; }
+  finally { busy = false; $("main").inert = false; }
+}
+
+// ------------------------------------------------------------------------------------------ connection ---
+function draw() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll("[data-ph]").forEach((e) => { e.placeholder = t(e.dataset.ph); });
+  $("lang").textContent = t("other");
+  $("conn").classList.toggle("on", !!link); $("conn-t").textContent = t(link ? "connYes" : "connNo"); $("conn-v").textContent = info ? "Hyperlands " + info.version : "";
+  $("backup").disabled = $("restore").disabled = !link;
+  $("start").hidden = !!link; $("old").hidden = !link || view !== "sounds" || editable;
+  $("v-sounds").hidden = !link || view !== "sounds" || !editable; $("v-songs").hidden = !link || view !== "songs";
+  document.querySelectorAll("#views button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === view));
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === shelf));
+  if (link && editable) { drawList(); drawSound(); }
+  drawSet();
+}
+async function connect(asked) {
+  if (link || busy) return;
+  const msg = (k) => { $("start-msg").textContent = k ? t(k) : ""; };
+  if (!navigator.requestMIDIAccess) { msg("nomidi"); return; }
+  busy = true; $("connect").disabled = true; if (asked) msg("looking");
+  try {
+    if (!access) { try { access = await navigator.requestMIDIAccess({ sysex: true }); } catch { msg("denied"); return; } access.onstatechange = changed; }
+    const f = await findFm1(access);
+    if (!f) { if (asked) msg("notfound"); return; }
+    if (!f.info.hyperlands) { f.link.close(); msg("notHl"); return; }
+    link = f.link; info = f.info; link.onPush = heard; msg("");
+    try {
+      slots = await listSounds(req);
+      const w = await req([ED.WATCH, [1]]); editable = w.length > 0 && info.names.length === D.engines_n && info.count === D.count;   // (1.0.6 and before: an empty answer)
+      if (editable) await readTrack();
+      if (!slots.some((x) => x.used)) shelf = "built";      // (nothing saved yet: the built-in sounds are where to start)
+    } catch (e) { lose(); throw e; }
+    beat = Date.now(); ping = setInterval(stay, 1000);
+  } catch (e) { $("start-msg").textContent = e.message; }
+  finally { busy = false; $("connect").disabled = false; draw(); if (link && view === "songs") readSongList(); }
+}
+// WATCH every second keeps the FM-1 telling its changes; it stops after 3 s without a word (a page in the background is
+// slowed down), and then the page reads the track again
+let beat = 0;
+async function stay() {
+  if (!link) return; if (busy) { beat = Date.now(); return; }
+  const late = Date.now() - beat > 2500; beat = Date.now();
+  try {
+    await req(editable ? [ED.WATCH, [1]] : [ED.PING]);
+    if (!late || !editable || busy || held) return;
+    const was = [sel, eng, preset, user].join(); await readTrack(false); if ([sel, eng, preset, user].join() !== was) orig = [...p];
+    drawList(); drawSound();
+  } catch { gone(); }
+}
+function lose() { clearInterval(ping); link?.close(); link = null; info = null; editable = false; songs = null; want.clear(); }
+function gone() { if (!link) return; const was = link.lost; if (!was) return; lose(); draw(); $("start-msg").textContent = t("lostC"); }
+function changed() { if (link) { if (link.lost) gone(); } else setTimeout(() => connect(false), 700); }
+$("connect").onclick = () => connect(true);
+
+// ------------------------------------------------------------------------- the track's sound, both ways ---
+async function readTrack(fresh = true) {                  // the selected track as it is now; fresh: also what Compare goes back to
+  const T = await req([ED.TRACK], { retries: 1 }), a = await req([ED.DUMP], { timeout: 1500, retries: 1 });
+  sel = T[0]; tracks = Array.from({ length: T[1] }, (_, k) => ({ eng: T[2 + 6 * k], preset: T[3 + 6 * k] }));
+  eng = a[0]; preset = a[1]; p = Array.from({ length: D.count }, (_, i) => r14(a, 2 + 2 * i));
+  user = (a[a.length - 2] | a[a.length - 1] << 7) - 1;
+  fm6 = null; if (eng === D.fm6) { const f = await req([ED.FM6_GET, [0, sel]], { retries: 1 }); if (!f[2]) fm6 = f.slice(3); }
+  if (fresh) orig = [...p]; held = null;
+}
+let again = 0;
+function heard(cmd, a) {                                  // the FM-1 itself: a knob turned, a sound or track picked
+  if (cmd === ED.CHANGED && a[0] === 0) {
+    const id = a[1], v = r14(a, 2);
+    if (want.has(id) || held) return;
+    const relabel = id === D.e0 && layoutKey(p[id]) !== layoutKey(v); p[id] = v;
+    if (relabel) drawSound(); else if (!busy) { showKnob(id); drawState(); }
+  } else if (cmd === ED.RELOAD && !busy) {
+    clearTimeout(again); again = setTimeout(async () => { if (!link || busy) return; try { await readTrack(); drawList(); drawSound(); } catch (e) { bad(e); } }, 60);
+  }
+}
+// values going out: the latest of each setting, one after another, so a fast slider never falls behind
+const want = new Map(); let flushing = null;
+function send(id, v) {
+  want.set(id, v);
+  flushing ||= (async () => {
+    try { while (want.size && link) { const [i, x] = want.entries().next().value; await req([ED.SET, [0, i, ...v14(x)]]); if (want.get(i) === x) want.delete(i); } }
+    catch (e) { want.clear(); bad(e); } finally { flushing = null; }
+  })();
+}
+const flushed = async () => { while (flushing) await flushing; };
+const dirty = () => p.some((v, i) => !kept.has(i) && v !== orig[i]);
+
+// ---------------------------------------------------------------------------------------------- names ---
+const layerOfBank = (b) => D.layers[b - 1] ?? 2;
+const libIndex = (e, k) => D.slots.findIndex(([x, y]) => x === e && y === k);
+function soundName() {
+  if (user >= 0 && slots[user]?.used) return slots[user].name;
+  if (eng === D.drum) return D.kits.find(([k]) => k === preset)?.[1] || "DRUM KIT";
+  const q = libIndex(eng, preset); return q >= 0 ? D.library.sounds[q][1] : D.engines[eng]?.name || "SOUND";
+}
+function bankOf() {                                        // the sound bank + 1 of what the track plays
+  if (user >= 0 && slots[user]?.used) return slots[user].bank || 0;
+  if (eng === D.drum) return 1;
+  const q = libIndex(eng, preset); return q >= 0 ? D.library.sounds[q][0] + 2 : 0;
+}
+const slotNo = (k) => String(k + 1);
+const engName = (e) => (D.engines[e]?.name || info?.names[e] || "").replace("P600", "PROPHET");
+
+// ------------------------------------------------------------------------------------------- the lists ---
+function drawList() {
+  const box = $("list"), top = box.scrollTop, f = $("find").value.trim().toUpperCase(); box.textContent = "";
+  $("used").textContent = shelf === "mine" ? TEXT[lang].usedOf(slots.filter((s) => s.used).length, slots.length) : "";
+  $("add").hidden = shelf !== "mine";
+  const hit = (...w) => !f || w.some((x) => x.toUpperCase().includes(f));
+  if (shelf === "mine") {
+    const all = slots.filter((s) => s.used), show = all.filter((s) => hit(s.name, engName(s.engine), t("fams")[layerOfBank(s.bank)]));
+    for (const s of show) {
+      const cur = s.slot === user, b = el("button", "it" + (cur ? " cur" : "")); b.style.setProperty("--c", COL[layerOfBank(s.bank)]);
+      b.append(el("small", "", slotNo(s.slot)), el("i"), el("span", "", s.name)); if (cur) b.setAttribute("aria-current", "true");
+      b.onclick = () => pickSlot(s.slot); box.append(b);
+      if (cur) {
+        const r = el("div", "sub");
+        for (const [k, fn] of [["rename", renameSlot], ["move", moveSlot], ["exportS", exportSlot], ["del", deleteSlot]]) { const x = el("button", "", t(k)); x.onclick = () => fn(s); r.append(x); }
+        box.append(r);
+      }
+    }
+    if (!show.length) { const m = el("p", "mut", t(all.length ? "nofind" : "none")); m.style.padding = "12px 10px"; box.append(m); }
+  } else {
+    let any = false;
+    const group = (title, layer, items) => {
+      if (!items.length) return; any = true;
+      const h = el("h3", "", title); h.style.setProperty("--c", COL[layer]); box.append(h);
+      for (const [name, e, k] of items) {
+        const cur = user < 0 && e === eng && k === preset, b = el("button", "it b" + (cur ? " cur" : "")); b.style.setProperty("--c", COL[layer]);
+        b.append(el("i"), el("span", "", name)); if (cur) b.setAttribute("aria-current", "true"); b.onclick = () => pickBuilt(e, k); box.append(b);
+      }
+    };
+    group("KITS", D.layers[0], D.kits.filter(([, n]) => hit(n, "KITS")).map(([k, n]) => [n, D.drum, k]));
+    D.library.cats.forEach((c, i) => group(c, D.layers[i + 1], D.library.sounds.map((s, q) => [s, q]).filter(([s]) => s[0] === i && hit(s[1], s[2].replace("P600", "PROPHET"), c)).map(([s, q]) => [s[1], ...D.slots[q]])));
+    if (!any) { const m = el("p", "mut", t("nofind")); m.style.padding = "12px 10px"; box.append(m); }
+  }
+  box.scrollTop = top;
+}
+$("find").oninput = drawList;
+const mayLeave = () => !dirty() || confirm(t("lose"));
+const pickSlot = (k) => { if (k !== user || dirty()) if (mayLeave()) job("", async () => { await req([ED.UP_LOAD, [k]], { timeout: 2000 }); await readTrack(); drawList(); drawSound(); }); };
+const pickBuilt = (e, k) => { if (mayLeave()) job("", async () => { await req([ED.PRESET, [e, k]], { timeout: 2000 }); await readTrack(); drawList(); drawSound(); }); };
+$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l) { shelf = l; $("list").scrollTop = 0; draw(); } };
+
+// ----------------------------------------------------------------------------------------- the settings ---
+const layoutKey = (v) => D.engines[eng]?.of[v & 255] || 0;
+const layout = () => D.engines[eng]?.lay[layoutKey(p[D.e0])];
+let knobs = new Map(), graphs = [];
+function drawSound() {
+  const c = COL[layerOfBank(bankOf())]; $("sound").style.setProperty("--c", c);
+  $("trk").textContent = "";
+  tracks.forEach((x, k) => { const b = el("button", "lite", t("track") + (k + 1)); b.setAttribute("aria-pressed", k === sel); b.onclick = () => { if (k !== sel && mayLeave()) job("", async () => { await req([ED.TRACK, [k]]); await readTrack(); drawList(); drawSound(); }); }; $("trk").append(b); });
+  const box = $("groups"); box.textContent = ""; knobs = new Map(); graphs = [];
+  const L = layout(); if (!L) { drawState(); return; }
+  let gs = L.s.groups.map((g) => ({ t: g.t, k: g.k }));
+  if (eng === D.drum) {                                    // a kit: its own values and every drum's level; the kit itself is picked in the list
+    gs = gs.map((g) => ({ t: g.t, k: g.k.filter((k) => k.i !== D.e0 && !(k.i >= D.lane0 && k.i < D.lane0 + 8)) })).filter((g) => g.k.length);
+    const NAME = { HATCL: "CLOSED HAT", HATOP: "OPEN HAT" };
+    gs.splice(2, 0, { t: "LEVELS", k: D.lanes.map((l, i) => ({ i: D.lane0 + i, l: NAME[l] || l, min: 0, max: 127, inv: 0, pct: 1 })) });
+  }
+  const at = (n) => gs.findIndex((g) => g.t === n);
+  if (at("ENV") > at("FILTER ENV") && at("FILTER ENV") >= 0) { const [e] = gs.splice(at("ENV"), 1); gs.splice(at("FILTER ENV") + 1, 0, e); }
+  for (const g of gs) box.append(panel(g, L));
+  if (L.s.hidden.length) box.append(panel({ t: t("extras"), note: t("extrasNote"), wide: 1, k: L.s.hidden.map((k) => ({ ...k, l: k.l.replace("TRACK DRIVE", "DRIVE").replace("LEVEL TRIM (dB)", "LEVEL (dB)") })) }, L));
+  drawState();
+}
+function panel(g, L) {
+  const s = el("section", "g" + (g.wide ? " wide" : "")), h = el("div", "gh"); h.append(el("h2", "", g.t)); if (g.note) h.append(el("span", "", g.note)); s.append(h);
+  const by = (n) => g.k.find((k) => k.l === n);
+  if (by("CUTOFF") && by("RESO")) s.append(graph((v) => curve(v(by("CUTOFF")), v(by("RESO")))));
+  else if (by("ATTACK") && by("DECAY") && by("SUSTAIN")) s.append(graph((v) => adsr(v(by("ATTACK")), v(by("DECAY")), v(by("SUSTAIN")), by("RELEASE") ? v(by("RELEASE")) : 0.2)));
+  const ks = el("div", "ks"); for (const k of g.k) ks.append(knob(k, L)); s.append(ks); return s;
+}
+const adsr = (a, d, s, r) => { const y = 66 - 58 * s, x1 = 4 + 70 * a, x2 = x1 + 8 + 70 * d, x3 = Math.max(x2 + 20, 200); return `M4 66L${x1} 8L${x2} ${y}L${x3} ${y}L${x3 + 8 + 80 * r} 66`; };
+const curve = (c, q) => { const x = 20 + 240 * c, y = 30 - 24 * q; return `M0 30H${x - 26}C${x - 10} 30 ${x - 8} ${y} ${x} ${y}S${x + 16} 56 ${x + 36} 72`; };
+function graph(path) {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 300 72"); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("aria-hidden", "true");
+  const a = document.createElementNS(NS, "path"), b = document.createElementNS(NS, "path");
+  a.setAttribute("fill", "var(--c)"); a.setAttribute("fill-opacity", ".16"); b.setAttribute("fill", "none"); b.setAttribute("stroke", "var(--c)"); b.setAttribute("stroke-width", "2"); b.setAttribute("vector-effect", "non-scaling-stroke");
+  s.append(a, b); const upd = () => { const d = path((k) => (p[k.i] - k.min) / Math.max(1, k.max - k.min)); b.setAttribute("d", d); a.setAttribute("d", d + (d.startsWith("M0") ? "H0Z" : "Z")); };
+  upd(); graphs.push(upd); return s;
+}
+let kid = 0;
+function knob(k, L) {
+  const tx = k.pct ? null : D.texts[L.tx[k.i]], say = (v) => (tx ? tx[v - k.min] ?? String(v) : Math.round(v / 1.27) + " %");
+  const names = tx && k.max - k.min <= 48 && tx.some((s) => /^[A-Za-z]/.test(s)) && new Set(tx).size > 1;
+  const row = el("div", "k"), lb = el("label", "", k.l), out = el("output"), u = el("button", "u", t("undo")), id = "k" + ++kid; lb.htmlFor = id; u.setAttribute("aria-label", `${t("undo")}: ${k.l}`);
+  let c;
+  if (names) { c = el("select"); const seen = new Set(); tx.forEach((s, i) => { if (!seen.has(s) || i + k.min === p[k.i]) { const o = el("option", "", s); o.value = i + k.min; c.append(o); } seen.add(s); }); }
+  else { c = el("input"); c.type = "range"; c.min = k.min; c.max = k.max; c.step = 1; if (k.inv) c.style.direction = "rtl"; }
+  c.id = id;
+  const show = () => { const v = p[k.i]; if (+c.value !== v) c.value = v; if (names && c.value !== String(v)) { const o = el("option", "", say(v)); o.value = v; c.append(o); c.value = v; } if (!names) { out.textContent = say(v); c.setAttribute("aria-valuetext", say(v)); } row.classList.toggle("ch", v !== orig[k.i]); };
+  const set = (v) => { const relabel = k.i === D.e0 && layoutKey(v) !== layoutKey(p[k.i]); p[k.i] = v; send(k.i, v); if (relabel) drawSound(); else { show(); graphs.forEach((g) => g()); drawState(); } };
+  c.addEventListener(names ? "change" : "input", () => set(+c.value)); u.onclick = () => { set(orig[k.i]); c.focus(); };
+  row.append(lb, u, ...(names ? [] : [out]), c); knobs.set(k.i, show); show(); return row;
+}
+function showKnob(id) { knobs.get(id)?.(); graphs.forEach((g) => g()); }
+function drawState() {
+  $("name").textContent = soundName();
+  $("fam").textContent = TEXT[lang].on(t("fams")[layerOfBank(bankOf())], engName(eng), sel + 1) + (held || dirty() ? " · " + t("edited") : "");
+  $("compare").disabled = !held && !dirty(); $("compare").textContent = t(held ? "comparing" : "compare"); $("compare").setAttribute("aria-pressed", !!held);
+  $("sound").classList.toggle("cmp", !!held); $("savebtn").disabled = $("export").disabled = !!held;
+}
+$("compare").onclick = () => {                             // the sound as it was loaded, and back
+  const to = held || orig; if (!held) held = [...p]; else held = null;
+  to.forEach((v, i) => { if (!kept.has(i) && v !== p[i]) { p[i] = v; send(i, v); } });
+  drawSound();
+};
+
+// --------------------------------------------------------------------------------- saving, files, slots ---
+function ask({ title, go, name, slot, note }) {            // the one dialog: a name, a slot, or both -> { name, slot } or null
+  const d = $("dlg"), S = $("dlg-s"), N = $("dlg-n"); $("dlg-h").textContent = title; $("dlg-ok").textContent = go;
+  $("dlg-nl").hidden = name == null; N.value = name || ""; N.required = name != null; $("dlg-sl").hidden = slot == null; S.textContent = "";
+  if (slot != null) slots.forEach((s) => { const o = el("option", "", `${slotNo(s.slot)}  ${s.used ? s.name : t("empty")}`); o.value = s.slot; S.append(o); });
+  if (slot != null) S.value = slot;
+  const m = () => { $("dlg-m").textContent = [slot != null ? note(+S.value) : "", t("stops")].filter(Boolean).join(" "); }; S.onchange = m; m();
+  d.returnValue = ""; d.showModal(); if (name != null) N.select(); else S.focus();
+  return new Promise((r) => { d.onclose = () => r(d.returnValue === "ok" ? { name: cleanName(N.value), slot: +S.value } : null); });
+}
+const firstEmpty = () => slots.findIndex((s) => !s.used);
+const replaces = (k) => (slots[k]?.used ? TEXT[lang].replaces(slots[k].name) : "");
+$("savebtn").onclick = async () => {
+  const free = firstEmpty(), r = await ask({ title: t("saveH"), go: t("saveGo"), name: soundName().slice(0, 12), slot: user >= 0 ? user : free >= 0 ? free : 0, note: replaces });
+  if (!r) return;
+  await job(t("saving"), async () => {
+    const name = r.name || "SOUND"; await storeSound(req, r.slot, name);
+    await req([ED.UP_LOAD, [r.slot]], { timeout: 2000 });                    // the track stays on the saved sound, as SAVE on the FM-1
+    slots = await listSounds(req); await readTrack(); shelf = "mine"; draw(); toast(TEXT[lang].savedS(name, r.slot + 1));
+  });
+};
+const fileName = (n) => (n.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "sound") + ".hlsound";
+$("export").onclick = () => saveFile(soundFile({ name: soundName(), p, bank: bankOf(), cat: user >= 0 ? slots[user]?.cat : 0, fm6 }, info.names[eng]), fileName(soundName()));
+const exportSlot = (s) => job("", async () => { const x = await getSound(req, s.slot, D.count, D.fm6); saveFile(soundFile(x, info.names[x.engine]), fileName(x.name)); });
+const renameSlot = async (s) => {
+  const r = await ask({ title: t("renameH"), go: t("renameGo"), name: s.name }); if (!r || !r.name || r.name === s.name) return;
+  await job(t("working"), async () => { const x = await getSound(req, s.slot, D.count, D.fm6); await putSound(req, s.slot, { ...x, name: r.name }); slots = await listSounds(req); draw(); toast(t("renamed")); });
+};
+const moveSlot = async (s) => {
+  const r = await ask({ title: `${t("moveH")}: ${s.name}`, go: t("moveGo"), slot: s.slot, note: (k) => (k !== s.slot && slots[k].used ? TEXT[lang].swaps(slots[k].name) : "") }); if (!r || r.slot === s.slot) return;
+  if (!mayLeave()) return;
+  await job(t("working"), async () => { await swapSounds(req, s.slot, r.slot, slots, D.count, D.fm6); await req([ED.UP_LOAD, [r.slot]], { timeout: 2000 }); slots = await listSounds(req); await readTrack(); draw(); toast(t("moved")); });
+};
+const deleteSlot = (s) => { if (confirm(TEXT[lang].delQ(s.name))) job(t("working"), async () => { await eraseSound(req, s.slot); slots = await listSounds(req); await readTrack(false); draw(); toast(t("deleted")); }); };
+$("add").onclick = () => { if (firstEmpty() < 0) bad(t("full")); else $("add-file").click(); };
+$("add-file").onchange = async () => {
+  const f = $("add-file").files[0]; $("add-file").value = ""; if (!f) return;
+  let s; try { s = readSoundFile(await f.text(), info.names, D.count); } catch (e) { bad(e); return; }
+  const r = await ask({ title: t("addH"), go: t("addGo"), name: s.name, slot: firstEmpty(), note: replaces }); if (!r) return;
+  if (!mayLeave()) return;
+  await job(t("working"), async () => { await putSound(req, r.slot, { ...s, name: r.name || s.name }); await req([ED.UP_LOAD, [r.slot]], { timeout: 2000 }); slots = await listSounds(req); await readTrack(); draw(); toast(TEXT[lang].savedS(r.name || s.name, r.slot + 1)); });
+};
+
+// ------------------------------------------------------------------------------------ everything at once ---
+$("backup").onclick = () => job(t("backingUp"), async (at) => {
+  if (!info.backup) throw new Error(t("noBackup"));
+  const f = await captureAll(req, info.version, at); if (!f.songs.length && !f.sounds.length) { toast(t("nothing")); return; }
+  saveFile(JSON.stringify(f), `Hyperlands-backup-${new Date().toISOString().slice(0, 10)}.json`); toast(t("backedUp"));
+});
+$("restore").onclick = () => $("restore-file").click();
+$("restore-file").onchange = async () => {
+  const f = $("restore-file").files[0]; $("restore-file").value = ""; if (!f) return;
+  let text; try { text = await f.text(); readAll(text); } catch (e) { bad(e); return; }
+  if (!confirm(t("restoreConfirm"))) return;
+  await job(t("restoring"), async (at) => { await restoreAll(req, text, at); slots = await listSounds(req); if (editable) await readTrack(); songs = view === "songs" ? await listSongs(req) : null; draw(); toast(t("restoredAll")); });
+};
+
+// ---------------------------------------------------------------------------------------------- songs ---
+const slotName = (n) => "U" + String(n).padStart(2, "0"), safe = (s) => (s || "song").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "song";
+const withSongs = (text, work) => job(text, async () => { const done = await work(); songs = await listSongs(req); drawSet(); toast(done || ""); });
+const readSongList = () => withSongs(t("setReading"), async () => "");
+$("set-show").onclick = readSongList;
+function drawSet() {
+  const ol = $("set-list"); ol.textContent = ""; $("set-loadone").disabled = $("set-midi").disabled = !songs; if (!songs) return;
+  for (const s of songs) {
+    const li = el("li", s.size ? "" : "empty"), nm = el("span", "nm"); nm.append(el("small", "", slotName(s.slot)), s.size ? s.name || "—" : t("setEmpty")); li.append(nm);
+    const btn = (key, fn, dis) => { const b = el("button", "lite", t(key)); b.disabled = !!dis; if (key === "setUp" || key === "setDown") b.setAttribute("aria-label", `${slotName(s.slot)} ${t(key)}`); b.onclick = fn; li.append(b); };
+    const move = (d) => withSongs(t("setMoving"), async () => { await swapSongs(req, songs, s.slot, s.slot + d); return t("setMoved"); });
+    btn("setUp", () => move(-1), s.slot === 1); btn("setDown", () => move(1), s.slot === songs.length);
+    const id = `${slotName(s.slot)} ${s.name}`;
+    if (s.size) {
+      btn("setSave", () => job("", async () => { const b = await getSong(req, s); saveFile(songFile(b, s.name), `${slotName(s.slot)}-${safe(s.name)}.hlsong`); toast(t("setSaved") + id); }));
+      btn("setMidi", () => job("", async () => { const g = decodeSong(await getSong(req, s)); saveFile(exportMidi(g), `${slotName(s.slot)}-${safe(s.name)}.mid`, "audio/midi"); toast(t("setExported") + id); }));
+      btn("setDel", () => { if (confirm(t("setDelConfirm") + id)) withSongs(t("working"), async () => { await deleteSong(req, s.slot); return t("setDeleted") + id; }); });
+    } else btn("setLoadHere", () => { loadSlot = s.slot; $("set-file").click(); });
+    ol.append(li);
+  }
+}
+let loadSlot = 0;
+$("set-loadone").onclick = () => { const free = songs?.find((s) => !s.size); if (!free) { bad(t("setNoSlot")); return; } loadSlot = free.slot; $("set-file").click(); };
+$("set-file").onchange = async () => {
+  const f = $("set-file").files[0], slot = loadSlot; $("set-file").value = ""; if (!f || !slot) return;
+  let bytes; try { bytes = readSongFile(await f.text()); } catch (e) { bad(e); return; }
+  withSongs(t("working"), async () => { await putSong(req, slot, bytes); return t("setLoaded") + slotName(slot); });
+};
+let impMidi = null, impName = "";
+$("set-midi").onclick = () => { if (!songs?.some((s) => s.size)) bad(t("setNeedSong")); else $("set-midifile").click(); };
+$("set-midifile").onchange = async () => {
+  const f = $("set-midifile").files[0]; $("set-midifile").value = ""; if (!f) return;
+  try { impMidi = parseMidi(new Uint8Array(await f.arrayBuffer())); if (!impMidi.tracks.length) throw new Error("No notes in this MIDI file."); } catch (e) { bad(e); return; }
+  impName = f.name.replace(/\.midi?$/i, "").toUpperCase().slice(0, 12);
+  const opt = (s, v, txt) => { const o = el("option", "", txt); o.value = v; s.append(o); }, slot = $("imp-slot"), tpl = $("imp-tpl"), map = $("imp-map");
+  slot.textContent = tpl.textContent = map.textContent = "";
+  for (const s of songs) opt(slot, s.slot, `${slotName(s.slot)}  ${s.size ? s.name : t("setEmpty")}`);
+  slot.value = String((songs.find((s) => !s.size) || songs[0]).slot);
+  for (const s of songs.filter((x) => x.size)) opt(tpl, s.slot, `${slotName(s.slot)}  ${s.name}`);
+  for (let k = 0; k < 4; k++) {
+    const l = el("label"), s = el("select"); s.id = "imp-t" + k; opt(s, -1, t("impKeep"));
+    impMidi.tracks.forEach((m, i) => opt(s, i, `${m.name || "Part " + (i + 1)} · ch ${m.channel + 1}${m.channel === 9 ? " (drums)" : ""} · ${m.notes.length}${t("impNotes")}`));
+    s.value = String(k < impMidi.tracks.length ? k : -1); l.append(el("span", "", t("impTrack") + (k + 1)), s); map.append(l);
+  }
+  $("imp").hidden = false;
+};
+$("imp-cancel").onclick = () => { $("imp").hidden = true; impMidi = null; };
+$("imp-go").onclick = () => {
+  const slot = +$("imp-slot").value, tplSlot = +$("imp-tpl").value, map = [0, 1, 2, 3].map((k) => +$("imp-t" + k).value);
+  if (songs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
+  withSongs(t("working"), async () => {
+    const song = importMidi(impMidi, decodeSong(await getSong(req, songs.find((s) => s.slot === tplSlot))), map, impName);
+    await putSong(req, slot, encodeSong(song)); $("imp").hidden = true; impMidi = null; return t("impDone") + `${slotName(slot)} ${impName}`;
+  });
+};
+
+// ---------------------------------------------------------------------------------------------- start ---
+$("views").onclick = (e) => { const v = e.target.dataset.v; if (!v) return; view = v; draw(); if (v === "songs" && link && !songs) readSongList(); };
+$("lang").onclick = () => { lang = lang === "ja" ? "en" : "ja"; draw(); };
+window.addEventListener("focus", () => { if (link && editable && !busy && view === "sounds" && !document.querySelector("dialog[open]")) listSounds(req).then((s) => { if (JSON.stringify(s) !== JSON.stringify(slots)) { slots = s; if (!busy) { drawList(); drawState(); } } }).catch(() => {}); });
+window.addEventListener("beforeunload", (e) => { if (busy || (link && editable && (held || dirty()))) { e.preventDefault(); e.returnValue = ""; } });
+draw();
+navigator.permissions?.query({ name: "midi", sysex: true }).then((s) => { if (s.state === "granted") connect(false); }).catch(() => {});
+</script>
+</body>
+</html>

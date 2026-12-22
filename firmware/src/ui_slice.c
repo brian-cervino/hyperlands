@@ -25,7 +25,7 @@ static struct {
 } sp;
 
 static int slice_page_ok(void) { return ENGINES[TSEL->eng_req % NENGINES] == &ENG_SLICE; }
-static int slice_page_on(void) { return !ui.home && cur_page()->graph == GR_SLICES && slice_page_ok(); }
+static int slice_page_on(void) { return !UI_HOME && cur_page()->graph == GR_SLICES && slice_page_ok(); }
 
 /* the source the selected part plays, its DIV; 0 = no material (an empty slot: the sine, as slice_note_on) */
 static const slc_src_t *slice_src(uint32_t *src, uint32_t *div)

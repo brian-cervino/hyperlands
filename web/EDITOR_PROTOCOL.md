@@ -289,6 +289,18 @@ lists it as "U07" and loads it, with the stored LEN (at most 16), DIV, SWING and
 numbered 0..31 (the device shows U01..U32).
 
 - `UP_LIST`: count is cut at 16 and at the last slot (start ≥ 32: count 0, no entries).
+- **Hyperlands (after 1.0.6): 128 slots**, 0..127. `UP_LIST`'s total byte says 127 (it holds 7 bits); the reply ends
+  with the real count in two more bytes, low 7 bits first (after the categories; a reply without them: the total byte
+  is right), then one byte per slot listed: its sound bank + 1 (1 KITS, 2.. the library's banks in their order), which
+  gives the preset its colour; 0 for an empty slot. `UP_GET` ends with the same byte (after the category), and `UP_PUT`
+  takes it there (0 or left out: not known, the FM-1 works it out from the name). `DUMP` ends with the user
+  preset the selected track plays, + 1 (0 none), in two more bytes, low 7 bits first.
+- **Hyperlands answers** INFO, GET, SET, DUMP, PRESET, WATCH, PING, TRACK, the sample, user preset, backup and FM6
+  commands (its editor page, `web/editor/`, uses these); the others get an empty reply. 1.0.6 and before: GET, SET, DUMP,
+  PRESET, WATCH, TRACK and FM6 were empty too. `UP_GET` / `UP_PUT` / `UP_STORE` / `UP_LOAD` / `UP_ERASE` and FM6 target 3 take slots 0..127. Stars
+  (`FAV_*`) are kept for slots 0..31 only. `BACKUP_LIST` without an argument lists what it did (ids 6, 7, 9: presets
+  1..32); `BACKUP_LIST` [1] lists nine more objects in the same reply form, ids 10..15 (presets 33..128, 16 each) and
+  16..18 (their FM6 patches, 32 presets each), for `BACKUP_GET` / `BACKUP_PUT`. Firmware before answers it rc 1.
 - `UP_GET` of an empty slot has the same shape with used 0, engine 0, name "" and all values 0.
   Values come back in the current parameter order, inside their ranges.
 - `UP_PUT`: rc 1 for a slot ≥ 32, an engine ≥ NENGINES, a name that is empty, longer than 12 or has

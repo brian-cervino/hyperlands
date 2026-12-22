@@ -103,7 +103,9 @@ export function decodeSong(bytes) {
     };
     o += 1 + ARR_SIZE;
   }
-  return { name, sel: b[7], g, mch, tracks, motion, drums, arr, np, ng };
+  // 'N': which of the user's sounds each track plays (its name and colour; the sound itself is in the track)
+  const users = b[o] === 0x4e && o + 1 + 3 * K.NTRK <= b.length ? b.slice(o, o + 1 + 3 * K.NTRK) : null;
+  return { name, sel: b[7], g, mch, tracks, motion, drums, arr, users, np, ng };
 }
 // the song -> a record (ows_encode's layout), the arrangement left out when song.arr is null
 export function encodeSong(song) {
@@ -129,6 +131,7 @@ export function encodeSong(song) {
   out.push(...song.motion);
   if (song.drums) out.push(...song.drums);
   if (song.arr) out.push(0x41, ...song.arr.raw);
+  if (song.users) out.push(...song.users);
   if (out.length > K.OWS_MAX) throw new Error("The song is too big for the FM-1 (64 bars of busy steps at most)");
   return Uint8Array.from(out);
 }

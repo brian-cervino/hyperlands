@@ -164,6 +164,9 @@ static uint32_t vb_kit_cost(uint32_t kit)               /* a hit of a kit (drum_
     case DK_MICRO: return 50u;
     case DK_IND: return 70u;
     case DK_ACOU: return 73u;
+    case DK_BODY: return 61u;                           /* (BODY ITALO WITCH: the Mac's count scaled, ~0.245) */
+    case DK_ITALO: return 67u;
+    case DK_WITCH: return 66u;
     default: return 36u;                                /* Felucca's kits */
     }
 }

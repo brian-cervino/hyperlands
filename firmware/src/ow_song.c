@@ -130,6 +130,9 @@ static uint32_t ows_steps_get(const uint8_t *b, uint32_t len, step_t *s, uint32_
  * big or a value the record cannot hold. Layout: magic, version, np, ng, sel, name (12), song values (ng x 2), MIDI IN
  * channels (NTRK), per track: engine, preset, flags (1: an FM6 patch follows), LEN (2), np bits (a value not 0), those
  * values (+64), [the patch], its steps; the automation (on, count, count x 3) */
+#if FM1SK_UI
+static uint32_t ows_uname(uint32_t u) { char n[16]; uint32_t h; up_name(u, n); h = proj_hash(n, str_len(n)); return (h ^ h >> 16) & 0xFFFFu; }
+#endif
 static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const step_t *const steps[NTRK])
 {
     uint32_t o = 0, k, i;
@@ -218,6 +221,23 @@ static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const s
             b[o++] = 'A';
             memcpy(b + o, &arr, sizeof arr);
             o += sizeof arr;
+        }
+    }
+    {                                                   /* (Dec 22) the user's sounds: 'N', then per track its slot + 1 (0:
+                                                         * none) and its name's hash (2 bytes). The song has the sound
+                                                         * itself: this is its name and colour. 1.0.6 ends before it */
+        uint32_t any = 0;
+        for (k = 0; k < NTRK; k++)
+            any |= user_of(&trk[k]) < UP_SLOTS;
+        if (any) {
+            if (o + 1u + 3u * NTRK > max)
+                return 0;
+            b[o++] = 'N';
+            for (k = 0; k < NTRK; k++, o += 3u) {
+                uint32_t u = user_of(&trk[k]);
+                b[o] = (uint8_t)(u < UP_SLOTS ? u + 1u : 0u);
+                ows_wr16(b + o + 1u, u < UP_SLOTS ? ows_uname(u) : 0u);
+            }
         }
     }
 #endif
@@ -347,7 +367,13 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
             }
             arr.end = (uint8_t)(arr.end <= ARR_NEXT ? arr.end : ARR_STOP);
             arr.mode = (uint8_t)(arr.mode <= ARR_SEQ ? arr.mode : ARR_SONG);
+            o += 1u + sizeof arr;
         }
+        if (o + 1u + 3u * NTRK <= len && b[o] == 'N')   /* (the user's sounds: while the slot still holds that one) */
+            for (k = 0, o++; k < NTRK; k++, o += 3u)
+                if (b[o] && up_used(b[o] - 1u) && up_engine(b[o] - 1u) == trk[k].eng_req &&
+                    ows_uname(b[o] - 1u) == ows_rd16(b + o + 1u))
+                    trk[k].user = b[o];
     }
 #endif
     return 1;

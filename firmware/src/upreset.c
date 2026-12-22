@@ -43,6 +43,8 @@
  * and every load converts them to an FM6 sound with its own patch (ui.c fm4_apply, fm4_convert.c); lists count it
  * with FM6's (up_engine).
  *
+ * Hyperlands (Dec 22): 128 slots (OW_UP, below), the record and the banks as they are here.
+ *
  * With -DUP_HOST (host test) only the part above #ifndef UP_HOST is built;
  * it needs nothing but core.h. */
 #define UP_PER_BANK 16u
@@ -65,9 +67,27 @@ typedef struct {
 } up_bank_t;
 _Static_assert(sizeof(up_rec_t) == 192, "user preset record layout");
 _Static_assert(P_COUNT <= UP_PMAX * 2u && P_COUNT < 128, "user preset record: P_COUNT");
-static up_bank_t up_bank[UP_SLOTS / UP_PER_BANK] __attribute__((section(".pool")));   /* (main loop only) */
+#define UP_NBANK (UP_SLOTS / UP_PER_BANK)
+#if OW_UP
+/* Hyperlands (Dec 22): 128 presets in eight of these banks, kept in the flash (storage.c: 1..32 where they always were,
+ * the rest in the sectors after the songs). RAM holds what a list needs, 16 bytes a preset (up_ix), and the record read
+ * last (up_rec: 192 bytes from the flash, the same record as Felucca's); a save writes its preset into its bank's
+ * other copy (up_put). Without the flash (host builds) up_ram stands in for it */
+typedef struct {
+    char name[12];                               /* as in the record */
+    uint8_t engine, cat, flags, bank;            /* flags: UPX_* (0: an empty slot); bank: up_bank_at */
+} up_ix_t;
+#define UPX_USED 1u
+#define UPX_PAT 2u                               /* it holds a pattern */
+static up_ix_t up_ix[UP_SLOTS] __attribute__((section(".pool")));   /* (main loop only, as all of this) */
+static up_rec_t up_rc __attribute__((section(".pool")));            /* the record read last */
+static uint8_t up_rk;                            /* its slot + 1, 0 = none */
+static up_rec_t *up_rec(uint32_t k);             /* (one at a time: the next call replaces it) */
+#else
+static up_bank_t up_bank[UP_NBANK] __attribute__((section(".pool")));   /* (main loop only) */
 
 static up_rec_t *up_rec(uint32_t k) { return &up_bank[k / UP_PER_BANK].r[k % UP_PER_BANK]; }
+#endif
 
 /* 1.2 (Discussion #90): the sound's category (category.c CAT_*) in the record's last byte, packed[UP_CAT_AT]: a
  * version 4 / 5 record's values take np = P_COUNT (< 128) of its 144 bytes and nothing reads the others (up_valid
@@ -82,6 +102,37 @@ static uint32_t up_cat_of(const up_rec_t *r)
     uint32_t c = r->ver >= 4u && r->np <= UP_CAT_AT ? r->packed[UP_CAT_AT] : 0u;
     return c && c < CAT_N ? c : cat_of_engine(r->engine);
 }
+#if OW_UP
+/* Hyperlands (Dec 22, the user: a pad saved showed a bass's amber): the sound bank (ow_ui.c ow_trk_cat: 0 KITS, 1..OW_NCAT)
+ * of the sound a preset was made from, + 1, in the byte before the category's; 0: not known. As the category's, nothing
+ * else reads it, and firmware before keeps it */
+#define UP_BANK_AT (UP_CAT_AT - 1u)
+#define UP_BANK_N (OW_NCAT + 1u)
+/* .. and for a record without one (saved before): the bank of the library's sound it is named after (its engine's, the
+ * name's start: "DARK PAD C"), else what its category says */
+static uint8_t up_bank_at(const up_rec_t *r)
+{
+    static const uint8_t OF[CAT_N] = {0, 4, 6, 9, 11, 10, 1, 14, 0};   /* BASS MELODIC, LEAD, PAD, PLUCKS, STABS, KITS, HARSH */
+    uint32_t i, j, best = 0, b = r->ver >= 4u && r->np <= UP_BANK_AT ? r->packed[UP_BANK_AT] : 0u;
+    if (b && b <= UP_BANK_N)
+        return (uint8_t)b;
+    if (r->engine == ENGI_DRUM)
+        return 1;
+    for (i = 0, b = 0; i < OW_NLIST; i++)
+        if (OW_LIST[i][1] == r->engine) {
+            const char *n = ENGINES[r->engine]->presets[OW_LIST[i][2]].name;
+            uint32_t l = str_len(n);
+            l = l > sizeof r->name - 1u ? sizeof r->name - 1u : l;   /* (a long name cut, its last letter perhaps changed) */
+            for (j = 0; j < l && n[j] == r->name[j]; j++)
+                ;
+            if (j == l && l > best) {
+                best = l;
+                b = 2u + OW_LIST[i][0];
+            }
+        }
+    return (uint8_t)(b ? b : OF[up_cat_of(r)]);
+}
+#endif
 static int up_to_v4(up_rec_t *r)                 /* 1 = r is version 4 / 5 (now) */
 {
     int16_t v[UP_PMAX];
@@ -109,11 +160,21 @@ static int up_valid(const up_rec_t *r)
 {
     if (!(r->used == UP_USED && r->ver >= 1u && r->ver <= UP_VER_GRID && r->engine < NENGINES &&
           r->np >= 8u && r->np <= (r->ver >= 4u ? UP_PMAX * 2u : UP_PMAX) && r->name[0])) return 0;
-    if (r->ver >= 4u) for (uint32_t i = 0; i < r->np; i++) if (r->packed[i] > 191u) return 0;
+    if (r->ver >= 4u) for (uint32_t i = 0; i < r->np; i++) if (r->packed[i] > 191u) {
+#if FM1SK_SONG  /* (Dec 22) Hyperlands to 1.0.6 let a long track's LEN run over its byte (8..11 bars, 24..27 ..): the sound
+                 * was stored, yet its slot read as empty. LEN counts only for the pattern (1..16: up_pat_load) */
+        if (i == P_SLEN && r->np == P_COUNT) continue;
+#endif
+        return 0;
+    }
     return 1;
 }
 
+#if OW_UP
+static int up_used(uint32_t k) { return k < UP_SLOTS && (up_ix[k].flags & UPX_USED); }
+#else
 static int up_used(uint32_t k) { return k < UP_SLOTS && up_valid(up_rec(k)); }
+#endif
 
 static int up_grid(const up_rec_t *r) { return r->ver == 3u || r->ver == UP_VER_GRID; }
 static int16_t up_value(const up_rec_t *r, uint32_t k) { return r->ver >= 4u ? (int16_t)r->packed[k] - 64 : r->p[k]; }
@@ -134,27 +195,37 @@ static void up_migrate(up_rec_t *r)
 }
 
 static void up_pat_norm(uint8_t *note, uint8_t *flags);
-/* after loading bank b (len bytes, -1 = none): wrong shape -> empty; each record's pattern inside its fields, as
- * UP_PUT and SAVE store it (flash or a restored backup may hold anything there) */
+/* a record as read: today's engines, its pattern inside its fields, as UP_PUT and SAVE store it (flash or a restored
+ * backup may hold anything there) */
+static void up_rec_norm(up_rec_t *r)
+{
+    uint32_t k;
+    if (!up_valid(r))
+        return;
+    up_migrate(r);
+    for (k = 0; k < 16u; k++)
+        if (up_grid(r))
+            r->flags[k] &= r->note[k];          /* a drum grid: accents only on its hits */
+        else
+            up_pat_norm(&r->note[k], &r->flags[k]);
+}
+static int up_bank_ok(const up_bank_t *bk, int len)
+{
+    return len == (int)sizeof *bk && bk->magic == UP_BANK_MAGIC && bk->rsize == sizeof(up_rec_t) &&
+           bk->nslot == UP_PER_BANK;
+}
+#if !OW_UP
+/* after loading bank b (len bytes, -1 = none): wrong shape -> empty */
 static void up_bank_check(uint32_t b, int len)
 {
     up_bank_t *bk = &up_bank[b];
-    uint32_t i, k;
-    if (len != (int)sizeof *bk || bk->magic != UP_BANK_MAGIC || bk->rsize != sizeof(up_rec_t) ||
-        bk->nslot != UP_PER_BANK)
+    uint32_t i;
+    if (!up_bank_ok(bk, len))
         memset(bk, 0, sizeof *bk);
-    for (i = 0; i < UP_PER_BANK; i++) {
-        up_rec_t *r = &bk->r[i];
-        if (!up_valid(r))
-            continue;
-        up_migrate(r);
-        for (k = 0; k < 16u; k++)
-            if (up_grid(r))
-                r->flags[k] &= r->note[k];          /* a drum grid: accents only on its hits */
-            else
-                up_pat_norm(&r->note[k], &r->flags[k]);
-    }
+    for (i = 0; i < UP_PER_BANK; i++)
+        up_rec_norm(&bk->r[i]);
 }
+#endif
 
 /* the record's values in today's P_* order (mapped by count, see above); def = the defaults */
 static void up_params(const up_rec_t *r, int16_t *out, const int16_t *def)
@@ -177,10 +248,14 @@ static int up_name_ok(const uint8_t *s, uint32_t n)   /* 1..12 printable ASCII *
 
 static void up_name(uint32_t k, char *b)       /* upper case, 0-terminated: b holds 13 */
 {
-    const up_rec_t *r = up_rec(k);
+#if OW_UP
+    const char *s = up_ix[k % UP_SLOTS].name;
+#else
+    const char *s = up_rec(k)->name;
+#endif
     uint32_t i;
-    for (i = 0; i < 12u && r->name[i]; i++)
-        b[i] = r->name[i] >= 'a' && r->name[i] <= 'z' ? (char)(r->name[i] - 32) : r->name[i];
+    for (i = 0; i < 12u && s[i]; i++)
+        b[i] = s[i] >= 'a' && s[i] <= 'z' ? (char)(s[i] - 32) : s[i];
     b[i] = 0;
 }
 
@@ -214,10 +289,21 @@ static int up_pat_empty(const up_rec_t *r)
     return 1;
 }
 
+/* (Hyperlands, Dec 22: the editor page) the sound bank a preset takes its colour from, as UP_LIST and UP_GET give it */
+static void up_parse_bank(up_rec_t *r, uint32_t b)
+{
+#if OW_UP
+    r->packed[UP_BANK_AT] = (uint8_t)(b <= UP_BANK_N ? b : 0u);
+#else
+    (void)r; (void)b;
+#endif
+}
+
 /* UP_PUT arguments: slot, engine, name, P_COUNT x v14, 16 x (note, flags) [, kind, 16 x hi [, category]] -> *r
  * (values not yet clamped); 0 ok, 1 bad arguments. *slot gets the slot byte when there is one. kind 1 (and its 16
  * bytes): a drum grid, the pairs the low 7 bits of each step's hits and accents, hi bit 0 / 1 their bit 7 (lane 8).
- * category (1.2, category.c CAT_*, 0 none): after the kind's 16 bytes (kind 0 sends them too, ignored) */
+ * category (1.2, category.c CAT_*, 0 none): after the kind's 16 bytes (kind 0 sends them too, ignored); bank (Hyperlands):
+ * after the category */
 static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
 {
     uint32_t i, n, k, end;
@@ -229,7 +315,8 @@ static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
     k = 3u + n;                                  /* after the name's 0 */
     end = k + 2u * P_COUNT + 32u;
     if (a[0] >= UP_SLOTS || a[1] >= NENGINES || 2u + n >= na || !up_name_ok(a + 2, n) ||
-        (na != end && ((na != end + 17u && na != end + 18u) || a[end] > 1u)) || (na == end + 18u && a[end + 17u] >= CAT_N))
+        (na != end && ((na != end + 17u && na != end + 18u && na != end + 19u) || a[end] > 1u)) ||
+        (na >= end + 18u && a[end + 17u] >= CAT_N) || (na == end + 19u && !OW_UP))
         return 1;
     up_rec_t staged, *target = r;
     r = &staged;
@@ -253,8 +340,9 @@ static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
             r->note[i] = (uint8_t)((a[k + 2u * i] & 127u) | (hi & 1u) << 7);
             r->flags[i] = (uint8_t)(((a[k + 2u * i + 1u] & 127u) | (hi & 2u) << 6) & r->note[i]);
         }
-        if (na == end + 18u)
+        if (na >= end + 18u)
             up_set_cat(r, a[end + 17u]);
+        up_parse_bank(r, na == end + 19u ? a[end + 18u] : 0u);
         *target = *r;
         return 0;
     }
@@ -263,8 +351,9 @@ static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
         r->flags[i] = a[k + 1];
         up_pat_norm(&r->note[i], &r->flags[i]);
     }
-    if (na == end + 18u)
+    if (na >= end + 18u)
         up_set_cat(r, a[end + 17u]);
+    up_parse_bank(r, na == end + 19u ? a[end + 18u] : 0u);
     up_migrate(r);                               /* (an editor of before the DRUM engine) */
     *target = *r;
     return 0;
@@ -284,14 +373,89 @@ static void up_values(const up_rec_t *r, int16_t *v)   /* mapped and clamped for
         v[i] = (int16_t)param_fit(param_desc_of(r->engine, i), v[i]);   /* (a retired KIT: the kit it plays) */
 }
 
+#if OW_UP
+#if FELUCCA_FLASH
+static int8_t up_cur[UP_NBANK];                  /* each bank's copy in charge (0 A, 1 B), -1 = none */
+static uint32_t up_obj(uint32_t b) { return b < 2u ? OBJ_UPRESET0 + b : OBJ_UPRESET2 + b - 2u; }
+#define UP_HDR ((uint32_t)__builtin_offsetof(up_bank_t, r))
+#else
+static up_rec_t up_ram[UP_SLOTS];
+#endif
+
+static up_rec_t *up_rec(uint32_t k)              /* slot k's record (an empty slot, or a read that failed: all 0) */
+{
+    if (up_rk == k + 1u)
+        return &up_rc;
+    up_rk = 0;
+    if (up_used(k)) {
+#if FELUCCA_FLASH
+        uint32_t b = k / UP_PER_BANK;
+        if (up_cur[b] >= 0 && !st_read(st_sector(up_obj(b), (uint32_t)up_cur[b]) + ST_PAYLOAD_OFF + UP_HDR +
+                                       k % UP_PER_BANK * (uint32_t)sizeof up_rc, &up_rc, sizeof up_rc)) {
+#else
+        up_rc = up_ram[k];
+        {
+#endif
+            up_rec_norm(&up_rc);
+            if (up_valid(&up_rc)) {
+                up_rk = (uint8_t)(k + 1u);
+                return &up_rc;
+            }
+        }
+    }
+    memset(&up_rc, 0, sizeof up_rc);
+    return &up_rc;
+}
+
+static void up_index(uint32_t k, const up_rec_t *raw)   /* slot k's line of the list, from its record as stored */
+{
+    up_rec_t r = *raw;
+    up_ix_t *x = &up_ix[k];
+    uint32_t i;
+    memset(x, 0, sizeof *x);
+    up_rec_norm(&r);
+    if (!up_valid(&r))
+        return;
+    memcpy(x->name, r.name, sizeof x->name);
+    x->engine = r.engine;
+    x->cat = (uint8_t)up_cat_of(&r);
+    x->bank = up_bank_at(&r);
+    x->flags = UPX_USED;
+    for (i = 0; i < 16u; i++)
+        if (r.note[i])
+            x->flags |= UPX_PAT;
+}
+
+#if FELUCCA_FLASH
+static void up_scan(uint32_t b)                  /* bank b's 16 lines of the list, from the flash */
+{
+    const up_bank_t *bk = (const up_bank_t *)st_buf;
+    st_hdr_t h;
+    uint32_t i;
+    int c = flash_ok ? st_current(up_obj(b), &h) : -1;
+    if (c >= 0 && !up_bank_ok(bk, (int)h.len))
+        c = -1;
+    up_cur[b] = (int8_t)c;
+    up_rk = 0;
+    memset(&up_ix[b * UP_PER_BANK], 0, UP_PER_BANK * sizeof up_ix[0]);
+    for (i = 0; c >= 0 && i < UP_PER_BANK; i++)
+        up_index(b * UP_PER_BANK + i, &bk->r[i]);
+}
+#endif
+#endif
+
 #include "up_fm6.c"                            /* the FM6 user presets' patches: the same kind of store */
 #include "fm6_vbank.c"                         /* FM6's voice bank (SLOT B1..B32, 1.4.1) */
 
 static void up_boot(void)                      /* persist_boot: the banks from flash */
 {
-#if FELUCCA_FLASH
+#if OW_UP && FELUCCA_FLASH
     uint32_t b;
-    for (b = 0; b < UP_SLOTS / UP_PER_BANK; b++)
+    for (b = 0; b < UP_NBANK; b++)
+        up_scan(b);
+#elif FELUCCA_FLASH
+    uint32_t b;
+    for (b = 0; b < UP_NBANK; b++)
         up_bank_check(b, flash_ok ? st_load(OBJ_UPRESET0 + b, &up_bank[b], sizeof up_bank[b]) : -1);
 #endif
     upf_boot();                                  /* (after the banks: it may move the retired FM6 bank's patches) */
@@ -302,6 +466,62 @@ static void up_boot(void)                      /* persist_boot: the banks from f
 #endif
 }
 
+#if OW_UP
+/* record k = *r (0: erase) in its bank, the bank to flash (the copy that is not in charge; the 15 others as they are
+ * there): 0 ok, 1 bad slot, 2 flash error or the transport runs (nothing changed), 3 no flash (host builds: RAM) */
+static int up_put(uint32_t k, const up_rec_t *r)
+{
+    uint32_t i;
+    if (k >= UP_SLOTS)
+        return 1;
+    if (transport_busy()) {                            /* no flash erase while playing (project_save) */
+        ui_message("STOP TO SAVE");
+        return 2;
+    }
+    {
+        up_rec_t n;
+#if FELUCCA_FLASH
+        uint32_t b = k / UP_PER_BANK;
+        up_bank_t *bk = (up_bank_t *)st_buf;           /* (st_current leaves the bank there) */
+        st_hdr_t h;
+        int cur, to;
+#endif
+        memset(&n, 0, sizeof n);
+        if (r)
+            n = *r;
+#if FELUCCA_FLASH
+        if (!flash_ok)
+            return 2;
+        cur = st_current(up_obj(b), &h);
+        to = cur == 0 ? 1 : 0;
+        if (cur < 0 || !up_bank_ok(bk, (int)h.len)) {
+            memset(bk, 0, sizeof *bk);
+            bk->magic = UP_BANK_MAGIC;
+            bk->rsize = sizeof(up_rec_t);
+            bk->nslot = UP_PER_BANK;
+        }
+        bk->r[k % UP_PER_BANK] = n;
+        if (st_commit(up_obj(b), sizeof *bk, cur < 0 ? 1u : h.seq + 1u, to))
+            return 2;
+        up_cur[b] = (int8_t)to;
+#else
+        up_ram[k] = n;
+#endif
+        up_rk = 0;
+        up_index(k, &n);
+    }
+    if (!r) {
+#ifdef FELUCCA_FAVORITES
+        if (favorite_set(NENGINES, k, 0)) settings_save();
+#endif
+        for (i = 0; i < NTRK; i++)
+            if (trk[i].user == k + 1u)
+                trk[i].user = 0;
+    }
+    up_gen++;
+    return FELUCCA_FLASH ? 0 : 3;
+}
+#else
 /* record k = *r (0: erase), then the bank to flash: 0 ok, 1 bad slot, 2 flash error or the transport runs (nothing
  * written), 3 no flash (kept in RAM) */
 static int up_put(uint32_t k, const up_rec_t *r)
@@ -358,23 +578,28 @@ static int up_put(uint32_t k, const up_rec_t *r)
     return 3;
 }
 
-static void up_slot_label(char *b, uint32_t k)  /* "U07" */
+#endif
+
+static void up_slot_label(char *b, uint32_t k)  /* "U07", "U107" (b: 5 bytes) */
 {
-    b[0] = 'U';
-    b[1] = (char)('0' + (k + 1u) / 10u);
-    b[2] = (char)('0' + (k + 1u) % 10u);
-    b[3] = 0;
+    uint32_t n = k + 1u;
+    *b++ = 'U';
+    if (n >= 100u)
+        *b++ = (char)('0' + n / 100u);
+    b[0] = (char)('0' + n / 10u % 10u);
+    b[1] = (char)('0' + n % 10u);
+    b[2] = 0;
 }
 
 /* the automatic name of engine e's sound in slot k: engine name + slot number ("ANALOG 07"); b holds 13 */
 static void up_auto_name(char *b, uint32_t e, uint32_t k)
 {
-    char l[4];
+    char l[5];
     e %= NENGINES;
     str_cpy(b, ENGINES[eng_ok(e) ? e : ENGI_FM6]->name, 9);   /* (a DIGITAL record plays as FM6) */
     up_slot_label(l, k);
     str_cpy(b + str_len(b), " ", 2);
-    str_cpy(b + str_len(b), l + 1, 3);
+    str_cpy(b + str_len(b), l + 1, 4);
 }
 
 /* the record's name = name (at most 12), 0 or "": the automatic one */
@@ -391,7 +616,12 @@ static void up_set_name(up_rec_t *r, uint32_t k, const char *name)
         r->name[i] = name[i];
 }
 
+#if OW_UP
+static uint32_t up_cat(uint32_t k) { return up_ix[k % UP_SLOTS].cat; }
+static uint32_t up_obank(uint32_t k) { uint32_t b = up_ix[k % UP_SLOTS].bank; return b ? b - 1u : 4u + OW_NCAT; }   /* (USER) */
+#else
 static uint32_t up_cat(uint32_t k) { return up_cat_of(up_rec(k % UP_SLOTS)); }   /* a used slot's category */
+#endif
 static uint32_t track_cat(const track_t *t);     /* (ui.c: the category of the sound a track plays) */
 
 /* the selected part's sound -> slot k; name 0 or "": the automatic name (up_auto_name); cat its category (CAT_*), 0:
@@ -407,9 +637,13 @@ static int up_store_cat(uint32_t k, const char *name, uint32_t cat)
     r.np = P_COUNT;
     up_set_name(&r, k, name);
     for (i = 0; i < P_COUNT; i++)
-        up_set_value(&r, i, motion_base_value(TSEL, i));
+        up_set_value(&r, i, (int16_t)clamp(motion_base_value(TSEL, i), -64, 127));   /* (a byte; LEN goes to 1024) */
     up_pat_from(&r, TSEL->step);
     up_set_cat(&r, cat ? cat : track_cat(TSEL));
+#if OW_UP
+    i = ow_trk_cat(TSEL);
+    r.packed[UP_BANK_AT] = (uint8_t)(i < UP_BANK_N ? i + 1u : 0u);
+#endif
     if (drum_track(TSEL)) {                             /* a DRUM track that strikes a lane: its grid */
         uint32_t any = 0;
         for (i = 0; i < 16u; i++)
@@ -443,6 +677,8 @@ static int up_rename_cat(uint32_t k, const char *name, uint32_t cat)
     if (!up_used(k))
         return 1;
     r = *up_rec(k);
+    if (!up_valid(&r))                                  /* (Hyperlands: a flash read that failed) */
+        return 2;
     up_set_name(&r, k, name);
     up_set_cat(&r, cat);
     return up_put(k, &r);
@@ -461,6 +697,8 @@ static int up_load(uint32_t k)
     if (!up_used(k))
         return 1;
     r = up_rec(k);
+    if (!up_valid(r))                                   /* (Hyperlands: a flash read that failed) */
+        return 1;
     up_values(r, v);
     load_begin(t, UNDO_SOUND);                          /* (ui.c: the copy for SAVE held = undo) */
     panic_req |= (uint8_t)(1u << song.sel);
@@ -490,7 +728,11 @@ static int up_load(uint32_t k)
 }
 
 /* the patterns of the user presets (SAVE > PHRASES lists them after the factory ones, ui.c pat_count) */
+#if OW_UP
+static int up_has_pat(uint32_t k) { return k < UP_SLOTS && (up_ix[k].flags & UPX_PAT); }
+#else
 static int up_has_pat(uint32_t k) { return up_used(k) && !up_pat_empty(up_rec(k)); }
+#endif
 
 static uint32_t up_pat_count(void)
 {
@@ -527,6 +769,8 @@ static void up_pat_load(track_t *t, uint32_t k)
     if (!up_has_pat(k))
         return;
     r = up_rec(k);
+    if (!up_valid(r))
+        return;
     up_values(r, v);
     if (up_grid(r))
         load_grid16(t, r->note, r->flags);
@@ -538,7 +782,15 @@ static void up_pat_load(track_t *t, uint32_t k)
 }
 
 /* the engine a used slot's sound plays on (a DIGITAL record: FM6, without FELUCCA_FM4) */
-static uint32_t up_engine(uint32_t k) { return eng_ok(up_rec(k)->engine) ? up_rec(k)->engine : ENGI_FM6; }
+static uint32_t up_engine(uint32_t k)
+{
+#if OW_UP
+    uint32_t e = up_ix[k % UP_SLOTS].engine;
+#else
+    uint32_t e = up_rec(k)->engine;
+#endif
+    return eng_ok(e) ? e : ENGI_FM6;
+}
 
 static uint32_t up_count(void)                 /* used slots */
 {
@@ -566,26 +818,34 @@ static uint32_t up_rank(uint32_t slot)         /* used slots before it */
 }
 
 /* SAVE > USER page actions, with the message in the top bar. name: the save's or the rename's (0 or "": automatic);
- * cat: its category (0: the sound's, a rename keeps it) */
-static void up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat)   /* 0 load, 1 erase, 2 save, 3 rename */
+ * cat: its category (0: the sound's, a rename keeps it). 0 = done, 1 = refused or failed (the message says why) */
+static int up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat)   /* 0 load, 1 erase, 2 save, 3 rename */
 {
-    char l[4];
+    char l[12];
     int rc;
+#if OW_UP                                               /* (as the SAVE menu calls it: songs are U01.. too) */
+    str_cpy(l, "SOUND ", 7);
+    fmt_int(l + 6, (int32_t)k + 1);
+#else
     up_slot_label(l, k);
+#endif
     if ((op < 2u || op == 3u) && !up_used(k)) {
         ui_message("EMPTY SLOT");
-        return;
+        return 1;
     }
     if (op && (song.playing || chain_busy() || transport_req == 1u)) {    /* (up_put refuses too) */
         ui_message("STOP TO SAVE");
-        return;
+        return 1;
     }
     if (op == 0u) {
-        up_load(k);
+        if (up_load(k)) {
+            ui_message("LOAD ERROR");
+            return 1;
+        }
         if (up_has_pat(k))                              /* SAVE > PHRASES starts at its pattern */
             ui.ppick = (uint8_t)(NFACTORY + up_pat_rank(k));
         ui_say("LOADED ", l);
-        return;
+        return 0;
     }
     rc = op == 1u ? up_put(k, 0) : op == 3u ? up_rename_cat(k, name, cat) : up_store_cat(k, name, cat);
     if (rc == 3)
@@ -595,6 +855,7 @@ static void up_ui_named(uint32_t op, uint32_t k, const char *name, uint32_t cat)
     else
         ui_say(op == 1u ? "ERASED " : op == 3u ? "RENAMED " : "SAVED ", l);
     ui.force = 1;
+    return rc && rc != 3;
 }
 static void up_ui(uint32_t op, uint32_t k) { up_ui_named(op, k, 0, 0); }
 #endif

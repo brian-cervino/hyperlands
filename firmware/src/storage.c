@@ -26,10 +26,20 @@
  * told apart by the commit record's type. The bank is only read, once, to move its patches into the user presets
  * (up_fm6.c upf_boot); the first write of the new object goes to the sector that does not hold the bank's newest
  * copy (st_save_to), so a power cut never loses both.
+ * Hyperlands (Dec 22): user presets 33..128 (OBJ_UPRESET2.., six more banks) 0xC8000..0xD3FFF and their FM6 patches
+ * (OBJ_UPFM6B.., three more objects) 0xD4000..0xD9FFF, in what was the third user sample slot: presets 1..32 stay where
+ * they are, in the same form, so nothing is moved and older firmware still reads them. 0xDA000..0xDBFFF stays free.
  * The FM6 voice bank (1.4.1, fm6_vbank.c): 0xE7000, the sector above the autosave, with a commit record of the same
  * kind (type OBJ_FM6VB, not an st_load object); a new bank is first staged in the autosave's older copy (fm6_vbank.c). */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
-       OBJ_AUTOSAVE, OBJ_COUNT };
+       OBJ_AUTOSAVE,
+#if OW_UP
+       OBJ_UPRESET2, OBJ_UPFM6B = OBJ_UPRESET2 + 6,    /* (Hyperlands: the presets from 33 on, their FM6 patches) */
+       OBJ_COUNT = OBJ_UPFM6B + 3 };
+_Static_assert(OBJ_COUNT <= 32, "storage objects: below OBJ_FM6VB");
+#else
+       OBJ_COUNT };
+#endif
 #define OBJ_FM6VB 32u                          /* the voice bank's commit records (fm6_vbank.c; >= OBJ_COUNT: st_load
                                                 * never takes one, no object here takes its sectors) */
 
@@ -69,6 +79,10 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
         return copy ? 0xFE000u : 0x9F000u;
     if (obj == OBJ_AUTOSAVE)
         return 0xE5000u + copy * ST_SECTOR;
+#if OW_UP
+    if (obj >= OBJ_UPRESET2)                             /* (six banks, then three objects of patches) */
+        return 0xC8000u + (obj - OBJ_UPRESET2) * 2u * ST_SECTOR + copy * ST_SECTOR;
+#endif
     if (obj >= OBJ_UPRESET0)
         return 0xDC000u + (obj - OBJ_UPRESET0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     return 0x97000u + (obj - OBJ_PROJECT0) * 2u * ST_SECTOR + copy * ST_SECTOR;
@@ -132,21 +146,13 @@ static int st_load(uint32_t obj, void *dst, uint32_t max)
     return (int)h.len;
 }
 
-/* save into copy `to` (0 A, 1 B; -1: the one that is not the current copy, as st_save) */
-static int st_save_to(uint32_t obj, const void *src, uint32_t len, int to)
+/* st_buf's first len bytes -> copy `to` of obj, sequence seq (Hyperlands, Dec 22: on its own, so that one user preset
+ * is changed inside its bank in st_buf: upreset.c up_put) */
+static int st_commit(uint32_t obj, uint32_t len, uint32_t seq, int to)
 {
-    uint32_t seq, base, off;
-    int cur, rc;
+    uint32_t base = st_sector(obj, (uint32_t)to), off;
+    int rc;
     st_hdr_t h;
-    if (obj >= OBJ_COUNT || len > ST_PAYLOAD_MAX || to > 1)
-        return -1;
-    cur = st_current(obj, &h);
-    seq = cur < 0 ? 0u : h.seq;
-    if (to < 0)
-        to = cur == 0 ? 1 : 0;                        /* write the other copy */
-    base = st_sector(obj, (uint32_t)to);
-    for (off = 0; off < len; off++)
-        st_buf[off] = ((const uint8_t *)src)[off];    /* the driver wants RAM sources */
     if ((rc = st_erase(base)) != 0)
         return rc;
     for (off = 0; off < len; off += 256u) {
@@ -157,7 +163,7 @@ static int st_save_to(uint32_t obj, const void *src, uint32_t len, int to)
     h.magic = ST_MAGIC;
     h.type = (uint16_t)obj;
     h.slot = (uint16_t)to;
-    h.seq = seq + 1u;
+    h.seq = seq;
     h.len = len;
     h.crc = st_crc32(st_buf, len);
     h.rsv[0] = h.rsv[1] = 0xFFFFFFFFu;
@@ -171,6 +177,23 @@ static int st_save_to(uint32_t obj, const void *src, uint32_t len, int to)
             return -7;
     }
     return 0;
+}
+
+/* save into copy `to` (0 A, 1 B; -1: the one that is not the current copy, as st_save) */
+static int st_save_to(uint32_t obj, const void *src, uint32_t len, int to)
+{
+    uint32_t seq, off;
+    int cur;
+    st_hdr_t h;
+    if (obj >= OBJ_COUNT || len > ST_PAYLOAD_MAX || to > 1)
+        return -1;
+    cur = st_current(obj, &h);
+    seq = cur < 0 ? 0u : h.seq;
+    if (to < 0)
+        to = cur == 0 ? 1 : 0;                        /* write the other copy */
+    for (off = 0; off < len; off++)
+        st_buf[off] = ((const uint8_t *)src)[off];    /* the driver wants RAM sources */
+    return st_commit(obj, len, seq + 1u, to);
 }
 
 static int st_save(uint32_t obj, const void *src, uint32_t len) { return st_save_to(obj, src, len, -1); }

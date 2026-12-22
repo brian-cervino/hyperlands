@@ -312,7 +312,7 @@ int main(void)
         e = ow_list_at(0, &k, &c);
         while (ow_list_pos() != 0u)
             turn(EN_PRESET, 1);
-        ok = TSEL->eng_req == e && TSEL->preset == k && str_eq(ENGINES[ENGI_DRUM]->presets[TSEL->preset].name, "SK-ONE KIT");
+        ok = TSEL->eng_req == e && TSEL->preset == k && str_eq(ENGINES[ENGI_DRUM]->presets[TSEL->preset].name, "COLD MACHINE");
         turn(EN_PRESET, 1);
         ok &= ow_list_pos() == 1u;
         btn_down(B_OCTUP); frames(32);
@@ -405,7 +405,7 @@ int main(void)
     ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
     press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
     ok &= !ow.seq_view && song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
-          str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "COLD MACHINE") && ow.pick == 0u && !trk[0].step[0].n;
+          str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "BODY") && ow.pick == 0u && !trk[0].step[0].n;
     {   /* (Dec 7, Notes 10) the song is named after the rhythm, a new song (no slot) */
         char nm[16];
         project_cur_name(nm);
@@ -1174,6 +1174,159 @@ int main(void)
     press(B_SAVE);
     ok &= up_used(0) && !ow_save_on();
     bad += check("SAVE: never saved: the menu (WHAT, SLOT, name); tapped after: where it is; held: SONG / SOUND", ok);
+    {   /* (Dec 22) 128 user sounds: PRESETS steps through them in the slots' order; SAVE starts at the sound's own slot,
+         * else at the first empty one, and reaches the last */
+        uint32_t u, n0 = ow_list_n() - up_count(), p, c, okl = 1, oks = 1;
+        char b[24];
+        song.sel = 0;
+        for (u = 0; u < UP_SLOTS; u++) {
+            str_cpy(b, "SND ", sizeof b);
+            fmt_int(b + 4, (int32_t)u + 1);
+            okl &= up_store(u, b) == 3;                    /* (3: this build keeps them in RAM) */
+        }
+        okl &= ow_list_n() == n0 + 128u;
+        for (u = 0; u < UP_SLOTS; u++)
+            okl &= ow_list_at(n0 + u, &p, &c) == NENGINES && p == u && str_eq(ow_cat_name(c), "USER");
+        up_load(98);
+        okl &= ow_list_pos() == n0 + 98u;
+        turn(EN_PRESET, 1);
+        okl &= user_of(TSEL) == 99u && msg_is("USER  SND 100");
+        turn(EN_PRESET, -1); turn(EN_PRESET, -1);
+        okl &= user_of(TSEL) == 97u;
+        bad += check("128 user sounds: PRESETS steps through every one, in order, under USER", okl);
+        frames(300);
+        btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+        if (sv.what == SV_SONG) turn(EN_K1, 1);
+        oks &= sv.what == SV_SOUND && sv.slot == 97u;      /* (the one playing) */
+        if (!oks) printf("  (opens: on %d what %u slot %u user %u)\n", ow_save_on(), sv.what, sv.slot, (unsigned)user_of(TSEL));
+        for (u = 0; u < 60u; u++) { turn(EN_K2, 1); frame(); }
+        oks &= sv.slot == 127u;
+        if (getenv("OW_SHOTS")) { frames(200); screen_save(getenv("OW_SHOTS"), "ow_save_sound128"); }
+        press(B_SAVE);
+        oks &= msg_is("SAVED (RAM)") && up_used(127);       /* (up128_test.c: SAVED SOUND 128) */
+        if (!oks) printf("  (slot %u, says %s)\n", sv.slot, ui.msg);
+        up_put(41, 0); up_put(77, 0);
+        apply_preset(0);
+        frames(300);
+        btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+        oks &= sv.what == SV_SOUND && sv.slot == 41u;      /* (not a user sound: the first empty slot) */
+        if (!oks) printf("  (opens: what %u slot %u)\n", sv.what, sv.slot);
+        press(B_HOME);
+        for (u = 0; u < UP_SLOTS; u++)
+            up_put(u, 0);
+        oks &= up_count() == 0u && ow_list_n() == n0;
+        bad += check("SAVE > SOUND: starts at the sound's own slot, else the first empty; to 128", oks);
+        /* (Dec 22, the user) after SAVE > SOUND the track stays on the saved sound, with its own bank's colour (a pad's was a
+         * bass's amber), also loaded again, from a record saved before, and in the song */
+        {
+            static uint8_t rec[OWS_MAX];
+            static const uint8_t LY_CAT[LY_N] = {CAT_BASS, CAT_DRUM, CAT_PAD, CAT_LEAD, CAT_FX, CAT_KEYS};
+            uint32_t oks2 = 1, okc = 1, oko = 1, oksong = 1, i, q, c0, len, n = 0, len0;
+            char nm[24];
+            int16_t p0[P_COUNT];
+            for (i = 0; i < OW_NLIST; i += 7u) {           /* a spread of the library's: every bank */
+                select_engine(OW_LIST[i][1]); apply_preset(OW_LIST[i][2]); TSEL->engine = TSEL->eng_req;
+                frames(32);
+                c0 = ow_trk_cat(TSEL);
+                okc &= c0 == 1u + OW_LIST[i][0];
+                TSEL->p[P_LEVEL] = 77;
+                memcpy(p0, TSEL->p, sizeof p0);
+                btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+                if (sv.what == SV_SONG) turn(EN_K1, 1);
+                for (q = 0; q < 20u; q++) turn(EN_K3, 1);
+                turn(EN_K4, 3);
+                q = sv.slot;
+                press(B_SAVE);
+                sound_name(TSEL, nm);
+                {
+                    char un[16];
+                    up_name(q, un);
+                    oks2 &= !ow_save_on() && user_of(TSEL) == q && str_eq(nm, un) && str_len(nm) == 12u &&
+                            !memcmp(p0, TSEL->p, sizeof p0) && ow_list_pos() == ow_list_n() - up_count() + up_rank(q);
+                }
+                if (!oks2) { printf("  (after the save: %s, slot %u, user %u, menu %d, values %d, pos %u)\n", nm, q, (unsigned)user_of(TSEL), ow_save_on(), memcmp(p0, TSEL->p, sizeof p0), (unsigned)ow_list_pos()); }
+                okc &= ow_trk_cat(TSEL) == c0 && up_cat(q) == LY_CAT[ow_layer(c0)];
+                {   /* a record of before: no bank in it, the category OTHER */
+                    up_rec_t r = *up_rec(q);
+                    r.packed[UP_BANK_AT] = 0; r.packed[UP_CAT_AT] = CAT_OTHER;
+                    up_put(q, &r);
+                    if (ow_trk_cat(TSEL) != c0) printf("  (before: %s: bank %u, was %u)\n", nm, ow_trk_cat(TSEL), c0);
+                    oko &= ow_layer(ow_trk_cat(TSEL)) == ow_layer(c0);
+                    n++;
+                }
+                select_engine(ENGI_DRUM); apply_preset(4); TSEL->engine = TSEL->eng_req;
+                up_load(q);
+                okc &= ow_layer(ow_trk_cat(TSEL)) == ow_layer(c0);
+                if (i % 5u == 0u) {                        /* the song: its name and colour back; the slot another's: not */
+                    up_rec_t r = *up_rec(q);
+                    len = ows_capture(rec, sizeof rec);
+                    TSEL->user = 0;
+                    len0 = ows_capture(rec, sizeof rec);
+                    oksong &= len == len0 + 1u + 3u * NTRK;
+                    TSEL->user = (uint8_t)(q + 1u);
+                    len = ows_capture(rec, sizeof rec);
+                    TSEL->user = 0;
+                    oksong &= !ows_restore(rec, len) && user_of(TSEL) == q && !ows_restore(rec, len0) && user_of(TSEL) == UP_SLOTS;
+                    r.name[0] = 'Z'; up_put(q, &r);
+                    oksong &= !ows_restore(rec, len) && user_of(TSEL) == UP_SLOTS;
+                }
+                up_put(q, 0);
+            }
+            bad += check("SAVE > SOUND: the track stays on the saved sound: its name, its place in PRESETS, nothing heard changes", oks2);
+            bad += check("user sounds: their own bank's colour, saved and loaded again", okc);
+            bad += check("user sounds saved before: the colour of the sound they are named after", oko && n > 20u);
+            bad += check("a song keeps which user sound a track plays; not once the slot holds another", oksong);
+            apply_preset(0); up_ix[0].flags = 0;
+        }
+        /* (Dec 22, the user) SAVE pressed just after ui_input took the edges: down now, its edge the next pass. The open menu
+         * took it for a new tap: nothing saved, the menu back at SONG (a song never saved), or the song saved instead */
+        {
+            uint32_t okr = 1, b = 1u << panel.btn[B_SAVE], pass;
+            for (pass = 0; pass < 2u; pass++) {
+                btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+                if (sv.what == SV_SONG) turn(EN_K1, 1);
+                okr &= ow_save_on() && sv.what == SV_SOUND && sv.slot == 0u;
+                fm1_in.buttons |= b; fm1_in.pressed |= b; frame();   /* (the interrupt between the two reads) */
+                fm1_in.pressed &= ~b; host_pressed |= b; frame();
+                fm1_in.buttons &= ~b; frame(); frame();
+                if (!up_used(0) || ow_save_on()) printf("  (late edge: saved %d, menu %d what %u, says %s)\n", up_used(0), ow_save_on(), sv.what, ui.msg);
+                okr &= up_used(0) && !ow_save_on() && msg_is("SAVED (RAM)");
+                if (ow_save_on()) press(B_HOME);
+                up_put(0, 0);
+            }
+            bad += check("SAVE pressed between the UI's two reads of the buttons: saved, the menu closed", okr);
+        }
+        /* (Dec 22, the user) SAVE while the song plays: nothing is written then. It said so where HOME does not show it, and
+         * the menu was gone with the slot and the name: it stays, says why, PLAY stops the song and SAVE saves */
+        {
+            char nm[OW_NAME + 1u];
+            uint32_t okp;
+            song.playing = 1;
+            btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+            if (sv.what == SV_SONG) turn(EN_K1, 1);
+            for (u = 0; u < 20u; u++) turn(EN_K3, 1);
+            turn(EN_K4, 3);
+            str_cpy(nm, sv.name, sizeof nm);
+            if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_save_playing");
+            press(B_SAVE);
+            okp = ow_save_on() && msg_is("STOP TO SAVE") && ow_sv_said() && !up_used(0) &&
+                  sv.what == SV_SOUND && sv.slot == 0u && str_eq(sv.name, nm);
+            if (getenv("OW_SHOTS")) { frames(160); screen_save(getenv("OW_SHOTS"), "ow_save_refused"); }
+            transport_req = 0;
+            press(B_PLAY);                                 /* stops it; the menu stays */
+            okp &= ow_save_on() && transport_req != 0;
+            transport_req = 0; song.playing = 0; frames(32);
+            okp &= sv.what == SV_SOUND && str_eq(sv.name, nm);
+            press(B_SAVE);
+            okp &= !ow_save_on() && up_used(0) && msg_is("SAVED (RAM)") && ow_sv_said();
+            if (getenv("OW_SHOTS")) { frames(160); screen_save(getenv("OW_SHOTS"), "ow_save_done"); }
+            up_put(0, 0);
+            btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32);
+            press(B_HOME);
+            okp &= !ow_save_on();                          /* (another button still cancels) */
+            bad += check("SAVE while playing: the menu stays with its name and says why; PLAY, SAVE: saved", okp);
+        }
+    }
 
     press(B_SEQ);
     trk[0].p[P_LEVEL] = 60;                               /* (unsaved now) */
@@ -1440,7 +1593,7 @@ int main(void)
         press(B_ENV); screen_save(d, "ow_sy_env");
         press(B_EDIT); screen_save(d, "ow_sy_edit");
         btn_down(B_FX); frames(600); screen_save(d, "ow_fxsetup"); btn_up(B_FX); frames(32); press(B_FX);
-        btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_PLAY); transport_req = 0;
+        btn_down(B_SAVE); frames(600); btn_up(B_SAVE); frames(32); screen_save(d, "ow_save"); press(B_HOME);
         {   /* HOME's world with something playing: a kit, a pad chord, a lead, a bass line */
             static const uint8_t ENG[4] = {ENGI_DRUM, ENGI_GV, 13u, 13u};
             uint32_t q, k2, c2;

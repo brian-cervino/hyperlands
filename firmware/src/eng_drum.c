@@ -40,12 +40,12 @@
  * appended. Firmware before 1.5.6 clamps 9..11 to 8 (77) when it loads them (param_fit) */
 enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP, DK_TIGHT, DK_PERC, DK_SK1,
        DK_SK1C, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD, DK_GLITCH, DK_MICRO, DK_IND, DK_ACOU,
-       DK_COUNT };   /* (stored values; FM-1 SK: SK-ONE, SK-ONE CRUNCH and the prototype's kits appended) */
+       DK_BODY, DK_ITALO, DK_WITCH, DK_COUNT };   /* (stored values; FM-1 SK: SK-ONE, SK-ONE CRUNCH and the prototype's kits appended) */
 /* the kit a stored KIT value plays: HAND CYM H+CYM (retired after 1.0.4) -> 66 (a conga on TOM), 10 (a cymbal on
  * BELL), 77 (claves on RIM, a cymbal on BELL) */
 static const uint8_t DK_PLAYS[DK_COUNT] = {DK_STD, DK_66, DK_10, DK_77, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP,
                                            DK_TIGHT, DK_PERC, DK_SK1, DK_SK1, DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD,
-                                           DK_GLITCH, DK_MICRO, DK_IND, DK_ACOU};   /* (FM-1 SK: 13, SK-ONE CRUNCH,
+                                           DK_GLITCH, DK_MICRO, DK_IND, DK_ACOU, DK_BODY, DK_ITALO, DK_WITCH};   /* (FM-1 SK: 13, SK-ONE CRUNCH,
                                                           * retired Nov 26: plays SK-ONE, the knob steps over it) */
 static uint32_t drum_kit_plays(int32_t v) { return DK_PLAYS[clamp(v, 0, DK_COUNT - 1)]; }
 /* the model kits' pieces where a lane plays another than its own (the lane's name): 1 TOM -> CONGA, 2 RIM -> CLAVE,
@@ -96,7 +96,7 @@ static uint8_t drum_mute[NPART];
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC",
                                          "SK-ONE", "SK-ONE", "ANALOG", "RHYTHM", "ELECTRO", "NEON", "COLD", "GLITCH",
-                                         "MICRO", "INDUS", "ACOUS"};
+                                         "MICRO", "INDUS", "ACOUS", "BODY", "ITALO", "WITCH"};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
 /* General MIDI notes 35..81 -> the drum (DVT_*; DVT_PUNCH: the kick KICK picks) and semitones from its
@@ -391,7 +391,8 @@ static int8_t ow_dk[NPART][DV_NLANE][3];
  * them): the synthesized kits' output brought to ~-24 LUFS on a plain beat, with Felucca's own kits (DRUM KIT DEEP
  * TIGHT PERC SK-ONE, -24.5..-25.7) and a few dB over one synth part (the library's median -28.7; tests/zz_levels.c).
  * Q13, the x2 of the output folded in: ANALOG 80 -5.9 RHYTHM 78 -5.1 ELECTRO 09 -7.5 NEON 84 -7.2 COLD MACHINE -9.6 GLITCH POP -6.4 MICRO CUTS -6.6 INDUSTRIAL -10.2 ACOUSTIC -5.5 dB */
-static const uint16_t KV_TRIM_Q13[KV_NKIT] = {4153, 4554, 3455, 3576, 2713, 3921, 3832, 2532, 4349};
+static const uint16_t KV_TRIM_Q13[KV_NKIT] = {4153, 4554, 3455, 3576, 2713, 3921, 3832, 2532, 4349, 2283, 3376, 2645};   /* (Dec 22: BODY
+                                                          * ITALO WITCH, to the same -24.2) */
 static uint32_t drum_trim(const int16_t *p)
 {
     uint32_t kit = drum_kit_plays(p[P_E0]);
@@ -533,6 +534,10 @@ static const preset_t DRUM_PRESETS[] = {
     {"MICRO CUTS", {DK_MICRO, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(18)},
     {"INDUSTRIAL", {DK_IND, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(21)},
     {"ACOUSTIC", {DK_ACOU, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(15)},
+    /* (Hyperlands, Dec 22, the user: "a few more drum kits in our genres") */
+    {"BODY", {DK_BODY, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(18)},
+    {"ITALO", {DK_ITALO, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(25)},
+    {"WITCH", {DK_WITCH, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(27)},
 };
 
 static const engine_t ENG_DRUM = {

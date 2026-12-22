@@ -1390,6 +1390,8 @@ static uint32_t autosave_sig(void)
     h = as_mix(h, &chain_config, sizeof chain_config);
 #if FM1SK_UI
     h = as_mix(h, ow_dk, sizeof ow_dk);                 /* (Hyperlands: the drums' own TUNE DECAY TONE) */
+    for (i = 0; i < NTRK; i++)                          /* (.. and which of the user's sounds a track plays) */
+        h = as_mix(h, &trk[i].user, sizeof trk[i].user);
 #endif
     return as_mix(h, proj_name, sizeof proj_name);
 }

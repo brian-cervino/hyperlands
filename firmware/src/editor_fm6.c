@@ -60,10 +60,8 @@ static int ed_fm6_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
             rc = ED_FM6_NOBANK;
         } else if (!rc && a[0] == ED_FM6_USER && a[1] < UP_SLOTS && upf_fm6(a[1])) {
             int r = 2;
-            if (!ed_flash_stop()) {
-                upf_set(a[1], a + 2);
-                r = upf_save();
-            }
+            if (!ed_flash_stop())
+                r = upf_put(a[1], a + 2);
             rc = r == 2 ? 2u : 0u;                         /* (3, no flash: kept in RAM) */
         } else {
             rc = 1;

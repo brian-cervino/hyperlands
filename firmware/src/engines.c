@@ -353,7 +353,7 @@ static const struct {
     {"SK ROCK", {1, 0, 8, 0, 2, 0, 1, 0, 1, 0, 2, 0, 2, 0, 16, 0}},          /* 15 SK-ONE, 120 BPM */
     {"SK BOSSA", {1, 0, 8, 0, 16, 0, 1, 0, 1, 0, 8, 0, 2, 0, 32, 0}},        /* 16 SK-ONE, 120 BPM */
     {"SK DISCO", {1, 0, 16, 0, 2, 0, 16, 64, 1, 4, 16, 0, 2, 0, 16, 0}},     /* 17 SK-ONE, 120 BPM */
-    {"EBM", {1, 0, 8, 0, 3, 0, 8, 4, 1, 0, 8, 0, 3, 0, 8, 4}},               /* 18 COLD MACHINE, 124 BPM */
+    {"EBM", {1, 0, 8, 0, 3, 0, 8, 4, 1, 0, 8, 0, 3, 0, 8, 4}},               /* 18 BODY, 124 BPM */
     {"DARKWAVE", {9, 0, 8, 0, 10, 0, 9, 0, 9, 0, 8, 0, 10, 0, 24, 0}},       /* 19 NEON 84, 134 BPM */
     {"SYNTHPOP", {9, 0, 24, 0, 11, 0, 24, 0, 9, 0, 24, 0, 11, 0, 24, 0}},    /* 20 ELECTRO 09, 120 BPM */
     {"INDUSTRL", {129, 0, 0, 1, 2, 0, 5, 0, 0, 0, 33, 0, 2, 1, 4, 2}},       /* 21 INDUSTRIAL, 100 BPM */
@@ -362,9 +362,9 @@ static const struct {
 #if FM1SK_UI
     /* Hyperlands (Dec 8, the user; fm1-sk/world-concepts/genre_worlds.html): four more genres */
     {"COLDWAVE", {9, 0, 8, 0, 10, 0, 8, 0, 9, 0, 8, 0, 10, 0, 8, 0}},        /* 24 minimal wave: COLD MACHINE, 104 BPM */
-    {"ITALO", {1, 0, 16, 8, 3, 0, 16, 8, 1, 0, 16, 8, 3, 0, 16, 8}},         /* 25 dark disco: NEON 84, 118 BPM */
+    {"ITALO", {1, 0, 16, 8, 3, 0, 16, 8, 1, 0, 16, 8, 3, 0, 16, 8}},         /* 25 dark disco: ITALO, 118 BPM */
     {"POSTPUNK", {9, 0, 8, 0, 10, 0, 9, 0, 9, 0, 40, 0, 10, 0, 64, 32}},     /* 26 ACOUSTIC, 148 BPM: busy toms */
-    {"WITCH", {9, 0, 8, 0, 8, 8, 8, 16, 10, 0, 9, 0, 8, 8, 8, 8}},           /* 27 witch house: ANALOG 80, 70 BPM, half time */
+    {"WITCH", {9, 0, 8, 0, 8, 8, 8, 16, 10, 0, 9, 0, 8, 8, 8, 8}},           /* 27 witch house: WITCH, 70 BPM, half time */
 #endif
 };
 #define NGRIDS (sizeof GRIDS / sizeof GRIDS[0])

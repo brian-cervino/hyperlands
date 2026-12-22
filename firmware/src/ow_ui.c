@@ -6483,6 +6483,11 @@ static void ow_glo_knob(uint32_t k, int32_t s)
         ui.force = 1;
         return;
     }
+    if (ow.glo_pg == OW_GLO_N - 1u && k == 1u) {           /* (Dec 21) INFO: KNOB 2 runs the VOICE COST test (ow_diag.c) */
+        ow_vc_start();
+        ui.force = 1;
+        return;
+    }
     if (ow.glo_pg == OW_GLO_N - 1u)                        /* (Dec 17, release) INFO's other knobs: nothing (the A/B
                                                             * switches TRIM, CORES ONE, STEREO VOICES OFF were for
                                                             * testing; ow_trim, c1_mode, ow_stv_off stay at their defaults) */
@@ -6691,7 +6696,7 @@ static void ow_glo_draw(void)
 #if FM1SK_RT
                            + prof_gen * 977u
 #endif
-                           + ow_dg_sig() * 31u + (uint32_t)song.g[G_CLOCK] * 13u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u + (uint32_t)ow_stv_off * 4099u + (uint32_t)OW_C1_ALIVE * 8191u + (uint32_t)OW_C1_WHY * 131u
+                           + ow_dg_sig() * 31u + ow_vc_sig() * 37u + (vb_used() + 5u) / 10u * 11u + VB_BUDGET() * 3u + (uint32_t)song.g[G_CLOCK] * 13u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u + (uint32_t)ow_stv_off * 4099u + (uint32_t)OW_C1_ALIVE * 8191u + (uint32_t)OW_C1_WHY * 131u
                            + ((uint32_t)ow_cm.vc[0] | (uint32_t)ow_cm.vc[1] << 4 | (uint32_t)ow_cm.vc[2] << 8 | (uint32_t)ow_cm.vc[3] << 12) * 104729u
                            );
     if (!ui.force && sig == ow.sig_body)
@@ -6724,10 +6729,14 @@ static void ow_glo_draw(void)
                 str_cpy(b, "TESTING ", 9);
                 fmt_int(b + str_len(b), (int32_t)dg.i + 1);
                 str_cpy(b + str_len(b), " / 6", 5);
+            } else if (vc.run) {                           /* (Dec 21) the VOICE COST test */
+                str_cpy(b, "VOICES ", 8);
+                fmt_int(b + str_len(b), (int32_t)vc.i + 1);
+                str_cpy(b + str_len(b), " / 14", 6);
             } else
-                str_cpy(b, "K1 CPU TEST", 12);
+                str_cpy(b, "K1 CPU  K2 VOICES", 18);
         }
-        cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
+        cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run || vc.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
         for (q = 0; q < OW_GLO_N; q++)
             cv_rect(8 + (int32_t)q * 10, 24, 6, 3, q == pg ? LY_COL[l] : OW_RGB(0x10, 0x15, 0x1c));
         if (pg == 0u) {                                    /* GUIDE */
@@ -6738,11 +6747,11 @@ static void ow_glo_draw(void)
              * place, rows 16 px apart. (Dec 17, release: the TIME rows and the test switches out; LEARNED CLOCK
              * MIDI IN back) */
             static const char *const LB[7] = {"CPU", "VOICES", "FIRMWARE", "SONGS", "LEARNED", "CLOCK", "MIDI IN"};
-            uint32_t i, used = 0, tab = dg.run || dg.done;
+            uint32_t i, used = 0, tab = dg.run || dg.done, vtab = !tab && (vc.run || vc.done);
             for (i = 0; i < OW_NSONG; i++)
                 used += (uint32_t)ow_song_used(i);
 #if FM1SK_RT
-            if (!tab) {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
+            if (!tab && !vtab) {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
                 uint32_t pc[8], j, tot = prof_out_n * (FM1_TICKS_PER_US * 1000000u / FS);
                 for (j = 0; j < 8u; j++)
                     pc[j] = tot ? (uint32_t)((float)prof_out[j] * 100.0f / (float)tot + 0.5f) : 0u;
@@ -6765,8 +6774,24 @@ static void ow_glo_draw(void)
                 cv_text(84, 177, &AF_S, b, HW_WHITE);
             }
 #endif
-            for (i = 0; i < (tab ? 9u : 7u); i++) {
+            for (i = 0; i < (tab || vtab ? 9u : 7u); i++) {
                 int32_t yy = 36 + (int32_t)i * 16;
+                if (vtab && i == 1u) {                     /* (Dec 21) the VOICE COST test: % of the CPU a voice */
+                    cv_text(8, yy, &AF_S, "ONE VOICE", LY_COL[l]);
+                    cv_text(84, yy, &AF_S, "% OF THE CPU", HW_WHITE);
+                    continue;
+                }
+                if (vtab && i >= 2u) {                     /* two entries a row */
+                    uint32_t c;
+                    for (c = 0; c < 2u; c++) {
+                        char nm[12];
+                        uint32_t e = (i - 2u) * 2u + c;
+                        ow_vc_entry(e, nm, b);
+                        cv_text(8 + (int32_t)c * 118, yy, &AF_S, nm, vc.run && e == vc.i ? HW_WHITE : LY_COL[l]);
+                        cv_text_r(112 + (int32_t)c * 118, yy, &AF_S, b, HW_WHITE, OW_BLACK);
+                    }
+                    continue;
+                }
                 if (tab && i >= 3u) {                      /* the CPU diagnostic's table (ow_diag.c) */
                     char nm[12];
                     ow_dg_line(i - 3u, nm, b);
@@ -6803,7 +6828,14 @@ static void ow_glo_draw(void)
                         str_cpy(b + str_len(b), c, sizeof b - str_len(b));
                         fmt_int(b + str_len(b), (int32_t)ow_cm.vc[j]);
                         if (j + 1u < NTRK)
-                            str_cpy(b + str_len(b), "  ", sizeof b - str_len(b));
+                            str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
+                    }
+                    {   /* (Dec 21) at the right: the voices' CPU cost and the budget (voice.c vb_full), "78/90" */
+                        char u[12];
+                        fmt_int(u, (int32_t)((vb_used() + 5u) / 10u));
+                        str_cpy(u + str_len(u), "/", sizeof u - str_len(u));
+                        fmt_int(u + str_len(u), (int32_t)(VB_BUDGET() / 10u));
+                        cv_text_r(232, yy, &AF_S, u, LY_COL[l], OW_BLACK);
                     }
                     break;
                 }

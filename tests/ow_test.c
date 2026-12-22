@@ -1869,6 +1869,151 @@ int main(void)
         frames(32);
         bad += check("GLO > INFO: KNOB 1 runs the CPU diagnostic: 6 conditions, its own chord in each, the table after (Dec 9)", ok);
     }
+    {   /* (Dec 21) the VOICE COST test: GLO > INFO, KNOB 2; 14 sounds on the selected track (7 engines, 7 kits), each
+         * playing while measured; the track's own sound back afterwards */
+        static int32_t o[2u * CTL * 4u];
+        uint32_t f, seen = 0, wrong = 0, k, keep_e, keep_pre;
+        int16_t keep_p[P_COUNT];
+        track_t *t;
+        char nm[12], b[32];
+        song.sel = 1;
+        press(B_HOME);
+        press(B_GLO);
+        turn(EN_SELECT, (int32_t)OW_GLO_N - 1 - (int32_t)ow.glo_pg);
+        t = TSEL;
+        keep_e = t->eng_req;
+        keep_pre = t->preset;
+        memcpy(keep_p, t->p, sizeof keep_p);
+        turn(EN_K2, 1);
+        ok = vc.run && vc.trk == trk_index(t) && !dg.run;
+        for (f = 0; f < 120000u / 16u && vc.run; f++) {
+            host_ticks += 16000u;
+            fm1_ms += 16u;
+            ui_input();
+            if (ow_dg_frame())
+                ui_draw();
+            for (k = 0; k < (FS * 16u / 1000u) / CTL; k++)
+                mix_block(o, CTL);
+            if (vc.run) {
+                seen |= 1u << vc.i;
+                if (vc.ph == 3u && (VC_LIST[vc.i].kit ? t->eng_req != ENGI_DRUM || t->p[P_E0] != (int16_t)(VC_LIST[vc.i].kit - 1u)
+                                                     : !str_eq(ENGINES[t->eng_req]->presets[t->preset].name, VC_LIST[vc.i].snd)))
+                    wrong |= 1u << vc.i;
+            }
+        }
+        ok &= !vc.run && vc.done && seen == (1u << VC_N) - 1u && !wrong;
+        for (k = 0; k < VC_N; k++)                        /* each one sounded: synths their 4 notes, kits several hits */
+            ok &= VC_LIST[k].kit ? vc.vav[k] >= 20u : vc.vav[k] >= 35u && vc.vav[k] <= 45u;
+        ok &= t->eng_req == keep_e && t->preset == keep_pre && !memcmp(t->p, keep_p, sizeof keep_p);
+        ow_vc_entry(0, nm, b);
+        ok &= str_eq(nm, "JUNO") && str_eq(b, "-");      /* (the host has no audio load: no cost) */
+        if (!ok) {
+            printf("  (voice cost: run %u done %u seen %x wrong %x restored %u; voices x10:", vc.run, vc.done, seen, wrong,
+                   t->eng_req == keep_e && t->preset == keep_pre && !memcmp(t->p, keep_p, sizeof keep_p));
+            for (k = 0; k < VC_N; k++) printf(" %u", vc.vav[k]);
+            printf(")\n");
+        }
+        if (getenv("OW_SHOTS")) {                          /* INFO's table, with made-up numbers (the host has no load) */
+            for (k = 0; k < VC_N; k++)
+                vc.per[k] = (uint16_t)(40u + k * 7u);
+            vc.late[5] = 1;
+            ui.force = 1;
+            frames(8);
+            screen_save(getenv("OW_SHOTS"), "ow_info_voice_cost");
+            memset(vc.per, 0, sizeof vc.per);
+            vc.late[5] = 0;
+        }
+        press(B_HOME);
+        frames(32);
+        song.sel = 0;
+        bad += check("GLO > INFO: KNOB 2 runs the VOICE COST test: 7 engines and 7 kits, each sounding, the track's sound back (Dec 21)", ok);
+    }
+    {   /* (Dec 21) the voice budget in CPU (voice.c vb_full): a light mix plays past 8 voices (FM6 + Felucca's kit); a heavy
+         * one stays within the budget, 90 with the second core, 40 on one, giving up the same voices first (never the
+         * bass); a second core that stops: the next note is back within one core's; all notes off brings none given up
+         * back; no note is left held */
+        static int32_t o[2u * CTL];
+        static const uint8_t KN[8] = {36, 38, 39, 42, 45, 37, 56, 49};
+        static const uint8_t CH[8] = {48, 55, 60, 64, 67, 71, 74, 76};
+        uint32_t m, k, light, heavy[2], used[2], low_on = 0, over = 0, hang = 0, drop = 0, back = 0;
+        uint8_t ke[2], kpre[2];
+        static int16_t kp[2][P_COUNT];
+        for (k = 0; k < 2u; k++) {
+            ke[k] = trk[k].eng_req;
+            kpre[k] = trk[k].preset;
+            memcpy(kp[k], trk[k].p, sizeof kp[k]);
+        }
+        vb_one = 0;                                       /* a light mix, two cores: FM6's 4 notes held, all 8 drums struck */
+        vc.trk = 0; vc_load(6);                           /* TINE EP */
+        vc.trk = 1; vc_load(7);                           /* DRUM KIT */
+        for (k = 0; k < 20u; k++) mix_block(o, CTL);      /* (the engines change in the audio) */
+        for (k = 0; k < 4u; k++) input_on(&trk[0], CH[2u + k], 100u);
+        for (k = 0; k < 8u; k++) { input_on(&trk[1], KN[k], 100u); input_off(&trk[1], KN[k]); }
+        mix_block(o, CTL);
+        light = voices_busy();
+        over |= vb_used() > VB_BUDGET();
+        for (k = 0; k < 4u; k++) input_off(&trk[0], CH[2u + k]);
+        for (m = 0; m < 2u; m++) {                        /* a heavy one: JUNO chords (6 voices a track) on two; one core, then two */
+            vb_one = (uint8_t)!m;
+            vc.trk = 0; vc_load(0);                       /* JUNO BASS */
+            vc.trk = 1; vc_load(0);
+            vc_silence(&trk[0]); vc_silence(&trk[1]);
+            for (k = 0; k < 20u; k++) mix_block(o, CTL);
+            for (k = 0; k < 8u; k++) {
+                input_on(&trk[0], CH[k], 100u);
+                input_on(&trk[1], CH[k] + 1u, 100u);
+                mix_block(o, CTL);
+                over |= vb_used() > VB_BUDGET();
+            }
+            heavy[m] = voices_busy();
+            used[m] = vb_used();
+            for (k = 0; k < NVOICE; k++) {
+                low_on |= (trk[0].v[k].active && trk[0].v[k].gate && trk[0].v[k].note == CH[0]) << (2u * m);
+                low_on |= (trk[1].v[k].active && trk[1].v[k].gate && trk[1].v[k].note == CH[0] + 1u) << (2u * m + 1u);
+            }
+            if (m) {                                      /* the second core stops: the next note is back within one's */
+                vb_one = 1;
+                input_on(&trk[0], 79u, 100u);
+                drop = vb_used();
+                input_off(&trk[0], 79u);
+            } else {                                      /* all notes off while some fade: none of them comes back */
+                k = voices_busy();
+                trk_all_off(&trk[0]); trk_all_off(&trk[1]);
+                back = voices_busy() > k;
+            }
+            for (k = 0; k < 8u; k++) { input_off(&trk[0], CH[k]); input_off(&trk[1], CH[k] + 1u); }
+            for (k = 0; k < NVOICE; k++)
+                hang += (trk[0].v[k].active && trk[0].v[k].gate) + (trk[1].v[k].active && trk[1].v[k].gate);
+        }
+        ok = light == 12u && heavy[0] == 4u && heavy[1] == 9u && low_on == 0xFu && !over && drop <= VB_ONE && !back && !hang;
+        if (!ok)
+            printf("  (budget: light %u; heavy %u / %u voices, used %u / %u; bass %x, over %u, one core again %u, back %u, held %u)\n",
+                   light, heavy[0], heavy[1], used[0], used[1], low_on, over, drop, back, hang);
+        vb_one = 0;
+        for (k = 0; k < 2u; k++) {                        /* the tracks' own sounds back */
+            vc_silence(&trk[k]);
+            song.sel = k;
+            if (trk[k].eng_req != ke[k]) select_engine(ke[k]);
+            apply_preset(kpre[k]);
+            memcpy(trk[k].p, kp[k], sizeof kp[k]);
+        }
+        song.sel = 0;
+        for (k = 0; k < 20u; k++) mix_block(o, CTL);
+        if (getenv("OW_SHOTS")) {
+            press(B_HOME);
+            press(B_GLO);
+            turn(EN_SELECT, (int32_t)OW_GLO_N - 1 - (int32_t)ow.glo_pg);
+            vc.done = dg.done = 0;                        /* (the plain page, not a test's table) */
+            for (k = 0; k < 4u; k++) input_on(&trk[1], CH[k], 100u);
+            ui.force = 1;
+            frames(40);
+            screen_save(getenv("OW_SHOTS"), "ow_info_budget");
+            for (k = 0; k < 4u; k++) input_off(&trk[1], CH[k]);
+        }
+        press(B_HOME);
+        frames(32);
+        bad += check("voice budget in CPU: a light mix past 8 voices, a heavy one within 90 (two cores) or 40 (one), each bass kept, no note left held (Dec 21)", ok);
+    }
     {   /* (Dec 10) TAILS: TRIM ends a released voice at -60 dB; FULL as before. The five sounds of the CPU audit, a C-E-G-B
          * chord held 1 s, then how long until no voice of the track runs */
         static const struct { uint32_t e; const char *nm; } TS[5] = {

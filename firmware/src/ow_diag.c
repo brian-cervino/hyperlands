@@ -12,6 +12,9 @@
  * go, 1.5 s of tails. The load is the audio's own time per half buffer (audio.c, TIMER5 nested taken out), averaged
  * exactly over each window (not the meter's smoothed peak) */
 #define DG_N 6u
+static void ow_vc_frame(void);                         /* (Dec 21) the VOICE COST test, at the end */
+static uint32_t ow_vc_busy(void);
+static void ow_vc_clear(void);
 #if FM1SK_RT
 extern const volatile uint32_t _start[];   /* (the app's first instruction in flash, bsp/chip crt0; volatile: every read made) */
 #define DG_FLASH_WORDS (256u * 1024u / 4u)
@@ -88,9 +91,10 @@ static uint32_t dg_late(void)
 static void ow_dg_start(void)
 {
     uint32_t s, n, m;
-    if (dg.run)
+    if (dg.run || ow_vc_busy())
         return;
     memset(&dg, 0, sizeof dg);
+    ow_vc_clear();
     dg.run = 1;
     dg.trk = (uint8_t)trk_index(TSEL);
     dg.t0 = fm1_ms;
@@ -102,6 +106,7 @@ static uint32_t dg_mode(void) { return dg.run ? DG_MODE[dg.i % DG_N] : DG_NORMAL
 static uint32_t ow_dg_frame(void)
 {
     uint32_t s, n, m, el;
+    ow_vc_frame();                                      /* (Dec 21) the VOICE COST test, below */
     if (!dg.run)
         return 1;
     el = fm1_ms - dg.t0;
@@ -197,3 +202,214 @@ static uint32_t ow_dg_sig(void)
 {
     return (uint32_t)dg.run * 3u + dg.i * 17u + dg.ph * 131u + dg.done * 7u;
 }
+
+/* Hyperlands (Dec 21): the VOICE COST test (fm1-sk/docs/FM-1 Voice Budget Plan.md). GLO > INFO, KNOB 2: the selected
+ * track plays each engine's heaviest library sound (Mac measure, tests/zz_cost.c) as a held 4-note chord, then seven
+ * kits struck 4 lanes every ~45 ms; for each, the audio load at rest and playing (as the CPU test above) and the
+ * voices sounding, -> the cost of one voice in tenths of a percent of the CPU. The sound plays dry (sends, drive,
+ * insert, WIDTH, chord keys and ARP off, SUSTAIN full, POLY), so the number is the voices alone. The track's own
+ * sound is put back afterwards. Per entry: 0.8 s to settle, 1 s at rest, notes, 0.5 s, 2 s measured, 0.5 s to end */
+#define VC_N 14u
+static const struct { uint8_t kit; const char *snd, *lb; } VC_LIST[VC_N] = {
+    {0, "JUNO BASS", "JUNO"}, {0, "OBNOXIOUS", "PROPHET"}, {0, "BIG HOOK", "FMINI"}, {0, "OB SOLO", "OBERVAVE"},
+    {0, "DEAD CHOIR", "MONO"}, {0, "SKYLINE", "SUPERSAW"}, {0, "TINE EP", "FM6"},
+    {DK_STD + 1u, 0, "DRUM KIT"}, {DK_A80 + 1u, 0, "ANALOG 80"}, {DK_COLD + 1u, 0, "COLD MACH"}, {DK_N84 + 1u, 0, "NEON 84"},
+    {DK_SK1 + 1u, 0, "SK-ONE"}, {DK_IND + 1u, 0, "INDUSTRIAL"}, {DK_ACOU + 1u, 0, "ACOUSTIC"},
+};
+static const uint8_t VC_KIT[8] = {36, 38, 39, 42, 46, 45, 37, 56};   /* KICK SNARE CLAP HAT, OPEN HAT TOM RIM BELL */
+#define VC_REST0 800u
+#define VC_REST1 1800u
+#define VC_ON0 2300u
+#define VC_ON1 4300u
+#define VC_END 4800u
+static struct {
+    uint8_t run, done, i, ph, trk, keep_eng, keep_pre, hit;
+    uint32_t t0, late0, vs, vn, frames;   /* frames: the last hits (fm1_ms) */
+    uint16_t rest[VC_N], on[VC_N], per[VC_N], vav[VC_N];   /* tenths of a percent; per: of one voice; vav: voices x 10 */
+    uint8_t late[VC_N];
+    int16_t keep_p[P_COUNT];
+} vc __attribute__((section(".pool")));
+
+static uint32_t vc_voices(const track_t *t)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < NVOICE; i++)
+        n += t->v[i].active && t->v[i].stage != 4u;
+    return n;
+}
+static void vc_silence(track_t *t)                      /* every voice of the track out (a fade over one block) */
+{
+    uint32_t i;
+#if FM1SK_RT
+    fm1_irq_off();
+#endif
+    for (i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].stage != 4u)
+            voice_kill(&t->v[i]);
+#if FM1SK_RT
+    fm1_irq_on();
+#endif
+}
+static void vc_load(uint32_t i)
+{
+    track_t *t = &trk[vc.trk % NTRK];
+    uint32_t q;
+    song.sel = vc.trk;
+    if (VC_LIST[i].kit) {
+        if (t->eng_req != ENGI_DRUM)
+            select_engine(ENGI_DRUM);
+        apply_preset(0);
+        t->p[P_E0] = (int16_t)(VC_LIST[i].kit - 1u);
+    } else {
+        for (q = 0; q < OW_NLIST; q++)
+            if (str_eq(ENGINES[OW_LIST[q][1] % NENGINES]->presets[OW_LIST[q][2]].name, VC_LIST[i].snd)) {
+                if (t->eng_req != OW_LIST[q][1])
+                    select_engine(OW_LIST[q][1]);
+                apply_preset(OW_LIST[q][2]);
+                break;
+            }
+    }
+    t->p[P_SUS] = 127;
+    t->p[P_VOICE] = V_POLY;
+    t->p[P_CHOR] = t->p[P_DLY] = t->p[P_REV] = t->p[P_DIST] = t->p[P_ITYPE] = t->p[P_SPRD] = 0;
+    t->p[P_AMODE] = 0;
+    t->p[P_CHRD] = 0;
+}
+static void vc_notes(uint32_t on)                       /* the synths' held chord (as the CPU test's) */
+{
+    track_t *t = &trk[vc.trk % NTRK];
+    uint32_t k;
+    if (VC_LIST[vc.i % VC_N].kit)
+        return;
+#if FM1SK_RT
+    fm1_irq_off();
+#endif
+    for (k = 0; k < 4u; k++) {
+        if (on)
+            input_on(t, DG_NOTE[k], 100u);
+        else
+            input_off(t, DG_NOTE[k]);
+    }
+#if FM1SK_RT
+    fm1_irq_on();
+#endif
+}
+static void vc_hits(void)                               /* a kit: 4 lanes struck, the next 4 next time */
+{
+    track_t *t = &trk[vc.trk % NTRK];
+    uint32_t k;
+#if FM1SK_RT
+    fm1_irq_off();
+#endif
+    for (k = 0; k < 4u; k++) {
+        uint8_t n = VC_KIT[(vc.hit + k) % 8u];
+        input_on(t, n, 100u);
+        input_off(t, n);
+    }
+#if FM1SK_RT
+    fm1_irq_on();
+#endif
+    vc.hit = (uint8_t)(vc.hit + 4u);
+}
+static void ow_vc_start(void)
+{
+    track_t *t = TSEL;
+    uint32_t s, n, m;
+    if (vc.run || dg.run)
+        return;
+    memset(&vc, 0, sizeof vc);
+    dg.done = 0;
+    vc.run = 1;
+    vc.trk = (uint8_t)trk_index(t);
+    vc.keep_eng = t->eng_req;
+    vc.keep_pre = t->preset;
+    memcpy(vc.keep_p, t->p, sizeof vc.keep_p);
+    vc.t0 = fm1_ms;
+    vc.late0 = dg_late();
+    vc_silence(t);
+    vc_load(0);
+    dg_take(&s, &n, &m);
+}
+static void vc_restore(void)                            /* the track's own sound back */
+{
+    track_t *t = &trk[vc.trk % NTRK];
+    song.sel = vc.trk;
+    vc_silence(t);
+    if (t->eng_req != vc.keep_eng)
+        select_engine(vc.keep_eng);
+    apply_preset(vc.keep_pre);
+    memcpy(t->p, vc.keep_p, sizeof vc.keep_p);
+}
+static void ow_vc_frame(void)
+{
+    track_t *t = &trk[vc.trk % NTRK];
+    uint32_t s, n, m, el;
+    if (!vc.run)
+        return;
+    el = fm1_ms - vc.t0;
+    if (VC_LIST[vc.i % VC_N].kit && (vc.ph == 2u || vc.ph == 3u) && fm1_ms - vc.frames >= 45u) {
+        vc.frames = fm1_ms;                             /* (the main loop's frames vary: by the clock) */
+        vc_hits();
+    }
+    if (vc.ph == 3u) {
+        vc.vs += vc_voices(t);
+        vc.vn++;
+    }
+    if (vc.ph == 0u && el >= VC_REST0) {
+        dg_take(&s, &n, &m);
+        vc.ph = 1;
+    } else if (vc.ph == 1u && el >= VC_REST1) {
+        dg_take(&s, &n, &m);
+        vc.rest[vc.i] = dg_pct10(s, n);
+        vc_notes(1);
+        vc.frames = fm1_ms - 45u;
+        vc.ph = 2;
+    } else if (vc.ph == 2u && el >= VC_ON0) {
+        dg_take(&s, &n, &m);
+        vc.vs = vc.vn = 0;
+        vc.ph = 3;
+    } else if (vc.ph == 3u && el >= VC_ON1) {
+        uint32_t d;
+        dg_take(&s, &n, &m);
+        vc.on[vc.i] = dg_pct10(s, n);
+        vc.vav[vc.i] = (uint16_t)(vc.vn ? (vc.vs * 10u + vc.vn / 2u) / vc.vn : 0u);
+        d = vc.on[vc.i] > vc.rest[vc.i] ? (uint32_t)(vc.on[vc.i] - vc.rest[vc.i]) : 0u;
+        vc.per[vc.i] = (uint16_t)(vc.vav[vc.i] >= 5u ? (d * 10u + vc.vav[vc.i] / 2u) / vc.vav[vc.i] : 0u);
+        vc_notes(0);
+        vc_silence(t);
+        vc.ph = 4;
+    } else if (vc.ph == 4u && el >= VC_END) {
+        vc.late[vc.i] = (uint8_t)(dg_late() - vc.late0 > 255u ? 255u : dg_late() - vc.late0);
+        vc.late0 = dg_late();
+        vc.ph = 0;
+        vc.t0 = fm1_ms;
+        if (++vc.i >= VC_N) {
+            vc.run = 0;
+            vc.done = 1;
+            vc_restore();
+        } else
+            vc_load(vc.i);
+        ui.force = 1;
+    }
+}
+/* INFO's entries: "JUNO" "9.2" (L: a deadline missed) */
+static void ow_vc_entry(uint32_t i, char *name, char *b)
+{
+    str_cpy(name, VC_LIST[i % VC_N].lb, 12);
+    b[0] = 0;
+    if (vc.run && i == vc.i) {
+        str_cpy(b, "...", 4);
+        return;
+    }
+    if (vc.run && i > vc.i)
+        return;
+    if (!vc.per[i])
+        str_cpy(b, "-", 2);
+    else
+        dg_fmt10(b, vc.per[i]);
+    if (vc.late[i])
+        str_cpy(b + str_len(b), " L", 3);
+}
+static uint32_t ow_vc_busy(void) { return vc.run; }
+static void ow_vc_clear(void) { vc.done = 0; }
+static uint32_t ow_vc_sig(void) { return (uint32_t)vc.run * 5u + vc.i * 19u + vc.ph * 137u + vc.done * 11u; }

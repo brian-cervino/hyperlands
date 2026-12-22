@@ -1447,7 +1447,13 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
 #else
     nr = track_render(t, b, n);
 #endif
+#if FM1SK_UI
+    /* Hyperlands (Dec 21): the costs measured on the FM-1 (voice.c vb_cost, drums by kit) in ENG_VCOST's unit: a tenth of a
+     * percent is ~4 host instructions a sample (PROPHET 92: 357, SUPERSAW 57: 226, JUNO 100: 381) */
+    part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * 4u * SK_FAR(vb_cost)(t) + (nr || t->tail ? 60u : 0u));
+#else
     part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
+#endif
     if (nr)
 #else
     if (track_render(t, b, n))

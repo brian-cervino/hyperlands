@@ -4,7 +4,8 @@
  * Runs in the audio ISR.
  *
  * Each synth part has its own NVOICE voices (so MONO / LEGATO / UNISON keep using
- * v[0..]), but only NVOICE of all the parts' voices sound at once: a part that starts
+ * v[0..]), but only NVOICE of all the parts' voices sound at once (Hyperlands: as many as
+ * the CPU has room for, vb_full): a part that starts
  * a voice while the budget is full takes one from any part (voice_victim): the oldest
  * released voice, else the oldest extra UNISON voice, else the oldest held voice of a
  * POLY part that is not its lowest note. A voice taken from another part fades out
@@ -131,6 +132,80 @@ static uint32_t voices_busy(void)                       /* sounding voices of al
     return n;
 }
 
+#if FM1SK_UI
+/* Hyperlands (Dec 21, fm1-sk/docs/FM-1 Voice Budget Plan.md): the budget in CPU instead of a count. Each sounding voice
+ * counts its engine's cost (one voice's share of the CPU, tenths of a percent, measured on the FM-1 with GLO > INFO's
+ * VOICE COST test, each engine's heaviest library sound; drums by kit), and a new voice needs the sum to stay within the
+ * budget; the same voices are given up first. Each part still has its NVOICE voices. The budget: 90 % with the second
+ * core answering (the user's busiest song reached 87 on the FM-1: no CUT, no LATE), 40 % on one core (58 gave CUT
+ * and LATE in that song, Dec 22: the effects, EQ, bends, WIDTH, mix and master of a busy song take ~45 % (FM-1 CPU
+ * Audit.md's busy loop), below the overload guard's 85 %). Four JUNO voices, each track's protected one, still fit */
+#define VB_TWO 900u
+#define VB_ONE 400u
+#if FM1SK_RT && FELUCCA_CPU2
+#define VB_BUDGET() (C1_ON() ? VB_TWO : VB_ONE)
+#elif FM1SK_RT
+#define VB_BUDGET() VB_ONE
+#else
+static uint8_t vb_one;                                  /* (the host's tests: as on one core; the emulator: as two) */
+#define VB_BUDGET() (vb_one ? VB_ONE : VB_TWO)
+#endif
+static uint32_t vb_kit_cost(uint32_t kit)               /* a hit of a kit (drum_kit_plays' kits) */
+{
+    switch (kit) {
+    case DK_SK1: case DK_SK1C: return 58u;
+    case DK_A80: return 50u;
+    case DK_R78: return 45u;                            /* (R78 E09 GLITCH MICRO: the Mac's count scaled, ~0.024 a host
+                                                         * instruction; the others measured) */
+    case DK_E09: return 51u;
+    case DK_N84: return 63u;
+    case DK_COLD: return 55u;
+    case DK_GLITCH: return 49u;
+    case DK_MICRO: return 50u;
+    case DK_IND: return 70u;
+    case DK_ACOU: return 73u;
+    default: return 36u;                                /* Felucca's kits */
+    }
+}
+static uint32_t vb_cost(const track_t *t)               /* one voice of part t */
+{
+    switch (t->engine) {
+    case ENGI_DRUM: return vb_kit_cost(drum_kit_plays(t->p[P_E0]));
+#if FM1SK_P600
+    case ENGI_JUNO: return 100u;
+    case ENGI_P600: return 92u;
+    case ENGI_FMINI: return 82u;
+    case ENGI_MONO: return 74u;
+    case ENGI_OBV: return 71u;
+    case ENGI_JP: return 57u;
+#endif
+    case ENGI_FM6: return 51u;
+    default: return 80u;                                /* (Felucca's other engines: not measured) */
+    }
+}
+static uint32_t vb_used(void)                           /* the sounding voices' cost (not the fading ones) */
+{
+    uint32_t p, i, c = 0;
+    for (p = 0; p < NPART; p++) {
+        uint32_t n = 0;
+        for (i = 0; i < NVOICE; i++)
+            n += trk[p].v[i].active && trk[p].v[i].stage != 4u;
+        c += n * vb_cost(&trk[p]);
+    }
+    return c;
+}
+static uint32_t vb_full(const track_t *t)               /* no room for one more voice of part t */
+{
+    return vb_used() + vb_cost(t) > VB_BUDGET();
+}
+#else
+static uint32_t vb_full(const track_t *t)               /* (Felucca: NVOICE voices of all parts) */
+{
+    (void)t;
+    return voices_busy() >= NVOICE;
+}
+#endif
+
 static uint32_t lowest_held(const track_t *t)           /* index of the lowest held note (the bass), NVOICE = none */
 {
     uint32_t i, low = NVOICE;
@@ -187,16 +262,32 @@ static void voice_kill(voice_t *v)                      /* fade out over the nex
 static int voice_room(track_t *t, int soft)
 {
     track_t *vp = 0;
-    uint32_t k;
-    if (voices_busy() < NVOICE)
-        return 1;
-    k = voice_victim(t, soft, &vp);
-    if (k == NVOICE)
-        return !soft;                                   /* hard: over the budget (cannot happen: each of the
+    uint32_t k, n;
+    for (n = 0; n < NPART * NVOICE && vb_full(t); n++) {   /* (vb_full in CPU: a cheaper voice may not free enough: the next) */
+        k = voice_victim(t, soft, &vp);
+        if (k == NVOICE)
+            return !soft;                               /* hard: over the budget (cannot happen: each of the
                                                          * NPART < NVOICE parts protects one voice at most) */
-    voice_kill(&vp->v[k]);
+        voice_kill(&vp->v[k]);
+    }
     return 1;
 }
+
+#if FM1SK_UI
+/* over the budget already (the second core stopped, a heavier kit chosen while hits ring): back within it at the next
+ * note, the same voices first */
+static void vb_trim(track_t *t)
+{
+    track_t *vp = 0;
+    uint32_t k, n;
+    for (n = 0; n < NPART * NVOICE && vb_used() > VB_BUDGET(); n++) {
+        k = voice_victim(t, 0, &vp);
+        if (k == NVOICE)
+            return;
+        voice_kill(&vp->v[k]);
+    }
+}
+#endif
 
 static voice_t *voice_reuse(track_t *t, voice_t *v)
 {
@@ -217,6 +308,9 @@ static voice_t *voice_alloc(track_t *t, uint32_t note)
 {
     uint32_t i, np = trk_nvoice(t), best = np, low = np, nfree = 0;
     int32_t bd = 0x7FFFFFFF;
+#if FM1SK_UI
+    vb_trim(t);
+#endif
     if (t->engine == ENGI_DRUM) {
         voice_t *v = drum_reuse(t, note);
         if (v)
@@ -227,13 +321,14 @@ static voice_t *voice_alloc(track_t *t, uint32_t note)
             return voice_reuse(t, &t->v[i]);
         nfree += !t->v[i].active;
     }
-    if (nfree && voices_busy() >= NVOICE) {
+    for (i = 0; nfree && i < NPART * NVOICE && vb_full(t); i++) {   /* (until there is room) */
         track_t *vp = 0;
         uint32_t k = voice_victim(t, 0, &vp);
         if (k < np && vp == t)
             return &t->v[k];                            /* our own: restart it in place (no click) */
-        if (k < NVOICE)
-            voice_kill(&vp->v[k]);
+        if (k >= NVOICE)
+            break;
+        voice_kill(&vp->v[k]);
     }
     if (t->p[P_ALLOC] || t->p[P_GLIDE]) {
         for (i = 0; i < np; i++) {
@@ -477,6 +572,11 @@ static void trk_all_off(track_t *t)
     uint32_t i;
     for (i = 0; i < NVOICE; i++) {
         t->v[i].gate = 0;
+#if FM1SK_UI
+        if (t->v[i].active && t->v[i].stage == 4u)      /* (Dec 21) one given up fades on: a release would bring its tail
+                                                         * back, past the budget */
+            continue;
+#endif
         t->v[i].stage = t->v[i].active ? 3 : 0;
     }
     t->nmono = 0;

@@ -178,7 +178,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.0.7</span><span>Updated 22 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.0.8</span><span>Updated 22 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -541,7 +541,8 @@ a { color: var(--accent) }
       <h3>SAVE</h3><span class="how">tap SAVE · long-press for the menu</span>
       <div class="knobs" style="--c:#3ca8ff"><span>WHAT</span><span>SLOT</span><span>CURSOR</span><span>LETTER</span></div>
       <ul><li>WHAT: SONG, SOUND (the selected track's, saved to USER: the slot it came from, or the first empty one; the track then plays your saved sound, in the colour of the sound you started from) or UNDO (puts back the last load).</li>
-      <li>Names are up to 12 characters. SAVE again keeps it. Stop the song first: nothing saves while it plays, and PLAY works from this menu. Any other button cancels.</li></ul>
+      <li>Names are up to 12 characters. SAVE again keeps it. Stop the song first: nothing saves while it plays, and PLAY works from this menu. Any other button cancels.</li>
+      <li>If SAVE says another firmware's music is on this FM-1, KNOB 1 picks KEEP (nothing is saved) or ERASE (all of that firmware's songs and sounds go, then yours is saved). Back them up on a computer first.</li></ul>
     </div>
 
   </div>
@@ -671,7 +672,8 @@ a { color: var(--accent) }
       <li><b>Export file</b> saves a sound to your computer, to keep or share. <b>Add a file</b> brings one in.</li></ol></div>
     <div class="flow"><h3>Back up everything</h3><ol>
       <li><b>Back up everything</b> puts all your songs and sounds into one file on your computer. The install page has the same button for before an update.</li>
-      <li><b>Restore</b> puts each song and sound back in its own slot. Slots not in the file are left alone.</li></ol></div>
+      <li><b>Restore</b> puts each song and sound back in its own slot. Slots not in the file are left alone.</li>
+      <li>A backup goes back only onto the firmware it came from.</li></ol></div>
     <div class="flow"><h3>Order your set</h3><ol>
       <li>The <b>Songs</b> tab lists U01–U32 by name.</li>
       <li>▲ ▼ move a song up or down. With END set to NEXT SONG, each song plays into the next one on the list.</li>
@@ -686,6 +688,7 @@ a { color: var(--accent) }
       <li>USB LVL on the AUDIO page sets whether the recording follows MASTER or stays at full level. Audio goes out only: nothing plays from the computer into the FM-1.</li></ol></div>
     <div class="flow"><h3>Install and update</h3><ol>
       <li>Press <b>Install</b> and follow the page. Don't unplug the FM-1 while it writes.</li>
+      <li>Coming from another firmware built on Hyperlands? The page saves its songs and sounds to your computer first, then asks before it installs. Your Hyperlands songs come back from your Hyperlands backup if they were erased.</li>
       <li>To go back to the original firmware, use <b>Go back to the official firmware</b>. It backs up your music first, then installs the firmware file you download from M-VAVE.</li></ol></div>
   </div>
 </section>
@@ -694,7 +697,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.0.7. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+  <p>This guide covers Hyperlands 1.0.8. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
 </footer>
 
 <script>

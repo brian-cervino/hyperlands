@@ -1,3 +1,11 @@
+# Hyperlands 1.0.8
+
+- Turning ALGORITHM while PERFORM holds a loop leaves the loop whole. It used to erase part of it.
+- Hyperlands opens only its own songs and sounds. If your FM-1 also holds music from another firmware built on Hyperlands, SAVE asks before erasing it. It offers KEEP first, and nothing is erased until you choose ERASE.
+- The install page saves that firmware's songs and sounds to your computer before it installs Hyperlands.
+- A backup goes back only onto the firmware it came from, so a song never opens with the wrong sounds.
+- Updating from an earlier Hyperlands? Your songs, sounds and backup files work as before.
+
 # Hyperlands 1.0.7
 
 - Edit your sounds on a big screen. The new sound editor is a web page that shows every setting of a sound at once: move a slider and hear it on the FM-1 while your song plays, or turn a knob and watch the slider follow. Compare your change with the original, then save it to the FM-1. Open it at brian-cervino.github.io/hyperlands/webapp/editor/ in Chrome or Edge.

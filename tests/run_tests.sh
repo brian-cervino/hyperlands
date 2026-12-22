@@ -621,12 +621,15 @@ elif ! command -v node >/dev/null 2>&1 || [ ! -f build/gen/felucca_tables.h ]; t
     echo "== skip the browser emulator (needs node and build/gen)"
 else
     run "browser emulator: the firmware to WebAssembly (web/emu/build.sh -> build/emu)" sh web/emu/build.sh
-    run "editor page: the stand-in FM-1 (web/editor/build_sim.sh)" sh web/editor/build_sim.sh
+    run "editor page: the stand-in FM-1s (web/editor/build_sims.sh)" sh web/editor/build_sims.sh
     run "editor page (Hyperlands): sounds, songs, backups against the firmware's code" node web/test_editor.mjs
+    run "switching firmwares: each page keeps to its own firmware's music, and brings it back" node web/test_own.mjs
     cc -O2 -ffp-contract=off -w $HALI -Ibuild/gen -Ifirmware/src -o "$OUT/emu_native" web/emu/native_check.c -lm
     run "browser emulator: the same song from the native build" "$OUT/emu_native" "$OUT/emu_native.f32"
     run "browser emulator: boot, keys, MIDI, screen, LEDs, PLAY, a save kept across instances, = native, cost" \
         node web/emu/emu_test.mjs build/emu/felucca.wasm "$OUT/emu_native.f32"
 fi
+
+run "two firmwares on one FM-1: neither opens nor erases the other's songs and sounds unasked" sh tests/own_test.sh
 
 [ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }

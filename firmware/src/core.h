@@ -43,6 +43,27 @@ static uint32_t ow_bk_ms;                /* (its last request: 15 s without one,
                                   * fades over this many blocks (6: 4.4 ms) instead of one (0.7 ms: it clicked, the user
                                   * heard it on fast strums and 1/32 runs); 0: Felucca's one block */
 #endif
+/* Whose music it is. The FM-1 keeps songs and sounds in one place whatever firmware is on it, and both hold the numbers of
+ * a firmware's own sounds and kits. So a firmware built on this code writes its own mark (STYLE_MARK, three capitals or
+ * digits, the first letter lowest) into everything it stores, reads only its own, and asks before it takes another's room
+ * (owner.c; STYLE_GUARD 0: 1.0.7's way, without the question, for tests/own_test.sh).
+ * OWN_MAGIC: '1' a song's record, '2' a sector of songs, '0' a deleted song, '3' a bank of sounds, '4' their patches */
+#define OWN_MAGIC(c) ((uint32_t)(STYLE_MARK) | (uint32_t)(c) << 24)
+#define OWN_HL 0x53574Fu                         /* "OWS": Hyperlands', from before marks; its sounds say UPB1 and UPF6 */
+#ifndef STYLE_MARK
+#define STYLE_MARK OWN_HL
+#endif
+#ifndef STYLE_NAME
+#define STYLE_NAME "Hyperlands"                  /* what it calls itself to a computer (editor.c INFO) */
+#endif
+#define OWN_IS_HL ((STYLE_MARK) == OWN_HL)
+#ifndef STYLE_GUARD
+#if defined(FM1SK_SONG) && FM1SK_SONG
+#define STYLE_GUARD 1
+#else
+#define STYLE_GUARD 0                            /* (host tests of Felucca's own project slots: no songs of ours) */
+#endif
+#endif
 #ifndef FM1SK_UI
 #define FM1SK_UI 0               /* FM-1 SK: our pages (ow_ui.c; Phase 6: the SEQ page first). The firmware builds with 1
                                   * (tools/build.py); the host tests of Felucca's UI keep 0, tests/ow_test.c has 1 */

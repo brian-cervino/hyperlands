@@ -271,6 +271,31 @@ int main(int argc, char **argv)
         free(w);
         free(h);
     }
+    {   /* PERFORM's loop is in the bends' buffer: turning ALGORITHM leaves it alone, and the bends start clean once it is back */
+        static uint8_t was[sizeof sl_buf];
+        track_t *t = &trk[0];
+        int32_t b[CTL];
+        uint32_t j, kept = 1, clean = 1;
+        run_bend(0, x, y, CTL, 90);
+        sl_lent = 1;
+        memset(sl_buf, 0x35, sizeof sl_buf);
+        memcpy(was, sl_buf, sizeof was);
+        for (m = 1; m < B_COUNT; m++) {
+            t->p[P_SLCR] = (int16_t)m;
+            for (i = 0; i < 60u; i++) {
+                for (j = 0; j < CTL; j++)
+                    b[j] = (int32_t)((i * CTL + j) * 397u % 16384u) - 8192;
+                bend_block();
+                bend_track(t, b, 0, CTL);
+            }
+            kept &= !memcmp(sl_buf, was, sizeof was);
+        }
+        sl_lent = 0;
+        perf_drop_slicer();
+        for (i = 0; i < sizeof was; i++)
+            clean &= ((uint8_t *)sl_buf)[i] != 0x35;
+        ck("turning the bend while PERFORM holds a loop leaves the loop alone; the buffer is clean after", kept && clean);
+    }
     free(x);
     free(y);
     printf(fails ? "bend_test: %d FAILED\n" : "bend_test: all ok\n", fails);

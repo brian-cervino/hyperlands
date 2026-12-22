@@ -10,7 +10,6 @@ export const K = {
   ENGI_DRUM: 10, ENGI_FM6: 12, TSTEP: 1024, NTRK: 4, STEP_SIZE: 11, NLANE: 8, MOTION_MAX: 128, OWS_MAX: 28672,
   DRUM_LANE_NOTE: [36, 38, 39, 42, 46, 45, 37, 56],
 };
-export const OWS_MAGIC = 0x3153574f;
 const ST_NOTE = 0, ST_TIE = 1, ST_REST = 2;
 const SF_ACCENT = 1, SF_SLIDE = 2, SF_RATCH_SH = 3;
 const ARR_NSEC = 8, ARR_NROW = 32, ARR_SIZE = ARR_NSEC * 4 + ARR_NROW * 4 + 4;
@@ -67,7 +66,8 @@ function stepsPut(out, steps) {   // ows_steps_put
 export function decodeSong(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), rd16 = (o) => b[o] | b[o + 1] << 8;
-  if (b.length < 8 + K.PROJ_NAME_LEN || dv.getUint32(0, true) !== OWS_MAGIC || b[4] !== 1) throw new Error("Not a Hyperlands song");
+  if (b.length < 8 + K.PROJ_NAME_LEN || !markOfSong(b) || b[4] !== 1) throw new Error("Not a Hyperlands song");
+  if (markOfSong(b) !== OWN.mark) throw notOurs(markOfSong(b) === HL_MARK ? "Hyperlands" : "");
   const np = b[5], ng = b[6];
   let o = 8 + K.PROJ_NAME_LEN;
   const name = String.fromCharCode(...b.subarray(8, o)).replace(/\0.*$/s, "");
@@ -306,7 +306,7 @@ export function importMidi(midi, template, map, name) {
 
 // ------------------------------------------------------------------------- the songs on the FM-1 (setlists) ---
 // (the backup protocol, web/fm1backup.js: LIST / GET / PUT; ids 40..71 = U01..U32; PUT op 4 deletes a song)
-import { BACKUP_CMD, bkManifest, bkU32, bkR32, bkUnpack, bkPack, bkCrc, SONG_ID0, SONG_SLOTS } from "./fm1backup.js";
+import { BACKUP_CMD, bkManifest, bkU32, bkR32, bkUnpack, bkPack, bkCrc, SONG_ID0, SONG_SLOTS, OWN, HL_MARK, markOfSong, notOurs } from "./fm1backup.js";
 const CHUNK = 256;
 function songCheck(rc) {
   if (rc) throw new Error(({ 1: "The FM-1 refused the request (update to the current Hyperlands build)", 2: "The song failed its check",

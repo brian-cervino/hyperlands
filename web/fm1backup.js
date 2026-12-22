@@ -155,6 +155,13 @@ export async function restoreBackup(request, file, onProgress = () => {}) {
   return archive;
 }
 
+// whose music a page works with: its firmware's mark, in every song and sound it stores (core.h OWN_MAGIC).
+// A song holds the numbers of its own firmware's sounds, so another's is refused by name, never opened with wrong sounds.
+export const OWN = { mark: "OWS", name: "Hyperlands" };
+export const HL_MARK = "OWS";
+export const markOfSong = (b) => { const m = String.fromCharCode(...b.subarray(0, 4)); return /^[A-Z0-9]{3}1$/.test(m) ? m.slice(0, 3) : ""; };
+export const notOurs = (name) => new Error(`This file is from ${name || "another firmware"}. Hyperlands would play it with the wrong sounds. Install ${name || "that firmware"} again to use it.`);
+
 // Hyperlands (Dec 16): the songs alone, U01..U32, to a file and back (the installer page's "Your songs").
 // File: { format: "hyperlands-songs", version: 1, firmware, created, songs: [{ slot (1..32), size, crc, data }] }
 // (only the slots with a song). Restoring writes each song into its slot; slots not in the file are left as they are.
@@ -172,7 +179,7 @@ async function getObject(request, o, onPiece) {
   if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
   return bytes;
 }
-export function readSongs(file) {
+export function readSongs(file, mark = OWN.mark) {
   if (typeof file === "string") file = JSON.parse(file);
   // (Dec 18: the editor is not in Hyperlands 1.0: a complete backup, as the page saves before returning to the official
   // firmware, gives back its songs here; the songs alone, U01..U32)
@@ -192,12 +199,14 @@ export function readSongs(file) {
     seen.add(o.slot);
     const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
     if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error(`Song U${String(o.slot).padStart(2, "0")}: checksum mismatch`);
-    if (new DataView(bytes.buffer).getUint32(0, true) !== 0x3153574f) throw new Error("Not a Hyperlands song");
+    const whose = markOfSong(bytes);
+    if (!whose) throw new Error("Not a Hyperlands song");
+    if (whose !== mark) throw notOurs(file.from?.name || (whose === HL_MARK ? "Hyperlands" : ""));
     return { ...o, bytes };
   });
   return { ...file, songs };
 }
-export async function captureSongs(request, firmware, onProgress = () => {}) {
+export async function captureSongs(request, firmware, onProgress = () => {}, mark = OWN.mark) {
   const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
     .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
   if (manifest.length !== SONG_SLOTS) throw new Error("This firmware cannot back up songs. Install the current Hyperlands build first.");
@@ -208,7 +217,7 @@ export async function captureSongs(request, firmware, onProgress = () => {}) {
     songs.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: bkBase64(bytes) });
   }
   const file = { format: "hyperlands-songs", version: 1, firmware, created: new Date().toISOString(), songs };
-  readSongs(file); return file;
+  readSongs(file, mark); return file;
 }
 export async function restoreSongs(request, file, onProgress = () => {}) {
   const archive = readSongs(file);   // every byte checked before the first write

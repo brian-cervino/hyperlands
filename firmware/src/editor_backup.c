@@ -346,8 +346,17 @@ static int proj_store_len(uint32_t len)
 static uint32_t ed_bk_write(const uint8_t *a, uint32_t n)
 {
     /* the arguments first: a malformed request never stops the transport */
-    if (n < 2u || a[0] > 4u || (a[1] > 9u && !ed_bk_is_song(a[1]) && !ed_bk_is_up(a[1]))) return 1;
+    if (n < 2u || a[0] > (STYLE_GUARD ? 5u : 4u) || (a[1] > 9u && !ed_bk_is_song(a[1]) && !ed_bk_is_up(a[1]))) return 1;
 #if FM1SK_SONG
+#if STYLE_GUARD
+    if (a[0] == 5u) {                                     /* another firmware's music cleared: [5, 0], after the
+                                                           * page asked (web/hllink.js) */
+        if (n != 2u || a[1]) return 1;
+        if (ed_flash_stop()) return 3;
+        ed_bk_put = 0;
+        return own_replace() ? 4u : 0u;
+    }
+#endif
     if (a[0] == 4u) {                                     /* (Dec 18, setlists) DELETE a song: [4, id] */
         if (n != 2u || !ed_bk_is_song(a[1])) return 1;
         if (ed_flash_stop()) return 3;

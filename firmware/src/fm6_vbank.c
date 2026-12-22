@@ -153,7 +153,7 @@ static uint32_t fvb_begin(void)
 {
     st_hdr_t h;
     fvb_tx.on = 0;
-    if (!flash_ok)
+    if (!flash_ok || own_held(OWN_SESSION))
         return 4;
     fvb_tx.copy = st_current(OBJ_AUTOSAVE, &h) == 0 ? 1u : 0u;   /* the copy st_save writes next */
     if (st_erase(fvb_stage()))

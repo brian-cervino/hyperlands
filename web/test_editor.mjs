@@ -17,7 +17,7 @@ const dump = async (d) => { const a = await d.req([ED.DUMP]); return { eng: a[0]
 const FM6 = 12, KEPT = (a, b) => a.filter((v, i) => v !== b[i]).length;
 
 const d = await device();
-ck("found, and it is Hyperlands with backups", d.info.hyperlands && d.info.backup && d.info.count === 114, JSON.stringify(d.info));
+ck("found, and it is Hyperlands with backups", d.info.mine && d.info.own.name === "Hyperlands" && d.info.backup && d.info.count === 114, JSON.stringify(d.info));
 let list = await H.listSounds(d.req);
 ck("128 slots, all empty on a new FM-1", list.length === 128 && list.every((s) => !s.used && s.bank === 0));
 ck("live sync answers", same(await d.req([ED.WATCH, [1]]), [1]));

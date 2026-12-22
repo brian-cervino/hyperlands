@@ -12,6 +12,9 @@
  * Flash access goes through three hooks (also used by the host test):
  *   st_read(off, dst, n)   st_erase(off)   st_prog(off, src, n)
  */
+#ifndef OWN_IS_HL
+#define OWN_IS_HL 1                            /* (tests/storage_test.c: this file alone, without core.h) */
+#endif
 #define ST_MAGIC 0x554C4546u                   /* "FELU" */
 #define ST_SECTOR 4096u
 #define ST_PAYLOAD_OFF 256u
@@ -28,7 +31,8 @@
  * copy (st_save_to), so a power cut never loses both.
  * Hyperlands (Dec 22): user presets 33..128 (OBJ_UPRESET2.., six more banks) 0xC8000..0xD3FFF and their FM6 patches
  * (OBJ_UPFM6B.., three more objects) 0xD4000..0xD9FFF, in what was the third user sample slot: presets 1..32 stay where
- * they are, in the same form, so nothing is moved and older firmware still reads them. 0xDA000..0xDBFFF stays free.
+ * they are, in the same form, so nothing is moved and older firmware still reads them. 0xDA000..0xDBFFF: free in
+ * Hyperlands; another firmware's autosave (owner.c).
  * The FM6 voice bank (1.4.1, fm6_vbank.c): 0xE7000, the sector above the autosave, with a commit record of the same
  * kind (type OBJ_FM6VB, not an st_load object); a new bank is first staged in the autosave's older copy (fm6_vbank.c). */
 enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK = OBJ_UPRESET0 + 2, OBJ_UPFM6,
@@ -42,6 +46,17 @@ _Static_assert(OBJ_COUNT <= 32, "storage objects: below OBJ_FM6VB");
 #endif
 #define OBJ_FM6VB 32u                          /* the voice bank's commit records (fm6_vbank.c; >= OBJ_COUNT: st_load
                                                 * never takes one, no object here takes its sectors) */
+
+/* (owner.c) another firmware's songs or sounds (OWN_MUSIC) or last session (OWN_SESSION) lie where ours would
+ * go: nothing is written there until the musician says so. Every write of music asks this, whatever called it */
+#define OWN_MUSIC 1u
+#define OWN_SESSION 2u
+#if STYLE_GUARD && FELUCCA_FLASH
+static uint8_t own_bits;
+#define own_held(what) ((own_bits & (what)) != 0u)
+#else
+#define own_held(what) 0
+#endif
 
 typedef struct {
     uint32_t magic;
@@ -78,7 +93,8 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
     if (obj == OBJ_FM6BANK || obj == OBJ_UPFM6)          /* (the same pair: see the flash map) */
         return copy ? 0xFE000u : 0x9F000u;
     if (obj == OBJ_AUTOSAVE)
-        return 0xE5000u + copy * ST_SECTOR;
+        return (OWN_IS_HL ? 0xE5000u : 0xDA000u) + copy * ST_SECTOR;   /* (Hyperlands' last session stays
+                                                                         * while another firmware is on the FM-1) */
 #if OW_UP
     if (obj >= OBJ_UPRESET2)                             /* (six banks, then three objects of patches) */
         return 0xC8000u + (obj - OBJ_UPRESET2) * 2u * ST_SECTOR + copy * ST_SECTOR;
@@ -153,6 +169,8 @@ static int st_commit(uint32_t obj, uint32_t len, uint32_t seq, int to)
     uint32_t base = st_sector(obj, (uint32_t)to), off;
     int rc;
     st_hdr_t h;
+    if (obj != OBJ_SETTINGS && own_held(obj == OBJ_AUTOSAVE ? OWN_SESSION : OWN_MUSIC))
+        return -10;
     if ((rc = st_erase(base)) != 0)
         return rc;
     for (off = 0; off < len; off += 256u) {

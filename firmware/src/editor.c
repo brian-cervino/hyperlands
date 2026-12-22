@@ -505,6 +505,12 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(0x43); ed_b(1); ed_b(ML_N);   /* 1.5: MIDI LEARN's map (cmds 78, 79; editor_learn.c) */
         ed_b(0x4B); ed_b(1); ed_b(NCOND);   /* 1.5.5: a step's condition (1..11) after its nudge */
         ed_b(0x45); ed_b(1); ed_b(ED_PAL_N);   /* 1.6: CUSTOM, the user's palette: 5 colours (cmds 80, 81; editor_palette.c) */
+#if STYLE_GUARD
+        /* whose music this firmware keeps: its name (0-ended), its mark, 1: another firmware's is on this FM-1
+         * (BACKUP PUT 5 clears it). Last, so that a page finds it from the end */
+        ed_b(0x48); ed_b(1); ed_str(STYLE_NAME, 16);
+        ed_b((uint32_t)(STYLE_MARK)); ed_b((uint32_t)(STYLE_MARK) >> 8); ed_b((uint32_t)(STYLE_MARK) >> 16); ed_b((uint32_t)own_other());
+#endif
         break;
     case ED_GET:
     case ED_SET:

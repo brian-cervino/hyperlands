@@ -46,7 +46,7 @@ static int fm6_bank_valid(const fm6_bank_t *b)
     return 1;
 }
 
-#define UPF_MAGIC 0x36465055u                    /* "UPF6" */
+#define UPF_MAGIC (OWN_IS_HL ? 0x36465055u : OWN_MAGIC('4'))   /* "UPF6"; another firmware: its mark */
 #define UPF_PK 112u                              /* 128 x 7 bits */
 #define UPF_PER 32u                              /* patches an object holds (Hyperlands: four objects, 128 presets) */
 typedef struct {

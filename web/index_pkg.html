@@ -141,11 +141,16 @@ pre{font-size:12px;color:var(--mut);white-space:pre-wrap;margin:0}
 const $ = (id) => document.getElementById(id);
 const TEXT = {
   ja: {
+    otherSaving: "先に FM-1 のソングと音色を保存中", otherSaved: "% のソングと音色をこのパソコンに保存しました。ファイルがあることを確かめてください。\n\nHyperlands をインストールしますか？ % に戻すときは、% をもう一度インストールしてからこのファイルを戻してください。",
+    otherCant: "この % のバージョンはバックアップに対応していません。ソングと音色は、Hyperlands で消去を選ぶまで FM-1 に残ります。\n\nこのままインストールしますか？",
+    otherStay: "インストールはしていません。FM-1 は元のままです。", otherBack: " 以前の Hyperlands のソングと音色は「バックアップを戻す」で戻せます。",
+    otherRuns: "この FM-1 では別のファームウェアが動いています。先に Hyperlands をインストールしてください。",
+    otherClear: "この FM-1 には、別のファームウェアのソングと音色が残っています。ここにバックアップを戻すと、それらはすべて消去されます。\n\n先にそのファームウェアのインストールページでバックアップしてください。消去して続けますか？",
     title: "Hyperlands をインストール", other: "English",
     s1: "FM-1 をパソコンにつなぐ", s1b: "USB ケーブルで直接つなぎ、Chrome か Edge でこのページを開きます。",
     s2: "「インストール」を押す", s2b: "ブラウザが MIDI の使用をたずねたら、許可してください。",
     s3: "再起動するまで抜かない", s3b: "ソングと保存した音色は FM-1 に残ります。",
-    news: "音色をパソコンで編集できるエディター、128 個の音色スロット、新しいドラムキット 3 つ。",
+    news: "PERFORM のループ中に ALGORITHM を回しても、ループが欠けなくなりました。別のファームウェアのソングを消す前には確認します。",
     version: "バージョン ", install: "インストール ", again: "もう一度試す",
     connYes: "FM-1 接続中", connNo: "FM-1 はまだつながっていません", running: "現在のバージョン ",
     backupAll: "先にソングと音色を保存", restoreAll: "バックアップを戻す",
@@ -181,11 +186,16 @@ const TEXT = {
     license: "GPL-3.0、無保証。ソース:",
   },
   en: {
+    otherSaving: "Saving the music on your FM-1 first", otherSaved: "Your % songs and sounds are saved to this computer. Check that the file is there.\n\nInstall Hyperlands now? To go back later, install % again and restore this file.",
+    otherCant: "This version of % can't back up. Its songs and sounds stay on your FM-1 until you choose to erase them in Hyperlands.\n\nInstall anyway?",
+    otherStay: "Nothing was installed. Your FM-1 is as it was.", otherBack: " If you have a Hyperlands backup, Restore a backup brings your songs and sounds back.",
+    otherRuns: "Your FM-1 is running a different firmware. Install Hyperlands first, then restore your backup.",
+    otherClear: "Another firmware's songs and sounds are still on this FM-1. Restoring your backup erases all of them.\n\nBack them up first, on that firmware's own install page. Erase them and continue?",
     title: "Install Hyperlands", other: "日本語",
     s1: "Plug your FM-1 into this computer", s1b: "Use a USB cable straight to the computer, and open this page in Chrome or Edge.",
     s2: "Press Install", s2b: "Allow MIDI when your browser asks.",
     s3: "Leave it plugged in until it restarts", s3b: "Your songs and saved sounds stay on the FM-1.",
-    news: "Edit your sounds from this computer, keep 128 of them, and play three new drum kits.",
+    news: "Change circuit bends during a PERFORM loop without losing any of it. Hyperlands also asks before it erases another firmware's songs.",
     version: "Version ", install: "Install ", again: "Try again",
     connYes: "FM-1 connected", connNo: "No FM-1 connected yet", running: "running ",
     backupAll: "Back up my songs and sounds first", restoreAll: "Restore a backup",
@@ -281,7 +291,7 @@ async function midi() {
 async function look() {
   if (writing || looking || !access) return;
   looking = true;
-  try { const f = await findFm1(access); fm1 = f ? { version: f.info.version } : null; f?.link.close(); } catch { fm1 = null; }
+  try { const f = await findFm1(access); fm1 = f ? { version: (f.info.mine || !f.info.own.name ? "" : f.info.own.name + " ") + f.info.version } : null; f?.link.close(); } catch { fm1 = null; }
   looking = false; if (!writing) drawConn();
 }
 async function open() {                    // a connection for one job, or null (the reason said)
@@ -305,19 +315,40 @@ async function open() {                    // a connection for one job, or null 
   } catch (e) { bad("loadfail", e.message); }
 })();
 
+// another firmware of this family is on the FM-1: its songs and sounds to a file first, for the day it comes back.
+// true: go on with the install
+let switching = false;
+async function keepOther(m) {
+  const c = await findFm1(m); switching = false;
+  if (!c) return true;                       // (the installer looks for itself, and says what is wrong)
+  try {
+    const o = c.info.own;
+    if (!o.mark || c.info.mine) return true;
+    switching = true;
+    const words = (k) => t(k).replaceAll("%", o.name);
+    if (!c.info.backup) return confirm(words("otherCant"));
+    progress(0, "otherSaving");
+    const f = await captureAll((r, x) => c.link.request(r, x), c.info.version, (x) => progress(x), o);
+    if (!f.songs.length && !f.sounds.length) return true;
+    saveFile(JSON.stringify(f), `${o.name}-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    return confirm(words("otherSaved") + "\n\n" + what(f.songs.length, f.sounds.length));
+  } finally { c.link.close(); }
+}
 $("go").addEventListener("click", async () => {
   if (writing || !image) return;
   let m; try { m = await midi(); } catch { bad("denied"); return; }
-  busy(true); let ok = false;
+  busy(true); let ok = false, stay = false;
   while (looking) await new Promise((r) => setTimeout(r, 100));
   try {
     const up = new Updater(m, log);
     const ota = await up.find((id) => /^ota-/i.test(id.model));
     if (ota) { ota.link.close(); progress(0.1, "write"); ok = await up.resume(image, installStep, meta.product); if (!ok) bad("stopped"); }
-    else { await up.install(image, meta.product, installStep); ok = true; }
+    else if (!await keepOther(m)) stay = true;
+    else { progress(0, "start"); await up.install(image, meta.product, installStep); ok = true; }
   } catch (e) { failWith(e); }
-  failed = !ok; busy(false); $("go").textContent = failed ? t("again") : t("install") + meta.version;
-  if (ok) { say("done", meta.version + ".", "good"); finished(true); }
+  failed = !ok && !stay; busy(false); $("go").textContent = failed ? t("again") : t("install") + meta.version;
+  if (ok) { say("done", meta.version + "." + (switching ? t("otherBack") : ""), "good"); finished(true); }
+  if (stay) say("otherStay");
   look();
 });
 
@@ -330,9 +361,9 @@ $("save").addEventListener("click", async () => {
   busy(true, "saving", "keepShort"); let c = null;
   try {
     c = await open(); if (!c) return;
-    const f = await captureAll((r, o) => c.link.request(r, o), c.info.version, (x) => progress(x));
+    const f = await captureAll((r, o) => c.link.request(r, o), c.info.version, (x) => progress(x), c.info.own.mark ? c.info.own : undefined);
     if (!f.songs.length && !f.sounds.length) { say("nothing"); return; }
-    saveFile(JSON.stringify(f), `Hyperlands-backup-${new Date().toISOString().slice(0, 10)}.json`);
+    saveFile(JSON.stringify(f), `${c.info.own.name || "Hyperlands"}-backup-${new Date().toISOString().slice(0, 10)}.json`);
     say("saved", what(f.songs.length, f.sounds.length), "good");
   } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
 });
@@ -345,6 +376,8 @@ $("load-file").addEventListener("change", async () => {
   busy(true, "restoring", "keepIn"); let c = null;
   try {
     c = await open(); if (!c) return;
+    if (c.info.own.mark && !c.info.mine) { bad("otherRuns"); return; }
+    c.link.onOther = async () => confirm(t("otherClear"));
     await restoreAll((r, o) => c.link.request(r, o), text, (x) => progress(x));
     say("restored", what(f.songCount, f.sounds.length), "good");
   } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
@@ -382,7 +415,8 @@ $("stock-go").addEventListener("click", async () => {
       const req = (r, o) => c.link.request(r, o);
       const archive = await captureBackup(req, c.info.version, (d, n) => progress(0.9 * d / Math.max(1, n)));
       archive.more = (await captureSounds(req)).filter((o) => o.id >= 10);        // the sounds in slots 33..128
-      progress(1); saveFile(JSON.stringify(archive), `Hyperlands-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      if (c.info.own.mark) archive.from = { mark: c.info.own.mark, name: c.info.own.name };
+      progress(1); saveFile(JSON.stringify(archive), `${c.info.own.name || "Hyperlands"}-backup-${new Date().toISOString().slice(0, 10)}.json`);
       c.link.close(); c = null;
       if (!confirm(t("stockConfirm"))) return;
       progress(0, "start"); await up.install(selected.image, selected.product, installStep); ok = true;

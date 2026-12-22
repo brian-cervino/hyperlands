@@ -7485,7 +7485,16 @@ static struct {
     char name[OW_NAME + 1u];
     uint32_t t0;
     uint32_t said;                                         /* (Dec 22) the message SAVE gave last (its hash): ow_sv_said */
+#if STYLE_GUARD
+    uint8_t ask;                                           /* another firmware's music is where this would go: 1 KEEP
+                                                            * (first), 2 ERASE; KNOB 1 picks, SAVE does it (owner.c) */
+#endif
 } sv;
+#if STYLE_GUARD
+static int own_other(void);
+static const char *own_who(void);
+static int own_replace(void);
+#endif
 static int ow_sv_said(void) { return ui.msg_t && sv.said && sv.said == str_hash(7u, ui.msg); }
 
 static int ow_save_on(void) { return sv.view && !UI_MENU && !ui.confirm && !name_on(); }
@@ -7526,6 +7535,9 @@ static uint8_t ow_sv_slot0(void)
 static void ow_sv_open(void)
 {
     sv.view = 1;
+#if STYLE_GUARD
+    sv.ask = 0;
+#endif
     if (sv.what != SV_SONG || proj_cur_slot() < OW_NSONG)
         sv.slot = ow_sv_slot0();
     ow_sv_name();
@@ -7546,6 +7558,25 @@ static int ow_sv_do(void)                                  /* 0: done; 1: not (t
     char b[OW_NAME + 1u];
     int rc = 0;
     ow_sv_trim(b);
+#if STYLE_GUARD
+    if (sv.what != SV_UNDO && own_other() && !song.playing && !chain_busy()) {
+        if (sv.ask != 2u) {                                /* SAVE: asked first; SAVE again on KEEP: nothing saved */
+            rc = !sv.ask;
+            if (!rc)
+                ui_message("NOT SAVED");
+            sv.said = str_hash(7u, ui.msg);
+            sv.ask = (uint8_t)rc;
+            return rc;
+        }
+        rc = own_replace();
+        sv.ask = 0;
+        if (rc) {
+            ui_message("ERASE ERROR");
+            sv.said = str_hash(7u, ui.msg);
+            return 1;
+        }
+    }
+#endif
     if (sv.what == SV_UNDO) {
         if (chain_busy()) {
             ui_message("STOP TO UNDO");
@@ -7578,6 +7609,13 @@ static int ow_sv_do(void)                                  /* 0: done; 1: not (t
 
 static void ow_sv_knob(uint32_t k, int32_t s)
 {
+#if STYLE_GUARD
+    if (sv.ask) {
+        if (k == 0u)
+            sv.ask = s > 0 ? 2u : 1u;
+        return;
+    }
+#endif
     if (k == 0u) {
         sv.what = (uint8_t)clamp((int32_t)sv.what + s, SV_SONG, SV_UNDO);
         sv.slot = ow_sv_slot0();
@@ -7642,6 +7680,13 @@ static void ow_save_btn(uint32_t pressed)
         sv.what = SV_SONG;
         sv.slot = (uint8_t)proj_cur_slot();
         project_cur_name(sv.name);
+#if STYLE_GUARD
+        if (own_other()) {                                 /* (the question, on the page) */
+            ow_sv_open();
+            sv.ask = 1;
+            return;
+        }
+#endif
         {
             char b[OW_NAME + 1u];
             str_cpy(b, sv.name, sizeof b);
@@ -7671,6 +7716,36 @@ static void ow_save_draw(void)
     static const char *const WHAT[3] = {"SONG", "SOUND", "UNDO"};
     char v[4][14], b[24], nm[OW_NAME + 1u];
     const char *lb[4] = {"WHAT", "SLOT", "CURSOR", "LETTER"};
+#if STYLE_GUARD
+    if (sv.ask) {                                          /* another firmware's music: keep it, or erase it */
+        const char *al[4] = {"MUSIC", "-", "-", "-"};
+        int32_t yy, hh = OW_BAR_Y - HW_Y0;
+        uint32_t sg = ow_hash(0xA5C3u + sv.ask, ui.hot_t ? ui.hot_col + 1u : 0u);
+        if (!ui.force && sg == ow.sig_body)
+            return;
+        ow.sig_body = sg;
+        for (yy = 0; yy < hh; yy += 96) {
+            int32_t h1 = hh - yy < 96 ? hh - yy : 96;
+            cv_begin(240, (uint32_t)h1, OW_BLACK);
+            cv_oy = -yy;
+            ow_text_c(0, 240, 6, &AF_S, sv.what == SV_SONG ? "SAVE SONG" : "SAVE SOUND", HW_DIMT);
+            ow_text_c(0, 240, 30, &AF_M, own_who(), HW_WHITE);
+            ow_text_c(0, 240, 50, &AF_M, "music is on this FM-1", HW_WHITE);
+            ow_text_c(0, 240, 78, &AF_S, "To save here, erase its songs and sounds.", HW_DIMT);
+            ow_text_c(0, 240, 94, &AF_S, "Back them up on a computer first.", HW_DIMT);
+            ow_text_c(0, 240, 126, &AF_S, sv.ask == 2u ? "SAVE ERASES THEM, THEN SAVES" : "SAVE KEEPS THEM, SAVES NOTHING",
+                      sv.ask == 2u ? T_REC : HW_WHITE);
+            ow_text_c(0, 240, 144, &AF_S, "KNOB 1: KEEP OR ERASE", HW_DIMT);
+            cv_oy = 0;
+            cv_blit(0, (uint32_t)(HW_Y0 + yy));
+        }
+        str_cpy(v[0], sv.ask == 2u ? "ERASE" : "KEEP", 14);
+        for (yy = 1; yy < 4; yy++)
+            str_cpy(v[yy], "-", 14);
+        ow_kbar(al, v, 14u);
+        return;
+    }
+#endif
     uint32_t k, sig = 2166136261u, used;
     uint32_t stop = sv.what != SV_UNDO && (song.playing || seq_counting());   /* (nothing is saved while playing) */
     int32_t y, ch = OW_BAR_Y - HW_Y0, x;

@@ -1195,6 +1195,8 @@ static void project_load(uint32_t slot)
 
 #include "ow_song.c"                              /* FM-1 SK: songs of 1..32 bars, 16 slots (FM1SK_SONG) */
 
+#include "owner.c"                                /* another firmware's songs and sounds on this FM-1 */
+
 /* settings + learned panel table: one flash object. The flash copy wins at
  * boot (the .noinit copies are garbage after a power-off). */
 #include "settings_persist.c"
@@ -1232,6 +1234,7 @@ static void persist_boot(void)                    /* before settings_init / pane
         if (settings_import(&p, n))
             persist_saved = p;
     }
+    own_scan();                                    /* (before anything of the music is written) */
     {   /* projects: fill empty RAM slots from flash, so the slot list is right after power-on */
         uint32_t i;
         for (i = 0; i < 4u; i++)

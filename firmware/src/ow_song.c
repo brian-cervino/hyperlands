@@ -13,7 +13,7 @@
  * Loading: the record into a project_t (the first 4 bars: NSTEP), project_restore_runtime as a project load, then the
  * bars past 4 straight into the tracks. */
 #if FM1SK_SONG
-#define OWS_MAGIC 0x3153574Fu                  /* "OWS1": a song */
+#define OWS_MAGIC OWN_MAGIC('1')                 /* "OWS1": a song (core.h: whose it is) */
 #define OWS_PACK 0x5053574Fu                   /* "OWSP": a flash object of songs */
 #define OWS_N 32u                              /* slots U01..U32 (Dec 16: 16 before) */
 #define OWS_OBJ 4u                             /* the packs: OBJ_PROJECT0.. */
@@ -434,7 +434,7 @@ static uint32_t ows_pack_count(const uint8_t *p)
 #define OWS2_NSEC 40u                           /* (the arrays' size; ows2_nsec the area being read) */
 static uint32_t ows2_base = OWS2_BASE_NEW, ows2_nsec = OWS2_NSEC;
 #define OWS2_SEC 4096u
-#define OWS2_MAGIC 0x3253574Fu                  /* "OWS2" */
+#define OWS2_MAGIC OWN_MAGIC('2')                /* "OWS2" */
 #define OWS2_SHDR 16u                           /* a sector's header: magic, sequence, (8 spare) */
 #define OWS2_CHDR 12u                           /* a chunk's header */
 #define OWS2_TAG 0xC5u
@@ -469,8 +469,8 @@ static void ows2_done(void) {}
 #endif
 #if FELUCCA_FLASH
 static int ows2_read(uint32_t off, void *d, uint32_t n) { return st_read(ows2_base + off, d, n); }
-static int ows2_prog(uint32_t off, const void *src, uint32_t n) { return flash_ok ? st_prog(ows2_base + off, src, n) : -1; }
-static int ows2_erase(uint32_t sec) { return flash_ok ? st_erase(ows2_base + sec * OWS2_SEC) : -1; }
+static int ows2_prog(uint32_t off, const void *src, uint32_t n) { return flash_ok && !own_held(OWN_MUSIC) ? st_prog(ows2_base + off, src, n) : -1; }
+static int ows2_erase(uint32_t sec) { return flash_ok && !own_held(OWN_MUSIC) ? st_erase(ows2_base + sec * OWS2_SEC) : -1; }
 #else                                           /* (host tests without the flash: a RAM image of the 8 sectors) */
 static uint8_t ows2_img[OWS2_NSEC * OWS2_SEC];
 static uint8_t ows2_img_ok;
@@ -777,7 +777,7 @@ static uint32_t ows2_get(uint32_t s, uint8_t *b)
 /* -------------------------------------------------------------- the API --- */
 /* (Dec 18, setlists: a song deleted from the computer) a deleted slot holds a 4-byte record, OWS_EMPTY, as a newer
  * generation: it stays live (so an older copy of the song still in the flash never comes back) and reads as empty */
-#define OWS_EMPTY 0x3053574Fu                  /* "OWS0" */
+#define OWS_EMPTY OWN_MAGIC('0')                 /* "OWS0" */
 static int ows2_has(uint32_t s)
 {
     const ows2_slot_t *t = &ows2.s[s % OWS_N];
@@ -955,6 +955,12 @@ static void ows_boot_pack(uint32_t i)
     uint8_t h[4];
     if (i)
         return;
+    if (!OWN_IS_HL) {                                  /* (the old area is Hyperlands' and Felucca's: another
+                                                        * firmware neither reads nor clears it) */
+        ows2.ready = 0;
+        ows2_init();
+        return;
+    }
     ows2_base = OWS2_BASE_OLD;                         /* (Dec 16: the old area first, as before; then moved over) */
     ows2_nsec = OWS2_NSEC_OLD;
     for (q = 0; q < ows2_nsec; q++) {

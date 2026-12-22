@@ -138,6 +138,7 @@ static void kt_poll(uint32_t now);
 #include "storage.c"
 #endif
 #include "upreset.c"             /* user presets (RAM mirror; flash with FELUCCA_FLASH) */
+#define OWN_IDLE() fm1_wdt_feed()   /* (owner.c: up to 3 s of erases) */
 #include "project.c"
 #if FELUCCA_OTA
 #include "../bsp/chip/ota.c"

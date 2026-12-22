@@ -131,6 +131,7 @@ const D = /*DATA*/;
 const $ = (id) => document.getElementById(id);
 const TEXT = {
   ja: {
+    otherClear: "この FM-1 には、別のファームウェアのソングと音色が残っています。ここに保存すると、それらはすべて消去されます。\n\n先にそのファームウェアのインストールページでバックアップしてください。消去して続けますか？",
     other: "English", sounds: "音色", songs: "ソング", connYes: "FM-1 接続中", connNo: "FM-1 未接続",
     backup: "すべてバックアップ", restore: "バックアップを戻す", startTitle: "FM-1 の音をここで作る",
     startText: "FM-1 を USB でこのパソコンにつなぎ、「接続」を押してください。スライダーを動かすと、演奏中の音がその場で変わります。Chrome か Edge で使えます。",
@@ -159,6 +160,7 @@ const TEXT = {
     impWhat: "各トラックで鳴らす MIDI パートを選んでください。ノートは 1/16 のステップに置かれます（同時に 4 音まで、64 小節まで）。ドラムトラックではキットの音がレーンに入ります。",
   },
   en: {
+    otherClear: "Another firmware's songs and sounds are still on this FM-1. Saving here erases all of them.\n\nBack them up first, on that firmware's own install page. Erase them and continue?",
     other: "日本語", sounds: "Sounds", songs: "Songs", connYes: "FM-1 connected", connNo: "No FM-1 connected",
     backup: "Back up everything", restore: "Restore", startTitle: "Shape your sounds on a big screen",
     startText: "Plug your FM-1 into this computer with a USB cable and press Connect. Move a slider and you hear it on the FM-1 while it plays. Works in Chrome and Edge.",
@@ -240,8 +242,8 @@ async function connect(asked) {
     if (!access) { try { access = await navigator.requestMIDIAccess({ sysex: true }); } catch { msg("denied"); return; } access.onstatechange = changed; }
     const f = await findFm1(access);
     if (!f) { if (asked) msg("notfound"); return; }
-    if (!f.info.hyperlands) { f.link.close(); msg("notHl"); return; }
-    link = f.link; info = f.info; link.onPush = heard; msg("");
+    if (!f.info.mine) { f.link.close(); msg("notHl"); return; }
+    link = f.link; info = f.info; link.onPush = heard; link.onOther = async () => confirm(t("otherClear")); msg("");
     try {
       slots = await listSounds(req);
       const w = await req([ED.WATCH, [1]]); editable = w.length > 0 && info.names.length === D.engines_n && info.count === D.count;   // (1.0.6 and before: an empty answer)

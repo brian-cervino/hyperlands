@@ -2,11 +2,13 @@
 // Hyperlands (Dec 22): the pages' link to an FM-1 (web/EDITOR_PROTOCOL.md): find it, ask it one thing at a time, hear
 // what it says by itself; its 128 sounds (list, read, write, files); songs and sounds in one backup file and back.
 // Used by the install page and the editor (web/make_site.py puts it into both), checked by web/test_editor.mjs.
-import { BACKUP_CMD, SONG_ID0, SONG_SLOTS, bkCrc, bkManifest, bkPack, bkR32, bkU32, bkUnpack, captureSongs, readBackup, readSongs, restoreSongs } from "./fm1backup.js";
+import { BACKUP_CMD, SONG_ID0, SONG_SLOTS, bkCrc, bkManifest, bkPack, bkR32, bkU32, bkUnpack, captureSongs, readBackup, readSongs, restoreSongs, OWN, HL_MARK, notOurs } from "./fm1backup.js";
 
 export const ED = { INFO: 1, GET: 2, SET: 3, DUMP: 4, PRESET: 8, UP_LIST: 16, UP_GET: 17, UP_PUT: 18, UP_STORE: 19, UP_LOAD: 20,
   UP_ERASE: 21, WATCH: 22, CHANGED: 23, RELOAD: 24, PING: 25, TRACK: 27, FM6_GET: 68, FM6_PUT: 69 };
 const PUSHES = [23, 24, 26, 32];
+// what stores music: a sound put, saved or erased, an FM6 sound's patch, a song or sound restored or deleted
+const WRITES = ([cmd, a]) => [ED.UP_PUT, ED.UP_STORE, ED.UP_ERASE].includes(cmd) || (cmd === ED.FM6_PUT && a[0] === 3) || (cmd === BACKUP_CMD.PUT && (a[0] === 0 || a[0] === 4));
 const FM1_PORT = /fm-1|felucca|hyperlands|composite|sinco|usb-midi/i;          // never probe other gear
 export const v14 = (v) => { const u = Math.max(-8192, Math.min(8191, v)) + 8192; return [u & 127, u >> 7]; };
 export const r14 = (a, i) => (a[i] | a[i + 1] << 7) - 8192;
@@ -34,8 +36,21 @@ export class Fm1Link {
       catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
     });
   }
+  // onOther: asked once, before the first write to an FM-1 with another firmware's music on it (its answer: clear
+  // it and go on, or write nothing); the firmware itself refuses such a write until then (owner.c)
+  async settle(r) {
+    if (!this.onOther || this.settled || !WRITES(r)) return;
+    const { own } = parseInfo(await this.once(ED.INFO, [], 1500));
+    if (own.other) {
+      if (!await this.onOther()) throw new Error("Nothing was saved. The other firmware's music is still on your FM-1.");
+      const a = await this.once(BACKUP_CMD.PUT, [5, 0], 15000);
+      if (a[2]) throw new Error("The FM-1 could not make room. Stop playback and try again.");
+    }
+    this.settled = true;
+  }
   request([cmd, args = []], opt = {}) {
     const run = async () => {
+      await this.settle([cmd, args]);
       for (let n = opt.retries || 0; ; n--) {
         try { return await this.once(cmd, args, opt.timeout || 1200); } catch (e) { if (n <= 0 || this.lost) throw e; }
       }
@@ -58,7 +73,13 @@ export function parseInfo(a) {
   const ext = a.slice(i + 1);
   const backup = /^FELUCCA /i.test(text) && ext[0] === 16 && ext[1] === 0x55 && ext[2] === 1 && ext[4] === 0x4d && ext[5] === 1 &&
     ext[8] === 0x42 && ext[9] === 1 && !!(ext[10] & 1);
-  return { text, version: text.replace(/^FELUCCA\s*/i, ""), count, names, backup, hyperlands: names.includes("OBERVAVE") };
+  // whose music this firmware keeps: 48 01 name 0 mark(3) other(0/1), the reply's end; Hyperlands before marks
+  // says nothing, and is known by its engines
+  let own = names.includes("OBERVAVE") ? { mark: HL_MARK, name: "Hyperlands", other: false, asks: false } : { mark: "", name: "", other: false, asks: false };
+  let k = ext.length - 6; while (k > 1 && ext[k] >= 32) k--;
+  if (k > 0 && ext[ext.length - 5] === 0 && ext[k] === 1 && ext[k - 1] === 0x48)
+    own = { name: String.fromCharCode(...ext.slice(k + 1, -5)), mark: String.fromCharCode(...ext.slice(-4, -1)), other: ext[ext.length - 1] === 1, asks: true };
+  return { text, version: text.replace(/^FELUCCA\s*/i, ""), count, names, backup, own, mine: own.mark === OWN.mark };
 }
 // the first port pair that answers INFO: { link, info }, or null
 export async function findFm1(access) {
@@ -128,7 +149,7 @@ export async function swapSounds(request, a, b, list, count, fm6Engine) {
 }
 // one sound as a file, its engine by name (a later firmware may number them otherwise)
 export function soundFile(s, engineName) {
-  return JSON.stringify({ format: "hyperlands-sound", version: 1, name: s.name, engine: engineName, created: new Date().toISOString(),
+  return JSON.stringify({ format: "hyperlands-sound", version: 1, from: { mark: OWN.mark, name: OWN.name }, name: s.name, engine: engineName, created: new Date().toISOString(),
     values: s.p, pattern: s.pat || null, grid: s.kind ? s.hi : null, category: s.cat || 0, bank: s.bank || 0, fm6: s.fm6 || null });
 }
 export function readSoundFile(text, names, count) {
@@ -136,6 +157,8 @@ export function readSoundFile(text, names, count) {
   const bytes = (a, n) => a == null || (Array.isArray(a) && a.length === n && a.every((v) => Number.isInteger(v) && v >= 0 && v < 128));
   if (!f || f.format !== "hyperlands-sound" || f.version !== 1 || !Array.isArray(f.values) || f.values.some((v) => !Number.isInteger(v)))
     throw new Error("This is not a Hyperlands sound file.");
+  // (a synth's settings mean the same in every firmware with that engine; a kit is a number, each firmware's own)
+  if (f.engine === "DRUM" && (f.from?.mark || HL_MARK) !== OWN.mark) throw notOurs(f.from?.name || "Hyperlands");
   const engine = names.indexOf(f.engine);
   if (engine < 0 || f.values.length !== count) throw new Error("This sound was made with a different version. Update your FM-1 and try again.");
   if (!bytes(f.pattern, 32) || !bytes(f.grid, 16) || !bytes(f.fm6, 128)) throw new Error("This sound file is damaged.");
@@ -146,6 +169,7 @@ export function readSoundFile(text, names, count) {
 
 // --------------------------------------------------------------------------- songs and sounds in one file ---
 // { format: "hyperlands-backup", version: 1, firmware, created, songs: [as fm1backup.js captureSongs], sounds: [{ id, size, crc, data }] }
+// from: { mark, name }, the firmware it was made on (a file without it: told by its songs' and sounds' marks)
 // sounds: the FM-1's own records of its sound slots (BACKUP ids 6, 7, 9: 1..32; 10..18: 33..128)
 const SOUND_IDS = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 const b64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
@@ -172,13 +196,15 @@ export async function captureSounds(request, onPiece = () => {}, list = null) {
   }
   return out;
 }
-export async function captureAll(request, firmware, onProgress = () => {}) {
+export async function captureAll(request, firmware, onProgress = () => {}, from = OWN) {
   const objs = await soundObjects(request), size = objs.reduce((n, o) => n + o.size, 0); let done = 0;
   const sounds = await captureSounds(request, (n) => { done += n; onProgress(done / Math.max(1, size) * 0.4); }, objs);
-  const songs = await captureSongs(request, firmware, (d, t) => onProgress(0.4 + 0.6 * d / Math.max(1, t)));
+  const songs = await captureSongs(request, firmware, (d, t) => onProgress(0.4 + 0.6 * d / Math.max(1, t)), from.mark);
   onProgress(1);
-  return { format: "hyperlands-backup", version: 1, firmware, created: new Date().toISOString(), songs: songs.songs, sounds };
+  return { format: "hyperlands-backup", version: 1, from: { mark: from.mark, name: from.name }, firmware, created: new Date().toISOString(), songs: songs.songs, sounds };
 }
+// a stored sound object's mark ("UPB1", "UPF6": Hyperlands'), "" when it has none
+export const markOfSound = (b) => { const m = String.fromCharCode(...b.subarray(0, 4)); return m === "UPB1" || m === "UPF6" ? HL_MARK : /^[A-Z0-9]{3}[34]$/.test(m) ? m.slice(0, 3) : ""; };
 // any backup these pages ever saved -> { songs: a songs file or null, sounds: [{ id, size, crc, bytes }] }
 export function readAll(text) {
   let f; try { f = typeof text === "string" ? JSON.parse(text) : text; } catch { f = null; }
@@ -186,7 +212,7 @@ export function readAll(text) {
   let songs = null, raw = [];
   if (f.format === "hyperlands-backup") {
     if (f.version !== 1 || !Array.isArray(f.songs) || !Array.isArray(f.sounds)) throw new Error("This is not a Hyperlands backup file.");
-    songs = readSongs({ format: "hyperlands-songs", version: 1, firmware: f.firmware, created: f.created, songs: f.songs });
+    songs = readSongs({ format: "hyperlands-songs", version: 1, firmware: f.firmware, created: f.created, from: f.from, songs: f.songs });
     raw = f.sounds;
   } else {
     songs = readSongs(f);
@@ -196,6 +222,7 @@ export function readAll(text) {
     if (!o || !SOUND_IDS.includes(o.id) || typeof o.data !== "string" || !(o.size > 0 && o.size <= 4096)) throw new Error("This backup file is damaged.");
     const bytes = unb64(o.data);
     if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("This backup file is damaged.");
+    if (markOfSound(bytes) && markOfSound(bytes) !== OWN.mark) throw notOurs(f.from?.name || (markOfSound(bytes) === HL_MARK ? "Hyperlands" : ""));
     return { id: o.id, size: o.size, crc: o.crc, bytes };
   });
   return { songs: songs.songs.length ? songs : null, songCount: songs.songs.length, sounds };

@@ -230,8 +230,8 @@ static uint32_t perf_pick(uint32_t a)
 static void perf_buf_start(uint32_t e)
 {
     if (!sl_lent) {
-        sl_lent = 1;
         perf_drop_slicer();
+        sl_lent = 1;
     }
     pf.src = (uint8_t)e;
     pf.next = PF_N;

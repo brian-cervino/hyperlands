@@ -157,7 +157,7 @@ static inline __attribute__((always_inline)) int32_t h_back(const bend_t *s, con
 OW_RA static void bend_reset(bend_t *s, uint32_t k)
 {
     uint32_t i, *p = (uint32_t *)(void *)sl_buf[k];
-    for (i = 0; i < SL_LEN / 2u; i++)
+    for (i = 0; i < SL_LEN / 2u && !sl_lent; i++)       /* (lent: PERFORM's loop is in it) */
         p[i] = (s->mode == B_ADDR || s->mode == B_LATCH || s->mode == B_REV || s->mode == B_STUT || s->mode == B_OCT)
                    ? 0xFFFFFFFFu : 0u;    /* (mu-law 0xFF is silence) */
     s->hw = 0;

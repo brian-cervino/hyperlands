@@ -52,7 +52,7 @@
 #define UP_USED 0xA5u
 #define UP_VER 4u                                /* 2 since 1.0; 1 is read too (PHYS MODEL 2 was DUST) */
 #define UP_VER_GRID 5u                           /* 2 with a drum grid as the pattern (see the top) */
-#define UP_BANK_MAGIC 0x31425055u                /* "UPB1" */
+#define UP_BANK_MAGIC (OWN_IS_HL ? 0x31425055u : OWN_MAGIC('3'))   /* "UPB1"; another firmware: its mark */
 typedef struct {
     uint8_t used, ver, engine, np;               /* UP_USED, UP_VER, engine, P_COUNT when stored */
     char name[12];                               /* ASCII 32..126, 0-padded (no 0 when 12 long) */

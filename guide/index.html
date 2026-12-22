@@ -161,7 +161,7 @@ a { color: var(--accent) }
 @media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
 @media print{.hlbar{display:none}}
 </style>
-<header class="hlbar flat"><div class="hlbar-in"><a class="hlbar-brand" href="https://brian-cervino.github.io/hyperlands/">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="https://brian-cervino.github.io/hyperlands/#video">Watch</a><a href="https://brian-cervino.github.io/hyperlands/#how">How it works</a><a href="https://brian-cervino.github.io/hyperlands/webapp/emu/">Emulator</a><a href="https://brian-cervino.github.io/hyperlands/guide/" aria-current="page">Manual</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install</a></div></header><!--/HLBAR-->
+<header class="hlbar flat"><div class="hlbar-in"><a class="hlbar-brand" href="https://brian-cervino.github.io/hyperlands/">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="https://brian-cervino.github.io/hyperlands/#video">Watch</a><a href="https://brian-cervino.github.io/hyperlands/#how">How it works</a><a href="https://brian-cervino.github.io/hyperlands/webapp/emu/">Emulator</a><a href="https://brian-cervino.github.io/hyperlands/guide/" aria-current="page">Manual</a><a href="https://brian-cervino.github.io/hyperlands/webapp/editor/">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install</a></div></header><!--/HLBAR-->
 <header class="hero">
   <svg class="ridges" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
     <path d="M0 70 L90 48 L170 62 L260 30 L340 55 L430 22 L520 50 L610 34 L700 58 L800 40" fill="none" stroke="#a064ff" stroke-width="2"/>
@@ -172,13 +172,13 @@ a { color: var(--accent) }
   <div class="wrap">
     <span class="eyebrow">Field guide · Industrial, EBM, synthpop firmware for the M-VAVE FM-1</span>
     <h1>HYPERLANDS</h1>
-    <p>Hyperlands turns your FM-1 into a four-track synth and sequencer for rivetheads, goths and post-punks. It comes with 200 sounds and 10 drum kits made for dark electronic music, 15 circuit bend algorithms, a fast sequencer, and everything you need to turn a loop into a finished song and a live set.</p>
+    <p>Hyperlands turns your FM-1 into a four-track synth and sequencer for rivetheads, goths and post-punks. It comes with 200 sounds and 13 drum kits made for dark electronic music, 15 circuit bend algorithms, a fast sequencer, and everything you need to turn a loop into a finished song and a live set.</p>
     <div class="pillars">
       <div class="pillar" style="--c:#ff962e"><b>Sounds designed for your world</b><span>Every preset and kit is chosen for industrial, EBM, darkwave and synthpop.</span></div>
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.0.6</span><span>Updated 22 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.0.7</span><span>Updated 22 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -278,9 +278,9 @@ a { color: var(--accent) }
 
 <section id="sounds">
   <span class="eyebrow">04 · Sounds designed for your world</span>
-  <h2>200 sounds, 10 kits</h2>
+  <h2>200 sounds, 13 kits</h2>
   <p class="lede">Every sound was chosen or built for dark electronic music. They run on engines modelled on classic analog polysynths, supersaw and FM synths, with extra engines for drones, noise and choirs. Start near the sound you hear in your head, then shape it.</p>
-  <p>Turn <span class="k">PRESETS</span> to step through the sounds. They're grouped into 14 banks; hold <span class="k">OCT</span> and turn <span class="k">PRESETS</span> to jump a bank at a time. Drum kits come first in the list; sounds you've saved yourself come last, under USER.</p>
+  <p>Turn <span class="k">PRESETS</span> to step through the sounds. They're grouped into 14 banks; hold <span class="k">OCT</span> and turn <span class="k">PRESETS</span> to jump a bank at a time. Drum kits come first in the list; your own come last, under USER, with room for 128.</p>
   <div class="banks">
     <div class="fam" style="--c:#e0a050"><h3>Bass</h3><dl>
       <dt>DRIVE</dt><dd>Tight sequenced basses that push a track along</dd>
@@ -302,15 +302,18 @@ a { color: var(--accent) }
       <dt>HARSH</dt><dd>Noise, metal, static and machine sounds</dd>
       <dt>DRONE</dt><dd>Evolving beds to set a mood under everything else</dd></dl></div>
     <div class="fam" style="--c:#b8ab8a"><h3>Drum kits</h3><dl>
-      <dt>SK-ONE</dt><dd>Lo-fi, toy-keyboard character, after a classic 80s sampling keyboard</dd>
-      <dt>ANALOG 80</dt><dd>Booming classic analog drum machine</dd>
-      <dt>RHYTHM 78</dt><dd>Vintage preset rhythm box, soft and ticking</dd>
-      <dt>ELECTRO 09</dt><dd>Punchy kick and snare with bright, crisp hats and cymbals</dd>
-      <dt>NEON 84</dt><dd>Big 80s drums with a gated snare</dd>
       <dt>COLD MACHINE</dt><dd>Stark, cold EBM and minimal-synth kit</dd>
+      <dt>BODY</dt><dd>Hard, dry EBM: a short kick with weight and driven low toms</dd>
+      <dt>INDUSTRIAL</dt><dd>Harsh, metallic, driven hits</dd>
+      <dt>NEON 84</dt><dd>Big 80s drums with a gated snare</dd>
+      <dt>ELECTRO 09</dt><dd>Punchy kick and snare with bright, crisp hats and cymbals</dd>
+      <dt>ITALO</dt><dd>Bright 80s disco: a round kick, a big snare and falling electronic toms</dd>
+      <dt>ANALOG 80</dt><dd>Booming classic analog drum machine</dd>
+      <dt>WITCH</dt><dd>Slow and heavy: a long driven kick, a deep snare and chopped hats</dd>
+      <dt>SK-ONE</dt><dd>Lo-fi, toy-keyboard character, after a classic 80s sampling keyboard</dd>
+      <dt>RHYTHM 78</dt><dd>Vintage preset rhythm box, soft and ticking</dd>
       <dt>GLITCH POP</dt><dd>Digital glitches, pops and blips</dd>
       <dt>MICRO CUTS</dt><dd>Clicks, pips and tiny digital cuts</dd>
-      <dt>INDUSTRIAL</dt><dd>Harsh, metallic, driven hits</dd>
       <dt>ACOUSTIC</dt><dd>A natural, dry drum kit</dd></dl></div>
   </div>
   <div class="keep">
@@ -390,11 +393,11 @@ a { color: var(--accent) }
       <li>While a song plays, the top of the screen shows the current section and counts down to the next.</li></ol></div>
     <div class="flow"><h3>5 · Make a set</h3><ol>
       <li>Set each song's END to NEXT SONG. When it finishes, the next saved song loads and plays.</li>
-      <li>Put the songs in order on the installer page (see <a href="#computer">Your music and your computer</a>).</li></ol></div>
+      <li>Put the songs in order in the editor (see <a href="#computer">Your music and your computer</a>).</li></ol></div>
     <div class="flow"><h3>Save your work</h3><ol>
       <li>The <span class="k">SAVE</span> light means there are unsaved changes.</li>
       <li>Tap <span class="k">SAVE</span>: a saved song is saved in its place; a new one opens the save menu.</li>
-      <li>In the save menu (or long-press <span class="k">SAVE</span>), KNOB 1 picks SONG or SOUND, KNOB 2 the slot, KNOB 3 and 4 spell the name. Tap SAVE to keep it. There are 32 song slots, U01–U32.</li></ol></div>
+      <li>In the save menu (or long-press <span class="k">SAVE</span>), KNOB 1 picks SONG or SOUND, KNOB 2 the slot, KNOB 3 and 4 spell the name. Tap SAVE to keep it. There are 32 slots for songs, U01–U32, and 128 for sounds.</li></ol></div>
   </div>
 </section>
 
@@ -537,8 +540,8 @@ a { color: var(--accent) }
     <div class="page">
       <h3>SAVE</h3><span class="how">tap SAVE · long-press for the menu</span>
       <div class="knobs" style="--c:#3ca8ff"><span>WHAT</span><span>SLOT</span><span>CURSOR</span><span>LETTER</span></div>
-      <ul><li>WHAT: SONG, SOUND (the selected track's, saved to USER) or UNDO (puts back the last load).</li>
-      <li>Names are up to 12 characters. SAVE again keeps it; any other button cancels.</li></ul>
+      <ul><li>WHAT: SONG, SOUND (the selected track's, saved to USER: the slot it came from, or the first empty one; the track then plays your saved sound, in the colour of the sound you started from) or UNDO (puts back the last load).</li>
+      <li>Names are up to 12 characters. SAVE again keeps it. Stop the song first: nothing saves while it plays, and PLAY works from this menu. Any other button cancels.</li></ul>
     </div>
 
   </div>
@@ -571,15 +574,18 @@ a { color: var(--accent) }
     <div class="tbl"><table>
       <thead><tr><th>Kit</th><th>SIG 1 → SIG 6</th></tr></thead>
       <tbody>
-        <tr><td>SK-ONE</td><td>TOY BLIP · POLY PING · TOY BELL · LASER DROP · VOX HUH · DETUNE CLICK</td></tr>
-        <tr><td>ANALOG 80</td><td>COWBELL · HI CONGA · MARACAS · LONG BOOM · CLAVES · ZAP</td></tr>
-        <tr><td>RHYTHM 78</td><td>GUIRO · TAMBOURINE · METAL BEAT · BONGO · MARACAS · COWBELL</td></tr>
-        <tr><td>ELECTRO 09</td><td>RIDE · LONG CRASH · RIMSHOT · CLAP STACK · NOISE RISE · LONG OPEN HAT</td></tr>
-        <tr><td>NEON 84</td><td>SYN TOM SWEEP · ORCH HIT · GATED TOM · SNAP · CABASA · REVERSE CYMBAL</td></tr>
         <tr><td>COLD MACHINE</td><td>METAL CLANK · STEAM HISS · CHAIN · DRIVEN RIM · SUB DROP · NOISE BURST</td></tr>
+        <tr><td>BODY</td><td>DRILL SHOUT · WRENCH · TIGHT TOM · BOOT STOMP · VALVE · SEQ BLIP</td></tr>
+        <tr><td>INDUSTRIAL</td><td>ANVIL · PIPE · SHEET METAL · PISTON · FEEDBACK STAB · AIR BRAKE</td></tr>
+        <tr><td>NEON 84</td><td>SYN TOM SWEEP · ORCH HIT · GATED TOM · SNAP · CABASA · REVERSE CYMBAL</td></tr>
+        <tr><td>ELECTRO 09</td><td>RIDE · LONG CRASH · RIMSHOT · CLAP STACK · NOISE RISE · LONG OPEN HAT</td></tr>
+        <tr><td>ITALO</td><td>DISCO TOM · LASER · CONGA · COWBELL · TAMBOURINE · STAR CHIME</td></tr>
+        <tr><td>ANALOG 80</td><td>COWBELL · HI CONGA · MARACAS · LONG BOOM · CLAVES · ZAP</td></tr>
+        <tr><td>WITCH</td><td>SLOWED VOX · HAT ROLL · SUB FALL · GLASS · LOW COWBELL · BREATH</td></tr>
+        <tr><td>SK-ONE</td><td>TOY BLIP · POLY PING · TOY BELL · LASER DROP · VOX HUH · DETUNE CLICK</td></tr>
+        <tr><td>RHYTHM 78</td><td>GUIRO · TAMBOURINE · METAL BEAT · BONGO · MARACAS · COWBELL</td></tr>
         <tr><td>GLITCH POP</td><td>VINYL POP · TAPE STOP · CHIRP · BIT VOX · BUBBLE · CLICK ROLL</td></tr>
         <tr><td>MICRO CUTS</td><td>SINE PIP · BIT ZAP · DIGI CRUNCH · DC THUMP · HISS BURST · RING CLICK</td></tr>
-        <tr><td>INDUSTRIAL</td><td>ANVIL · PIPE · SHEET METAL · PISTON · FEEDBACK STAB · AIR BRAKE</td></tr>
         <tr><td>ACOUSTIC</td><td>TAMBOURINE · SHAKER · COWBELL · BRUSH SWEEP · CONGA · CHINA</td></tr>
       </tbody>
     </table></div>
@@ -652,14 +658,22 @@ a { color: var(--accent) }
 
 <section id="computer">
   <span class="eyebrow">14 · Your music and your computer</span>
-  <h2>Back up, organise, share</h2>
-  <p class="lede">The Hyperlands installer page does more than install updates. Use it to back up your songs, put your set in order, and move music in and out as MIDI. Connect the FM-1 by USB, open the page in Chrome or Edge, and stop playback while it works.</p>
+  <h2>Edit, organise, back up</h2>
+  <p class="lede">The Hyperlands editor is a web page for your FM-1. See every setting of a sound at once and hear each change as you make it, keep your sounds and songs in order, and back everything up. Connect the FM-1 by USB, open <a href="https://brian-cervino.github.io/hyperlands/webapp/editor/">the editor</a> in Chrome or Edge, and press Connect.</p>
   <div class="flows">
-    <div class="flow"><h3>Back up your songs</h3><ol>
-      <li><b>Your songs › Save songs</b> puts every saved song into one file on your computer.</li>
-      <li><b>Restore songs</b> puts each song back in its own slot. Slots not in the file are left alone.</li></ol></div>
+    <div class="flow"><h3>Shape a sound</h3><ol>
+      <li>Pick a track, then one of your own sounds or a built-in one. It loads onto that track.</li>
+      <li>Move a slider and hear it on the FM-1, also while the song plays. Turn a knob on the FM-1 and the slider follows.</li>
+      <li><b>Compare</b> switches between your change and the sound as it was. <b>Undo</b> beside a setting puts back that one.</li>
+      <li><b>Save to FM-1</b> keeps it in one of your 128 slots. Playback stops while it saves.</li></ol></div>
+    <div class="flow"><h3>Organise your sounds</h3><ol>
+      <li><b>My sounds</b> lists your slots. Rename, move or delete a sound there (export it first: deleting can't be undone).</li>
+      <li><b>Export file</b> saves a sound to your computer, to keep or share. <b>Add a file</b> brings one in.</li></ol></div>
+    <div class="flow"><h3>Back up everything</h3><ol>
+      <li><b>Back up everything</b> puts all your songs and sounds into one file on your computer. The install page has the same button for before an update.</li>
+      <li><b>Restore</b> puts each song and sound back in its own slot. Slots not in the file are left alone.</li></ol></div>
     <div class="flow"><h3>Order your set</h3><ol>
-      <li><b>Setlist › Show songs</b> lists U01–U32 by name.</li>
+      <li>The <b>Songs</b> tab lists U01–U32 by name.</li>
       <li>▲ ▼ move a song up or down. With END set to NEXT SONG, each song plays into the next one on the list.</li>
       <li><b>Save</b> one song to a file; <b>Load here</b> or <b>Load a song file</b> to bring one in; <b>Delete</b> to empty a slot (save it first: this can't be undone).</li></ol></div>
     <div class="flow"><h3>MIDI out and in</h3><ol>
@@ -672,7 +686,7 @@ a { color: var(--accent) }
       <li>USB LVL on the AUDIO page sets whether the recording follows MASTER or stays at full level. Audio goes out only: nothing plays from the computer into the FM-1.</li></ol></div>
     <div class="flow"><h3>Install and update</h3><ol>
       <li>Press <b>Install</b> and follow the page. Don't unplug the FM-1 while it writes.</li>
-      <li>To go back to the original firmware, use <b>Return to official firmware</b>. It backs up your music first, then installs the firmware file you download from M-VAVE.</li></ol></div>
+      <li>To go back to the original firmware, use <b>Go back to the official firmware</b>. It backs up your music first, then installs the firmware file you download from M-VAVE.</li></ol></div>
   </div>
 </section>
 
@@ -680,7 +694,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.0.6. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+  <p>This guide covers Hyperlands 1.0.7. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
 </footer>
 
 <script>

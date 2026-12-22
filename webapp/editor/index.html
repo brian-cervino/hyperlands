@@ -1,0 +1,1411 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Hyperlands: the editor page (sounds and songs of an FM-1 over USB, web/EDITOR_PROTOCOL.md). Its controls are the
+     firmware's own (web/editor/sim.c prints them, web/make_site.py puts them in). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperlands editor</title>
+<style>
+:root{--bg:#06070c;--card:#11121b;--line:#24263a;--line2:#3a3d55;--sel:#1d2030;--tx:#ececf3;--mut:#9a9eb6;--c:#9a9eb6;--ok:#2ee67f;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:20px 24px 96px}
+h1{margin:0;font-size:clamp(28px,3.4vw,38px);line-height:1.1;font-weight:800;overflow-wrap:anywhere}
+h2{margin:0;font-size:15px;font-weight:800;letter-spacing:.02em}p{margin:0}.mut{color:var(--mut)}a{color:inherit}
+button,.btn,select,input[type=text],input[type=search]{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--tx);padding:8px 16px}
+button,.btn{font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+select{padding:8px 10px;max-width:100%}
+button:hover:not(:disabled),.btn:hover{border-color:#6a6e8e}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #3fb8e8;outline-offset:2px}
+.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin-bottom:22px}
+.seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{border:0;background:none;color:var(--mut);min-height:40px;border-radius:8px;flex:1 1 auto}.seg button[aria-pressed=true]{background:#2a2d42;color:var(--tx)}
+.conn{display:flex;align-items:center;gap:10px;margin-right:auto}.dot{width:10px;height:10px;border-radius:50%;background:#565a75}.on .dot{background:var(--ok)}
+.start{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:48px 32px;display:flex;flex-direction:column;gap:18px;align-items:flex-start;max-width:720px;margin:32px auto}
+.cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:32px;align-items:start}
+aside{display:flex;flex-direction:column;gap:12px;position:sticky;top:76px;max-height:calc(100vh - 92px)}
+.list{overflow:auto;display:flex;flex-direction:column;min-height:120px;margin:0 -6px;padding:0 6px}
+.list h3{margin:14px 10px 4px;font-size:13px;font-weight:800;color:var(--c)}
+.it{display:grid;grid-template-columns:30px 12px minmax(0,1fr);align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:0;background:none;text-align:left;font-weight:500;border-radius:8px;justify-content:stretch;width:100%}
+.it.b{grid-template-columns:12px minmax(0,1fr)}
+.it:hover{background:#151723}.it.cur{background:var(--sel);font-weight:700}
+.it i{width:12px;height:12px;border-radius:3px;background:var(--c)}.it small{color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+.sub{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
+.sub button,.lite{min-height:36px;padding:4px 11px;font-size:14px;font-weight:600}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px}.head>div:first-child{flex:1 1 280px;min-width:0}
+.fam{color:var(--c);font-weight:700}
+.trk{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.trk button{min-width:52px}.trk button[aria-pressed=true]{background:var(--sel);border-color:var(--c)}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));gap:14px}
+.g{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.g h2{color:var(--c)}.g svg{width:100%;height:72px;display:block}
+.g.wide{grid-column:1/-1}.g.wide .ks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 32px}
+.gh{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.gh span{font-size:14px;color:var(--mut)}
+.ks{display:flex;flex-direction:column;gap:12px}
+.k{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 8px;align-items:center;min-height:46px}
+.k label{color:var(--mut);font-size:14px;font-weight:600}.k output{font-weight:700;font-variant-numeric:tabular-nums}
+.k input{grid-column:1/-1;width:100%;height:24px;margin:0;accent-color:var(--c)}.k select{grid-column:1/-1;min-height:40px;width:100%}
+.k .u{visibility:hidden;border:0;background:none;min-height:24px;padding:0 4px;font-size:13px;text-decoration:underline;color:var(--mut);font-weight:600}.k.ch .u{visibility:visible}.k.ch label{color:var(--tx)}
+.cmp .groups{opacity:.55;pointer-events:none}
+.songs{max-width:860px}.songs ol{list-style:none;margin:18px 0;padding:0}
+.songs li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.songs .nm{flex:1 1 180px;min-width:0;font-weight:700}.songs .nm small{color:var(--mut);font-weight:500;font-size:14px;margin-right:12px;font-variant-numeric:tabular-nums}.songs .empty .nm{color:var(--mut);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.imp{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:18px;display:grid;gap:14px;margin-bottom:18px}.imp .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.imp label{display:grid;gap:4px}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line2);border-radius:18px;padding:28px;width:min(440px,calc(100vw - 32px))}dialog::backdrop{background:rgba(3,4,8,.7)}
+dialog form{display:grid;gap:16px}dialog h2{font-size:22px}dialog label{display:grid;gap:6px;font-weight:600}dialog input,dialog select{width:100%}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1d2b;border:1px solid var(--line2);border-radius:14px;padding:14px 20px;width:min(520px,calc(100vw - 32px));z-index:60;display:grid;gap:10px}
+#toast.bad{border-color:var(--bad)}#toast .t{height:8px;border-radius:4px;background:#2c2f45;overflow:hidden}#toast .t i{display:block;height:100%;width:0;background:var(--ok)}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}aside{position:static;max-height:none}.list{max-height:320px}}
+</style>
+</head>
+<body>
+<!--HLBAR--><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+.hlbar{position:sticky;top:0;z-index:50;background:rgba(6,7,12,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #24263a;font-family:"Inter Tight",Inter,system-ui,-apple-system,sans-serif;color:#ececf3}
+.hlbar.flat{position:relative}
+.hlbar-in{max-width:1120px;margin:0 auto;padding:0 24px;min-height:60px;display:flex;align-items:center;gap:22px}
+.hlbar a{text-decoration:none;color:inherit}
+.hlbar-brand{font-weight:800;letter-spacing:.08em;font-size:15px;margin-right:auto}
+.hlbar nav{display:flex;gap:22px}
+.hlbar nav a{font-size:14px;font-weight:600;color:#9a9eb6;white-space:nowrap}
+.hlbar nav a:hover,.hlbar nav a[aria-current]{color:#ececf3}
+.hlbar-cta{font-size:14px;font-weight:700;background:#ececf3;color:#06070c!important;padding:8px 16px;border-radius:10px;white-space:nowrap}
+@media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
+@media print{.hlbar{display:none}}
+</style>
+<header class="hlbar"><div class="hlbar-in"><a class="hlbar-brand" href="../../">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="../../#video">Watch</a><a href="../../#how">How it works</a><a href="../../webapp/emu/">Emulator</a><a href="../../guide/">Manual</a><a href="../../webapp/editor/" aria-current="page">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="../../webapp/installer/">Install</a></div></header><!--/HLBAR-->
+<main id="main">
+  <div class="top">
+    <div class="seg" id="views"><button data-v="sounds" aria-pressed="true" data-t="sounds"></button><button data-v="songs" aria-pressed="false" data-t="songs"></button></div>
+    <div class="conn" id="conn"><span class="dot" aria-hidden="true"></span><b id="conn-t"></b><span class="mut" id="conn-v"></span></div>
+    <button id="backup" data-t="backup" disabled></button><button id="restore" data-t="restore" disabled></button>
+    <input id="restore-file" type="file" accept=".json,application/json" hidden>
+    <button id="lang" class="lite"></button>
+  </div>
+
+  <section class="start" id="start"><h1 data-t="startTitle"></h1><p class="mut" data-t="startText"></p><button class="pri" id="connect" data-t="connect"></button><p id="start-msg" role="status"></p></section>
+  <section class="start" id="old" hidden><h1 data-t="oldTitle"></h1><p class="mut" data-t="oldText"></p><a class="btn pri" href="../installer/" data-t="oldGo"></a></section>
+
+  <div class="cols" id="v-sounds" hidden>
+    <aside>
+      <div class="seg" id="tabs"><button data-l="mine" aria-pressed="true" data-t="mine"></button><button data-l="built" aria-pressed="false" data-t="built"></button></div>
+      <label class="vh" for="find" data-t="find"></label><input id="find" type="search" data-ph="find">
+      <div class="list" id="list"></div>
+      <div class="row"><span class="mut" id="used" style="margin-right:auto"></span><button class="lite" id="add" data-t="addFile"></button><input id="add-file" type="file" accept=".hlsound,.json,application/json" hidden></div>
+    </aside>
+    <section id="sound">
+      <div class="head"><div><h1 id="name"></h1><div class="fam" id="fam"></div></div>
+        <button id="compare" aria-pressed="false" data-t="compare"></button><button id="export" data-t="exportFile"></button><button id="savebtn" class="pri" data-t="save"></button></div>
+      <div class="trk" id="trk" role="group"></div>
+      <div class="groups" id="groups"></div>
+    </section>
+  </div>
+
+  <section class="songs" id="v-songs" hidden>
+    <h1 data-t="setTitle"></h1><p class="mut" data-t="setHelp" style="margin:8px 0 18px;max-width:68ch"></p>
+    <div class="row"><button id="set-loadone" data-t="setLoadOne"></button><input id="set-file" type="file" accept=".hlsong,.json,application/json" hidden>
+      <button id="set-midi" data-t="setImport"></button><input id="set-midifile" type="file" accept=".mid,.midi,audio/midi" hidden>
+      <button id="set-show" class="lite" data-t="setRefresh"></button></div>
+    <div id="imp" class="imp" hidden style="margin-top:18px"><p class="mut" data-t="impWhat"></p>
+      <div class="f"><label><span data-t="impSlot"></span><select id="imp-slot"></select></label><label><span data-t="impSounds"></span><select id="imp-tpl"></select></label></div>
+      <div class="f" id="imp-map"></div><div class="row"><button id="imp-go" class="pri" data-t="impGo"></button><button id="imp-cancel" data-t="impCancel"></button></div></div>
+    <ol id="set-list"></ol>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog"><h2 id="dlg-h"></h2>
+  <label id="dlg-nl"><span data-t="name"></span><input id="dlg-n" type="text" maxlength="12" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label>
+  <label id="dlg-sl"><span data-t="slot"></span><select id="dlg-s"></select></label>
+  <p class="mut" id="dlg-m"></p>
+  <div class="row"><button class="pri" value="ok" id="dlg-ok"></button><button value="" formnovalidate data-t="impCancel"></button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite" hidden><span id="toast-t"></span><div class="t" id="toast-b" hidden><i></i></div></div>
+
+<script type="module">
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+// Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
+// 8: the FM6 patch bank of 1.0..1.0.2 (listed empty since 1.0.3: a restore of an older archive's bank moves its patches
+// into the user presets restored before it); 9: the user presets' FM6 patches (1.0.3)
+const BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34];
+const BACKUP_IDS_V2 = BACKUP_IDS.filter((id) => id !== 9);              // 1.0..1.0.2, and their archives
+const BACKUP_IDS_V1 = BACKUP_IDS_V2.filter((id) => id !== 8);           // firmware before FM6, and its archives
+// Hyperlands (Dec 16): its 32 songs follow, ids 40..71 (slots U01..U32: each song's record as the FM-1 stores it)
+const SONG_ID0 = 40, SONG_SLOTS = 32;
+const BACKUP_IDS_HL = [...BACKUP_IDS, ...Array.from({ length: SONG_SLOTS }, (_, i) => SONG_ID0 + i)];
+const isSample = (id) => id >= 32 && id < SONG_ID0;
+const idsOf = (n) => [BACKUP_IDS_HL, BACKUP_IDS, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
+const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
+const BACKUP_CHUNK = 256;
+const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
+const bkR32 = (a, off = 0) => {
+  if (a.length < off + 5 || a[off + 4] > 15) throw new Error("Invalid archive number");
+  return (a[off] | a[off + 1] << 7 | a[off + 2] << 14 | a[off + 3] << 21 | a[off + 4] << 28) >>> 0;
+};
+function bkPack(bytes) {
+  const a = [];
+  for (let off = 0; off < bytes.length; off += 7) {
+    const chunk = bytes.subarray(off, off + 7);
+    a.push(chunk.reduce((m, b, i) => m | (b >>> 7) << i, 0), ...chunk.map((b) => b & 127));
+  }
+  return a;
+}
+function bkUnpack(a, size) {
+  const out = new Uint8Array(size); let i = 0, j = 0;
+  while (j < size) {
+    const n = Math.min(7, size - j), mask = a[i++];
+    if (mask == null || mask >>> n) throw new Error("Invalid archive bytes");
+    for (let k = 0; k < n; k++) {
+      if (a[i] == null || a[i] > 127) throw new Error("Short archive chunk");
+      out[j++] = a[i++] | (mask >>> k & 1) << 7;
+    }
+  }
+  if (i !== a.length) throw new Error("Trailing archive bytes");
+  return out;
+}
+function bkCrc(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (~c) >>> 0;
+}
+function bkCheck(rc) {
+  if (rc) throw new Error(({ 1: "Invalid archive object", 2: "Archive data failed validation", 3: "Stop playback first", 4: "Flash write failed", 5: "Start a fresh backup" })[rc] || `Archive error ${rc}`);
+}
+function bkManifest(a) {
+  if (a[0] !== 1) throw new Error("Unsupported archive protocol");
+  bkCheck(a[1]);
+  const ids = idsOf(a[2]);
+  if (!ids || a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
+  return ids.map((id, i) => {
+    const p = 3 + i * 11;
+    if (a[p] !== id) throw new Error("Unexpected archive object");
+    const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
+    if (size > (id >= 32 ? 81920 : 3840) || (!size && crc)) throw new Error("Archive object too large");
+    return { id, size, crc };
+  });
+}
+const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+function readBackup(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  const ids = file && Array.isArray(file.objects) ? idsOf(file.objects.length) : null;
+  if (!file || file.format !== "felucca-backup" || file.version !== 1 || !ids)
+    throw new Error("Not a complete Felucca backup");
+  const objects = file.objects.map((o, i) => {
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (o.id >= 32 ? 81920 : 3840) ||
+        !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
+        o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
+      throw new Error("Invalid backup object");
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
+    if (isSample(o.id) && o.size) {
+      if (o.size < 512) throw new Error("Short sample backup");
+      const view = new DataView(bytes.buffer), length = view.getUint32(16, true), count = bytes[6];
+      if (view.getUint32(0, true) !== 0x504d5346 || view.getUint16(4, true) !== 1 || !count || count > 16 ||
+          length !== o.size - 512 || bkCrc(bytes.subarray(512)) !== view.getUint32(20, true)) throw new Error("Invalid sample backup");
+      for (let z = 0; z < count; z++) {
+        const off = 32 + z * 28, start = view.getUint32(off,true), n = view.getUint32(off+4,true),
+          ls = view.getUint32(off+8,true), le = view.getUint32(off+12,true), rate = view.getUint32(off+16,true);
+        if (!n || start > length || Math.ceil(n/2) > length - start || n > 163840 || ls > le || le >= n ||
+            !rate || rate > 262144 || bytes[off+24] > 88 || bytes[off+25] > bytes[off+26]) throw new Error("Invalid sample zone");
+      }
+    }
+    return { ...o, bytes };
+  });
+  // (Hyperlands: a song longer than Felucca's 4 bars has no runtime object: the songs, ids 40..71, carry the music)
+  if ((!objects[0].size && ids !== BACKUP_IDS_HL) || !objects[1].size) throw new Error("Backup is missing the current music or settings");
+  return { ...file, objects };
+}
+async function captureBackup(request, firmware, onProgress = () => {}) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 3000, retries: 0 }));
+  const objects = [], total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  for (const o of manifest) {
+    const bytes = new Uint8Array(o.size);
+    for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+      const size = Math.min(BACKUP_CHUNK, o.size - off);
+      const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+      bkCheck(a[1]);
+      if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+      bytes.set(bkUnpack(a.slice(9), size), off);
+      done += size; onProgress(done, total);
+    }
+    if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+    objects.push({ ...o, data: bkBase64(bytes) });
+  }
+  const file = { format: "felucca-backup", version: 1, firmware, created: new Date().toISOString(), objects };
+  readBackup(file); return file;
+}
+async function restoreBackup(request, file, onProgress = () => {}) {
+  const archive = readBackup(file); // Validate every byte before the first destructive request.
+  const total = archive.objects.reduce((n, o) => n + o.size, 0); let done = 0;
+  const ask = async (r, o = {}) => request(r, { timeout: 4000, retries: 0, ...o });
+  const put = async (args) => { const a = await ask([BACKUP_CMD.PUT, args]); bkCheck(a[2]); return a; };
+  // Restore live music last. Other objects commit individually; a disconnect can leave a partial restore.
+  for (const o of [...archive.objects.slice(2), archive.objects[1], archive.objects[0]]) {
+    if (o.id === 0 && !o.size) continue;   // (Hyperlands: no runtime object in the archive)
+    if (isSample(o.id)) {
+      const slot = o.id - 32;
+      const check = (a) => { if (a[0] !== slot) throw new Error("Unexpected sample reply"); bkCheck(a.at(-1)); };
+      if (!o.size) check(await ask([14, [slot]]));
+      else {
+        if (o.size < 512) throw new Error("Short sample backup");
+        check(await ask([11, [slot]]));
+        for (let off = 512; off < o.size; off += BACKUP_CHUNK) {
+          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+          check(await ask([12, [slot, off & 127, off >>> 7 & 127, off >>> 14 & 127, ...bkPack(chunk)]]));
+          done += chunk.length; onProgress(done, total);
+        }
+        check(await ask([13, [slot, ...bkPack(o.bytes.subarray(0, 480))]]));
+        done += 512; onProgress(done, total);
+      }
+    } else {
+      if (o.id === 9) {                    // firmware before 1.0.3 does not take id 9 (rc 1 at begin, nothing written): skip it
+        const a = await ask([BACKUP_CMD.PUT, [0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]]);
+        if (a[2] === 1) { done += o.size; onProgress(done, total); continue; }
+        bkCheck(a[2]);
+      } else await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+      try {
+        for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+          await put([1, o.id, ...bkU32(off), ...bkPack(chunk)]);
+          done += chunk.length; onProgress(done, total);
+        }
+        await put([2, o.id]);
+      } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
+    }
+  }
+  return archive;
+}
+
+// Hyperlands (Dec 16): the songs alone, U01..U32, to a file and back (the installer page's "Your songs").
+// File: { format: "hyperlands-songs", version: 1, firmware, created, songs: [{ slot (1..32), size, crc, data }] }
+// (only the slots with a song). Restoring writes each song into its slot; slots not in the file are left as they are.
+const SONG_MAX = 28672;
+async function getObject(request, o, onPiece) {
+  const bytes = new Uint8Array(o.size);
+  for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+    const size = Math.min(BACKUP_CHUNK, o.size - off);
+    const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+    bkCheck(a[1]);
+    if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+    bytes.set(bkUnpack(a.slice(9), size), off);
+    onPiece(size);
+  }
+  if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+  return bytes;
+}
+function readSongs(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  // (Dec 18: the editor is not in Hyperlands 1.0: a complete backup, as the page saves before returning to the official
+  // firmware, gives back its songs here; the songs alone, U01..U32)
+  if (file && file.format === "felucca-backup") {
+    const full = readBackup(file), songs = full.objects.filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS && o.size);
+    if (full.objects.length !== BACKUP_IDS_HL.length) throw new Error("This backup holds no Hyperlands songs");
+    file = { format: "hyperlands-songs", version: 1, firmware: file.firmware, created: file.created,
+      songs: songs.map((o) => ({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: o.data })) };
+  }
+  if (!file || file.format !== "hyperlands-songs" || file.version !== 1 || !Array.isArray(file.songs))
+    throw new Error("Not a Hyperlands songs file");
+  const seen = new Set();
+  const songs = file.songs.map((o) => {
+    if (!o || !Number.isInteger(o.slot) || o.slot < 1 || o.slot > SONG_SLOTS || seen.has(o.slot) ||
+        !Number.isInteger(o.size) || o.size < 24 || o.size > SONG_MAX || !Number.isInteger(o.crc) || o.crc < 0 ||
+        o.crc > 0xffffffff || typeof o.data !== "string") throw new Error("Invalid song in the file");
+    seen.add(o.slot);
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error(`Song U${String(o.slot).padStart(2, "0")}: checksum mismatch`);
+    if (new DataView(bytes.buffer).getUint32(0, true) !== 0x3153574f) throw new Error("Not a Hyperlands song");
+    return { ...o, bytes };
+  });
+  return { ...file, songs };
+}
+async function captureSongs(request, firmware, onProgress = () => {}) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (manifest.length !== SONG_SLOTS) throw new Error("This firmware cannot back up songs. Install the current Hyperlands build first.");
+  const total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  const songs = [];
+  for (const o of manifest.filter((o) => o.size)) {
+    const bytes = await getObject(request, o, (n) => { done += n; onProgress(done, total); });
+    songs.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: bkBase64(bytes) });
+  }
+  const file = { format: "hyperlands-songs", version: 1, firmware, created: new Date().toISOString(), songs };
+  readSongs(file); return file;
+}
+async function restoreSongs(request, file, onProgress = () => {}) {
+  const archive = readSongs(file);   // every byte checked before the first write
+  const total = archive.songs.reduce((n, o) => n + o.size, 0); let done = 0;
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); bkCheck(a[2]); return a; };
+  for (const o of archive.songs) {
+    const id = SONG_ID0 + o.slot - 1;
+    await put([0, id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+        const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+        await put([1, id, ...bkU32(off), ...bkPack(chunk)]);
+        done += chunk.length; onProgress(done, total);
+      }
+      await put([2, id]);
+    } catch (e) { await put([3, id]).catch(() => {}); throw e; }
+  }
+  return archive;
+}
+
+// Installer connection: no editor page or watcher owns this input simultaneously.
+class BackupConnection {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.pending = null;
+    input.onmidimessage = (e) => {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 240 || d[1] !== 125 || d[2] !== 70 || d[3] !== 76 || d.at(-1) !== 247) return;
+      if (this.pending?.cmd === d[4]) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(Array.from(d.slice(5, -1))); }
+    };
+  }
+  async request([cmd, args], opt = {}) {
+    if (this.pending || this.closed || this.input.state === "disconnected" || this.output.state === "disconnected") throw new Error("Backup connection closed or busy");
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending = null; reject(new Error("Backup timed out. Keep the FM-1 connected and stopped.")); }, opt.timeout || 1200);
+      this.pending = { cmd, timer, resolve, reject };
+      try { this.output.send([240, 125, 70, 76, cmd, ...args, 247]); }
+      catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
+    });
+  }
+  close() {
+    this.closed = true; this.input.onmidimessage = null;
+    if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error("Backup connection closed")); }
+  }
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Hyperlands (Dec 18): a song as the FM-1 stores it (firmware/src/ow_song.c, the OWS1 record), read and written here
+// for the installer page's song tools: setlists (the songs' order, one song to a file and back, delete), MIDI export
+// (a Standard MIDI File of a song, as it plays) and MIDI import (a .mid file's notes into a song's steps, on the
+// sounds of a song already saved). tests: web/test_songs.mjs against tests/song_fixture.c (the firmware's own code).
+
+// the firmware's constants (song_fixture make prints them; the test checks these)
+const K = {
+  P_SLEN: 29, P_SDIV: 30, P_SSWING: 31, P_SGATE: 32, G_BPM: 0, G_SWING: 1, PROJ_NAME_LEN: 12, FM6_PACKED: 128,
+  ENGI_DRUM: 10, ENGI_FM6: 12, TSTEP: 1024, NTRK: 4, STEP_SIZE: 11, NLANE: 8, MOTION_MAX: 128, OWS_MAX: 28672,
+  DRUM_LANE_NOTE: [36, 38, 39, 42, 46, 45, 37, 56],
+};
+const OWS_MAGIC = 0x3153574f;
+const ST_NOTE = 0, ST_TIE = 1, ST_REST = 2;
+const SF_ACCENT = 1, SF_SLIDE = 2, SF_RATCH_SH = 3;
+const ARR_NSEC = 8, ARR_NROW = 32, ARR_SIZE = ARR_NSEC * 4 + ARR_NROW * 4 + 4;
+// a step of each division, in MIDI ticks at 96 a quarter (fx.c div_samples: N_DIV 1/4 1/8 1/16 1/32 8T 16T 1/2 1/1 2BAR 4BAR)
+const PPQ = 96;
+const DIV_TICKS = [96, 48, 24, 12, 32, 16, 192, 384, 768, 1536];
+
+const emptyStep = () => ({ note: [0, 0, 0, 0], n: 0, time: 0, flags: 0, vel: 0, hit: 0, acc: 0, prob: 0 });
+const stepBytes = (s) => [s.note[0], s.note[1], s.note[2], s.note[3], s.n, s.time, s.flags, s.vel, s.hit, s.acc, s.prob];
+const stepOf = (b) => ({ note: [b[0], b[1], b[2], b[3]], n: b[4], time: b[5], flags: b[6], vel: b[7], hit: b[8], acc: b[9], prob: b[10] });
+const canon = (s) => (s.n ? s : { ...s, note: [0, 0, 0, 0] });
+function kind(s) {   // 1 empty, 2 rest, 3 tie (all else 0), 0 anything else (ow_song.c ows_kind)
+  const b = stepBytes(canon(s));
+  for (let i = 0; i < b.length; i++) if (b[i] && i !== 5) return 0;
+  return s.time === 0 ? 1 : s.time === ST_REST ? 2 : s.time === ST_TIE ? 3 : 0;
+}
+
+// ---------------------------------------------------------------------------------------------- the record ---
+function stepsGet(b, o, n) {   // ows_steps_get: n steps from b at o -> { steps, end }
+  const steps = [];
+  while (steps.length < n) {
+    if (o >= b.length) throw new Error("Song damaged (steps)");
+    const c = b[o++];
+    if (c < 0x80) {
+      const k = c >> 5, r = (c & 31) + 1;
+      if (!k || k > 3 || steps.length + r > n) throw new Error("Song damaged (a run)");
+      for (let i = 0; i < r; i++) steps.push({ ...emptyStep(), time: k === 2 ? ST_REST : k === 3 ? ST_TIE : 0 });
+    } else {
+      if (o >= b.length) throw new Error("Song damaged (a step)");
+      const m = (c & 0x7f) | b[o++] << 7, v = new Array(K.STEP_SIZE).fill(0);
+      for (let j = 0; j < K.STEP_SIZE; j++) if (m >> j & 1) { if (o >= b.length) throw new Error("Song damaged"); v[j] = b[o++]; }
+      steps.push(stepOf(v));
+    }
+  }
+  return { steps, end: o };
+}
+function stepsPut(out, steps) {   // ows_steps_put
+  let i = 0;
+  while (i < steps.length) {
+    const c = canon(steps[i]), k = kind(c);
+    if (k) {
+      let r = 1;
+      while (i + r < steps.length && r < 32 && kind(canon(steps[i + r])) === k) r++;
+      out.push(k << 5 | (r - 1)); i += r;
+    } else {
+      const v = stepBytes(c); let m = 0;
+      v.forEach((x, j) => { if (x) m |= 1 << j; });
+      out.push(0x80 | (m & 0x7f), m >> 7, ...v.filter((x) => x)); i++;
+    }
+  }
+}
+// a record -> { name, g, mch, tracks: [{ engine, preset, fm, len, values (by the record's index), fm6, steps }],
+// motion: [on, count, ...], drums ('D' block bytes or null), arr (parsed or null), np, ng }
+function decodeSong(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), rd16 = (o) => b[o] | b[o + 1] << 8;
+  if (b.length < 8 + K.PROJ_NAME_LEN || dv.getUint32(0, true) !== OWS_MAGIC || b[4] !== 1) throw new Error("Not a Hyperlands song");
+  const np = b[5], ng = b[6];
+  let o = 8 + K.PROJ_NAME_LEN;
+  const name = String.fromCharCode(...b.subarray(8, o)).replace(/\0.*$/s, "");
+  const g = []; for (let i = 0; i < ng; i++, o += 2) g.push(dv.getInt16(o, true));
+  const mch = Array.from(b.subarray(o, o + K.NTRK)); o += K.NTRK;
+  const tracks = [];
+  for (let k = 0; k < K.NTRK; k++) {
+    if (o + 5 > b.length) throw new Error("Song damaged (a track)");
+    const engine = b[o], preset = b[o + 1], fm = b[o + 2] & 1, len = rd16(o + 3), nm = (np + 7) >> 3;
+    if (!len || len > K.TSTEP) throw new Error("Song damaged (a length)");
+    let v = o + 5 + nm;
+    const values = [];
+    for (let i = 0; i < np; i++) values.push(b[o + 5 + (i >> 3)] >> (i & 7) & 1 ? b[v++] - 64 : 0);
+    o = v;
+    const fm6 = fm ? b.slice(o, o + K.FM6_PACKED) : null; if (fm) o += K.FM6_PACKED;
+    const s = stepsGet(b, o, len); o = s.end;
+    tracks.push({ engine, preset, fm, len, values, fm6, steps: s.steps });
+  }
+  if (o + 2 > b.length || o + 2 + 3 * b[o + 1] > b.length) throw new Error("Song damaged (automation)");
+  const motion = Array.from(b.subarray(o, o + 2 + 3 * b[o + 1])); o += motion.length;
+  let drums = null, arr = null;
+  if (o + 2 <= b.length && b[o] === 0x44) {   // 'D': the drums' own values
+    const m = b[o + 1]; let e = o + 2;
+    for (let k = 0; k < K.NTRK; k++) if (m >> k & 1) e += 24;
+    drums = b.slice(o, e); o = e;
+  }
+  if (o + 1 + ARR_SIZE <= b.length && b[o] === 0x41) {   // 'A': the arrangement (ow_arr.c arr_t)
+    const a = b.subarray(o + 1, o + 1 + ARR_SIZE);
+    arr = {
+      sec: Array.from({ length: ARR_NSEC }, (_, i) => ({ start: a[i * 4], len: a[i * 4 + 1], name: a[i * 4 + 2] })),
+      row: Array.from({ length: ARR_NROW }, (_, i) => { const p = ARR_NSEC * 4 + i * 4; return { sec: a[p], rep: a[p + 1], mute: a[p + 2], flags: a[p + 3] }; }),
+      nrow: a[ARR_SIZE - 4], end: a[ARR_SIZE - 3], mode: a[ARR_SIZE - 2], raw: a.slice(),
+    };
+    o += 1 + ARR_SIZE;
+  }
+  // 'N': which of the user's sounds each track plays (its name and colour; the sound itself is in the track)
+  const users = b[o] === 0x4e && o + 1 + 3 * K.NTRK <= b.length ? b.slice(o, o + 1 + 3 * K.NTRK) : null;
+  return { name, sel: b[7], g, mch, tracks, motion, drums, arr, users, np, ng };
+}
+// the song -> a record (ows_encode's layout), the arrangement left out when song.arr is null
+function encodeSong(song) {
+  const out = [0x4f, 0x57, 0x53, 0x31, 1, song.np, song.ng, song.sel | 0];
+  const nm = (song.name || "").toUpperCase().replace(/[^\x20-\x7e]/g, "").slice(0, K.PROJ_NAME_LEN);
+  for (let i = 0; i < K.PROJ_NAME_LEN; i++) out.push(i < nm.length ? nm.charCodeAt(i) : 0);
+  for (let i = 0; i < song.ng; i++) { const v = song.g[i] & 0xffff; out.push(v & 255, v >> 8); }
+  out.push(...song.mch);
+  for (const t of song.tracks) {
+    const len = Math.max(1, Math.min(K.TSTEP, t.len));
+    out.push(t.engine, t.preset, t.fm6 ? 1 : 0, len & 255, len >> 8);
+    const mask = new Array((song.np + 7) >> 3).fill(0), vals = [];
+    for (let i = 0; i < song.np; i++) {
+      const v = i === K.P_SLEN ? 0 : t.values[i] | 0;
+      if (v < -64 || v > 191) throw new Error("A value the song cannot hold");
+      if (v) { mask[i >> 3] |= 1 << (i & 7); vals.push(v + 64); }
+    }
+    out.push(...mask, ...vals);
+    if (t.fm6) out.push(...t.fm6);
+    const st = t.steps.slice(0, len); while (st.length < len) st.push(emptyStep());
+    stepsPut(out, st);
+  }
+  out.push(...song.motion);
+  if (song.drums) out.push(...song.drums);
+  if (song.arr) out.push(0x41, ...song.arr.raw);
+  if (song.users) out.push(...song.users);
+  if (out.length > K.OWS_MAX) throw new Error("The song is too big for the FM-1 (64 bars of busy steps at most)");
+  return Uint8Array.from(out);
+}
+
+// ------------------------------------------------------------------------------------------- MIDI export ---
+const vlq = (n) => { const a = [n & 127]; while ((n >>= 7)) a.unshift(n & 127 | 128); return a; };
+function mtrk(events) {   // events: [{ t, d: [bytes] }] -> an MTrk chunk
+  events.sort((a, b) => a.t - b.t || a.o - b.o);
+  const body = []; let last = 0;
+  for (const e of events) { body.push(...vlq(e.t - last), ...e.d); last = e.t; }
+  body.push(0, 0xff, 0x2f, 0);
+  return [0x4d, 0x54, 0x72, 0x6b, body.length >>> 24, body.length >> 16 & 255, body.length >> 8 & 255, body.length & 255, ...body];
+}
+const textMeta = (type, s) => { const b = Array.from(s, (c) => c.charCodeAt(0) & 127); return [0xff, type, ...vlq(b.length), ...b]; };
+// the bars as they play: [{ bar (material, 0-based), mute (bits) }]; the arrangement (SONG mode, rows) or the longest track
+function songBars(song) {
+  const a = song.arr;
+  if (a && a.mode === 0 && a.nrow) {
+    const out = [];
+    for (let r = 0; r < a.nrow; r++) {
+      const row = a.row[r], sec = a.sec[row.sec % ARR_NSEC];
+      if (!sec.len) continue;
+      for (let p = 0; p < Math.max(1, row.rep); p++)
+        for (let i = 0; i < sec.len; i++) out.push({ bar: sec.start + i, mute: row.mute & 15 });
+    }
+    if (out.length) return out;
+  }
+  const quarters = Math.max(...song.tracks.map((t) => t.len * DIV_TICKS[(t.values[K.P_SDIV] | 0) % 10] / PPQ));
+  return Array.from({ length: Math.max(1, Math.ceil(quarters / 4)) }, (_, i) => ({ bar: i, mute: 0 }));
+}
+// a song -> a Standard MIDI File (format 1, 96 ticks a quarter): a tempo track, then a track for each of the four with
+// notes, on its MIDI channel (the drums on 10); the arrangement played as written; ties, slides, ratchets, accents,
+// swing and gate as the sequencer plays them; chance steps exported as written
+function exportMidi(song, opt = {}) {
+  const bpm = Math.max(40, Math.min(240, song.g[K.G_BPM] || 120)), bars = songBars(song);
+  const chunks = [mtrk([{ t: 0, o: 0, d: textMeta(3, song.name || "HYPERLANDS") },
+    { t: 0, o: 1, d: [0xff, 0x51, 3, ...[16, 8, 0].map((s) => Math.round(60000000 / bpm) >> s & 255)] },
+    { t: 0, o: 2, d: [0xff, 0x58, 4, 4, 2, 24, 8] }])];
+  song.tracks.forEach((t, k) => {
+    const drum = t.engine === K.ENGI_DRUM, ch = drum ? 9 : k;
+    const per = DIV_TICKS[(t.values[K.P_SDIV] | 0) % 10], gate = Math.max(1, Math.min(127, t.values[K.P_SGATE] || 64));
+    const swing = Math.min(100, (t.values[K.P_SSWING] | 0) + (song.g[K.G_SWING] | 0)), sw = Math.round(swing * per / 250);
+    const ev = [], perBar = 4 * PPQ / per;   // (steps a bar: 16 at 1/16)
+    let pos = 0, idx = 0;                    // the song's step count for this track, and its step in the track
+    const startOf = (n) => n * per + (n & 1 ? sw : 0);
+    const lenOf = (n) => per + (n & 1 ? -sw : sw);
+    for (const { bar, mute } of bars) {
+      for (let j = 0; j < perBar; j++, pos++) {
+        idx = Math.round(bar * perBar + j) % t.len;
+        const s = t.steps[idx];
+        if (mute >> k & 1 || !s || s.time !== ST_NOTE || (!s.n && !s.hit) || s.prob === 101) continue;
+        // the chain: ties after it (on the track, wrapping), a slide holds into the next step
+        let span = 1;
+        while (span < t.len && t.steps[(idx + span) % t.len]?.time === ST_TIE) span++;
+        const hold = !!(s.flags & SF_SLIDE), hits = (s.flags >> SF_RATCH_SH & 3) + 1;
+        const t0 = startOf(pos), last = pos + span - 1;
+        const notes = [];
+        for (let i = 0; i < s.n && i < 4; i++) notes.push([s.note[i], s.flags & SF_ACCENT ? 127 : s.vel || 100]);
+        for (let l = 0; l < K.NLANE; l++) if (s.hit >> l & 1) notes.push([K.DRUM_LANE_NOTE[l], s.acc >> l & 1 ? 127 : s.vel || 100]);
+        for (let h = 0; h < hits; h++) {
+          const part = Math.floor(lenOf(pos) / hits), a = t0 + h * part;
+          const end = hits > 1 ? a + Math.max(1, Math.floor(part * gate / 128))
+            : hold ? startOf(last + 1) + 1 : startOf(last) + Math.max(1, Math.floor(lenOf(last) * gate / 128));
+          for (const [n, v] of notes) {
+            ev.push({ t: a, o: 1, d: [0x90 | ch, n & 127, Math.max(1, Math.min(127, v))] });
+            ev.push({ t: end, o: 0, d: [0x80 | ch, n & 127, 0] });
+          }
+        }
+      }
+    }
+    if (!ev.length && !opt.allTracks) return;
+    ev.push({ t: 0, o: -1, d: textMeta(3, drum ? `T${k + 1} DRUMS` : `T${k + 1}`) });
+    chunks.push(mtrk(ev));
+  });
+  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, chunks.length, 0, PPQ];
+  return Uint8Array.from([...head, ...chunks.flat()]);
+}
+
+// ------------------------------------------------------------------------------------------- MIDI import ---
+// a Standard MIDI File -> { ppq, bpm, tracks: [{ name, channel, notes: [{ t, len, note, vel }] }] } (format 0 split by
+// channel; running status; note-on at velocity 0 as an off)
+function parseMidi(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const u32 = (o) => (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0, u16 = (o) => b[o] << 8 | b[o + 1];
+  if (b.length < 14 || u32(0) !== 0x4d546864) throw new Error("Not a MIDI file");
+  const ntr = u16(10), div = u16(12);
+  if (div & 0x8000) throw new Error("This MIDI file uses SMPTE time, which isn't supported");
+  let o = 8 + u32(4), bpm = 0;
+  const out = [];
+  for (let n = 0; n < ntr && o + 8 <= b.length; n++) {
+    if (u32(o) !== 0x4d54726b) { o += 8 + u32(o + 4); n--; continue; }
+    const end = Math.min(b.length, o + 8 + u32(o + 4));
+    let p = o + 8, t = 0, run = 0, name = "";
+    const open = new Map(), byCh = new Map();
+    const vl = () => { let v = 0, c; do { c = b[p++]; v = v << 7 | c & 127; } while (c & 128 && p < end); return v; };
+    while (p < end) {
+      t += vl();
+      let st = b[p];
+      if (st & 0x80) p++; else st = run;
+      if (st === 0xff) {
+        const type = b[p++], l = vl();
+        if (type === 0x51 && !bpm && l === 3) bpm = 60000000 / (b[p] << 16 | b[p + 1] << 8 | b[p + 2]);
+        if (type === 3 && !name) name = String.fromCharCode(...b.subarray(p, p + l));
+        p += l; continue;
+      }
+      if (st === 0xf0 || st === 0xf7) { p += vl(); continue; }
+      run = st;
+      const ty = st & 0xf0, ch = st & 15, d1 = b[p], d2 = b[p + 1];
+      p += ty === 0xc0 || ty === 0xd0 ? 1 : 2;
+      if (ty === 0x90 && d2) {
+        const key = ch << 8 | d1;
+        if (!open.has(key)) open.set(key, { t, vel: d2 });
+      } else if (ty === 0x80 || ty === 0x90) {
+        const key = ch << 8 | d1, on = open.get(key);
+        if (on) {
+          open.delete(key);
+          if (!byCh.has(ch)) byCh.set(ch, []);
+          byCh.get(ch).push({ t: on.t, len: Math.max(1, t - on.t), note: d1, vel: on.vel });
+        }
+      }
+    }
+    for (const [ch, notes] of byCh) out.push({ name: name.trim(), channel: ch, notes: notes.sort((x, y) => x.t - y.t) });
+    o = end;
+  }
+  return { ppq: div || 96, bpm: bpm ? Math.round(bpm) : 0, tracks: out.filter((x) => x.notes.length) };
+}
+// the MIDI parts picked for each track (map[k]: an index into midi.tracks, or -1: the track keeps its own steps) ->
+// a new song on the template's sounds: the parts quantised to 1/16 (up to 4 notes a step, the loudest kept; held notes
+// as ties), at most 64 bars; a drum track's kit notes onto its lanes, other notes as its keys; the tempo from the file;
+// the arrangement left out (its bars were the template's)
+function importMidi(midi, template, map, name) {
+  const song = { ...template, tracks: template.tracks.map((t) => ({ ...t, values: [...t.values], steps: t.steps.slice() })), g: [...template.g], arr: null };
+  if (name != null) song.name = name;
+  if (midi.bpm) song.g[K.G_BPM] = Math.max(40, Math.min(240, midi.bpm));
+  const q = midi.ppq / 4;   // a 1/16 in the file's ticks
+  map.forEach((m, k) => {
+    if (m < 0 || !midi.tracks[m]) return;
+    const t = song.tracks[k], drum = t.engine === K.ENGI_DRUM, notes = midi.tracks[m].notes;
+    const last = notes.reduce((x, n) => Math.max(x, Math.round(n.t / q) + (drum ? 1 : Math.max(1, Math.round(n.len / q)))), 1);
+    const len = Math.min(K.TSTEP, Math.max(16, Math.ceil(last / 16) * 16));
+    const steps = Array.from({ length: len }, emptyStep), cand = Array.from({ length: len }, () => []);
+    for (const n of notes) {
+      const i = Math.round(n.t / q);
+      if (i < len) cand[i].push(n);
+    }
+    for (let i = 0; i < len; i++) {
+      if (!cand[i].length) continue;
+      const s = steps[i];                              // (a new note where a held one was going: the hold ends here)
+      const lanes = [], keys = [];
+      for (const n of cand[i].sort((x, y) => y.vel - x.vel)) {
+        const l = drum ? K.DRUM_LANE_NOTE.indexOf(n.note) : -1;
+        if (l >= 0) { if (!lanes.some((x) => x.l === l)) lanes.push({ l, n }); }
+        else if (!keys.some((x) => x.note === n.note) && keys.length < 4) keys.push(n);
+      }
+      s.time = ST_NOTE;
+      s.n = keys.length;
+      keys.sort((x, y) => x.note - y.note).forEach((n, j) => { s.note[j] = n.note; });
+      s.vel = Math.max(...[...keys, ...lanes.map((x) => x.n)].map((n) => n.vel));
+      for (const { l, n } of lanes) { s.hit |= 1 << l; if (n.vel >= 120) s.acc |= 1 << l; }
+      if (!drum && keys.length) {   // held: ties to the longest's end, up to the next note
+        const span = Math.max(1, Math.round(Math.max(...keys.map((n) => n.len)) / q));
+        for (let j = 1; j < span && i + j < len && !cand[i + j].length; j++) steps[i + j] = { ...emptyStep(), time: ST_TIE };
+      }
+    }
+    t.len = len;
+    t.values[K.P_SLEN] = len;
+    t.values[K.P_SDIV] = 2;   // (1/16)
+    t.steps = steps;
+  });
+  return song;
+}
+
+// ------------------------------------------------------------------------- the songs on the FM-1 (setlists) ---
+// (the backup protocol, web/fm1backup.js: LIST / GET / PUT; ids 40..71 = U01..U32; PUT op 4 deletes a song)
+const CHUNK = 256;
+function songCheck(rc) {
+  if (rc) throw new Error(({ 1: "The FM-1 refused the request (update to the current Hyperlands build)", 2: "The song failed its check",
+    3: "Stop playback first", 4: "Flash write failed (the songs may be full)", 5: "Start again" })[rc] || `Error ${rc}`);
+}
+async function getBytes(request, id, size, off = 0) {
+  const out = new Uint8Array(size);
+  for (let o = 0; o < size; o += CHUNK) {
+    const n = Math.min(CHUNK, size - o);
+    const a = await request([BACKUP_CMD.GET, [id, ...bkU32(off + o), n & 127, n >>> 7]], { timeout: 1500, retries: 1 });
+    songCheck(a[1]);
+    if (a[0] !== id || bkR32(a, 2) !== off + o) throw new Error("Unexpected reply");
+    out.set(bkUnpack(a.slice(9), n), o);
+  }
+  return out;
+}
+// every slot: { slot (1..32), size, crc, name } (the name read from each song's first bytes)
+async function listSongs(request) {
+  const man = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (man.length !== SONG_SLOTS) throw new Error("This firmware has no song tools. Install the current Hyperlands build first.");
+  const out = [];
+  for (const o of man) {
+    let name = "";
+    if (o.size >= 8 + K.PROJ_NAME_LEN) {
+      const h = await getBytes(request, o.id, 8 + K.PROJ_NAME_LEN);
+      name = String.fromCharCode(...h.subarray(8)).replace(/\0.*$/s, "");
+    }
+    out.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, name });
+  }
+  return out;
+}
+async function getSong(request, entry) {
+  const b = await getBytes(request, SONG_ID0 + entry.slot - 1, entry.size);
+  if (bkCrc(b) !== entry.crc) throw new Error("The song changed while it was read. Stop playback and try again.");
+  return b;
+}
+async function putSong(request, slot, bytes) {
+  decodeSong(bytes);   // (whole and readable, before anything is written)
+  const id = SONG_ID0 + slot - 1, crc = bkCrc(bytes);
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); songCheck(a[2]); };
+  await put([0, id, ...bkU32(bytes.length), ...bkU32(crc)]);
+  try {
+    for (let o = 0; o < bytes.length; o += CHUNK) await put([1, id, ...bkU32(o), ...bkPack(bytes.subarray(o, o + CHUNK))]);
+    await put([2, id]);
+  } catch (e) { await put([3, id]).catch(() => {}); throw e; }
+}
+async function deleteSong(request, slot) {
+  const a = await request([BACKUP_CMD.PUT, [4, SONG_ID0 + slot - 1]], { timeout: 6000, retries: 0 });
+  songCheck(a[2]);
+}
+// two slots' songs swapped (either may be empty): both read first, then written (an empty one deleted)
+async function swapSongs(request, songs, a, b) {
+  const A = songs.find((s) => s.slot === a), B = songs.find((s) => s.slot === b);
+  const ba = A?.size ? await getSong(request, A) : null, bb = B?.size ? await getSong(request, B) : null;
+  if (bb) await putSong(request, a, bb); else await deleteSong(request, a);
+  if (ba) await putSong(request, b, ba); else await deleteSong(request, b);
+}
+// one song as a file ({ format: "hyperlands-song", version 1, name, data (base64) }) and back
+function songFile(bytes, name) {
+  let s = ""; for (const x of bytes) s += String.fromCharCode(x);
+  return JSON.stringify({ format: "hyperlands-song", version: 1, name, created: new Date().toISOString(), data: btoa(s) });
+}
+function readSongFile(text) {
+  const f = typeof text === "string" ? JSON.parse(text) : text;
+  if (!f || f.format !== "hyperlands-song" || f.version !== 1 || typeof f.data !== "string") throw new Error("Not a Hyperlands song file");
+  const b = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+  decodeSong(b);
+  return b;
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Hyperlands (Dec 22): the pages' link to an FM-1 (web/EDITOR_PROTOCOL.md): find it, ask it one thing at a time, hear
+// what it says by itself; its 128 sounds (list, read, write, files); songs and sounds in one backup file and back.
+// Used by the install page and the editor (web/make_site.py puts it into both), checked by web/test_editor.mjs.
+
+const ED = { INFO: 1, GET: 2, SET: 3, DUMP: 4, PRESET: 8, UP_LIST: 16, UP_GET: 17, UP_PUT: 18, UP_STORE: 19, UP_LOAD: 20,
+  UP_ERASE: 21, WATCH: 22, CHANGED: 23, RELOAD: 24, PING: 25, TRACK: 27, FM6_GET: 68, FM6_PUT: 69 };
+const PUSHES = [23, 24, 26, 32];
+const FM1_PORT = /fm-1|felucca|hyperlands|composite|sinco|usb-midi/i;          // never probe other gear
+const v14 = (v) => { const u = Math.max(-8192, Math.min(8191, v)) + 8192; return [u & 127, u >> 7]; };
+const r14 = (a, i) => (a[i] | a[i + 1] << 7) - 8192;
+const str0 = (a, i) => { const e = a.indexOf(0, i); if (e < 0) throw new Error("Unexpected reply"); return [String.fromCharCode(...a.slice(i, e)), e + 1]; };
+
+// one MIDI in/out pair: requests one after another, each with its reply; pushes to onPush(cmd, args)
+class Fm1Link {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.pending = null; this.tail = Promise.resolve(); this.onPush = null; this.closed = false;
+    input.onmidimessage = (e) => {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 240 || d[1] !== 125 || d[2] !== 70 || d[3] !== 76 || d[d.length - 1] !== 247) return;
+      const args = Array.from(d.slice(5, -1));
+      if (PUSHES.includes(d[4])) { this.onPush?.(d[4], args); return; }
+      if (this.pending?.cmd === d[4]) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(args); }
+    };
+  }
+  get lost() { return this.closed || this.input.state === "disconnected" || this.output.state === "disconnected"; }
+  once(cmd, args, ms) {
+    if (this.lost) return Promise.reject(new Error("The FM-1 was unplugged."));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending = null; reject(new Error("The FM-1 did not answer. Check the USB cable and try again.")); }, ms);
+      this.pending = { cmd, timer, resolve, reject };
+      try { this.output.send([240, 125, 70, 76, cmd, ...args, 247]); }
+      catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
+    });
+  }
+  request([cmd, args = []], opt = {}) {
+    const run = async () => {
+      for (let n = opt.retries || 0; ; n--) {
+        try { return await this.once(cmd, args, opt.timeout || 1200); } catch (e) { if (n <= 0 || this.lost) throw e; }
+      }
+    };
+    const r = this.tail.then(run, run);
+    this.tail = r.catch(() => {});
+    return r;
+  }
+  close() {
+    this.closed = true; this.input.onmidimessage = null;
+    if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error("The connection was closed.")); }
+  }
+}
+
+function parseInfo(a) {
+  let [text, i] = str0(a, 0);
+  const engines = a[i], count = a[i + 1]; i += 5;
+  const names = [];
+  for (let k = 0; k < engines; k++) { let s; [s, i] = str0(a, i); names.push(s); }
+  const ext = a.slice(i + 1);
+  const backup = /^FELUCCA /i.test(text) && ext[0] === 16 && ext[1] === 0x55 && ext[2] === 1 && ext[4] === 0x4d && ext[5] === 1 &&
+    ext[8] === 0x42 && ext[9] === 1 && !!(ext[10] & 1);
+  return { text, version: text.replace(/^FELUCCA\s*/i, ""), count, names, backup, hyperlands: names.includes("OBERVAVE") };
+}
+// the first port pair that answers INFO: { link, info }, or null
+async function findFm1(access) {
+  const outs = [...access.outputs.values()];
+  for (const input of access.inputs.values()) {
+    if (input.state === "disconnected" || !FM1_PORT.test(input.name || "")) continue;
+    const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
+    if (!output) continue;
+    try { await input.open(); await output.open(); } catch { continue; }
+    const link = new Fm1Link(input, output);
+    try { return { link, info: parseInfo(await link.request([ED.INFO], { timeout: 700, retries: 2 })) }; } catch { link.close(); }
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------------------------------------ sounds ---
+const rcCheck = (rc) => { if (rc) throw new Error(({ 1: "The FM-1 did not accept this.", 2: "The FM-1 could not write it. Stop playback and try again." })[rc] || `The FM-1 answered ${rc}.`); };
+const cleanName = (s) => String(s || "").toUpperCase().replace(/[^ -~]/g, "").trim().slice(0, 12).trim();
+
+// every slot: { slot (0..), used, engine, name, cat, bank }; bank: its sound bank + 1, null when the firmware does not say
+async function listSounds(request) {
+  const out = [];
+  for (let start = 0, total = 1; start < total; start += 16) {
+    const a = await request([ED.UP_LIST, [start, 16]], { timeout: 1500, retries: 1 });
+    const n = a[1]; let i = 3; const page = [];
+    for (let k = 0; k < n; k++) { const used = a[i], engine = a[i + 1]; let name; [name, i] = str0(a, i + 2); page.push({ slot: start + k, used: !!used, engine, name }); }
+    page.forEach((s, k) => { s.cat = a[i + k] || 0; }); i += n;
+    total = a.length >= i + 2 ? a[i] | a[i + 1] << 7 : a[2]; i += 2;
+    page.forEach((s, k) => { s.bank = a.length >= i + n ? a[i + k] : null; });
+    out.push(...page);
+    if (!n) break;
+  }
+  return out;
+}
+// a slot whole: { engine, name, p, pat (32 bytes), kind, hi, cat, bank, fm6 (128 bytes or null) }
+async function getSound(request, slot, count, fm6Engine) {
+  const a = await request([ED.UP_GET, [slot]], { timeout: 1500, retries: 1 });
+  if (!a[1]) throw new Error("This slot is empty.");
+  let [name, i] = str0(a, 3);
+  const p = Array.from({ length: count }, (_, k) => r14(a, i + 2 * k)); i += 2 * count;
+  const pat = a.slice(i, i + 32); i += 32;
+  const kind = a[i++], hi = kind ? a.slice(i, i + 16) : []; i += hi.length;
+  const s = { engine: a[2], name, p, pat, kind, hi, cat: a[i] || 0, bank: a[i + 1] || 0, fm6: null };
+  if (s.engine === fm6Engine) {
+    const f = await request([ED.FM6_GET, [3, slot]], { timeout: 1500, retries: 1 });
+    if (f.length === 131 && !f[2]) s.fm6 = f.slice(3);
+  }
+  return s;
+}
+async function putSound(request, slot, s) {
+  const name = cleanName(s.name) || "SOUND";
+  const put = [slot, s.engine, ...[...name].map((c) => c.charCodeAt(0)), 0, ...s.p.flatMap((v) => v14(Math.max(-64, Math.min(127, v)))),
+    ...(s.pat || Array(32).fill(0)), s.kind ? 1 : 0, ...(s.kind ? s.hi : Array(16).fill(0)), s.cat || 0, s.bank || 0];
+  const a = await request([ED.UP_PUT, put], { timeout: 4000 }); rcCheck(a[1]);
+  if (s.fm6) { const f = await request([ED.FM6_PUT, [3, slot, ...s.fm6]], { timeout: 4000 }); rcCheck(f[2]); }
+}
+async function eraseSound(request, slot) { rcCheck((await request([ED.UP_ERASE, [slot]], { timeout: 4000 }))[1]); }
+async function storeSound(request, slot, name) {
+  rcCheck((await request([ED.UP_STORE, [slot, ...[...cleanName(name)].map((c) => c.charCodeAt(0)), 0]], { timeout: 4000 }))[1]);
+}
+// two slots change places (either may be empty): both read first; the one that would be lost is written first
+async function swapSounds(request, a, b, list, count, fm6Engine) {
+  const read = async (k) => (list[k]?.used ? getSound(request, k, count, fm6Engine) : null);
+  const A = await read(a), B = await read(b);
+  if (A) await putSound(request, b, A); else await eraseSound(request, b);
+  if (B) await putSound(request, a, B); else await eraseSound(request, a);
+}
+// one sound as a file, its engine by name (a later firmware may number them otherwise)
+function soundFile(s, engineName) {
+  return JSON.stringify({ format: "hyperlands-sound", version: 1, name: s.name, engine: engineName, created: new Date().toISOString(),
+    values: s.p, pattern: s.pat || null, grid: s.kind ? s.hi : null, category: s.cat || 0, bank: s.bank || 0, fm6: s.fm6 || null });
+}
+function readSoundFile(text, names, count) {
+  let f; try { f = JSON.parse(text); } catch { f = null; }
+  const bytes = (a, n) => a == null || (Array.isArray(a) && a.length === n && a.every((v) => Number.isInteger(v) && v >= 0 && v < 128));
+  if (!f || f.format !== "hyperlands-sound" || f.version !== 1 || !Array.isArray(f.values) || f.values.some((v) => !Number.isInteger(v)))
+    throw new Error("This is not a Hyperlands sound file.");
+  const engine = names.indexOf(f.engine);
+  if (engine < 0 || f.values.length !== count) throw new Error("This sound was made with a different version. Update your FM-1 and try again.");
+  if (!bytes(f.pattern, 32) || !bytes(f.grid, 16) || !bytes(f.fm6, 128)) throw new Error("This sound file is damaged.");
+  const small = (v) => (Number.isInteger(v) && v >= 0 && v < 128 ? v : 0);
+  return { engine, name: cleanName(f.name) || "SOUND", p: f.values, pat: f.pattern, kind: f.grid ? 1 : 0, hi: f.grid || [],
+    cat: small(f.category) < 9 ? small(f.category) : 0, bank: small(f.bank), fm6: f.fm6 };
+}
+
+// --------------------------------------------------------------------------- songs and sounds in one file ---
+// { format: "hyperlands-backup", version: 1, firmware, created, songs: [as fm1backup.js captureSongs], sounds: [{ id, size, crc, data }] }
+// sounds: the FM-1's own records of its sound slots (BACKUP ids 6, 7, 9: 1..32; 10..18: 33..128)
+const SOUND_IDS = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+const b64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function soundObjects(request) {
+  const list = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000 })).filter((o) => SOUND_IDS.includes(o.id));
+  const a = await request([BACKUP_CMD.LIST, [1]], { timeout: 5000 }).catch(() => []);     // (firmware before 128 sounds: refused)
+  if (a[0] === 1 && !a[1] && a.length === 3 + a[2] * 11)
+    for (let k = 0; k < a[2]; k++) list.push({ id: a[3 + 11 * k], size: bkR32(a, 4 + 11 * k), crc: bkR32(a, 9 + 11 * k) });
+  return list;
+}
+async function captureSounds(request, onPiece = () => {}, list = null) {
+  const out = [];
+  for (const o of (list || await soundObjects(request)).filter((x) => x.size)) {
+    const bytes = new Uint8Array(o.size);
+    for (let off = 0; off < o.size; off += 256) {
+      const n = Math.min(256, o.size - off);
+      const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), n & 127, n >>> 7]], { timeout: 1500, retries: 1 });
+      if (a[1] || a[0] !== o.id || bkR32(a, 2) !== off) throw new Error("The backup stopped. Stop playback on the FM-1 and try again.");
+      bytes.set(bkUnpack(a.slice(9), n), off); onPiece(n);
+    }
+    if (bkCrc(bytes) !== o.crc) throw new Error("The FM-1 changed during the backup. Stop playback and try again.");
+    out.push({ id: o.id, size: o.size, crc: o.crc, data: b64(bytes) });
+  }
+  return out;
+}
+async function captureAll(request, firmware, onProgress = () => {}) {
+  const objs = await soundObjects(request), size = objs.reduce((n, o) => n + o.size, 0); let done = 0;
+  const sounds = await captureSounds(request, (n) => { done += n; onProgress(done / Math.max(1, size) * 0.4); }, objs);
+  const songs = await captureSongs(request, firmware, (d, t) => onProgress(0.4 + 0.6 * d / Math.max(1, t)));
+  onProgress(1);
+  return { format: "hyperlands-backup", version: 1, firmware, created: new Date().toISOString(), songs: songs.songs, sounds };
+}
+// any backup these pages ever saved -> { songs: a songs file or null, sounds: [{ id, size, crc, bytes }] }
+function readAll(text) {
+  let f; try { f = typeof text === "string" ? JSON.parse(text) : text; } catch { f = null; }
+  if (!f || !["hyperlands-backup", "hyperlands-songs", "felucca-backup"].includes(f.format)) throw new Error("This is not a Hyperlands backup file.");
+  let songs = null, raw = [];
+  if (f.format === "hyperlands-backup") {
+    if (f.version !== 1 || !Array.isArray(f.songs) || !Array.isArray(f.sounds)) throw new Error("This is not a Hyperlands backup file.");
+    songs = readSongs({ format: "hyperlands-songs", version: 1, firmware: f.firmware, created: f.created, songs: f.songs });
+    raw = f.sounds;
+  } else {
+    songs = readSongs(f);
+    if (f.format === "felucca-backup") raw = [...readBackup(f).objects.filter((o) => SOUND_IDS.includes(o.id) && o.size), ...(Array.isArray(f.more) ? f.more : [])];
+  }
+  const sounds = raw.map((o) => {
+    if (!o || !SOUND_IDS.includes(o.id) || typeof o.data !== "string" || !(o.size > 0 && o.size <= 4096)) throw new Error("This backup file is damaged.");
+    const bytes = unb64(o.data);
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("This backup file is damaged.");
+    return { id: o.id, size: o.size, crc: o.crc, bytes };
+  });
+  return { songs: songs.songs.length ? songs : null, songCount: songs.songs.length, sounds };
+}
+async function restoreAll(request, text, onProgress = () => {}) {
+  const f = readAll(text);                                     // every byte checked before the first write
+  const able = new Set((await soundObjects(request)).map((o) => o.id));
+  if (f.sounds.some((o) => !able.has(o.id))) throw new Error("This backup has more sounds than your FM-1's version can hold. Install the current version first.");
+  const part = f.sounds.length ? 0.4 : 0; let done = 0;
+  const size = f.sounds.reduce((n, o) => n + o.size, 0);
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000 }); if (a[2]) throw new Error(a[2] === 3 ? "Stop playback on the FM-1 and try again." : "The FM-1 could not write the backup."); };
+  for (const o of f.sounds) {
+    await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += 256) {
+        const c = o.bytes.subarray(off, off + 256);
+        await put([1, o.id, ...bkU32(off), ...bkPack(c)]); done += c.length; onProgress(done / size * part);
+      }
+      await put([2, o.id]);
+    } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
+  }
+  if (f.songs) await restoreSongs(request, f.songs, (d, t) => onProgress(part + (1 - part) * d / Math.max(1, t)));
+  onProgress(1);
+  return f;
+}
+function saveFile(data, name, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const D = {"engines":{"10":{"name":"DRUM","lay":[{"s":{"eng":"DRUM","groups":[{"t":"KIT","k":[{"i":106,"l":"KIT","min":0,"max":25,"inv":0},{"i":107,"l":"TUNE","min":0,"max":127,"inv":0},{"i":108,"l":"TONE","min":0,"max":127,"inv":0},{"i":109,"l":"DECY","min":0,"max":127,"inv":0}]},{"t":"HIT","k":[{"i":110,"l":"SNAP","min":0,"max":127,"inv":0},{"i":111,"l":"ACC","min":0,"max":127,"inv":0},{"i":112,"l":"KICK","min":0,"max":1,"inv":0},{"i":113,"l":"DRV","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":83,"l":"LEVEL","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"83":3,"91":4,"95":3,"96":5,"100":3,"106":6,"107":3,"108":3,"109":3,"110":3,"111":3,"112":7,"113":3}}],"of":{}},"12":{"name":"FM6","lay":[{"s":{"eng":"FM6","groups":[{"t":"OPS","k":[{"i":106,"l":"ALG","min":0,"max":32,"inv":0},{"i":107,"l":"FB","min":-7,"max":7,"inv":0},{"i":108,"l":"MLVL","min":-64,"max":63,"inv":0},{"i":109,"l":"MRAT","min":-16,"max":16,"inv":0}]},{"t":"PATCH","k":[{"i":110,"l":"MEG","min":-64,"max":63,"inv":0},{"i":111,"l":"VMOD","min":-7,"max":7,"inv":0},{"i":112,"l":"DTUN","min":0,"max":127,"inv":0},{"i":113,"l":"SLOT","min":0,"max":40,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0},{"i":37,"l":"VOICE MODE","min":0,"max":3,"inv":0}]},"tx":{"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"37":8,"91":4,"95":3,"96":5,"100":3,"106":9,"107":10,"108":2,"109":11,"110":2,"111":10,"112":3,"113":12}}],"of":{}},"15":{"name":"P600","lay":[{"s":{"eng":"P600","groups":[{"t":"OSC","k":[{"i":106,"l":"OSC A","min":0,"max":7,"inv":0},{"i":108,"l":"OSC B","min":0,"max":7,"inv":0},{"i":109,"l":"B TUNE","min":0,"max":63,"inv":0},{"i":112,"l":"A/B MIX","min":0,"max":127,"inv":0}]},{"t":"FILTER","k":[{"i":110,"l":"CUTOFF","min":0,"max":127,"inv":0},{"i":111,"l":"RESO","min":0,"max":127,"inv":0},{"i":113,"l":"ENV AMT","min":0,"max":127,"inv":0},{"i":74,"l":"KEY TRACK","min":0,"max":2,"inv":0}]},{"t":"FILTER ENV","k":[{"i":61,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":62,"l":"DECAY","min":0,"max":127,"inv":0},{"i":63,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":64,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"VOICE","k":[{"i":38,"l":"GLIDE","min":0,"max":127,"inv":0},{"i":37,"l":"MODE","min":0,"max":3,"inv":0},{"i":107,"l":"A TUNE","min":0,"max":63,"inv":0},{"i":69,"l":"SYNC","min":0,"max":1,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0},{"i":9,"l":"LFO FREE RATE","min":0,"max":127,"inv":0},{"i":15,"l":"LFO > SHAPE","min":-64,"max":63,"inv":0},{"i":44,"l":"UNISON DETUNE","min":0,"max":127,"inv":0},{"i":57,"l":"VELOCITY AMOUNT","min":-64,"max":63,"inv":0},{"i":60,"l":"MOD WHEEL AMOUNT","min":-64,"max":63,"inv":0},{"i":66,"l":"PULSE WIDTH A","min":0,"max":127,"inv":0},{"i":67,"l":"PULSE WIDTH B","min":0,"max":127,"inv":0},{"i":68,"l":"B FINE","min":0,"max":127,"inv":0},{"i":71,"l":"POLY-MOD ENV","min":0,"max":127,"inv":0},{"i":72,"l":"POLY-MOD OSC B","min":0,"max":127,"inv":0},{"i":73,"l":"POLY-MOD DEST","min":0,"max":3,"inv":0},{"i":76,"l":"VINTAGE","min":0,"max":127,"inv":0},{"i":77,"l":"HIGH-PASS","min":0,"max":127,"inv":0},{"i":78,"l":"SUB LEVEL","min":0,"max":127,"inv":1},{"i":79,"l":"NOISE","min":0,"max":127,"inv":0},{"i":65,"l":"LFO B RATE","min":0,"max":127,"inv":0},{"i":70,"l":"LFO B DEPTH","min":0,"max":127,"inv":1},{"i":75,"l":"LFO B DEST","min":0,"max":5,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"9":14,"10":1,"13":2,"14":2,"15":2,"16":3,"33":3,"34":3,"35":3,"36":3,"37":8,"38":13,"44":15,"57":2,"60":2,"61":13,"62":13,"63":3,"64":13,"65":15,"66":15,"67":15,"68":15,"69":16,"70":17,"71":15,"72":15,"73":18,"74":19,"75":20,"76":15,"77":15,"78":17,"79":15,"91":4,"95":3,"96":5,"100":3,"106":21,"107":22,"108":21,"109":22,"110":23,"111":3,"112":3,"113":3}}],"of":{}},"16":{"name":"JUNO","lay":[{"s":{"eng":"JUNO","groups":[{"t":"OSC","k":[{"i":106,"l":"WAVE","min":0,"max":3,"inv":0},{"i":107,"l":"PWM","min":0,"max":105,"inv":0},{"i":108,"l":"SUB","min":0,"max":127,"inv":0},{"i":109,"l":"NOISE","min":0,"max":127,"inv":0}]},{"t":"FILTER","k":[{"i":110,"l":"CUTOFF","min":0,"max":127,"inv":0},{"i":111,"l":"RESO","min":0,"max":127,"inv":0},{"i":112,"l":"ENV AMT","min":0,"max":127,"inv":0},{"i":113,"l":"HPF","min":0,"max":3,"inv":0}]},{"t":"FILTER ENV","k":[{"i":62,"l":"POLARITY","min":0,"max":1,"inv":0},{"i":61,"l":"KEY TRACK","min":0,"max":127,"inv":0}]},{"t":"VOICE","k":[{"i":38,"l":"GLIDE","min":0,"max":127,"inv":0},{"i":37,"l":"MODE","min":0,"max":3,"inv":0},{"i":66,"l":"RANGE","min":0,"max":2,"inv":0},{"i":64,"l":"VCA","min":0,"max":1,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0},{"i":9,"l":"LFO FREE RATE","min":0,"max":127,"inv":0},{"i":12,"l":"LFO DELAY","min":0,"max":127,"inv":0},{"i":15,"l":"LFO > SHAPE","min":-64,"max":63,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"9":14,"10":1,"12":13,"13":2,"14":2,"15":2,"16":3,"33":3,"34":3,"35":3,"36":3,"37":8,"38":13,"61":3,"62":24,"64":25,"66":26,"91":4,"95":3,"96":5,"100":3,"106":27,"107":28,"108":3,"109":3,"110":3,"111":3,"112":3,"113":29}}],"of":{}},"17":{"name":"SUPERSAW","lay":[{"s":{"eng":"SUPERSAW","groups":[{"t":"OSC","k":[{"i":106,"l":"WAVE","min":0,"max":3,"inv":0},{"i":107,"l":"SPREAD","min":0,"max":127,"inv":0},{"i":108,"l":"SIDE SAWS","min":0,"max":127,"inv":0},{"i":109,"l":"1/2 MIX","min":0,"max":127,"inv":0}]},{"t":"FILTER","k":[{"i":110,"l":"CUTOFF","min":0,"max":127,"inv":0},{"i":111,"l":"RESO","min":0,"max":127,"inv":0},{"i":112,"l":"ENV AMT","min":0,"max":127,"inv":0},{"i":113,"l":"TYPE","min":0,"max":3,"inv":0}]},{"t":"FILTER ENV","k":[{"i":61,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":62,"l":"DECAY","min":0,"max":127,"inv":0},{"i":63,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":64,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"VOICE","k":[{"i":38,"l":"GLIDE","min":0,"max":127,"inv":0},{"i":37,"l":"MODE","min":0,"max":3,"inv":0},{"i":66,"l":"WAVE 2","min":0,"max":3,"inv":0},{"i":67,"l":"TUNE 2","min":-24,"max":24,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0},{"i":69,"l":"FINE 2","min":-50,"max":50,"inv":0},{"i":71,"l":"KEY TRACK","min":-64,"max":63,"inv":0},{"i":72,"l":"OSC 1 LEVEL","min":0,"max":127,"inv":1},{"i":74,"l":"OSC 2 SHAPE","min":0,"max":127,"inv":0},{"i":76,"l":"OSC SHIFT","min":-2,"max":2,"inv":0},{"i":77,"l":"PATCH GAIN","min":0,"max":2,"inv":0},{"i":78,"l":"TONE BASS","min":-64,"max":63,"inv":0},{"i":79,"l":"TONE TREBLE","min":-64,"max":63,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"37":8,"38":13,"61":13,"62":13,"63":3,"64":13,"66":30,"67":31,"69":32,"71":33,"72":17,"74":15,"76":34,"77":35,"78":33,"79":33,"91":4,"95":3,"96":5,"100":3,"106":36,"107":3,"108":3,"109":15,"110":3,"111":3,"112":15,"113":37}}],"of":{}},"18":{"name":"FMINI","lay":[{"s":{"eng":"FMINI","groups":[{"t":"OSC","k":[{"i":113,"l":"PROGRAM","min":0,"max":37,"inv":0},{"i":112,"l":"MOD","min":0,"max":127,"inv":0}]},{"t":"FILTER","k":[{"i":106,"l":"CUTOFF","min":0,"max":127,"inv":0},{"i":107,"l":"RESO","min":0,"max":127,"inv":0},{"i":108,"l":"ENV AMT","min":0,"max":127,"inv":0}]},{"t":"FILTER ENV","k":[{"i":109,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":110,"l":"DECAY","min":0,"max":127,"inv":0},{"i":111,"l":"SUSTAIN","min":0,"max":127,"inv":0}]},{"t":"VOICE","k":[{"i":38,"l":"GLIDE","min":0,"max":127,"inv":0},{"i":37,"l":"MODE","min":0,"max":3,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0},{"i":9,"l":"LFO FREE RATE","min":0,"max":127,"inv":0},{"i":12,"l":"LFO DELAY","min":0,"max":127,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"9":14,"10":1,"12":13,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"37":8,"38":13,"91":4,"95":3,"96":5,"100":3,"106":3,"107":3,"108":3,"109":13,"110":13,"111":3,"112":3,"113":38}}],"of":{}},"19":{"name":"MONO","lay":[{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"VOWEL","min":0,"max":127,"inv":0},{"i":108,"l":"BREATH","min":0,"max":127,"inv":0},{"i":109,"l":"CROWD","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"TUNE","min":0,"max":127,"inv":0},{"i":108,"l":"SIGNAL","min":0,"max":127,"inv":0},{"i":109,"l":"FADE","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"CHAOS","min":0,"max":127,"inv":0},{"i":108,"l":"BREAK","min":0,"max":127,"inv":0},{"i":109,"l":"GRIT","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"BUZZ","min":0,"max":127,"inv":0},{"i":108,"l":"RATTLE","min":0,"max":127,"inv":0},{"i":109,"l":"SAG","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"PRESS","min":0,"max":127,"inv":0},{"i":108,"l":"METAL","min":0,"max":127,"inv":0},{"i":109,"l":"GRIND","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"DETUNE","min":0,"max":127,"inv":0},{"i":108,"l":"CROSS","min":0,"max":127,"inv":0},{"i":109,"l":"SHARP","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"SPREAD","min":0,"max":127,"inv":0},{"i":108,"l":"BRIGHT","min":0,"max":127,"inv":0},{"i":109,"l":"GRIT","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}},{"s":{"eng":"MONO","groups":[{"t":"ENGINE","k":[{"i":106,"l":"TYPE","min":0,"max":10,"inv":0},{"i":107,"l":"RATIO","min":0,"max":127,"inv":0},{"i":108,"l":"INDEX","min":0,"max":127,"inv":0},{"i":109,"l":"FEEDBK","min":0,"max":127,"inv":0}]},{"t":"MOTION","k":[{"i":110,"l":"DRIFT","min":0,"max":127,"inv":0},{"i":111,"l":"MOTION","min":0,"max":127,"inv":0},{"i":112,"l":"SUB","min":0,"max":127,"inv":0},{"i":113,"l":"DIRT","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"10":1,"13":2,"14":2,"16":3,"33":3,"34":3,"35":3,"36":3,"91":4,"95":3,"96":5,"100":3,"106":39,"107":3,"108":3,"109":3,"110":3,"111":3,"112":3,"113":3}}],"of":{"0":5,"1":6,"2":7,"6":3,"7":4,"9":1,"10":2}},"20":{"name":"OBERVAVE","lay":[{"s":{"eng":"OBERVAVE","groups":[{"t":"OSC","k":[{"i":113,"l":"PROGRAM","min":0,"max":19,"inv":0},{"i":110,"l":"TUNE 2","min":-24,"max":24,"inv":0},{"i":111,"l":"FINE 2","min":-64,"max":63,"inv":0}]},{"t":"FILTER","k":[{"i":106,"l":"CUTOFF","min":0,"max":127,"inv":0},{"i":107,"l":"RESO","min":0,"max":127,"inv":0},{"i":108,"l":"ENV AMT","min":-64,"max":63,"inv":0},{"i":109,"l":"TYPE","min":0,"max":5,"inv":0}]},{"t":"FILTER ENV","k":[{"i":61,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":62,"l":"DECAY","min":0,"max":127,"inv":0},{"i":63,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":64,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"VOICE","k":[{"i":38,"l":"GLIDE","min":0,"max":127,"inv":0},{"i":37,"l":"MODE","min":0,"max":3,"inv":0},{"i":112,"l":"DRIVE","min":0,"max":127,"inv":0}]},{"t":"ENV","k":[{"i":1,"l":"ATTACK","min":0,"max":127,"inv":0},{"i":2,"l":"DECAY","min":0,"max":127,"inv":0},{"i":3,"l":"SUSTAIN","min":0,"max":127,"inv":0},{"i":4,"l":"RELEASE","min":0,"max":127,"inv":0}]},{"t":"FX","k":[{"i":34,"l":"CHORUS","min":0,"max":127,"inv":0},{"i":35,"l":"DELAY","min":0,"max":127,"inv":0},{"i":36,"l":"REVERB","min":0,"max":127,"inv":0},{"i":100,"l":"INSERT MIX","min":0,"max":127,"inv":0},{"i":96,"l":"INSERT TYPE","min":0,"max":12,"inv":0},{"i":95,"l":"WIDTH","min":0,"max":127,"inv":0}]},{"t":"LFO","k":[{"i":10,"l":"SHAPE","min":0,"max":4,"inv":0},{"i":91,"l":"RATE","min":0,"max":10,"inv":0},{"i":13,"l":"LFO > PITCH","min":-64,"max":63,"inv":0},{"i":14,"l":"LFO > FILTER","min":-64,"max":63,"inv":0},{"i":16,"l":"LFO > VOLUME","min":0,"max":127,"inv":0}]}],"hidden":[{"i":33,"l":"TRACK DRIVE","min":0,"max":127,"inv":0},{"i":8,"l":"LEVEL TRIM (dB)","min":-24,"max":9,"inv":0},{"i":9,"l":"LFO FREE RATE","min":0,"max":127,"inv":0},{"i":12,"l":"LFO DELAY","min":0,"max":127,"inv":0},{"i":15,"l":"LFO > SHAPE","min":-64,"max":63,"inv":0},{"i":44,"l":"UNISON DETUNE","min":0,"max":127,"inv":0}]},"tx":{"1":13,"2":13,"3":3,"4":13,"8":0,"9":14,"10":1,"12":13,"13":2,"14":2,"15":2,"16":3,"33":3,"34":3,"35":3,"36":3,"37":8,"38":13,"44":15,"61":13,"62":13,"63":3,"64":13,"91":4,"95":3,"96":5,"100":3,"106":3,"107":3,"108":2,"109":40,"110":31,"111":2,"112":3,"113":41}}],"of":{}}},"texts":[["-24","-23","-22","-21","-20","-19","-18","-17","-16","-15","-14","-13","-12","-11","-10","-9","-8","-7","-6","-5","-4","-3","-2","-1","0","1","2","3","4","5","6","7","8","9"],["SIN","TRI","SAW","SQR","S&H"],["-100 %","-98 %","-96 %","-95 %","-93 %","-92 %","-90 %","-89 %","-87 %","-85 %","-84 %","-82 %","-81 %","-79 %","-78 %","-76 %","-75 %","-73 %","-71 %","-70 %","-68 %","-67 %","-65 %","-64 %","-62 %","-60 %","-59 %","-57 %","-56 %","-54 %","-53 %","-51 %","-50 %","-48 %","-46 %","-45 %","-43 %","-42 %","-40 %","-39 %","-37 %","-35 %","-34 %","-32 %","-31 %","-29 %","-28 %","-26 %","-25 %","-23 %","-21 %","-20 %","-18 %","-17 %","-15 %","-14 %","-12 %","-10 %","-9 %","-7 %","-6 %","-4 %","-3 %","-1 %","0 %","+1 %","+3 %","+4 %","+6 %","+7 %","+9 %","+11 %","+12 %","+14 %","+15 %","+17 %","+19 %","+20 %","+22 %","+23 %","+25 %","+26 %","+28 %","+30 %","+31 %","+33 %","+34 %","+36 %","+38 %","+39 %","+41 %","+42 %","+44 %","+46 %","+47 %","+49 %","+50 %","+52 %","+53 %","+55 %","+57 %","+58 %","+60 %","+61 %","+63 %","+65 %","+66 %","+68 %","+69 %","+71 %","+73 %","+74 %","+76 %","+77 %","+79 %","+80 %","+82 %","+84 %","+85 %","+87 %","+88 %","+90 %","+92 %","+93 %","+95 %","+96 %","+98 %","+100 %"],["0 %","1 %","2 %","2 %","3 %","4 %","5 %","6 %","6 %","7 %","8 %","9 %","9 %","10 %","11 %","12 %","13 %","13 %","14 %","15 %","16 %","17 %","17 %","18 %","19 %","20 %","20 %","21 %","22 %","23 %","24 %","24 %","25 %","26 %","27 %","28 %","28 %","29 %","30 %","31 %","31 %","32 %","33 %","34 %","35 %","35 %","36 %","37 %","38 %","39 %","39 %","40 %","41 %","42 %","43 %","43 %","44 %","45 %","46 %","46 %","47 %","48 %","49 %","50 %","50 %","51 %","52 %","53 %","54 %","54 %","55 %","56 %","57 %","57 %","58 %","59 %","60 %","61 %","61 %","62 %","63 %","64 %","65 %","65 %","66 %","67 %","68 %","69 %","69 %","70 %","71 %","72 %","72 %","73 %","74 %","75 %","76 %","76 %","77 %","78 %","79 %","80 %","80 %","81 %","82 %","83 %","83 %","84 %","85 %","86 %","87 %","87 %","88 %","89 %","90 %","91 %","91 %","92 %","93 %","94 %","94 %","95 %","96 %","97 %","98 %","98 %","99 %","100 %"],["OFF","4BAR","2BAR","1/1","1/2","1/4","1/8","8T","1/16","16T","1/32"],["OFF","SOFT","HARD","FOLD","FUZZ","CRUSH","PHASR","FLANG","CHOR","RING","TREM","APAN","DUCK"],["STD","66","10","77","80","10","66","55","77","DEEP","TIGHT","PERC","SK-ONE","SK-ONE","ANALOG","RHYTHM","ELECTR","NEON","COLD","GLITCH","MICRO","INDUS","ACOUS","BODY","ITALO","WITCH"],["PUNCH","ROUND"],["POLY","MONO","LEG","UNI"],["PAT","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32"],["-7","-6","-5","-4","-3","-2","-1","0","1","2","3","4","5","6","7"],["-16","-15","-14","-13","-12","-11","-10","-9","-8","-7","-6","-5","-4","-3","-2","-1","0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"],["F1","F2","F3","F4","F5","F6","F7","F8","OWN","B1","B2","B3","B4","B5","B6","B7","B8","B9","B10","B11","B12","B13","B14","B15","B16","B17","B18","B19","B20","B21","B22","B23","B24","B25","B26","B27","B28","B29","B30","B31","B32"],["1.0 ms","1.1 ms","1.2 ms","1.2 ms","1.3 ms","1.4 ms","1.5 ms","1.7 ms","1.8 ms","1.9 ms","2.1 ms","2.2 ms","2.4 ms","2.6 ms","2.8 ms","3.0 ms","3.2 ms","3.4 ms","3.7 ms","4.0 ms","4.3 ms","4.6 ms","4.9 ms","5.3 ms","5.7 ms","6.1 ms","6.6 ms","7.1 ms","7.6 ms","8.2 ms","8.8 ms","9.5 ms","10 ms","11 ms","12 ms","13 ms","14 ms","15 ms","16 ms","17 ms","18 ms","20 ms","21 ms","23 ms","24 ms","26 ms","28 ms","30 ms","33 ms","35 ms","38 ms","40 ms","43 ms","47 ms","50 ms","54 ms","58 ms","62 ms","67 ms","72 ms","78 ms","83 ms","90 ms","96 ms","104 ms","112 ms","120 ms","129 ms","139 ms","149 ms","160 ms","172 ms","185 ms","199 ms","214 ms","230 ms","248 ms","266 ms","286 ms","308 ms","331 ms","356 ms","383 ms","411 ms","442 ms","476 ms","511 ms","550 ms","591 ms","636 ms","683 ms","735 ms","790 ms","849 ms","913 ms","982 ms","1.05 s","1.13 s","1.22 s","1.31 s","1.41 s","1.51 s","1.63 s","1.75 s","1.88 s","2.02 s","2.18 s","2.34 s","2.52 s","2.71 s","2.91 s","3.13 s","3.36 s","3.62 s","3.89 s","4.18 s","4.50 s","4.84 s","5.20 s","5.59 s","6.01 s","6.47 s","6.95 s","7.48 s","8.04 s","8.64 s","9.30 s","10.0 s"],[".05 Hz",".05 Hz",".06 Hz",".06 Hz",".06 Hz",".07 Hz",".07 Hz",".07 Hz",".08 Hz",".08 Hz",".08 Hz",".09 Hz",".09 Hz",".10 Hz",".10 Hz",".11 Hz",".12 Hz",".12 Hz",".13 Hz",".14 Hz",".14 Hz",".15 Hz",".16 Hz",".17 Hz",".18 Hz",".19 Hz",".20 Hz",".21 Hz",".22 Hz",".23 Hz",".24 Hz",".26 Hz",".27 Hz",".28 Hz",".30 Hz",".32 Hz",".33 Hz",".35 Hz",".37 Hz",".39 Hz",".41 Hz",".43 Hz",".46 Hz",".48 Hz",".51 Hz",".53 Hz",".56 Hz",".59 Hz",".63 Hz",".66 Hz",".69 Hz",".73 Hz",".77 Hz",".81 Hz",".86 Hz",".90 Hz",".95 Hz","1.00 Hz","1.06 Hz","1.12 Hz","1.18 Hz","1.24 Hz","1.31 Hz","1.38 Hz","1.45 Hz","1.53 Hz","1.61 Hz","1.70 Hz","1.79 Hz","1.89 Hz","1.99 Hz","2.10 Hz","2.21 Hz","2.33 Hz","2.46 Hz","2.59 Hz","2.73 Hz","2.88 Hz","3.03 Hz","3.20 Hz","3.37 Hz","3.55 Hz","3.74 Hz","3.95 Hz","4.16 Hz","4.39 Hz","4.62 Hz","4.87 Hz","5.14 Hz","5.41 Hz","5.71 Hz","6.01 Hz","6.34 Hz","6.68 Hz","7.04 Hz","7.42 Hz","7.82 Hz","8.25 Hz","8.69 Hz","9.16 Hz","9.66 Hz","10.1 Hz","10.7 Hz","11.3 Hz","11.9 Hz","12.5 Hz","13.2 Hz","13.9 Hz","14.7 Hz","15.5 Hz","16.3 Hz","17.2 Hz","18.1 Hz","19.1 Hz","20.1 Hz","21.2 Hz","22.4 Hz","23.6 Hz","24.9 Hz","26.2 Hz","27.6 Hz","29.1 Hz","30.7 Hz","32.4 Hz","34.1 Hz","36.0 Hz","37.9 Hz","40.0 Hz"],["0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","51","52","53","54","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80","81","82","83","84","85","86","87","88","89","90","91","92","93","94","95","96","97","98","99","100","101","102","103","104","105","106","107","108","109","110","111","112","113","114","115","116","117","118","119","120","121","122","123","124","125","126","127"],["OFF","ON"],["127","126","125","124","123","122","121","120","119","118","117","116","115","114","113","112","111","110","109","108","107","106","105","104","103","102","101","100","99","98","97","96","95","94","93","92","91","90","89","88","87","86","85","84","83","82","81","80","79","78","77","76","75","74","73","72","71","70","69","68","67","66","65","64","63","62","61","60","59","58","57","56","55","54","53","52","51","50","49","48","47","46","45","44","43","42","41","40","39","38","37","36","35","34","33","32","31","30","29","28","27","26","25","24","23","22","21","20","19","18","17","16","15","14","13","12","11","10","9","8","7","6","5","4","3","2","1","0"],["0","1","2","3"],["OFF","HALF","FULL"],["0","1","2","3","4","5"],["OFF","SAW","TRI","SAW+T","PLS","SAW+P","TRI+P","ALL"],["0 st","1 st","2 st","3 st","4 st","5 st","6 st","7 st","8 st","9 st","10 st","11 st","12 st","13 st","14 st","15 st","16 st","17 st","18 st","19 st","20 st","21 st","22 st","23 st","24 st","25 st","26 st","27 st","28 st","29 st","30 st","31 st","32 st","33 st","34 st","35 st","36 st","37 st","38 st","39 st","40 st","41 st","42 st","43 st","44 st","45 st","46 st","47 st","48 st","49 st","50 st","51 st","52 st","53 st","54 st","55 st","56 st","57 st","58 st","59 st","60 st","61 st","62 st","63 st"],["30 Hz","32 Hz","33 Hz","35 Hz","37 Hz","38 Hz","40 Hz","42 Hz","45 Hz","47 Hz","49 Hz","52 Hz","54 Hz","57 Hz","60 Hz","63 Hz","66 Hz","70 Hz","73 Hz","77 Hz","81 Hz","85 Hz","89 Hz","94 Hz","98 Hz","103 Hz","108 Hz","114 Hz","120 Hz","126 Hz","132 Hz","139 Hz","146 Hz","153 Hz","161 Hz","169 Hz","178 Hz","187 Hz","196 Hz","206 Hz","217 Hz","228 Hz","239 Hz","251 Hz","264 Hz","278 Hz","292 Hz","306 Hz","322 Hz","338 Hz","355 Hz","373 Hz","392 Hz","412 Hz","433 Hz","455 Hz","478 Hz","502 Hz","528 Hz","555 Hz","583 Hz","612 Hz","643 Hz","676 Hz","710 Hz","746 Hz","784 Hz","824 Hz","865 Hz","909 Hz","955 Hz","1.0 kHz","1.0 kHz","1.1 kHz","1.1 kHz","1.2 kHz","1.2 kHz","1.3 kHz","1.4 kHz","1.4 kHz","1.5 kHz","1.6 kHz","1.7 kHz","1.8 kHz","1.9 kHz","2.0 kHz","2.1 kHz","2.2 kHz","2.3 kHz","2.4 kHz","2.5 kHz","2.6 kHz","2.8 kHz","2.9 kHz","3.1 kHz","3.2 kHz","3.4 kHz","3.6 kHz","3.8 kHz","4.0 kHz","4.2 kHz","4.4 kHz","4.6 kHz","4.8 kHz","5.1 kHz","5.3 kHz","5.6 kHz","5.9 kHz","6.2 kHz","6.5 kHz","6.9 kHz","7.2 kHz","7.6 kHz","8.0 kHz","8.4 kHz","8.8 kHz","9.2 kHz","9.7 kHz","10.2 kHz","10.7 kHz","11.3 kHz","11.8 kHz","12.4 kHz","13.1 kHz","13.7 kHz","14.4 kHz","15.2 kHz","16.0 kHz"],["+","-"],["ENV","GATE"],["8'","16'","4'"],["SAW","PULSE","BOTH","OFF"],["0 %","1 %","2 %","2 %","3 %","4 %","5 %","6 %","6 %","7 %","8 %","9 %","9 %","10 %","11 %","12 %","13 %","13 %","14 %","15 %","16 %","17 %","17 %","18 %","19 %","20 %","20 %","21 %","22 %","23 %","24 %","24 %","25 %","26 %","27 %","28 %","28 %","29 %","30 %","31 %","31 %","32 %","33 %","34 %","35 %","35 %","36 %","37 %","38 %","39 %","39 %","40 %","41 %","42 %","43 %","43 %","44 %","45 %","46 %","46 %","47 %","48 %","49 %","50 %","50 %","51 %","52 %","53 %","54 %","54 %","55 %","56 %","57 %","57 %","58 %","59 %","60 %","61 %","61 %","62 %","63 %","64 %","65 %","65 %","66 %","67 %","68 %","69 %","69 %","70 %","71 %","72 %","72 %","73 %","74 %","75 %","76 %","76 %","77 %","78 %","79 %","80 %","80 %","81 %","82 %","83 %"],["BOOST","FLAT","236","754"],["SQR","SAW","TRI","NOISE"],["-24 st","-23 st","-22 st","-21 st","-20 st","-19 st","-18 st","-17 st","-16 st","-15 st","-14 st","-13 st","-12 st","-11 st","-10 st","-9 st","-8 st","-7 st","-6 st","-5 st","-4 st","-3 st","-2 st","-1 st","0 st","+1 st","+2 st","+3 st","+4 st","+5 st","+6 st","+7 st","+8 st","+9 st","+10 st","+11 st","+12 st","+13 st","+14 st","+15 st","+16 st","+17 st","+18 st","+19 st","+20 st","+21 st","+22 st","+23 st","+24 st"],["-50","-49","-48","-47","-46","-45","-44","-43","-42","-41","-40","-39","-38","-37","-36","-35","-34","-33","-32","-31","-30","-29","-28","-27","-26","-25","-24","-23","-22","-21","-20","-19","-18","-17","-16","-15","-14","-13","-12","-11","-10","-9","-8","-7","-6","-5","-4","-3","-2","-1","0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50"],["-64","-63","-62","-61","-60","-59","-58","-57","-56","-55","-54","-53","-52","-51","-50","-49","-48","-47","-46","-45","-44","-43","-42","-41","-40","-39","-38","-37","-36","-35","-34","-33","-32","-31","-30","-29","-28","-27","-26","-25","-24","-23","-22","-21","-20","-19","-18","-17","-16","-15","-14","-13","-12","-11","-10","-9","-8","-7","-6","-5","-4","-3","-2","-1","0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","51","52","53","54","55","56","57","58","59","60","61","62","63"],["-2","-1","0","1","2"],["0","1","2"],["SSAW","SQR","SAW","TRI"],["LP24","LP12","HP","BP"],["0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37"],["HIVE","SWARM","ROT","WIND","HOWL","GEIGER","HUM","SCRAPE","CHOIR","STATIC","CHAOS"],["LP12","HP12","BP12","NOTCH","LP24","SEM"],["0","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19"]],"library":{"cats":["DRIVE","DIRTY","MELODIC","SUB","LEAD","ANTHEM","HARD LEAD","PAD","STABS","PLUCKS","CHOIR","DREAM","HARSH","DRONE"],"sounds":[[0,"LADDER BASS","FMINI"],[0,"MINI BASS","FMINI"],[0,"SEQ BASS","FMINI"],[0,"TUBE BASS","FMINI"],[0,"CUT BASS","P600"],[0,"YAZ BASS","P600"],[0,"ATTACK BASS","P600"],[0,"ROUND BASS","P600"],[0,"JUNO BASS","JUNO"],[0,"BASS PLUCK","JUNO"],[0,"JP PULSE","SUPERSAW"],[0,"JP DRIVE","SUPERSAW"],[0,"EBM SEQ","P600"],[0,"ACID SEQ","P600"],[0,"OB BASS","OBERVAVE"],[1,"FUZZ WALL","FMINI"],[1,"INDUSTRIAL GRIT","FMINI"],[1,"RASP","FMINI"],[1,"MOOG GROWL","FMINI"],[1,"FUZZ MOOG","FMINI"],[1,"BITE","P600"],[1,"JP GROWL","SUPERSAW"],[1,"FUNK GRIT","P600"],[1,"KICK BASS","P600"],[1,"LOFI SAW","P600"],[1,"XMOD GROWL","OBERVAVE"],[2,"HOOK BASS","JUNO"],[2,"WONDER BASS","FMINI"],[2,"OW BASS","JUNO"],[2,"MEOW BASS","JUNO"],[2,"PICK BASS","P600"],[2,"CHORUS BASS","JUNO"],[2,"HIGH BASS","JUNO"],[2,"WARM PLUCK","FMINI"],[2,"RING BASS","P600"],[3,"MOOG SUB","FMINI"],[3,"MOOG REESE","FMINI"],[3,"JP SUB","SUPERSAW"],[3,"JUNO SUB","JUNO"],[3,"DEEP SQUARE","P600"],[3,"SUB TWO","P600"],[3,"WOBBLE BASS","P600"],[4,"COLD LEAD","FMINI"],[4,"MONO SYNC","FMINI"],[4,"BIG HOOK","FMINI"],[4,"MINI LEAD","P600"],[4,"SYNC LEAD","P600"],[4,"SYNC II","P600"],[4,"JUNO LEAD","JUNO"],[4,"JUNO LEAD II","JUNO"],[4,"JUNO LEAD III","JUNO"],[4,"JP LEAD","SUPERSAW"],[4,"SKY LEAD","SUPERSAW"],[4,"SQUARE LEAD","SUPERSAW"],[4,"MOOG LEAD","P600"],[4,"SYNC SWEEP","OBERVAVE"],[4,"OB SOLO","OBERVAVE"],[4,"NEON SOLO","FMINI"],[4,"HONEY LEAD","FMINI"],[4,"MELODY","P600"],[5,"FUTURE ANTHEM","SUPERSAW"],[5,"CITY LIGHTS","SUPERSAW"],[5,"STARLIGHT","SUPERSAW"],[5,"SKYLINE","SUPERSAW"],[5,"HYMN SAW","SUPERSAW"],[5,"JP UNISON","P600"],[5,"UNI MONSTER","P600"],[5,"OB UNISON","OBERVAVE"],[5,"SKYWARD","SUPERSAW"],[5,"NIGHT ANTHEM","SUPERSAW"],[5,"HORIZON","SUPERSAW"],[5,"MEGA LEAD","FMINI"],[5,"FIFTHS LEAD","P600"],[6,"FM SCREAM","FM6"],[6,"ANGRY BUZZ","FMINI"],[6,"MOOG FUZZ","FMINI"],[6,"BITTEN","P600"],[6,"JP RAW","SUPERSAW"],[6,"JP BITE","SUPERSAW"],[6,"RAW NERVE","P600"],[6,"OB SCREAM","OBERVAVE"],[6,"OVERDRIVE","FMINI"],[6,"RAZOR","P600"],[7,"SYNTH PAD","JUNO"],[7,"STRING MACHINE","JUNO"],[7,"STRINGS III","JUNO"],[7,"DARK ENSEMBLE","JUNO"],[7,"ETHEREAL","JUNO"],[7,"LOW STRINGS","JUNO"],[7,"PHASE ENSEMBLE","JUNO"],[7,"SUPERSAW PAD","SUPERSAW"],[7,"JP SWELL","SUPERSAW"],[7,"JP HALO","SUPERSAW"],[7,"JP STRINGS","SUPERSAW"],[7,"WALL OF SYNTH","SUPERSAW"],[7,"JP DUSK","SUPERSAW"],[7,"BLADE RUNNER","P600"],[7,"RETRO PAD","P600"],[7,"FOREVER 80S","P600"],[7,"PW PAD","P600"],[7,"OB STRINGS","OBERVAVE"],[7,"HOLLOW PAD","OBERVAVE"],[7,"DARK SWEEP","OBERVAVE"],[7,"NEON PAD","OBERVAVE"],[7,"NIGHT DRIVE","P600"],[7,"ENSEMBLE","FMINI"],[7,"CITY PAD","SUPERSAW"],[8,"DARK BRASS","P600"],[8,"POWER BRASS","FMINI"],[8,"MAJMIN STAB","P600"],[8,"SOFT STAB","P600"],[8,"JUNO BRASS","JUNO"],[8,"BRASS ENSEMBLE","JUNO"],[8,"BRASS II","JUNO"],[8,"JP STAB","SUPERSAW"],[8,"NOISY STAB","P600"],[8,"OB BRASS","OBERVAVE"],[8,"SYNC BRASS","OBERVAVE"],[8,"MIDNIGHT STAB","OBERVAVE"],[8,"DELAY STAB","FMINI"],[8,"COLD STAB","FMINI"],[8,"IRON STAB","P600"],[9,"BELL","FM6"],[9,"SPIDER ARP","FMINI"],[9,"JP PLUCK","SUPERSAW"],[9,"JP PLUCK II","SUPERSAW"],[9,"JP PLUCK III","SUPERSAW"],[9,"JP PLUCK IV","SUPERSAW"],[9,"JP ARP","SUPERSAW"],[9,"PLUCK SWEEP","JUNO"],[9,"BRIGHT PLUCK","JUNO"],[9,"DARK PLUCK","JUNO"],[9,"ARP PULSE","P600"],[9,"HARP PLUCK","P600"],[9,"OB PLUCK","OBERVAVE"],[9,"DRIVE ARP","FMINI"],[9,"GHOST SEQ","FMINI"],[9,"SILVER PLUCK","SUPERSAW"],[9,"GLASS ARP","FMINI"],[10,"DEAD CHOIR","MONO"],[10,"AH CHOIR","MONO"],[10,"JUNO CHOIR","JUNO"],[10,"VOX HUMANA","P600"],[10,"ANGELIC","P600"],[10,"SILK CHOIR","P600"],[10,"VOICE","P600"],[10,"AIR CHOIR","OBERVAVE"],[10,"OH CHOIR","MONO"],[10,"MONK CHANT","MONO"],[10,"BREATH CHOIR","MONO"],[10,"EH CHOIR","MONO"],[10,"SOFT CHOIR","FMINI"],[10,"GHOST CHOIR","FMINI"],[11,"SMOKE EP","FM6"],[11,"COLD EP","FM6"],[11,"MUSIC BOX","FM6"],[11,"FROST PAD","FM6"],[11,"TINE EP","FM6"],[11,"DREAM ORGAN","JUNO"],[11,"TREMOLO EP","JUNO"],[11,"CHORUS VIBE","JUNO"],[11,"ORG CHORUS","P600"],[11,"CHORUS EP","P600"],[11,"HARMONIUM","P600"],[11,"PIANET","P600"],[11,"SNOW BELL","P600"],[11,"CRYSTAL","P600"],[11,"TAPE STRINGS","FMINI"],[11,"DUSK ORGAN","FMINI"],[12,"RUST","OBERVAVE"],[12,"SKIN SHRIEK","OBERVAVE"],[12,"SCRAPE","OBERVAVE"],[12,"MACHINE","OBERVAVE"],[12,"SHORTWAVE","MONO"],[12,"CHAOS ENGINE","MONO"],[12,"NOISE SCREAM","P600"],[12,"METAL PLATE","P600"],[12,"RADIO STATIC","MONO"],[12,"MACHINE RATTLE","MONO"],[12,"IRON SCRAPE","MONO"],[12,"HOOVER","P600"],[12,"CRUNCH","FMINI"],[12,"OBNOXIOUS","P600"],[13,"DRONE HIVE","MONO"],[13,"SWARM WALL","MONO"],[13,"ROT ORGAN","MONO"],[13,"MAINS HUM","MONO"],[13,"BOWED IRON","MONO"],[13,"IRON DRONE","FMINI"],[13,"DRONE FIFTHS","P600"],[13,"SLOW SWEEP","P600"],[13,"CHIME PAD","P600"],[13,"CATHEDRAL","P600"],[13,"BOWED METAL","P600"],[13,"JP VAPOR","SUPERSAW"],[13,"SPACE DRONE","OBERVAVE"],[13,"DEEP HIVE","MONO"],[13,"SLOW SWARM","MONO"],[13,"DARK DRONE","FMINI"],[13,"BRASS DRONE","FMINI"]]},"slots":[[18,0],[18,1],[18,2],[18,3],[15,0],[15,1],[15,2],[15,3],[16,0],[16,1],[17,0],[17,1],[15,4],[15,5],[20,0],[18,4],[18,5],[18,6],[18,7],[18,8],[15,6],[17,2],[15,7],[15,8],[15,9],[20,2],[16,2],[18,9],[16,3],[16,4],[15,10],[16,5],[16,6],[18,10],[15,11],[18,11],[18,12],[17,3],[16,7],[15,12],[15,13],[15,14],[18,13],[18,14],[18,15],[15,15],[15,16],[15,17],[16,8],[16,9],[16,10],[17,4],[17,5],[17,6],[15,18],[20,3],[20,4],[18,16],[18,17],[15,19],[17,7],[17,8],[17,9],[17,10],[17,11],[15,20],[15,21],[20,5],[17,12],[17,13],[17,14],[18,18],[15,22],[12,1],[18,19],[18,20],[15,23],[17,15],[17,16],[15,24],[20,6],[18,21],[15,25],[16,11],[16,12],[16,13],[16,14],[16,15],[16,16],[16,17],[17,17],[17,18],[17,19],[17,20],[17,21],[17,22],[15,26],[15,27],[15,28],[15,29],[20,7],[20,8],[20,9],[20,10],[15,30],[18,22],[17,23],[15,31],[18,23],[15,32],[15,33],[16,18],[16,19],[16,20],[17,24],[15,34],[20,11],[20,12],[20,13],[18,24],[18,25],[15,35],[12,7],[18,26],[17,25],[17,26],[17,27],[17,28],[17,29],[16,21],[16,22],[16,23],[15,36],[15,37],[20,14],[18,27],[18,28],[17,30],[18,29],[19,7],[19,8],[16,24],[15,38],[15,39],[15,40],[15,41],[20,15],[19,12],[19,13],[19,14],[19,15],[18,30],[18,31],[12,2],[12,3],[12,4],[12,5],[12,6],[16,25],[16,26],[16,27],[15,42],[15,43],[15,44],[15,45],[15,46],[15,47],[18,32],[18,33],[20,1],[20,17],[20,18],[20,19],[19,9],[19,11],[15,48],[15,49],[19,18],[19,19],[19,20],[15,50],[18,34],[15,51],[19,0],[19,1],[19,2],[19,5],[19,6],[18,35],[15,52],[15,53],[15,54],[15,55],[15,56],[17,31],[20,16],[19,16],[19,17],[18,36],[18,37]],"drum":10,"fm6":12,"kits":[[9,"COLD MACHINE"],[14,"BODY"],[12,"INDUSTRIAL"],[8,"NEON 84"],[7,"ELECTRO 09"],[15,"ITALO"],[5,"ANALOG 80"],[16,"WITCH"],[4,"SK-ONE KIT"],[6,"RHYTHM 78"],[10,"GLITCH POP"],[11,"MICRO CUTS"],[13,"ACOUSTIC"]],"count":114,"engines_n":21,"kept":[0,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,39,40,81,82,94,101,103,104],"layers":[1,0,0,0,0,3,3,3,2,5,5,2,5,4,4],"lanes":["KICK","SNARE","CLAP","HATCL","HATOP","TOM","RIM","BELL"],"lane0":83,"e0":106,"ranges":[[0,127],[0,127],[0,127],[0,127],[0,127],[-64,63],[-64,63],[-64,63],[-64,63],[0,127],[0,4],[0,127],[0,127],[-64,63],[-64,63],[-64,63],[0,127],[0,14],[0,9],[1,4],[1,127],[0,100],[0,127],[0,1],[0,1],[0,11],[0,15],[0,4],[-24,24],[1,1024],[0,9],[0,100],[1,127],[0,127],[0,127],[0,127],[0,127],[0,3],[0,127],[-64,63],[0,1],[0,1],[0,2],[0,1],[0,127],[0,15],[1,16],[0,127],[0,127],[0,10],[0,22],[-64,63],[0,10],[0,22],[-64,63],[0,10],[0,22],[-64,63],[0,10],[0,22],[-64,63],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,9],[0,4],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,127],[0,10],[0,1],[0,1],[0,1],[0,127],[0,12],[0,127],[0,127],[0,127],[0,127],[-12,12],[0,1],[-12,12],[-12,12],[-64,63]]};
+const $ = (id) => document.getElementById(id);
+const TEXT = {
+  ja: {
+    other: "English", sounds: "音色", songs: "ソング", connYes: "FM-1 接続中", connNo: "FM-1 未接続",
+    backup: "すべてバックアップ", restore: "バックアップを戻す", startTitle: "FM-1 の音をここで作る",
+    startText: "FM-1 を USB でこのパソコンにつなぎ、「接続」を押してください。スライダーを動かすと、演奏中の音がその場で変わります。Chrome か Edge で使えます。",
+    connect: "接続", looking: "FM-1 を探しています…", oldTitle: "FM-1 の更新が必要です", oldText: "音色の編集には新しい Hyperlands が必要です。ソングと保存した音色はそのまま残ります。ソングのタブは今のままでも使えます。", oldGo: "更新する",
+    mine: "マイ音色", built: "内蔵", find: "音色を探す", addFile: "ファイルを追加…", compare: "元の音と比べる", comparing: "編集に戻る", exportFile: "ファイルに保存", save: "FM-1 に保存",
+    usedOf: (n, m) => `${m} スロット中 ${n} 使用`, none: "保存した音色はまだありません。内蔵の音色を選び、変えて、保存してください。", nofind: "見つかりません。",
+    rename: "名前", move: "移動", exportS: "書き出す", del: "削除", track: "トラック ", on: (f, e, k) => `${f} · ${e} · トラック ${k}`, edited: "編集中", extras: "EXTRAS", extrasNote: "エディターだけの設定", undo: "戻す",
+    name: "名前（12 文字まで）", slot: "スロット", empty: "空き", saveH: "音色を保存", saveGo: "保存", replaces: (n) => `このスロットの ${n} は置き換えられます。`, stops: "書き込みのあいだ再生は止まります。",
+    renameH: "名前を変える", renameGo: "変える", moveH: "音色を移動", moveGo: "移動", swaps: (n) => `${n} と入れ替わります。`, addH: "音色を FM-1 に追加", addGo: "追加",
+    delQ: (n) => `${n} を FM-1 から削除しますか？ 元に戻せません。`, lose: "保存していない変更があります。別の音色を読み込みますか？",
+    savedS: (n, k) => `${n} をスロット ${k} に保存しました`, renamed: "名前を変えました", moved: "移動しました", deleted: "削除しました", full: "空きスロットがありません。先に音色を削除してください。",
+    saving: "保存中", working: "書き込み中", backingUp: "ソングと音色を保存中", restoring: "バックアップを戻しています", restoredAll: "FM-1 に戻しました", backedUp: "このパソコンに保存しました", nothing: "保存するものはまだありません。",
+    restoreConfirm: "FM-1 の同じスロットのソングと音色は、このファイルの内容に置き換えられます。続けますか？", lostC: "FM-1 が外れました。つなぎ直すと、自動で再接続します。",
+    nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", denied: "MIDI の使用が許可されませんでした。アドレスバーのサイト設定で許可してください。", notfound: "FM-1 が見つかりません。USB ケーブル（データ通信用か）を確かめ、MIDI を使う他のアプリを閉じてください。", notHl: "この FM-1 では Hyperlands が動いていません。先にインストールしてください。", noBackup: "この FM-1 のファームウェアはバックアップに対応していません。",
+    fams: ["ベース", "ドラム", "パッド", "リード", "テクスチャー", "キー"],
+    setTitle: "セットリスト", setHelp: "演奏する順にソングを並べます。ソングの END が NEXT SONG なら、リストの次のソングが再生されます。1 曲をファイルに保存、MIDI に書き出し、MIDI ファイルの読み込みもできます。再生を止めて、USB を接続したままにしてください。",
+    setShow: "ソングを表示", setRefresh: "更新", setReading: "ソングを読み込み中…", setEmpty: "空き",
+    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む",
+    setLoadOne: "ソングファイルを読み込む…", setImport: "MIDI を読み込む…", setMoving: "移動中…", setMoved: "移動しました",
+    setDelConfirm: "このソングを FM-1 から削除しますか？ 元に戻せません（必要なら先にファイルに保存してください）: ",
+    setDeleted: "削除しました ", setSaved: "このパソコンに保存しました: ", setExported: "MIDI を保存しました: ",
+    setLoadConfirm: "このソングを ", setLoadConfirm2: " に書き込みますか？ 今のソングは置き換えられます。", setLoaded: "書き込みました: ",
+    setNoSlot: "空きスロットがありません。先にソングを削除してください。", setNeedSong: "先に FM-1 でソングを 1 曲保存してください。読み込みには保存済みソングの音色を使います。",
+    impSlot: "書き込むスロット", impSounds: "音色（各トラックはこのソングの音色を使います）", impTrack: "トラック ", impKeep: "このソングのパートのまま",
+    impGo: "読み込む", impCancel: "キャンセル", impDone: "MIDI を読み込みました: ", impNotes: " 音",
+    impWhat: "各トラックで鳴らす MIDI パートを選んでください。ノートは 1/16 のステップに置かれます（同時に 4 音まで、64 小節まで）。ドラムトラックではキットの音がレーンに入ります。",
+  },
+  en: {
+    other: "日本語", sounds: "Sounds", songs: "Songs", connYes: "FM-1 connected", connNo: "No FM-1 connected",
+    backup: "Back up everything", restore: "Restore", startTitle: "Shape your sounds on a big screen",
+    startText: "Plug your FM-1 into this computer with a USB cable and press Connect. Move a slider and you hear it on the FM-1 while it plays. Works in Chrome and Edge.",
+    connect: "Connect", looking: "Looking for your FM-1…", oldTitle: "Update your FM-1 first", oldText: "Editing sounds needs the new version of Hyperlands. Your songs and saved sounds stay on the FM-1. The Songs tab already works with the version you have.", oldGo: "Update",
+    mine: "My sounds", built: "Built-in", find: "Find a sound", addFile: "Add a file…", compare: "Compare", comparing: "Back to my edit", exportFile: "Export file", save: "Save to FM-1",
+    usedOf: (n, m) => `${n} of ${m} slots used`, none: "No saved sounds yet. Pick a built-in sound, change it and save it here.", nofind: "Nothing found.",
+    rename: "Rename", move: "Move", exportS: "Export", del: "Delete", track: "Track ", on: (f, e, k) => `${f} on ${e}, track ${k}`, edited: "edited", extras: "EXTRAS", extrasNote: "Only in the editor", undo: "Undo",
+    name: "Name (up to 12 letters)", slot: "Slot", empty: "empty", saveH: "Save this sound", saveGo: "Save", replaces: (n) => `This replaces ${n}.`, stops: "Playback stops while it saves.",
+    renameH: "Rename this sound", renameGo: "Rename", moveH: "Move this sound", moveGo: "Move", swaps: (n) => `It changes places with ${n}.`, addH: "Add this sound to your FM-1", addGo: "Add",
+    delQ: (n) => `Delete ${n} from your FM-1? This can't be undone.`, lose: "This sound has changes you haven't saved. Load another one anyway?",
+    savedS: (n, k) => `${n} is saved in slot ${k}`, renamed: "Renamed", moved: "Moved", deleted: "Deleted", full: "Every slot is full. Delete a sound first.",
+    saving: "Saving", working: "Writing", backingUp: "Saving your songs and sounds", restoring: "Restoring your backup", restoredAll: "Your songs and sounds are back on the FM-1", backedUp: "Backup saved to this computer", nothing: "Nothing to back up yet: this FM-1 has no saved songs or sounds.",
+    restoreConfirm: "The songs and sounds in the same slots on your FM-1 are replaced by the ones in this file. Continue?", lostC: "The FM-1 was unplugged. Plug it back in and the page reconnects.",
+    nomidi: "This browser can't reach your FM-1. Open this page in Chrome or Edge.", denied: "MIDI wasn't allowed. Allow it in the site settings (left of the address) and try again.", notfound: "No FM-1 found. Check that the USB cable carries data, close other apps that use MIDI, and try again.", notHl: "This FM-1 doesn't run Hyperlands. Install it first.", noBackup: "This FM-1's firmware can't back up.",
+    fams: ["Bass", "Drums", "Pad", "Lead", "Texture", "Keys"],
+    setTitle: "Setlist", setHelp: "Put your songs in the order you'll play them: at a song's END, NEXT SONG plays the next one down the list. Save one song to a file, export it as MIDI, or bring in a MIDI file. Playback stops while it writes.",
+    setShow: "Show songs", setRefresh: "Refresh", setReading: "Reading songs…", setEmpty: "empty",
+    setUp: "▲", setDown: "▼", setSave: "Export", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here",
+    setLoadOne: "Load a song file…", setImport: "Import MIDI…", setMoving: "Moving…", setMoved: "Moved",
+    setDelConfirm: "Delete this song from the FM-1? This can't be undone (save it to a file first if you might want it back): ",
+    setDeleted: "Deleted ", setSaved: "Saved to this computer: ", setExported: "MIDI saved: ",
+    setLoadConfirm: "Write this song into ", setLoadConfirm2: "? The song there now is replaced.", setLoaded: "Song written into ",
+    setNoSlot: "Every slot is full. Delete a song first.", setNeedSong: "Save at least one song on the FM-1 first: an import uses a saved song's sounds.",
+    impSlot: "Into slot", impSounds: "Sounds from (each track keeps that song's sound)", impTrack: "Track ", impKeep: "keep that song's own part",
+    impGo: "Import", impCancel: "Cancel", impDone: "MIDI imported into ", impNotes: " notes",
+    impWhat: "Pick which MIDI part plays on each track. Notes are placed on 1/16 steps (up to 4 at once), up to 64 bars; on a drum track, kit notes go to its lanes.",
+  },
+};
+const COL = ["#e0a050", "#b8ab8a", "#2fc4a0", "#3fb8e8", "#9b7cf0", "#e8609e"];           // the FM-1's layers: BASS DRUMS PAD LEAD TEXTURE KEYS
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+// what the page knows of the FM-1
+let access = null, link = null, info = null, busy = false, view = "sounds", shelf = "mine", editable = false, ping = 0;
+let sel = 0, tracks = [], eng = 0, preset = 0, user = -1, p = [], orig = [], held = null, fm6 = null, slots = [], songs = null;
+const kept = new Set(D.kept);
+const req = (r, o) => link.request(r, o);
+
+// ------------------------------------------------------------------------------------------- messages ---
+let toastTimer = 0;
+function toast(text, kind = "", share = null) {
+  clearTimeout(toastTimer); $("toast").hidden = !text; if (!text) return;
+  $("toast").className = kind; $("toast-t").textContent = text;
+  $("toast-b").hidden = share == null; if (share != null) $("toast-b").firstElementChild.style.width = Math.round(share * 100) + "%";
+  if (share == null) toastTimer = setTimeout(() => { $("toast").hidden = true; }, kind === "bad" ? 9000 : 3500);
+}
+const bad = (e) => toast(typeof e === "string" ? e : e?.message || String(e), "bad");
+// one job at a time on the FM-1; the page's controls wait for it
+async function job(text, work) {
+  if (busy || !link) return undefined;
+  busy = true; $("main").inert = true; if (text) toast(text, "", 0);
+  try { await flushed(); const r = await work((x) => toast(text, "", x)); if (text && $("toast-b").hidden === false) toast(""); return r; }
+  catch (e) { console.error(e); bad(e); return undefined; }
+  finally { busy = false; $("main").inert = false; }
+}
+
+// ------------------------------------------------------------------------------------------ connection ---
+function draw() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll("[data-ph]").forEach((e) => { e.placeholder = t(e.dataset.ph); });
+  $("lang").textContent = t("other");
+  $("conn").classList.toggle("on", !!link); $("conn-t").textContent = t(link ? "connYes" : "connNo"); $("conn-v").textContent = info ? "Hyperlands " + info.version : "";
+  $("backup").disabled = $("restore").disabled = !link;
+  $("start").hidden = !!link; $("old").hidden = !link || view !== "sounds" || editable;
+  $("v-sounds").hidden = !link || view !== "sounds" || !editable; $("v-songs").hidden = !link || view !== "songs";
+  document.querySelectorAll("#views button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === view));
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === shelf));
+  if (link && editable) { drawList(); drawSound(); }
+  drawSet();
+}
+async function connect(asked) {
+  if (link || busy) return;
+  const msg = (k) => { $("start-msg").textContent = k ? t(k) : ""; };
+  if (!navigator.requestMIDIAccess) { msg("nomidi"); return; }
+  busy = true; $("connect").disabled = true; if (asked) msg("looking");
+  try {
+    if (!access) { try { access = await navigator.requestMIDIAccess({ sysex: true }); } catch { msg("denied"); return; } access.onstatechange = changed; }
+    const f = await findFm1(access);
+    if (!f) { if (asked) msg("notfound"); return; }
+    if (!f.info.hyperlands) { f.link.close(); msg("notHl"); return; }
+    link = f.link; info = f.info; link.onPush = heard; msg("");
+    try {
+      slots = await listSounds(req);
+      const w = await req([ED.WATCH, [1]]); editable = w.length > 0 && info.names.length === D.engines_n && info.count === D.count;   // (1.0.6 and before: an empty answer)
+      if (editable) await readTrack();
+      if (!slots.some((x) => x.used)) shelf = "built";      // (nothing saved yet: the built-in sounds are where to start)
+    } catch (e) { lose(); throw e; }
+    beat = Date.now(); ping = setInterval(stay, 1000);
+  } catch (e) { $("start-msg").textContent = e.message; }
+  finally { busy = false; $("connect").disabled = false; draw(); if (link && view === "songs") readSongList(); }
+}
+// WATCH every second keeps the FM-1 telling its changes; it stops after 3 s without a word (a page in the background is
+// slowed down), and then the page reads the track again
+let beat = 0;
+async function stay() {
+  if (!link) return; if (busy) { beat = Date.now(); return; }
+  const late = Date.now() - beat > 2500; beat = Date.now();
+  try {
+    await req(editable ? [ED.WATCH, [1]] : [ED.PING]);
+    if (!late || !editable || busy || held) return;
+    const was = [sel, eng, preset, user].join(); await readTrack(false); if ([sel, eng, preset, user].join() !== was) orig = [...p];
+    drawList(); drawSound();
+  } catch { gone(); }
+}
+function lose() { clearInterval(ping); link?.close(); link = null; info = null; editable = false; songs = null; want.clear(); }
+function gone() { if (!link) return; const was = link.lost; if (!was) return; lose(); draw(); $("start-msg").textContent = t("lostC"); }
+function changed() { if (link) { if (link.lost) gone(); } else setTimeout(() => connect(false), 700); }
+$("connect").onclick = () => connect(true);
+
+// ------------------------------------------------------------------------- the track's sound, both ways ---
+async function readTrack(fresh = true) {                  // the selected track as it is now; fresh: also what Compare goes back to
+  const T = await req([ED.TRACK], { retries: 1 }), a = await req([ED.DUMP], { timeout: 1500, retries: 1 });
+  sel = T[0]; tracks = Array.from({ length: T[1] }, (_, k) => ({ eng: T[2 + 6 * k], preset: T[3 + 6 * k] }));
+  eng = a[0]; preset = a[1]; p = Array.from({ length: D.count }, (_, i) => r14(a, 2 + 2 * i));
+  user = (a[a.length - 2] | a[a.length - 1] << 7) - 1;
+  fm6 = null; if (eng === D.fm6) { const f = await req([ED.FM6_GET, [0, sel]], { retries: 1 }); if (!f[2]) fm6 = f.slice(3); }
+  if (fresh) orig = [...p]; held = null;
+}
+let again = 0;
+function heard(cmd, a) {                                  // the FM-1 itself: a knob turned, a sound or track picked
+  if (cmd === ED.CHANGED && a[0] === 0) {
+    const id = a[1], v = r14(a, 2);
+    if (want.has(id) || held) return;
+    const relabel = id === D.e0 && layoutKey(p[id]) !== layoutKey(v); p[id] = v;
+    if (relabel) drawSound(); else if (!busy) { showKnob(id); drawState(); }
+  } else if (cmd === ED.RELOAD && !busy) {
+    clearTimeout(again); again = setTimeout(async () => { if (!link || busy) return; try { await readTrack(); drawList(); drawSound(); } catch (e) { bad(e); } }, 60);
+  }
+}
+// values going out: the latest of each setting, one after another, so a fast slider never falls behind
+const want = new Map(); let flushing = null;
+function send(id, v) {
+  want.set(id, v);
+  flushing ||= (async () => {
+    try { while (want.size && link) { const [i, x] = want.entries().next().value; await req([ED.SET, [0, i, ...v14(x)]]); if (want.get(i) === x) want.delete(i); } }
+    catch (e) { want.clear(); bad(e); } finally { flushing = null; }
+  })();
+}
+const flushed = async () => { while (flushing) await flushing; };
+const dirty = () => p.some((v, i) => !kept.has(i) && v !== orig[i]);
+
+// ---------------------------------------------------------------------------------------------- names ---
+const layerOfBank = (b) => D.layers[b - 1] ?? 2;
+const libIndex = (e, k) => D.slots.findIndex(([x, y]) => x === e && y === k);
+function soundName() {
+  if (user >= 0 && slots[user]?.used) return slots[user].name;
+  if (eng === D.drum) return D.kits.find(([k]) => k === preset)?.[1] || "DRUM KIT";
+  const q = libIndex(eng, preset); return q >= 0 ? D.library.sounds[q][1] : D.engines[eng]?.name || "SOUND";
+}
+function bankOf() {                                        // the sound bank + 1 of what the track plays
+  if (user >= 0 && slots[user]?.used) return slots[user].bank || 0;
+  if (eng === D.drum) return 1;
+  const q = libIndex(eng, preset); return q >= 0 ? D.library.sounds[q][0] + 2 : 0;
+}
+const slotNo = (k) => String(k + 1);
+const engName = (e) => (D.engines[e]?.name || info?.names[e] || "").replace("P600", "PROPHET");
+
+// ------------------------------------------------------------------------------------------- the lists ---
+function drawList() {
+  const box = $("list"), top = box.scrollTop, f = $("find").value.trim().toUpperCase(); box.textContent = "";
+  $("used").textContent = shelf === "mine" ? TEXT[lang].usedOf(slots.filter((s) => s.used).length, slots.length) : "";
+  $("add").hidden = shelf !== "mine";
+  const hit = (...w) => !f || w.some((x) => x.toUpperCase().includes(f));
+  if (shelf === "mine") {
+    const all = slots.filter((s) => s.used), show = all.filter((s) => hit(s.name, engName(s.engine), t("fams")[layerOfBank(s.bank)]));
+    for (const s of show) {
+      const cur = s.slot === user, b = el("button", "it" + (cur ? " cur" : "")); b.style.setProperty("--c", COL[layerOfBank(s.bank)]);
+      b.append(el("small", "", slotNo(s.slot)), el("i"), el("span", "", s.name)); if (cur) b.setAttribute("aria-current", "true");
+      b.onclick = () => pickSlot(s.slot); box.append(b);
+      if (cur) {
+        const r = el("div", "sub");
+        for (const [k, fn] of [["rename", renameSlot], ["move", moveSlot], ["exportS", exportSlot], ["del", deleteSlot]]) { const x = el("button", "", t(k)); x.onclick = () => fn(s); r.append(x); }
+        box.append(r);
+      }
+    }
+    if (!show.length) { const m = el("p", "mut", t(all.length ? "nofind" : "none")); m.style.padding = "12px 10px"; box.append(m); }
+  } else {
+    let any = false;
+    const group = (title, layer, items) => {
+      if (!items.length) return; any = true;
+      const h = el("h3", "", title); h.style.setProperty("--c", COL[layer]); box.append(h);
+      for (const [name, e, k] of items) {
+        const cur = user < 0 && e === eng && k === preset, b = el("button", "it b" + (cur ? " cur" : "")); b.style.setProperty("--c", COL[layer]);
+        b.append(el("i"), el("span", "", name)); if (cur) b.setAttribute("aria-current", "true"); b.onclick = () => pickBuilt(e, k); box.append(b);
+      }
+    };
+    group("KITS", D.layers[0], D.kits.filter(([, n]) => hit(n, "KITS")).map(([k, n]) => [n, D.drum, k]));
+    D.library.cats.forEach((c, i) => group(c, D.layers[i + 1], D.library.sounds.map((s, q) => [s, q]).filter(([s]) => s[0] === i && hit(s[1], s[2].replace("P600", "PROPHET"), c)).map(([s, q]) => [s[1], ...D.slots[q]])));
+    if (!any) { const m = el("p", "mut", t("nofind")); m.style.padding = "12px 10px"; box.append(m); }
+  }
+  box.scrollTop = top;
+}
+$("find").oninput = drawList;
+const mayLeave = () => !dirty() || confirm(t("lose"));
+const pickSlot = (k) => { if (k !== user || dirty()) if (mayLeave()) job("", async () => { await req([ED.UP_LOAD, [k]], { timeout: 2000 }); await readTrack(); drawList(); drawSound(); }); };
+const pickBuilt = (e, k) => { if (mayLeave()) job("", async () => { await req([ED.PRESET, [e, k]], { timeout: 2000 }); await readTrack(); drawList(); drawSound(); }); };
+$("tabs").onclick = (e) => { const l = e.target.dataset.l; if (l) { shelf = l; $("list").scrollTop = 0; draw(); } };
+
+// ----------------------------------------------------------------------------------------- the settings ---
+const layoutKey = (v) => D.engines[eng]?.of[v & 255] || 0;
+const layout = () => D.engines[eng]?.lay[layoutKey(p[D.e0])];
+let knobs = new Map(), graphs = [];
+function drawSound() {
+  const c = COL[layerOfBank(bankOf())]; $("sound").style.setProperty("--c", c);
+  $("trk").textContent = "";
+  tracks.forEach((x, k) => { const b = el("button", "lite", t("track") + (k + 1)); b.setAttribute("aria-pressed", k === sel); b.onclick = () => { if (k !== sel && mayLeave()) job("", async () => { await req([ED.TRACK, [k]]); await readTrack(); drawList(); drawSound(); }); }; $("trk").append(b); });
+  const box = $("groups"); box.textContent = ""; knobs = new Map(); graphs = [];
+  const L = layout(); if (!L) { drawState(); return; }
+  let gs = L.s.groups.map((g) => ({ t: g.t, k: g.k }));
+  if (eng === D.drum) {                                    // a kit: its own values and every drum's level; the kit itself is picked in the list
+    gs = gs.map((g) => ({ t: g.t, k: g.k.filter((k) => k.i !== D.e0 && !(k.i >= D.lane0 && k.i < D.lane0 + 8)) })).filter((g) => g.k.length);
+    const NAME = { HATCL: "CLOSED HAT", HATOP: "OPEN HAT" };
+    gs.splice(2, 0, { t: "LEVELS", k: D.lanes.map((l, i) => ({ i: D.lane0 + i, l: NAME[l] || l, min: 0, max: 127, inv: 0, pct: 1 })) });
+  }
+  const at = (n) => gs.findIndex((g) => g.t === n);
+  if (at("ENV") > at("FILTER ENV") && at("FILTER ENV") >= 0) { const [e] = gs.splice(at("ENV"), 1); gs.splice(at("FILTER ENV") + 1, 0, e); }
+  for (const g of gs) box.append(panel(g, L));
+  if (L.s.hidden.length) box.append(panel({ t: t("extras"), note: t("extrasNote"), wide: 1, k: L.s.hidden.map((k) => ({ ...k, l: k.l.replace("TRACK DRIVE", "DRIVE").replace("LEVEL TRIM (dB)", "LEVEL (dB)") })) }, L));
+  drawState();
+}
+function panel(g, L) {
+  const s = el("section", "g" + (g.wide ? " wide" : "")), h = el("div", "gh"); h.append(el("h2", "", g.t)); if (g.note) h.append(el("span", "", g.note)); s.append(h);
+  const by = (n) => g.k.find((k) => k.l === n);
+  if (by("CUTOFF") && by("RESO")) s.append(graph((v) => curve(v(by("CUTOFF")), v(by("RESO")))));
+  else if (by("ATTACK") && by("DECAY") && by("SUSTAIN")) s.append(graph((v) => adsr(v(by("ATTACK")), v(by("DECAY")), v(by("SUSTAIN")), by("RELEASE") ? v(by("RELEASE")) : 0.2)));
+  const ks = el("div", "ks"); for (const k of g.k) ks.append(knob(k, L)); s.append(ks); return s;
+}
+const adsr = (a, d, s, r) => { const y = 66 - 58 * s, x1 = 4 + 70 * a, x2 = x1 + 8 + 70 * d, x3 = Math.max(x2 + 20, 200); return `M4 66L${x1} 8L${x2} ${y}L${x3} ${y}L${x3 + 8 + 80 * r} 66`; };
+const curve = (c, q) => { const x = 20 + 240 * c, y = 30 - 24 * q; return `M0 30H${x - 26}C${x - 10} 30 ${x - 8} ${y} ${x} ${y}S${x + 16} 56 ${x + 36} 72`; };
+function graph(path) {
+  const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"); s.setAttribute("viewBox", "0 0 300 72"); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("aria-hidden", "true");
+  const a = document.createElementNS(NS, "path"), b = document.createElementNS(NS, "path");
+  a.setAttribute("fill", "var(--c)"); a.setAttribute("fill-opacity", ".16"); b.setAttribute("fill", "none"); b.setAttribute("stroke", "var(--c)"); b.setAttribute("stroke-width", "2"); b.setAttribute("vector-effect", "non-scaling-stroke");
+  s.append(a, b); const upd = () => { const d = path((k) => (p[k.i] - k.min) / Math.max(1, k.max - k.min)); b.setAttribute("d", d); a.setAttribute("d", d + (d.startsWith("M0") ? "H0Z" : "Z")); };
+  upd(); graphs.push(upd); return s;
+}
+let kid = 0;
+function knob(k, L) {
+  const tx = k.pct ? null : D.texts[L.tx[k.i]], say = (v) => (tx ? tx[v - k.min] ?? String(v) : Math.round(v / 1.27) + " %");
+  const names = tx && k.max - k.min <= 48 && tx.some((s) => /^[A-Za-z]/.test(s)) && new Set(tx).size > 1;
+  const row = el("div", "k"), lb = el("label", "", k.l), out = el("output"), u = el("button", "u", t("undo")), id = "k" + ++kid; lb.htmlFor = id; u.setAttribute("aria-label", `${t("undo")}: ${k.l}`);
+  let c;
+  if (names) { c = el("select"); const seen = new Set(); tx.forEach((s, i) => { if (!seen.has(s) || i + k.min === p[k.i]) { const o = el("option", "", s); o.value = i + k.min; c.append(o); } seen.add(s); }); }
+  else { c = el("input"); c.type = "range"; c.min = k.min; c.max = k.max; c.step = 1; if (k.inv) c.style.direction = "rtl"; }
+  c.id = id;
+  const show = () => { const v = p[k.i]; if (+c.value !== v) c.value = v; if (names && c.value !== String(v)) { const o = el("option", "", say(v)); o.value = v; c.append(o); c.value = v; } if (!names) { out.textContent = say(v); c.setAttribute("aria-valuetext", say(v)); } row.classList.toggle("ch", v !== orig[k.i]); };
+  const set = (v) => { const relabel = k.i === D.e0 && layoutKey(v) !== layoutKey(p[k.i]); p[k.i] = v; send(k.i, v); if (relabel) drawSound(); else { show(); graphs.forEach((g) => g()); drawState(); } };
+  c.addEventListener(names ? "change" : "input", () => set(+c.value)); u.onclick = () => { set(orig[k.i]); c.focus(); };
+  row.append(lb, u, ...(names ? [] : [out]), c); knobs.set(k.i, show); show(); return row;
+}
+function showKnob(id) { knobs.get(id)?.(); graphs.forEach((g) => g()); }
+function drawState() {
+  $("name").textContent = soundName();
+  $("fam").textContent = TEXT[lang].on(t("fams")[layerOfBank(bankOf())], engName(eng), sel + 1) + (held || dirty() ? " · " + t("edited") : "");
+  $("compare").disabled = !held && !dirty(); $("compare").textContent = t(held ? "comparing" : "compare"); $("compare").setAttribute("aria-pressed", !!held);
+  $("sound").classList.toggle("cmp", !!held); $("savebtn").disabled = $("export").disabled = !!held;
+}
+$("compare").onclick = () => {                             // the sound as it was loaded, and back
+  const to = held || orig; if (!held) held = [...p]; else held = null;
+  to.forEach((v, i) => { if (!kept.has(i) && v !== p[i]) { p[i] = v; send(i, v); } });
+  drawSound();
+};
+
+// --------------------------------------------------------------------------------- saving, files, slots ---
+function ask({ title, go, name, slot, note }) {            // the one dialog: a name, a slot, or both -> { name, slot } or null
+  const d = $("dlg"), S = $("dlg-s"), N = $("dlg-n"); $("dlg-h").textContent = title; $("dlg-ok").textContent = go;
+  $("dlg-nl").hidden = name == null; N.value = name || ""; N.required = name != null; $("dlg-sl").hidden = slot == null; S.textContent = "";
+  if (slot != null) slots.forEach((s) => { const o = el("option", "", `${slotNo(s.slot)}  ${s.used ? s.name : t("empty")}`); o.value = s.slot; S.append(o); });
+  if (slot != null) S.value = slot;
+  const m = () => { $("dlg-m").textContent = [slot != null ? note(+S.value) : "", t("stops")].filter(Boolean).join(" "); }; S.onchange = m; m();
+  d.returnValue = ""; d.showModal(); if (name != null) N.select(); else S.focus();
+  return new Promise((r) => { d.onclose = () => r(d.returnValue === "ok" ? { name: cleanName(N.value), slot: +S.value } : null); });
+}
+const firstEmpty = () => slots.findIndex((s) => !s.used);
+const replaces = (k) => (slots[k]?.used ? TEXT[lang].replaces(slots[k].name) : "");
+$("savebtn").onclick = async () => {
+  const free = firstEmpty(), r = await ask({ title: t("saveH"), go: t("saveGo"), name: soundName().slice(0, 12), slot: user >= 0 ? user : free >= 0 ? free : 0, note: replaces });
+  if (!r) return;
+  await job(t("saving"), async () => {
+    const name = r.name || "SOUND"; await storeSound(req, r.slot, name);
+    await req([ED.UP_LOAD, [r.slot]], { timeout: 2000 });                    // the track stays on the saved sound, as SAVE on the FM-1
+    slots = await listSounds(req); await readTrack(); shelf = "mine"; draw(); toast(TEXT[lang].savedS(name, r.slot + 1));
+  });
+};
+const fileName = (n) => (n.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "sound") + ".hlsound";
+$("export").onclick = () => saveFile(soundFile({ name: soundName(), p, bank: bankOf(), cat: user >= 0 ? slots[user]?.cat : 0, fm6 }, info.names[eng]), fileName(soundName()));
+const exportSlot = (s) => job("", async () => { const x = await getSound(req, s.slot, D.count, D.fm6); saveFile(soundFile(x, info.names[x.engine]), fileName(x.name)); });
+const renameSlot = async (s) => {
+  const r = await ask({ title: t("renameH"), go: t("renameGo"), name: s.name }); if (!r || !r.name || r.name === s.name) return;
+  await job(t("working"), async () => { const x = await getSound(req, s.slot, D.count, D.fm6); await putSound(req, s.slot, { ...x, name: r.name }); slots = await listSounds(req); draw(); toast(t("renamed")); });
+};
+const moveSlot = async (s) => {
+  const r = await ask({ title: `${t("moveH")}: ${s.name}`, go: t("moveGo"), slot: s.slot, note: (k) => (k !== s.slot && slots[k].used ? TEXT[lang].swaps(slots[k].name) : "") }); if (!r || r.slot === s.slot) return;
+  if (!mayLeave()) return;
+  await job(t("working"), async () => { await swapSounds(req, s.slot, r.slot, slots, D.count, D.fm6); await req([ED.UP_LOAD, [r.slot]], { timeout: 2000 }); slots = await listSounds(req); await readTrack(); draw(); toast(t("moved")); });
+};
+const deleteSlot = (s) => { if (confirm(TEXT[lang].delQ(s.name))) job(t("working"), async () => { await eraseSound(req, s.slot); slots = await listSounds(req); await readTrack(false); draw(); toast(t("deleted")); }); };
+$("add").onclick = () => { if (firstEmpty() < 0) bad(t("full")); else $("add-file").click(); };
+$("add-file").onchange = async () => {
+  const f = $("add-file").files[0]; $("add-file").value = ""; if (!f) return;
+  let s; try { s = readSoundFile(await f.text(), info.names, D.count); } catch (e) { bad(e); return; }
+  const r = await ask({ title: t("addH"), go: t("addGo"), name: s.name, slot: firstEmpty(), note: replaces }); if (!r) return;
+  if (!mayLeave()) return;
+  await job(t("working"), async () => { await putSound(req, r.slot, { ...s, name: r.name || s.name }); await req([ED.UP_LOAD, [r.slot]], { timeout: 2000 }); slots = await listSounds(req); await readTrack(); draw(); toast(TEXT[lang].savedS(r.name || s.name, r.slot + 1)); });
+};
+
+// ------------------------------------------------------------------------------------ everything at once ---
+$("backup").onclick = () => job(t("backingUp"), async (at) => {
+  if (!info.backup) throw new Error(t("noBackup"));
+  const f = await captureAll(req, info.version, at); if (!f.songs.length && !f.sounds.length) { toast(t("nothing")); return; }
+  saveFile(JSON.stringify(f), `Hyperlands-backup-${new Date().toISOString().slice(0, 10)}.json`); toast(t("backedUp"));
+});
+$("restore").onclick = () => $("restore-file").click();
+$("restore-file").onchange = async () => {
+  const f = $("restore-file").files[0]; $("restore-file").value = ""; if (!f) return;
+  let text; try { text = await f.text(); readAll(text); } catch (e) { bad(e); return; }
+  if (!confirm(t("restoreConfirm"))) return;
+  await job(t("restoring"), async (at) => { await restoreAll(req, text, at); slots = await listSounds(req); if (editable) await readTrack(); songs = view === "songs" ? await listSongs(req) : null; draw(); toast(t("restoredAll")); });
+};
+
+// ---------------------------------------------------------------------------------------------- songs ---
+const slotName = (n) => "U" + String(n).padStart(2, "0"), safe = (s) => (s || "song").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "song";
+const withSongs = (text, work) => job(text, async () => { const done = await work(); songs = await listSongs(req); drawSet(); toast(done || ""); });
+const readSongList = () => withSongs(t("setReading"), async () => "");
+$("set-show").onclick = readSongList;
+function drawSet() {
+  const ol = $("set-list"); ol.textContent = ""; $("set-loadone").disabled = $("set-midi").disabled = !songs; if (!songs) return;
+  for (const s of songs) {
+    const li = el("li", s.size ? "" : "empty"), nm = el("span", "nm"); nm.append(el("small", "", slotName(s.slot)), s.size ? s.name || "—" : t("setEmpty")); li.append(nm);
+    const btn = (key, fn, dis) => { const b = el("button", "lite", t(key)); b.disabled = !!dis; if (key === "setUp" || key === "setDown") b.setAttribute("aria-label", `${slotName(s.slot)} ${t(key)}`); b.onclick = fn; li.append(b); };
+    const move = (d) => withSongs(t("setMoving"), async () => { await swapSongs(req, songs, s.slot, s.slot + d); return t("setMoved"); });
+    btn("setUp", () => move(-1), s.slot === 1); btn("setDown", () => move(1), s.slot === songs.length);
+    const id = `${slotName(s.slot)} ${s.name}`;
+    if (s.size) {
+      btn("setSave", () => job("", async () => { const b = await getSong(req, s); saveFile(songFile(b, s.name), `${slotName(s.slot)}-${safe(s.name)}.hlsong`); toast(t("setSaved") + id); }));
+      btn("setMidi", () => job("", async () => { const g = decodeSong(await getSong(req, s)); saveFile(exportMidi(g), `${slotName(s.slot)}-${safe(s.name)}.mid`, "audio/midi"); toast(t("setExported") + id); }));
+      btn("setDel", () => { if (confirm(t("setDelConfirm") + id)) withSongs(t("working"), async () => { await deleteSong(req, s.slot); return t("setDeleted") + id; }); });
+    } else btn("setLoadHere", () => { loadSlot = s.slot; $("set-file").click(); });
+    ol.append(li);
+  }
+}
+let loadSlot = 0;
+$("set-loadone").onclick = () => { const free = songs?.find((s) => !s.size); if (!free) { bad(t("setNoSlot")); return; } loadSlot = free.slot; $("set-file").click(); };
+$("set-file").onchange = async () => {
+  const f = $("set-file").files[0], slot = loadSlot; $("set-file").value = ""; if (!f || !slot) return;
+  let bytes; try { bytes = readSongFile(await f.text()); } catch (e) { bad(e); return; }
+  withSongs(t("working"), async () => { await putSong(req, slot, bytes); return t("setLoaded") + slotName(slot); });
+};
+let impMidi = null, impName = "";
+$("set-midi").onclick = () => { if (!songs?.some((s) => s.size)) bad(t("setNeedSong")); else $("set-midifile").click(); };
+$("set-midifile").onchange = async () => {
+  const f = $("set-midifile").files[0]; $("set-midifile").value = ""; if (!f) return;
+  try { impMidi = parseMidi(new Uint8Array(await f.arrayBuffer())); if (!impMidi.tracks.length) throw new Error("No notes in this MIDI file."); } catch (e) { bad(e); return; }
+  impName = f.name.replace(/\.midi?$/i, "").toUpperCase().slice(0, 12);
+  const opt = (s, v, txt) => { const o = el("option", "", txt); o.value = v; s.append(o); }, slot = $("imp-slot"), tpl = $("imp-tpl"), map = $("imp-map");
+  slot.textContent = tpl.textContent = map.textContent = "";
+  for (const s of songs) opt(slot, s.slot, `${slotName(s.slot)}  ${s.size ? s.name : t("setEmpty")}`);
+  slot.value = String((songs.find((s) => !s.size) || songs[0]).slot);
+  for (const s of songs.filter((x) => x.size)) opt(tpl, s.slot, `${slotName(s.slot)}  ${s.name}`);
+  for (let k = 0; k < 4; k++) {
+    const l = el("label"), s = el("select"); s.id = "imp-t" + k; opt(s, -1, t("impKeep"));
+    impMidi.tracks.forEach((m, i) => opt(s, i, `${m.name || "Part " + (i + 1)} · ch ${m.channel + 1}${m.channel === 9 ? " (drums)" : ""} · ${m.notes.length}${t("impNotes")}`));
+    s.value = String(k < impMidi.tracks.length ? k : -1); l.append(el("span", "", t("impTrack") + (k + 1)), s); map.append(l);
+  }
+  $("imp").hidden = false;
+};
+$("imp-cancel").onclick = () => { $("imp").hidden = true; impMidi = null; };
+$("imp-go").onclick = () => {
+  const slot = +$("imp-slot").value, tplSlot = +$("imp-tpl").value, map = [0, 1, 2, 3].map((k) => +$("imp-t" + k).value);
+  if (songs.find((s) => s.slot === slot)?.size && !confirm(t("setLoadConfirm") + slotName(slot) + t("setLoadConfirm2"))) return;
+  withSongs(t("working"), async () => {
+    const song = importMidi(impMidi, decodeSong(await getSong(req, songs.find((s) => s.slot === tplSlot))), map, impName);
+    await putSong(req, slot, encodeSong(song)); $("imp").hidden = true; impMidi = null; return t("impDone") + `${slotName(slot)} ${impName}`;
+  });
+};
+
+// ---------------------------------------------------------------------------------------------- start ---
+$("views").onclick = (e) => { const v = e.target.dataset.v; if (!v) return; view = v; draw(); if (v === "songs" && link && !songs) readSongList(); };
+$("lang").onclick = () => { lang = lang === "ja" ? "en" : "ja"; draw(); };
+window.addEventListener("focus", () => { if (link && editable && !busy && view === "sounds" && !document.querySelector("dialog[open]")) listSounds(req).then((s) => { if (JSON.stringify(s) !== JSON.stringify(slots)) { slots = s; if (!busy) { drawList(); drawState(); } } }).catch(() => {}); });
+window.addEventListener("beforeunload", (e) => { if (busy || (link && editable && (held || dirty()))) { e.preventDefault(); e.returnValue = ""; } });
+draw();
+navigator.permissions?.query({ name: "midi", sysex: true }).then((s) => { if (s.state === "granted") connect(false); }).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,3 +1,11 @@
+# Hyperlands 1.0.6
+
+- Many more notes at once. The four tracks used to share 8 voices, so long pads and busy drums cut each other off. Now the FM-1 plays as many as its processor has room for: chords ring out, tails finish, and drums play over them. Your songs need no changes.
+- When a song does reach the limit, the oldest fading notes go first. A track's lowest held note and its mono lead are kept.
+- Keep GLO SYSTEM 2ND CORE on, the default, for the most notes. With it off, busy songs have about half the room.
+- Stopping, or changing a sound, no longer brings back notes that were already fading out.
+- GLO INFO shows how much of the voice budget your song uses, next to VOICES. KNOB 2 there measures what one voice of each engine costs.
+
 # Hyperlands 1.0.5
 
 - On SEQ, a synth track's keys light up with the notes as they play, as they do on HOME. When stopped, they show the notes in the cursor step.

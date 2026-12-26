@@ -137,12 +137,16 @@ static struct {
     uint8_t bank_c;                      /* .. the category it landed on */
 } ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100, .wr = 1};
 
-enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AMP, OP_FENV, OP_N };   /* (AMP, FENV: hold
+enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AMP, OP_FENV, OP_LFO2, OP_DFX, OP_N };   /* (AMP, FENV: hold
                                          * EDIT on SYNTH / SYNTH 2: offsets of the sound's own, core.h DP_*) */
 #define OP_DEST 0xFEu                    /* LFO: virtual knobs (one destination, one depth) */
 #define OP_DEPTH 0xFDu
 #define OP_CMIX 0xFCu                    /* HOME, FX SETUP: the circuit's MIX (127 - P_SLRATE, its dry share) */
 #define OP_INS 0xF8u                     /* FX: the INSERT's amount (MIX), named by its type; OFF: a turn starts SOFT */
+#define OP_DCHO 0xF4u                    /* FX tapped again on a drum track (Dec 26): the picked drum's CHORUS DELAY REVERB and */
+#define OP_DDLY 0xF5u                    /* .. the track's own effect (eng_drum.c ow_dfx, in its order) */
+#define OP_DREV 0xF6u
+#define OP_DINS 0xF7u
 #define OP_DTUNE 0xFBu                   /* ENV on a drum track (Dec 8): the picked drum's TUNE DECAY TONE (eng_drum.c ow_dk) */
 #define OP_DDEC 0xFAu
 #define OP_DTONE 0xF9u
@@ -150,11 +154,14 @@ static uint8_t ow_dk_sel[NTRK];
 static const char *ow_ins_name(int32_t ty);
 static const char *ow_ins_family(int32_t ty);
 static void ow_ins_type(track_t *t, int32_t s);          /* each drum track's picked drum (a kit lane, 0..7): the last key played or picked */
-static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV"};
+static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV", "LFO MOTION", "DRUM FX"};
 static const uint8_t OP_ID[OP_N][4] = {
     [OP_HOME] = {P_LEVEL, P_PAN, OP_CMIX, P_SPRD},
     [OP_FX] = {P_CHOR, P_DLY, P_REV, OP_INS},   /* (Dec 8: KNOB 4 the INSERT's MIX, was DRIVE) */
     [OP_LFO] = {P_LWAVE, P_LSYNC, OP_DEST, OP_DEPTH},
+    [OP_DFX] = {OP_DCHO, OP_DDLY, OP_DREV, OP_DINS},
+    [OP_LFO2] = {P_LTRIG, P_LRATE, P_LFADE, P_LPOL},   /* (Dec 26, the user: an LFO that flows on, with the tempo or at
+                                                            * its own speed, instead of starting over with each note) */
     [OP_ARP] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE},
     [OP_CHORD] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC},
     [OP_AMP] = {DP_ADEC, DP_ASUS, P_GLIDE, DP_SLOPE},
@@ -164,6 +171,8 @@ static const char *const OP_LBL[OP_N][4] = {
     [OP_HOME] = {"VOLUME", "PAN", "CIRCUIT", "WIDTH"},
     [OP_FX] = {"CHORUS", "DELAY", "REVERB", "DRIVE"},
     [OP_LFO] = {"SHAPE", "RATE", "DEST", "DEPTH"},
+    [OP_DFX] = {"CHORUS", "DELAY", "REVERB", "DRIVE"},
+    [OP_LFO2] = {"START", "SPEED", "FADE IN", "RANGE"},
     [OP_ARP] = {"MODE", "RATE", "OCTAVES", "GATE"},
     [OP_CHORD] = {"KEY", "SCALE", "STYLE", "VOICING"},
     [OP_AMP] = {"DECAY", "SUSTAIN", "GLIDE", "SLOPE"},
@@ -253,7 +262,7 @@ static void ow_close(void)
  * keys are the step tools then) */
 static uint32_t ow_keys_mode(void)
 {
-    if (ow.srec || ((song.rec >> song.sel) & 1u))
+    if (ow.srec || ((song.rec >> song.sel) & 1u) || ow.seq_view)   /* (Dec 26: the song view: they play, drums too) */
         return 0;
     if (drum_track(TSEL))
         return 1u;
@@ -676,7 +685,10 @@ static void ow_drum_black(uint32_t p)
 static void ow_write_keys(uint32_t notes)
 {
     track_t *t = TSEL;
-    uint32_t k, j, cur = (uint32_t)ow.sel;
+    uint32_t k, j, cur;
+    if (ow.sel < 0)                                        /* (Dec 23: a knob made the song shorter in this very pass: the cursor went) */
+        ow.sel = (int16_t)(ow.bar * 16u);
+    cur = (uint32_t)ow.sel;
     for (k = 0; k < 27u; k++) {
         step_t *s = &t->step[cur];
         uint32_t n;
@@ -725,17 +737,46 @@ static void ow_write_keys(uint32_t notes)
 }
 
 /* ----------------------------------------------------------- the knobs --- */
+/* (Dec 26, the user: "less destructive": 4 bars made 2, then 4 again, had bars 3 and 4 written over) the bars past the
+ * song's end that hold music of their own, a bit each: they come back as they were. A bar that only repeats what is
+ * there (as lengthening writes them) is not kept: made again from the bars as they are then. Not in a saved song */
+static uint32_t ow_past[(TSTEP / 16u + 31u) / 32u];
+static void ow_past_clear(void) { memset(ow_past, 0, sizeof ow_past); }
+static int ow_bar_same(uint32_t a, uint32_t b)             /* bars a and b hold the same, on every track */
+{
+    uint32_t k;
+    for (k = 0; k < NTRK; k++)
+        if (memcmp(&trk[k].step[a * 16u], &trk[k].step[b * 16u], 16u * sizeof(step_t)))
+            return 0;
+    return 1;
+}
 static void ow_lengthen(uint32_t bars)
 {
-    uint32_t i, k, old = ow_len();
+    uint32_t i, k, b, old = 1;
+    bars = (uint32_t)clamp((int32_t)bars, 1, TSTEP / 16);
     for (k = 0; k < NTRK; k++) {
-        track_t *t = &trk[k];
-        uint32_t o = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP);
-        for (i = o; i < bars * 16u && i < TSTEP; i++)      /* longer: copies what is there */
-            t->step[i] = t->step[i % o];
-        t->p[P_SLEN] = (int16_t)(bars * 16u);
+        uint32_t o = ((uint32_t)clamp(trk[k].p[P_SLEN], 1, TSTEP) + 15u) / 16u;
+        old = o > old ? o : old;
     }
-    (void)old;
+    for (b = old; b < bars; b++)                           /* longer: a bar kept comes back, else a copy of what is there */
+        if (!((ow_past[b / 32u] >> (b % 32u)) & 1u))
+            for (k = 0; k < NTRK; k++) {
+                track_t *t = &trk[k];
+                uint32_t o = (uint32_t)clamp(t->p[P_SLEN], 1, TSTEP);
+                for (i = b * 16u; i < (b + 1u) * 16u; i++)
+                    t->step[i] = t->step[i % o];
+            }
+    for (b = bars; b < TSTEP / 16u; b++) {                 /* shorter: which of the bars that go have their own */
+        uint32_t m = 1u << (b % 32u);
+        if ((b < old || (ow_past[b / 32u] & m)) && !ow_bar_same(b, b % bars))
+            ow_past[b / 32u] |= m;
+        else
+            ow_past[b / 32u] &= ~m;
+    }
+    for (b = 0; b < bars; b++)
+        ow_past[b / 32u] &= ~(1u << (b % 32u));
+    for (k = 0; k < NTRK; k++)
+        trk[k].p[P_SLEN] = (int16_t)(bars * 16u);
     if (ow.bar >= bars)
         ow.bar = (uint8_t)(bars - 1u);
     if (ow.sel >= (int16_t)(bars * 16u))
@@ -799,17 +840,46 @@ static void ow_lib_sound(uint32_t t, const char *nm)       /* the library's soun
             return;
         }
 }
+/* (Dec 26, the user: "ARP stays on for a track after loading a different sequence; shouldn't") a beat or NEW SEQ: every
+ * track's arpeggiator off, its settings as they start, and what it held let go (a sound's load leaves it: it is the
+ * track's, ui.c param_kept); the bars kept past the old song's end go with it */
+/* (Dec 26, the user: what else carries over on a song change) another song: how the last one was being played goes: HOLD
+ * (its latched notes end), PERFORM's mutes and solos, the circuits' off switch, OCT (ow_song.c song_load too) */
+static void ow_quiet_apply(void);
+static void ow_play_reset(void)
+{
+    ow_hold_off |= ow_hold;
+    ow_hold = 0;
+    ow.mute = ow.solo = 0;
+    bend_off = 0;
+    song.octave = ow.oct_free = 0;                         /* (.. and the keyboard's octave: a song does not hold it) */
+    ow_quiet_apply();
+}
+/* (Dec 26, the user: "every song should be treated as its own unique entity and our pre-programmed sequences should follow
+ * that logic") all that a sound's load leaves alone (ui.c param_kept: VOLUME PAN MUTE EQ, ARP, KEY SCALE CHORD, LENGTH
+ * DIVISION SWING GATE) and the song's shared effects, as a new song has them. Not the FM-1's own (TUNE, clock, MIDI) */
+static void ow_part_reset(void)
+{
+    static const uint8_t SG[] = {G_SWING, G_DTIME, G_DFDBK, G_DCOLOR, G_DMIX, G_RSIZE, G_RDAMP, G_RTYPE, G_CRATE, G_CDEPTH,
+                                 G_DTYPE, G_CTYPE};
+    uint32_t i, k;
+    for (i = 0; i < NTRK; i++)
+        for (k = 0; k < P_COUNT; k++)
+            if (param_kept(k))
+                trk[i].p[k] = TP[k].def;
+    for (k = 0; k < sizeof SG; k++)
+        song.g[SG[k]] = GP[SG[k]].def;
+    ow_play_reset();
+    ow_past_clear();
+}
 static void ow_load_rhythm(uint32_t r)
 {
     const engine_t *e = ENGINES[ENGI_DRUM];
     uint32_t i, k = NTRK - 1u;
     char b[24];
-    for (i = 0; i < NTRK; i++)
-        if (drum_track(&trk[i])) {
-            k = i;
-            break;
-        }
+    /* (its drums on track 4, its bass, pad and lead on 1-3, whatever the last song had where: Dec 26) */
     arr_defaults();                                        /* (Dec 16) a beat: no arrangement */
+    ow_part_reset();
     for (i = 0; i < NTRK; i++)                             /* a clean slate (Dec 1): the other tracks' steps
                                                             * cleared (their sounds stay; SAVE held undoes a track) */
         if (i != k) {
@@ -839,6 +909,7 @@ static void ow_load_rhythm(uint32_t r)
     song.g[G_ENGGO] = OW_RHY_WORLD[r % NGRIDS];           /* (Dec 8) its world */
     str_cpy(b, GRIDS[r].name, sizeof b);
     project_new_named(b);                                  /* (Dec 7) the song is named after it (HOME's top bar) */
+    proj_kept_now();                                       /* (Dec 26: nothing changed yet: no question at the next load) */
     ui_say("LOADED ", b);
 }
 
@@ -847,6 +918,7 @@ static void ow_load_rhythm(uint32_t r)
 static void ow_new_seq(void)
 {
     uint32_t i;
+    ow_part_reset();
     for (i = 0; i < NTRK; i++) {
         step_undo_take(&trk[i], 0);
         track_defaults_steps(&trk[i]);
@@ -856,6 +928,7 @@ static void ow_new_seq(void)
     song.g[G_ENGGO] = 6;                                   /* ETHER */
     arr_defaults();                                        /* (Dec 16) no arrangement */
     project_new_named("NEW SEQ");
+    proj_kept_now();
     ow.sel = -1;
     ow.bar = 0;
     ui_message("NEW SEQ");
@@ -879,6 +952,7 @@ static void ow_song_clear_tap(void)
             motion_undo_done(&trk[i]);
         }
         ow.song_clr_ms = 0;
+        ow_past_clear();
         arr_defaults();                                    /* (Dec 16: the arrangement goes with the song; its undo below
                                                             * brings it back: it is in the captured record) */
         ow.sel = -1;
@@ -951,14 +1025,43 @@ static int ow_oct_taken(void) { return ow.seq_view && ow_seq_on(); }
 
 static void ow_arr_knob(uint32_t k, int32_t s);
 static void ow_arr_keys(uint32_t lkeys);
+/* (Dec 26, the user: KNOB 1 showed "-") the song playing's place in KNOB 1's list: its slot, else the rhythm it is named
+ * after, NEW SEQ; 0: in neither (a name of its own, not saved yet): the list starts before NEW SEQ */
+static uint32_t ow_pick_cur(void)
+{
+    char nm[24];
+    uint32_t p;
+    if (proj_cur_slot() < OW_NSONG)
+        return OW_NRHY + 1u + proj_cur_slot();
+    project_cur_name(nm);
+    for (p = 1; p <= OW_NRHY; p++)
+        if (str_eq(nm, ow_pick_rhy_name(p)))
+            return p;
+    return 0;
+}
+static void ow_cur_label(char *b, uint32_t max)            /* "U05 NAME", or "NAME" (not saved yet) */
+{
+    char nm[24];
+    uint32_t n = 0;
+    if (proj_cur_slot() < OW_NSONG) {
+        ow_slot_label(b, proj_cur_slot());
+        n = str_len(b);
+        b[n++] = ' ';
+    }
+    project_cur_name(nm);
+    str_cpy(b + n, nm[0] ? nm : "NEW SONG", max - n);
+}
 static void ow_song_knob(uint32_t k, int32_t s)
 {
     if (ow.spg) {                                          /* (Dec 16) SECTIONS, ARRANGE */
         ow_arr_knob(k, s);
         return;
     }
-    if (k == 0u) {                                         /* -, the rhythms, then the saved songs A..D */
-        ow.pick = (uint8_t)clamp((int32_t)ow.pick + s, 0, (int32_t)(OW_NRHY + OW_NSONG));
+    if (k == 0u) {                                         /* NEW SEQ, the rhythms, then the saved songs, from the one
+                                                            * playing on (Dec 26); back on it: nothing to load */
+        uint32_t c = ow_pick_cur();
+        uint32_t p = (uint32_t)clamp((int32_t)(ow.pick ? ow.pick : c) + s, c ? 1 : 0, (int32_t)(OW_NRHY + OW_NSONG));
+        ow.pick = (uint8_t)(p == c ? 0u : p);
     } else if (k == 1u) {
         song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + s, GP[G_BPM].min, GP[G_BPM].max);
         ui.bpm_t = 40;
@@ -1048,6 +1151,87 @@ static void ow_knob(uint32_t k, int32_t s)
 /* every pass of ui_input while the page is up, after the menu, NAME and dialogs (which come first) and before the
  * layers' taps and the buttons: the keys it took are cleared from *notes, REC's tap from *lytap; KNOB 1..4 are read
  * here (none left for the page underneath) */
+/* (Dec 26, the user: a beat loaded over a changed one lost the tracks added to it) what KNOB 1 picked, loaded; over
+ * changes not saved, asked first: SAVE keeps them as a song, then loads; HOME loads and lets them go; any other button
+ * stays. Playing: SAVE stops first (a save silences the sound), a beat plays on after */
+static struct { uint8_t pick, play; } ow_svl;              /* a save, then this pick's load, once the song has stopped */
+static void ow_pick_load(uint32_t p)
+{
+    if (p > OW_NRHY)
+        ow_song_load(p - OW_NRHY - 1u);
+    else if (p == 1u)
+        ow_new_seq();
+    else if (p)
+        ow_load_rhythm(ow_rhy_of(p));
+    ui.force = 1;
+}
+static void ow_pick_ask(uint32_t p)
+{
+    if (proj_changed())
+        confirm_open(CF_LOAD_PROJ, p);
+    else
+        ow_pick_load(p);
+}
+static uint32_t ow_svl_slot(void)                          /* where SAVE puts the song: its slot, else the first free one */
+{
+    uint32_t s = proj_cur_slot();
+    if (s >= OW_NSONG)
+        for (s = 0; s < OW_NSONG && ow_song_used(s); s++)
+            ;
+    return s;
+}
+static void ow_svl_poll(void)                              /* every pass (ow_fill_poll) */
+{
+    uint32_t p = ow_svl.pick, s;
+    char l[24];
+    if (!p || transport_req == 2u || song.playing || seq_counting() || chain_busy())
+        return;
+    ow_svl.pick = 0;
+    s = ow_svl_slot();
+    if (ow_song_save_as(s, 0))                             /* (not saved: it said why, and nothing is loaded) */
+        return;
+    ow_cur_label(l, sizeof l);
+    ow_pick_load(p);
+    if (ow_svl.play && p <= OW_NRHY)
+        transport_req = 1;
+    ui_say("SAVED ", l);
+}
+static int own_other(void);
+static void ow_sv_ask(void);
+/* the dialog's buttons (ui_input.c): SAVE, HOME, any other but PLAY */
+static void ow_svl_input(uint32_t pressed)
+{
+    uint32_t p = ui.confirm_trk;
+    pressed &= ~(1u << panel.btn[B_PLAY]);
+    if (!pressed)
+        return;
+    ui.force = 1;
+    if ((pressed >> panel.btn[B_SAVE]) & 1u) {
+#if STYLE_GUARD
+        if (own_other()) {                                 /* (another firmware's songs here: SAVE's own question) */
+            ui.confirm = 0;
+            if (song.playing || seq_counting())
+                ui_message("STOP TO SAVE");
+            else
+                ow_sv_ask();
+            return;
+        }
+#endif
+        if (ow_svl_slot() >= OW_NSONG) {
+            ui_message("SONGS FULL");
+            return;
+        }
+        ui.confirm = 0;
+        ow_svl.pick = (uint8_t)p;
+        ow_svl.play = (uint8_t)(song.playing || seq_counting());
+        if (ow_svl.play)
+            transport_req = 2;
+        return;
+    }
+    ui.confirm = 0;
+    if ((pressed >> panel.btn[B_HOME]) & 1u)
+        ow_pick_load(p);
+}
 static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint32_t *lytap, uint32_t lay)
 {
     uint32_t k, bseq = 1u << panel.btn[B_SEQ], others;
@@ -1135,14 +1319,10 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             uint32_t sl = ow.pick - OW_NRHY - 1u;
             if (!ow_song_used(sl))
                 ui_message("EMPTY SLOT");
-            else if (proj_changed())
-                confirm_open(CF_LOAD_PROJ, sl);
             else
-                ow_song_load(sl);
-        } else if (ow.pick == 1u && !chain_busy())
-            ow_new_seq();
-        else if (ow.pick && !chain_busy())
-            ow_load_rhythm(ow_rhy_of(ow.pick));
+                ow_pick_ask(ow.pick);
+        } else if (ow.pick && !chain_busy())
+            ow_pick_ask(ow.pick);
         ow.pick = 0;
         ow.seq_view = 0;
         ow.spg = 0;
@@ -1172,10 +1352,8 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
         if (ow.spg == 2u)                                  /* (Dec 16) ARRANGE: mutes, insert, delete */
             ow_arr_keys(lkeys);
     }
-    if (ow.seq_view && ow.spg) {                           /* (the song view's other pages: the keys are theirs) */
+    if (ow.seq_view)                                       /* (the song view: the keys play, none writes a step) */
         *notes = 0;
-        lkeys = 0;
-    }
     for (k = 0; k < 4u; k++)
         if ((s = panel_enc(EN_K1 + k)) != 0) {
             if (ow.seq_t0 || ow.seq_view) {
@@ -1232,6 +1410,15 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
 
 /* the key LEDs: lit the steps of the bar with notes (drums: the chosen drum's hits) and the playing step; a synth: the
  * cursor step's notes, playing the notes as they play (as HOME); the selected step breathes (STEP REC: the cursor); black keys lit for the selected step's flags (drums: the chosen drum) */
+static uint32_t ow_arr_leds(void)
+{
+    uint32_t p, m = 0;
+    if (ow_keys_own() && ow.arow < arr.nrow)
+        for (p = 0; p < NTRK; p++)
+            if (!((arr.row[ow.arow].mute >> p) & 1u))
+                m |= 1u << ow_key(0, p);
+    return m;
+}
 static uint32_t ow_key_leds(uint32_t *br)
 {
     const track_t *t = TSEL;
@@ -1241,6 +1428,9 @@ static uint32_t ow_key_leds(uint32_t *br)
         *br = 0;
     if (ow_mute_on())
         return ow_mute_leds();
+    if (ow.seq_view)                                       /* (Dec 26) the song view: the notes as they play, as HOME;
+                                                            * ARRANGE: the row's tracks that play */
+        return ((fm1_in.notes & ~kb_layer) | play_leds()) & ~ow_keys_own() | ow_arr_leds();
     if (ow.srec || ((((song.rec & ~step_record_mask) >> song.sel) & 1u) && (song.playing || seq_counting()))) {
                                                            /* recording live: the keys held, the cursor (Dec 21, the user:
                                                             * stopped with PLAY, REC still armed, the steps' notes stayed
@@ -1325,6 +1515,11 @@ static uint16_t ow_vel_col(uint32_t vel, uint16_t c)       /* softer = dimmer (t
 static uint32_t ow_body_ms;
 static int ow_defer(void)
 {
+    /* (Dec 26, the user: "knobs sometimes don't scroll screens") PRESETS, ALGORITHM and SELECT have no place on the knob
+     * bar: the sound's name waited for the knob to rest, or came 3 times a second. Theirs is drawn at once, then ~10 times
+     * a second while they turn */
+    if (ow_name_ms && fm1_ms - (ow_name_ms & ~1u) < 90u)
+        return !ui.force && ow_body_ms - ow_turn_ms < 0x80000000u && fm1_ms - ow_body_ms < 90u;
     uint32_t since = ow_body_ms - ow_turn_ms < 0x80000000u ? ow_body_ms : ow_turn_ms;   /* (the later: drawn, or begun) */
     if (ui.force || !ow_knob_ms || fm1_ms - (ow_knob_ms & ~1u) >= 90u || fm1_ms - since >= 280u)
         return 0;
@@ -1659,6 +1854,40 @@ static void ow_spg_head(int32_t y0, const char *nm)
     for (q = 0; q < 3u; q++)
         cv_rect(x + (int32_t)q * 10, y0 + 10, 6, 3, q == ow.spg ? LY_COL[l] : OW_RGB(0x2a, 0x33, 0x3d));
 }
+/* "SAVE CHANGES?", the song, then what each button does (in the dialog's place: ui_draw.c) */
+static void ow_svl_draw(void)
+{
+    char b[24], n[16];
+    uint32_t p = ui.confirm_trk;
+    ow_theme();
+    lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, OW_BLACK);
+    ui.head_sig = ~0u;
+    cv_begin(240, 124, OW_BLACK);
+    ow_cur_label(b, sizeof b);
+    ow_text_c(0, 240, 0, &AF_M, "SAVE YOUR CHANGES?", HW_WHITE);
+    ow_text_c(0, 240, 20, &AF_M, b, LY_LIGHT[ow_ly_now()]);
+    if (p > OW_NRHY) {
+        ow_slot_label(n, p - OW_NRHY - 1u);
+    } else
+        str_cpy(n, ow_pick_rhy_name(p), sizeof n);
+    str_cpy(b, "THEN LOADS ", sizeof b);
+    str_cpy(b + str_len(b), n, sizeof b - str_len(b));
+    cv_text(28, 52, &AF_M, "SAVE", HW_WHITE);
+    if (ow_svl_slot() < OW_NSONG) {
+        str_cpy(n, "SAVES IT AS ", sizeof n);              /* (where it goes: its own slot, or the first free one) */
+        ow_slot_label(n + 12, ow_svl_slot());
+    } else
+        str_cpy(n, "SONGS FULL", sizeof n);
+    cv_text(92, 54, &AF_S, n, HW_DIMT);
+    cv_text(92, 68, &AF_S, b, HW_DIMT);
+    cv_text(28, 90, &AF_M, "HOME", HW_WHITE);
+    cv_text(92, 92, &AF_S, "LOADS, LOSES CHANGES", HW_DIMT);
+    cv_blit(0, 66);
+    cv_begin(240, 20, OW_BLACK);
+    ow_text_c(0, 240, 2, &AF_S, "ANY OTHER BUTTON: GO BACK", HW_DIMT);
+    cv_blit(0, 204);
+}
+
 static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SEQ SETTINGS */
 {
     char b[32], nm[24];
@@ -1673,15 +1902,8 @@ static void ow_draw_song(int32_t y0, int32_t h)            /* the prototype's SE
         }
     } else if (ow.pick)
         str_cpy(b, ow_pick_rhy_name(ow.pick), sizeof b);
-    else {
-        b[0] = 0;
-        if (proj_cur_slot() < OW_NSONG) {
-            ow_slot_label(b, proj_cur_slot());
-            str_cpy(b + str_len(b), " ", 2);
-        }
-        project_cur_name(nm);
-        str_cpy(b + str_len(b), nm[0] ? nm : "NEW SONG", sizeof b - str_len(b));
-    }
+    else
+        ow_cur_label(b, sizeof b);
     ow_text_c(0, 240, y0 + 20, &AF_M, b, ow.pick ? LY_LIGHT[l] : HW_WHITE);
     if (ow.pick)
         ow_text_c(0, 240, y0 + 40, &AF_S, "LOADS WHEN A BUTTON IS PRESSED", LY_LIGHT[l]);
@@ -2089,10 +2311,8 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
                 str_cpy(v[0] + l + 1u, "EMPTY", 13 - l);
         } else if (ow.pick)
             str_cpy(v[0], ow_pick_rhy_name(ow.pick), 14);
-        else {
-            str_cpy(v[0], "-", 14);
-            dim[0] = 1;
-        }
+        else
+            ow_cur_label(v[0], 14);                        /* (Dec 26) the song playing */
         fmt_int(v[1], song.g[G_BPM]);
         fmt_int(v[2], (int32_t)ow_nbars());
         str_cpy(v[2] + str_len(v[2]), ow_nbars() > 1u ? " BARS" : " BAR", 8);
@@ -2261,7 +2481,7 @@ static void ow_seq_draw(void)
 #define OW_NTHR 11u
 static const uint8_t OW_THR[OW_NTHR] = {OW_LP, OW_HP, PF_HPF, PF_R8, PF_R16, PF_R32, OW_HALF, PF_ETHR, PF_RTHR, PF_FRZ, PF_TAPE};
 static const char *const OW_THR_NAME[OW_NTHR] = {"LP", "HP", "SWEEP", "PREV", "AGAIN", "NEXT", "LOOP", "REPEAT", "FILL",
-                                                 "CLICK", "TO END"};   /* (Dec 16, song mode: the filters stay, the
+                                                 "CIRCUIT", "TO END"};   /* (Dec 16, song mode: the filters stay, the
                                                           * playback effects make way for the song's controls) */
 static void ow_fill_tap(void);
 static void ow_fill_on(uint32_t k, uint32_t two);
@@ -2278,10 +2498,7 @@ static void ow_song_key(uint32_t p)
     case 7: ar_repeat(); break;                           /* REPEAT: this section once more (Dec 16, the user: beside LOOP) */
     case 8: ow_fill_on(ow_drum_trk(), 0); break;          /* FILL: the drums' fill, now (as SEL; round 2: the first drum
                                                            * track, whichever is selected) */
-    case 9:                                               /* CLICK: the metronome on (always) / off */
-        menu_put(MI_CLICK, menu_get(MI_CLICK) ? 0u : menu_n(MI_CLICK) - 1u);
-        settings_later();
-        break;
+    case 9: break;                                        /* CIRCUIT (Dec 26; was CLICK: REC held has it): ow_cx_poll */
     case 10: ar_jump_row((int32_t)arr.nrow - 1); break;   /* TO END: the last row */
     default: break;
     }
@@ -2337,6 +2554,46 @@ static void ow_thr(uint32_t e, int down)
     }
 }
 
+/* (Dec 26, the user) hold HOME's CIRCUIT key: tapped, every track's circuit off, and on again; held (0.2 s), the
+ * selected track's circuit on all four tracks until it is let go (SELECT and ALGORITHM pick another meanwhile) */
+#define OW_CX_HOLD 200u
+static uint32_t ow_cx_t0;                                  /* its press (ms | 1), 0: up */
+static uint8_t ow_cx_k;                                    /* .. its key */
+static int ow_cx_any(void)
+{
+    uint32_t k, m = 0;
+    for (k = 0; k < NTRK; k++)
+        m |= (uint32_t)trk[k].p[P_SLCR];
+    return m != 0u;
+}
+static void ow_cx_poll(void)
+{
+    if (!ow_cx_t0)
+        return;
+    if ((fm1_in.notes >> ow_cx_k) & 1u) {
+        if (bend_all || fm1_ms - (ow_cx_t0 & ~1u) >= OW_CX_HOLD) {
+            uint8_t a = TSEL->p[P_SLCR] ? (uint8_t)(1u + song.sel) : 0u;
+            if (a != bend_all)
+                ui.force = 1;
+            if (!a && !bend_all && !ui.msg_t)
+                ui_message("PICK A CIRCUIT: ALGORITHM");
+            bend_all = a;
+        }
+        return;
+    }
+    if (!bend_all && fm1_ms - (ow_cx_t0 & ~1u) < 2u * OW_CX_HOLD) {   /* a tap */
+        if (!ow_cx_any())
+            ui_message("PICK A CIRCUIT: ALGORITHM");
+        else {
+            bend_off ^= 1u;
+            ui_message(bend_off ? "CIRCUITS OFF" : "CIRCUITS ON");
+        }
+    }
+    bend_all = 0;
+    ow_cx_t0 = 0;
+    ui.force = 1;
+}
+
 static uint32_t ow_filter_keys(void)                       /* the held keys holding LP or HP */
 {
     uint32_t k, m = 0;
@@ -2372,6 +2629,10 @@ static void ow_mute_input(uint32_t lkeys)
                 continue;
             if (p >= 3u) {                                 /* (Dec 16) the song's keys */
                 ow_song_key(p);
+                if (p == 9u) {
+                    ow_cx_t0 = fm1_ms | 1u;
+                    ow_cx_k = (uint8_t)k;
+                }
                 ow.home_combo = 1;
                 ui.force = 1;
                 continue;
@@ -2411,6 +2672,7 @@ static void ow_mute_input(uint32_t lkeys)
 static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
 {
     uint32_t down = (ui_btn >> panel.btn[B_HOME]) & 1u, k, dur;
+    ow_cx_poll();
     for (k = 0; k < 27u; k++)                              /* an effect's key let go: it ends */
         if (((ow.thr >> k) & 1u) && !((fm1_in.notes >> k) & 1u)) {
             ow.thr &= ~(1u << k);
@@ -2475,7 +2737,22 @@ static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed)
 /* a hold view latched open (HOME's, SEQ's song view): the keys are its (seq.c: none sounds) */
 static int ow_keys_locked(void)
 {
-    return (ow.mute_view || (ow.seq_view && ow_seq_on())) && !UI_MENU && !ui.confirm && !name_on();
+    return ow.mute_view && !UI_MENU && !ui.confirm && !name_on();
+}
+/* (Dec 26, the user: "can't play notes on the keyboard while in long-press SEQ") the song view's keys play the track;
+ * only ARRANGE's own six are the page's (seq.c keyboard_block): lower 1-4 the row's mutes, upper 1 and 2 insert, delete */
+static uint32_t ow_keys_own(void)
+{
+    static uint32_t m;
+    if (!(ow.seq_view && ow.spg == 2u && ow_seq_on()))
+        return 0;
+    if (!m) {
+        uint32_t k;
+        for (k = 0; k < 27u; k++)
+            if (key_black(k) ? key_place(k) < 2u : key_place(k) < NTRK)
+                m |= 1u << k;
+    }
+    return m;
 }
 
 static uint32_t ow_mute_leds(void)
@@ -2707,8 +2984,12 @@ static uint32_t ow_pg_pages(const track_t *t, uint32_t *cur)
         *cur = op.pg == OP_AMP ? 1u + n2 : op.pg == OP_FENV ? 2u + n2 : op.edit2 ? 1u : 0u;
         return 1u + n2 + (ow_edit_deep(t) ? 2u : 0u);
     }
-    if (op.pg == OP_ARP || op.pg == OP_CHORD) {
-        *cur = op.pg == OP_CHORD;
+    if ((op.pg == OP_FX && drum_track(t)) || op.pg == OP_DFX) {
+        *cur = op.pg == OP_DFX;
+        return 2u;
+    }
+    if (op.pg == OP_ARP || op.pg == OP_CHORD || op.pg == OP_LFO || op.pg == OP_LFO2) {
+        *cur = op.pg == OP_CHORD || op.pg == OP_LFO2;
         return 2u;
     }
     return 1u;
@@ -2730,6 +3011,8 @@ static int ow_page_tap(uint32_t b)
     (void)e;
     if (pg == OP_ARP && ow_pg_on() && (op.pg == OP_ARP || op.pg == OP_CHORD))
         pg = op.pg == OP_ARP ? OP_CHORD : OP_ARP;
+    if (pg == OP_LFO && ow_pg_on() && op.pg == OP_LFO)
+        pg = OP_LFO2;
     ow_pg_open(pg);
     return 1;
 }
@@ -2877,7 +3160,7 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
             id = 0xFFu;
     } else {
         *lb = OP_LBL[op.pg % OP_N][k & 3u];
-        if (id == OP_INS)
+        if (id == OP_INS || id == OP_DINS)
             *lb = ow_ins_family(t->p[P_ITYPE]);   /* (Dec 9: its kind, as CHORUS DELAY REVERB beside it) */
     }
     return id;
@@ -3084,6 +3367,16 @@ static void ow_pg_knob(uint32_t k, int32_t s)
         *v = (int8_t)(id == OP_DTUNE ? clamp(*v + s, -12, 12) : clamp(*v + 2 * s, -64, 63));
         return;
     }
+    if (id >= OP_DCHO && id <= OP_DINS) {                  /* (Dec 26) DRUM FX: TRACK (as the track), then its own 0 .. 100 %:
+                                                            * a turn stops at 0 % on the way down, one more: TRACK */
+        uint8_t *f = &ow_dfx[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE][id - OP_DCHO];
+        if (id == OP_DINS && (!t->p[P_ITYPE] || t->p[P_ITYPE] == IT_APAN)) {
+            ui_message(t->p[P_ITYPE] ? "AUTO-PAN: THE WHOLE TRACK" : "LONG PRESS FX FOR EFFECTS");
+            return;
+        }
+        *f = (uint8_t)(!*f ? s > 0 : *f == 1u && s < 0 ? 0 : clamp(*f + (id == OP_DINS ? s * 3 : accel(EN_K1 + k, s, 127)), 1, 128));
+        return;
+    }
     if (id == OP_INS) {                                    /* the 4th effect's amount (MIX); none chosen: nothing starts
                                                             * (Dec 9, the user: OFF -> "SOFT 2%" meant nothing): a hint */
         if (!t->p[P_ITYPE]) {
@@ -3120,9 +3413,14 @@ static void ow_pg_knob(uint32_t k, int32_t s)
     }
     if (ow_sy_param(t, id))                                /* (a click: CUTOFF 1/8 octave, times x1.14, SUB 6 %) */
         s *= id == P_ED_FX || id == DP_ASUS || id == DP_FSUS ? 4 : id == P_E2 || id == P_E3 ? 2 : 3;
+    if (id == P_LRATE && op.pg == OP_LFO2 && t->p[P_LSYNC]) {   /* (Dec 26) SPEED: off the tempo, at the speed it had */
+        t->p[P_LSYNC] = 0;
+        motion_capture(t, P_LSYNC, 0);
+        return;
+    }
     d = track_desc(t, id);
     t->p[id] = (int16_t)param_turn(d, t->p[id], accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));
-    if (id == P_LSYNC && !t->p[id])                        /* (RATE: the tempo's note values; OFF is Felucca's LFO page) */
+    if (id == P_LSYNC && !t->p[id])                        /* (RATE: the tempo's note values; FREE is page 2's SPEED) */
         t->p[id] = 1;
     motion_capture(t, id, t->p[id]);
     ml_knob(t, id);
@@ -3140,6 +3438,8 @@ static void ow_pg_input(uint32_t pressed, uint32_t lay)
         ui.force = 1;
         return;
     }
+    if (op.pg == OP_DFX && !drum_track(TSEL))              /* (another track, a synth: its FX) */
+        op.pg = OP_FX;
     if (lay)
         return;
     {   /* (Dec 8) a drum track: the key played picks the drum ENV edits */
@@ -4851,7 +5151,7 @@ static void hw_top(void)
                                                             * the timeline strip, a beat at a time) */
     if (ow_mute_on())                                      /* (round 2: hold HOME shows now / next large itself) */
         songs = 0;
-    int32_t sw, tw, x;
+    int32_t sw, tw, x, said = 0;
     fmt_int(tb, song.g[G_BPM]);
     str_cpy(tb + str_len(tb), " \xb7 ", 4);
     fmt_int(tb + str_len(tb), (int32_t)bar);
@@ -4873,8 +5173,8 @@ static void hw_top(void)
         str_cpy(o + str_len(o), tb, sizeof o - str_len(o));
         str_cpy(tb, o, sizeof tb);
     }
-    if (ui.msg_t && (ow_sv_said() || !(ow_pg_on() && !ow_seq_on() && !ow_save_on() && !ow_glo_on() && !ow_fx_on() && !ow_mute_on())))
-        str_cpy(ti, ui.msg, sizeof ti);                    /* (a message, where no page's caption line shows it; what
+    if (ui.msg_t && (ow_sv_said() || op.pg == OP_CHORD || !(ow_pg_on() && !ow_seq_on() && !ow_save_on() && !ow_glo_on() && !ow_fx_on() && !ow_mute_on())))
+        str_cpy(ti, ui.msg, sizeof ti), said = 1;          /* (a message, where no page's caption line shows it; what
                                                             * SAVE did: always, HOME has no such line) */
     else if (songs)
         str_cpy(ti, snow, sizeof ti);
@@ -4889,6 +5189,10 @@ static void hw_top(void)
         str_cpy(ti + str_len(ti), nm[0] ? nm : "NEW SONG", sizeof ti - str_len(ti));
     }
     sound_name(TSEL, nm2);
+    if (said && (text_w(&AF_S, ti) > 44 ? text_w(&AF_S, ti) : 44) + text_w(&AF_S, tb) +
+                (op.pg != OP_HOME ? text_w(&AF_S, nm2) + 28 : 6) > 186)
+        tb[0] = 0;                                         /* (Dec 26: a message with no room beside the tempo was not shown at
+                                                            * all: it has the tempo's place while it is up) */
     batt = usb.config && !usb.suspended ? 4 : batt_level();
     sig = str_hash(str_hash(str_hash(7u + (uint32_t)batt * 101u + (uint32_t)ui.msg_t / 255u, tb), ti), op.pg == OP_HOME ? "" : nm2) ^
           (song.playing * 3u + rec * 5u + (uint32_t)ow.srec * 7u + (op.pg == OP_HOME) * 11u + song.sel * 13u) * 2654435761u;
@@ -4923,6 +5227,8 @@ static void hw_top(void)
         char b[2] = {(char)('1' + song.sel), 0};
         int32_t nw = text_w(&AF_S, nm2), zw;
         nw = nw < 218 - tw - 30 ? nw : 218 - tw - 30;
+        if (said && nw > 180 - text_w(&AF_S, ti))
+            nw = 180 - text_w(&AF_S, ti) > 40 ? 180 - text_w(&AF_S, ti) : 40;
         zw = nw + 22;
         cv_rect(0, 0, zw, HW_Y0, LY_BG[l]);
         cv_text(5, 2, &AF_S, b, LY_COL[l]);
@@ -4948,8 +5254,8 @@ static void hw_strip(void)
     if (t->p[P_SLCR]) {
         bs[n].lb = N_SLCR[t->p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])];
         str_cpy(bs[n].sh, bs[n].lb, 5);
-        bs[n].col = OW_YELLOW;
-        bs[n++].fill = 1;
+        bs[n].col = bend_off ? HW_DIMT : OW_YELLOW;        /* (Dec 26: off by PERFORM's key: an empty badge) */
+        bs[n++].fill = !bend_off;
     }
     if ((ow_hold >> song.sel) & 1u) {
         bs[n].lb = "HOLD";
@@ -4983,7 +5289,7 @@ static void hw_strip(void)
         uint32_t on = hw.act[i] && now - (hw.act[i] & ~1u) < 110u;
         sig = sig * 33u + (on | ((ow_quiet >> i) & 1u) << 1 | (i == song.sel) << 2 | ow_layer(ow_trk_cat(&trk[i])) << 3);
     }
-    sig = str_hash(sig, nm) ^ (uint32_t)ow.solo * 977u;
+    sig = str_hash(sig, nm) ^ (uint32_t)ow.solo * 977u ^ (uint32_t)bend_off * 7717u;
     if (!ui.force && sig == hw.sig_strip)
         return;
     hw.sig_strip = sig;
@@ -5038,6 +5344,7 @@ static void hw_home_off(void)
                                             (t->p[P_CHRD] != 0) << 6 | (uint32_t)(t->p[P_SLCR] & 31) << 7 |
                                             (uint32_t)(t->p[P_LEVEL] & 255) << 12 | ow_trk_cat(t) << 20);
     }
+    sig ^= (uint32_t)bend_off * 7717u;
     if (!ui.force && sig == hw.sig_strip)
         return;
     hw.sig_strip = sig;
@@ -5089,7 +5396,8 @@ static void hw_home_off(void)
                 x += 6;
                 if (x + w > right)
                     break;
-                cv_frame(x, y + 24, w, 14, dm);
+                if (k || !t->p[P_SLCR] || !bend_off)       /* (Dec 26: a circuit switched off in PERFORM: no box) */
+                    cv_frame(x, y + 24, w, 14, dm);
                 ow_text_sp(x + 3, y + 25, &AF_S, bd[k], dm, 1);
                 x += w;
             }
@@ -5126,7 +5434,7 @@ static const char *ow_cat_name(uint32_t c);
 static int hw_fb_page(void)
 {
     return op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV || op.pg == OP_FX || op.pg == OP_LFO ||
-           op.pg == OP_ARP || op.pg == OP_EDIT;
+           op.pg == OP_LFO2 || op.pg == OP_DFX || op.pg == OP_ARP || op.pg == OP_EDIT;
 }
 /* the envelope's times (s) and sustain: the analog voice's own (with the knobs' offsets), else ATTACK / RELEASE */
 static void hw_adsr(const track_t *t, float *A, float *D, float *S, float *R)
@@ -5254,10 +5562,16 @@ static void hw_fx(uint32_t now, int L, float lv)
     const track_t *t = TSEL;
     const hw_ev_t *ev;
     float ch = (float)t->p[P_CHOR] / 127.0f, dl = (float)t->p[P_DLY] / 127.0f, rv = (float)t->p[P_REV] / 127.0f,
-          dr = (float)t->p[P_DIST] / 127.0f, cx = 120.0f, cy = 104.0f, r0 = 36.0f, amp, pts[96], ring[2 * 97],
+          dr = op.pg == OP_DFX ? 0.0f : (float)t->p[P_DIST] / 127.0f, cx = 120.0f, cy = 104.0f, r0 = 36.0f, amp, pts[96], ring[2 * 97],
           beat = 60000.0f / (float)(song.g[G_BPM] > 20 ? song.g[G_BPM] : 120);
     int j, k;
     static float fxlv;
+    if (op.pg == OP_DFX) {                                 /* (Dec 26) the picked drum's */
+        const uint8_t *f = ow_dfx[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE];
+        ch = f[DFX_CHO] ? (float)(f[DFX_CHO] - 1) / 127.0f : ch;
+        dl = f[DFX_DLY] ? (float)(f[DFX_DLY] - 1) / 127.0f : dl;
+        rv = f[DFX_REV] ? (float)(f[DFX_REV] - 1) / 127.0f : rv;
+    }
     fxlv += (lv - fxlv) * (lv > fxlv ? 0.5f : 0.06f);
     if (lv > 0.01f)
         hw_wave(song.sel, pts, 96, 175);
@@ -5334,7 +5648,7 @@ static void hw_lfo(int L)
     g_rect(X0, Y, W, 1.0f, AC(0.2f));
     g_rect(X0 + W / 2.0f, Y - A, 1.0f, 2.0f * A, AC(0.2f));
     for (i = 0; i <= 106; i++) {
-        float u = (float)i / 106.0f * cyc, v = hw_lfo_at(w, u) * (dp < 0 ? -1.0f : 1.0f);
+        float u = (float)i / 106.0f * cyc, v = (t->p[P_LPOL] ? hw_lfo_at(w, u) * 0.5f + 0.5f : hw_lfo_at(w, u)) * (dp < 0 ? -1.0f : 1.0f);
         pl[2 * i] = ml[2 * i] = X0 + (float)i / 106.0f * W;
         pl[2 * i + 1] = Y - v * A * 0.9f;
         ml[2 * i + 1] = Y + v * A * 0.9f;
@@ -5348,7 +5662,7 @@ static void hw_lfo(int L)
         g_poly(ml, 107, 0, 1.2f, AC(0.45f));
     g_poly(pl, 107, 0, 2.0f, off ? AC(0.25f) : AL(1.0f));
     if (!off) {
-        float u = (float)(t->lfo_ph >> 8) / 16777216.0f, x = X0 + u / cyc * W, y = Y - hw_lfo_at(w, u) * (dp < 0 ? -1.0f : 1.0f) * A * 0.9f;
+        float u = (float)(t->lfo_ph >> 8) / 16777216.0f, x = X0 + u / cyc * W, y = Y - (t->p[P_LPOL] ? hw_lfo_at(w, u) * 0.5f + 0.5f : hw_lfo_at(w, u)) * (dp < 0 ? -1.0f : 1.0f) * A * 0.9f;
         g_layer(HLY(LY_ATMO));
         g_disc(x, y, 4.0f, AL(1.0f));
         g_glow(x, y, 12.0f, AC(0.35f));
@@ -5467,7 +5781,12 @@ static void hw_pstrip(void)
         str_cpy(cap, ow_cat_name(ow_trk_cat(t)), sizeof cap);
         str_cpy(cap + str_len(cap), " \xb7 ", 4);
         str_cpy(cap + str_len(cap), e->name, sizeof cap - str_len(cap));
-    } else if (op.pg == OP_LFO)
+    } else if (op.pg == OP_DFX) {
+        str_cpy(cap, drum_lane_name(t, ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE), sizeof cap);
+        str_cpy(cap + str_len(cap), " \xb7 PLAY A KEY", sizeof cap - str_len(cap));
+    } else if (op.pg == OP_LFO2)
+        str_cpy(cap, t->p[P_LTRIG] ? "NEVER STARTS OVER" : "STARTS OVER WITH A NOTE", sizeof cap);
+    else if (op.pg == OP_LFO)
         str_cpy(cap, !t->p[OP_LD[ow_lfo_dest(t)]] ? "DEPTH 0% = OFF" : OP_LD_NAME[ow_lfo_dest(t)], sizeof cap);
     else if (op.pg == OP_ARP)
         str_cpy(cap, drum_track(t) ? "FOR SYNTH TRACKS" : !t->p[P_AMODE] ? "OFF \xb7 TURN MODE" : "HOLD KEYS TO PLAY IT", sizeof cap);
@@ -5507,9 +5826,9 @@ static void hw_page(void)                                  /* a track page: its 
         g_dim(1.0f);
         g_mode(G_MAX);
         g_origin(0.0f, -(float)HW_Y0);
-        if (op.pg == OP_FX)
+        if (op.pg == OP_FX || op.pg == OP_DFX)
             hw_fx(now, L, sat(hw.lvs[k] * 6.0f));
-        else if (op.pg == OP_LFO)
+        else if (op.pg == OP_LFO || op.pg == OP_LFO2)
             hw_lfo(L);
         else if (op.pg == OP_ARP)
             hw_arp(now, L);
@@ -5635,7 +5954,7 @@ static void ow_pg_body(int32_t h)
             cv_rect(xt + 8 + (int32_t)q * 10, 10, 6, 3, q == cur ? LY_COL[ly] : OW_RGB(0x2a, 0x33, 0x3d));
     }
     ow_cpu_text(1, T_BG);
-    if (op.pg == OP_LFO) {                                  /* two cycles of the shape */
+    if (op.pg == OP_LFO || op.pg == OP_LFO2) {              /* two cycles of the shape */
         uint32_t wv = (uint32_t)t->p[P_LWAVE];
         int32_t py = -1, mid = y0 + gh / 2, a = gh / 2 - 4;
         for (i = 0; i < w; i++) {
@@ -5717,6 +6036,24 @@ static uint32_t ow_pg_kval(uint32_t k, const char **lb, char *v)
         *lb = "";
     } else if (id == OP_DEST) {
         str_cpy(v, OP_LD_NAME[ow_lfo_dest(t)], 14);
+    } else if (id >= OP_DCHO && id <= OP_DINS) {           /* (Dec 26) DRUM FX */
+        const uint8_t *f = ow_dfx[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE];
+        if (id == OP_DINS && !t->p[P_ITYPE])
+            str_cpy(v, "NONE", 14);
+        else if (!f[id - OP_DCHO] || (id == OP_DINS && t->p[P_ITYPE] == IT_APAN))
+            str_cpy(v, "TRACK", 14);
+        else {
+            fmt_int(v, (f[id - OP_DCHO] - 1) * 100 / 127);
+            str_cpy(v + str_len(v), "%", 2);
+        }
+    } else if (id == P_LTRIG) {                            /* (Dec 26) LFO again: over with each new note, or flowing on */
+        str_cpy(v, t->p[id] ? "FLOW" : "KEY", 14);
+    } else if (id == P_LPOL) {
+        str_cpy(v, t->p[id] ? "UP" : "BOTH", 14);
+    } else if (id == P_LSYNC && !t->p[id]) {               /* RATE: no note value: page 2's SPEED */
+        str_cpy(v, "FREE", 14);
+    } else if (id == P_LRATE && op.pg == OP_LFO2 && t->p[P_LSYNC]) {   /* SPEED: RATE has it (a turn takes it back) */
+        str_cpy(v, "TEMPO", 14);
     } else if (id == OP_DTUNE || id == OP_DDEC || id == OP_DTONE) {   /* (signed: 0 = the kit's own) */
         int32_t dv = ow_dk[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE][id == OP_DTUNE ? DK_TUNE : id == OP_DDEC ? DK_DECAY : DK_TONE];
         if (id != OP_DTUNE)
@@ -5794,8 +6131,11 @@ static void ow_pg_draw(void)
         }
         cv_blit(0, OW_BAR_Y);
     }
-    if (ow_defer())                                        /* (a knob turning: the bar first, the picture after) */
+    if (ow_defer()) {                                      /* (a knob turning: the bar first, the picture after) */
+        if (op.pg == OP_HOME && !OW_HOMEOFF())             /* (Dec 26: HOME's names now, both small; its world after) */
+            hw_top(), hw_strip();
         return;
+    }
     ow_body_ms = fm1_ms;
     if (op.pg == OP_HOME)                                  /* the prototype's HOME: its world, top bar, track strip */
         hw_home();
@@ -5840,6 +6180,7 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
                                                             * four, Dec 10) */
     sig = ow_hash(sig, song.playing ? TSEL->seq_idx : 0u);
     sig = ow_hash(sig, now / 90u);
+    sig = ow_hash(sig, bend_off | (uint32_t)bend_all << 1);
     if (!ui.force && sig == ow.sig_body)
         return;
     ow.sig_body = sig;
@@ -5871,14 +6212,15 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
             cv_text(12, yy + 1, &AF_M, b, a ? LY_COL[li] : OW_RGB(0x2a, 0x33, 0x3d));
             if (tag[0])
                 tx = cv_text_r(196, yy + 4, &AF_S, tag, ((ow.solo >> k) & 1u) ? OW_GREEN : OW_MUTE, sel ? LY_BG[li] : OW_RGB(0x01, 0x03, 0x02)) - 6;
-            if (trk[k].p[P_SLCR]) {                        /* its CIRCUIT: the bend's badge, on its own row */
+            if (trk[k].p[P_SLCR] || bend_all) {            /* its CIRCUIT: the bend's badge, on its own row (Dec 26: the
+                                                            * one it plays; dim while they are off) */
                 char sb[5];
-                int32_t bw;
-                str_cpy(sb, N_SLCR[trk[k].p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])], 5);
+                int32_t bw, off = bend_off && !bend_all;
+                str_cpy(sb, N_SLCR[bend_src(&trk[k])->p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])], 5);
                 bw = ow_text_sp_w(&AF_S, sb, 1) + 10;
                 tx -= bw;
-                cv_rect(tx, yy + 3, bw, 15, OW_YELLOW);
-                ow_text_sp(tx + 5, yy + 4, &AF_S, sb, HW_BAR, 1);
+                cv_rect(tx, yy + 3, bw, 15, off ? OW_RGB(0x1c, 0x22, 0x29) : OW_YELLOW);
+                ow_text_sp(tx + 5, yy + 4, &AF_S, sb, off ? HW_DIMT : HW_BAR, 1);
                 tx -= 6;
             }
             sound_name(&trk[k], b);
@@ -5888,12 +6230,12 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
         }
         for (q = 0; q < OW_NTHR; q++) {                    /* the upper keys' eleven: FILTER RHYTHM on the first row, SPACE
                                                             * and STOP on the second, a family's cells together */
-            static const uint8_t X0[OW_NTHR] = {4, 32, 60, 110, 150, 196, 4, 48, 106, 146, 192};   /* (Dec 16: LP HP SWEEP PREV
-                                                          * AGAIN NEXT, then LOOP REPEAT FILL CLICK TO END) */
-            static const uint8_t W[OW_NTHR] = {26, 26, 46, 38, 44, 40, 42, 56, 38, 44, 44};
+            static const uint8_t X0[OW_NTHR] = {4, 32, 60, 110, 150, 196, 4, 42, 94, 126, 188};   /* (Dec 16: LP HP SWEEP PREV
+                                                          * AGAIN NEXT, then LOOP REPEAT FILL CIRCUIT TO END) */
+            static const uint8_t W[OW_NTHR] = {26, 26, 46, 38, 44, 40, 36, 50, 30, 60, 48};
             int32_t yy = 114 + (q < 6u ? 0 : 24), on = q < 3u ? (int32_t)((held >> q) & 1u)
                                                           : q == 6u ? (ar.loop || ar.qloop == 1u) : q == 7u ? ar.extra != 0u
-                                                          : q == 9u ? menu_get(MI_CLICK) != 0u : 0;   /* (Dec 16) */
+                                                          : q == 9u ? (bend_all || (!bend_off && ow_cx_any())) : 0;   /* (Dec 16) */
             cv_rect(X0[q], yy, W[q], 20, on ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : OW_RGB(0x0d, 0x11, 0x17));
             ow_text_c(X0[q], W[q], yy + 3, &AF_S, OW_THR_NAME[q], on ? HW_BAR : HW_DIMT);
         }
@@ -5911,7 +6253,10 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
                             q == cur ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : ux_mix(OW_RGB(0x23, 0x2c, 0x36), LY_COL[ow_layer(ow_trk_cat(TSEL))], 40));
             }
             m[0] = 0;
-            if (held) {
+            if (bend_all) {                                /* (Dec 26) CIRCUIT held */
+                str_cpy(m, N_SLCR[TSEL->p[P_SLCR] % (int32_t)(sizeof N_SLCR / sizeof N_SLCR[0])], sizeof m);
+                str_cpy(m + str_len(m), " ON ALL TRACKS", sizeof m - str_len(m));
+            } else if (held) {
                 for (q = 0; q < OW_NTHR; q++)
                     if ((held >> q) & 1u) {
                         if (m[0])
@@ -5942,7 +6287,7 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
                 str_cpy(m + str_len(m), " \xb7 SEL FILL", sizeof m - str_len(m));
             } else
                 str_cpy(m, "1-4 MUTE \xb7 5-8 SOLO \xb7 9-16 SECTIONS", sizeof m);
-            ow_text_c(0, 240, yy + 10, &AF_S, m, held ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : HW_DIMT);
+            ow_text_c(0, 240, yy + 10, &AF_S, m, held || bend_all ? LY_LIGHT[ow_layer(ow_trk_cat(TSEL))] : HW_DIMT);
         }
         cv_oy = 0;
         cv_blit(0, (uint32_t)(HW_Y0 + y));
@@ -6043,7 +6388,7 @@ static void ow_home_open(void) { ow_pg_open(OP_HOME); }
 static int ow_head_own(void) { return op.pg != OP_NONE && !ow_seq_on(); }   /* (our pages: the prototype's top bar) */   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
 {
-    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT};
+    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT, B_LFO, B_FX};
     return B[op.pg % OP_N];
 }
 
@@ -6345,7 +6690,7 @@ static const char *const OW_GUIDE[] = {
     "HOME\nK1-4|VOLUME PAN CIRCUIT WIDTH\nKEYS|play the selected track\nSEL|HOLD latches keys; drums: fill\n"
     "LONG PRESS|PERFORM: mutes, solos, effects",
     "PERFORM\nLOW 1-4|mute tracks 1-4\nLOW 5-8|solo tracks 1-4\nLOW 9-16|jump to section A-H\n"
-    "UP 1-3|held: LP HP SWEEP\nUP 4-11|PREV AGAIN NEXT LOOP REPEAT FILL CLICK END\nK1-4|the track's mix",
+    "UP 1-3|held: LP HP SWEEP\nUP 4-11|PREV AGAIN NEXT LOOP REPEAT FILL CIRCUIT END\nCIRCUIT|tap: all off or on. Held: this track's on all\nK1-4|the track's mix",
     "SEQ\nK1-4|BAR STEP LENGTH VELOCITY\nKEYS|notes into the step, up to 4\nSEL|WRITE or PLAY (no writing)\n"
     "SEL+UP|x2 x3 x4 OCT- OCT+ SLIDE ACC % CPY PST CLR\nCPY|held: copy the bar",
     "SEQ DRUMS\nK1-4|BAR BANK LEVEL VELOCITY\nBANK|which 8 drums are on the upper keys\nUP 1-8|pick a drum\n"
@@ -6354,10 +6699,10 @@ static const char *const OW_GUIDE[] = {
     "SEQ AGAIN|SECTIONS, ARRANGE, back to SEQ\nSEQ+PLAY|plays SONG or SEQ\nREC x2|clears the song. OCT-: undo",
     "ARRANGE\nSECTIONS|K1-4 SECTION START LENGTH NAME\nROWS|K1-4 ROW SECTION REPEATS FILL\n"
     "END|K2 adds a row. K3: STOP TOP NEXT SONG\nLOW 1-4|mute a track in the row\nUP 1 2|copy, delete the row",
-    "FX\nK1-3|CHORUS DELAY REVERB: how much\nK4|the track's own effect\nLONG PRESS|setup: K1 effect, K2 type, K3-4 its settings\n"
+    "FX\nK1-3|CHORUS DELAY REVERB: how much\nK4|the track's own effect\nFX AGAIN|on drums: one drum's own amounts. Under 0%: TRACK, as the track\nLONG PRESS|setup: K1 effect, K2 type, K3-4 its settings\n"
     "EQ|setup's last row: LOW MID HIGH",
     "SOUND\nENV|AMP ENV: ATTACK DECAY SUSTAIN RELEASE\nEDIT|OSC: the sound's source\nEDIT AGAIN|FILTER, FILTER ENV, VOICE\nLONG PRESS|EDIT: straight to FILTER ENV\n"
-    "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH",
+    "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH\nLFO AGAIN|START: KEY or FLOW, never starting over. SPEED: its own, off the tempo",
     "ARP\nK1-4|MODE RATE OCTAVES GATE\nARP AGAIN|CHORD: KEY SCALE STYLE VOICING\nSEL|HOLD keeps it going",
     "REC SAVE\nREC|playing: record. Again: stop\nLONG PRESS|REC: LOW 1 CLEAR 2 CLICK 3 COUNT-IN 4 LEVEL\n"
     "SAVE|the song where it is. Lit: unsaved\nLONG PRESS|SAVE: SONG SOUND or UNDO, slot, name",
@@ -6392,7 +6737,7 @@ static uint32_t ow_gd_here(void)
     if (ow_seq_on())
         return ow.seq_view ? (ow.spg ? GD_ARR : GD_SONG) : drum_track(TSEL) ? GD_DRUMS : GD_SEQ;
     if (ow_pg_on())
-        return op.pg == OP_HOME ? GD_HOME : op.pg == OP_FX ? GD_FX : op.pg == OP_ARP || op.pg == OP_CHORD ? GD_ARP : GD_SOUND;
+        return op.pg == OP_HOME ? GD_HOME : op.pg == OP_FX || op.pg == OP_DFX ? GD_FX : op.pg == OP_ARP || op.pg == OP_CHORD ? GD_ARP : GD_SOUND;
     return GD_BASICS;
 }
 static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
@@ -6996,6 +7341,7 @@ static void ow_fx_knob(uint32_t k, int32_t s)
 
 static void ow_fx_btn(uint32_t pressed)
 {
+    static uint8_t closing;                                /* (this press closed the setup: it opens FX, not DRUM FX) */
     uint32_t down = (ui_btn >> panel.btn[B_FX]) & 1u, k, dur;
     int32_t s;
     if (UI_MENU || ui.confirm || name_on()) {
@@ -7006,8 +7352,10 @@ static void ow_fx_btn(uint32_t pressed)
     if (ow.fx_view && !ow.fx_t0 && (pressed & ~(1u << panel.btn[B_PLAY]))) {   /* latched: a button closes it (and does
                                                             * its job; PLAY: the view stays) */
         ow.fx_view = 0;
+        closing = 1;
         ui.force = 1;
-    }
+    } else if (pressed)
+        closing = 0;
     if (down && !ow.fx_t0) {
         ow.fx_t0 = OW_T0();
         ow.fx_combo = 0;
@@ -7032,8 +7380,9 @@ static void ow_fx_btn(uint32_t pressed)
         return;
     dur = fm1_ms - (ow.fx_t0 & ~1u);
     ow.fx_t0 = 0;
-    if (!ow.fx_combo && dur < 300u && !ow.fx_view)         /* tapped: the FX page (held: the view stays open) */
-        ow_pg_open(OP_FX);
+    if (!ow.fx_combo && dur < 300u && !ow.fx_view)         /* tapped: the FX page (held: the view stays open); (Dec 26)
+                                                            * again on a drum track: one drum's own */
+        ow_pg_open(!closing && ow_pg_on() && op.pg == OP_FX && drum_track(TSEL) ? OP_DFX : OP_FX);
 }
 
 static void ow_fx_draw(void)
@@ -7317,6 +7666,7 @@ static void ow_fill_poll(void)
 {
     ow_audition_poll();                                    /* (PITCH: the step heard once the knob rests) */
     ow_next_poll();                                        /* (round 2) END NEXT */
+    ow_svl_poll();                                         /* (Dec 26) SAVE, then the beat or song picked */
     if (ar.autofill) {                                     /* (round 2) a row's FILL: its last bar began */
         ar.autofill = 0;
         if (!fl.st && !fl.req) {
@@ -7544,6 +7894,14 @@ static void ow_sv_open(void)
     ui.force = 1;
 }
 
+#if STYLE_GUARD
+static void ow_sv_ask(void)                                /* the SAVE menu at its question: another firmware's music */
+{
+    sv.what = SV_SONG;
+    ow_sv_open();
+    sv.ask = 1;
+}
+#endif
 static void ow_sv_trim(char *b)                            /* the name without its trailing spaces */
 {
     uint32_t n = OW_NAME;

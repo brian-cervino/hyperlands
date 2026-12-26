@@ -240,6 +240,23 @@ static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const s
             }
         }
     }
+    {                                                   /* (Dec 26) the drums' own effects: 'F', a mask of the tracks that
+                                                         * have any, then theirs (32 bytes each). 1.0.8 ends before it */
+        uint32_t m = 0;
+        for (k = 0; k < NTRK; k++)
+            m |= (uint32_t)(ow_dfx_any(k) != 0u) << k;
+        if (m) {
+            if (o + 2u + sizeof ow_dfx > max)
+                return 0;
+            b[o++] = 'F';
+            b[o++] = (uint8_t)(m | 0x80u);               /* (0x80: four amounts a drum; three before) */
+            for (k = 0; k < NTRK; k++)
+                if ((m >> k) & 1u) {
+                    memcpy(b + o, ow_dfx[k], sizeof ow_dfx[0]);
+                    o += sizeof ow_dfx[0];
+                }
+        }
+    }
 #endif
     return o;
 }
@@ -374,6 +391,19 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
                 if (b[o] && up_used(b[o] - 1u) && up_engine(b[o] - 1u) == trk[k].eng_req &&
                     ows_uname(b[o] - 1u) == ows_rd16(b + o + 1u))
                     trk[k].user = b[o];
+        memset(ow_dfx, 0, sizeof ow_dfx);
+        if (o + 2u <= len && b[o] == 'F') {             /* (Dec 26) the drums' own effects */
+            m = b[o + 1u];
+            o += 2u;
+            uint32_t w = m & 0x80u ? (uint32_t)DFX_N : 3u;   /* (a test build's, Dec 26: no effect amount) */
+            for (k = 0; k < NTRK; k++)
+                if (((m >> k) & 1u) && o + DV_NLANE * w <= len) {
+                    for (j = 0; j < DV_NLANE; j++)
+                        for (i = 0; i < w; i++)
+                            ow_dfx[k][j][i] = b[o + w * j + i] <= 128u ? b[o + w * j + i] : 0u;
+                    o += DV_NLANE * w;
+                }
+        }
     }
 #endif
     return 1;
@@ -396,6 +426,9 @@ static int ows_restore(const uint8_t *b, uint32_t len)
     fm1_irq_off();                                      /* (stopped: the sequencer reads no step; a block of copying) */
     (void)ows_decode(b, len, 0, 1);
     fm1_irq_on();
+#if FM1SK_UI
+    ow_past_clear();                                    /* (ow_ui.c: bars kept past the end of the song before) */
+#endif
     proj_kept_now();
     return 0;
 }
@@ -818,6 +851,9 @@ static void song_load(uint32_t s)
         return;
     }
     ows2_done();
+#if FM1SK_UI
+    ow_play_reset();
+#endif
     proj_cur = (uint8_t)s;
     pat_from_set(0);
 }
@@ -892,6 +928,22 @@ static int song_delete(uint32_t s)
         proj_cur = PROJ_NO_SLOT;                       /* (the music stays; it has no slot now) */
     ows2_done();
     return 0;
+}
+/* the slot whose song is this record, byte for byte; OWS_N: none (project.c autosave_boot) */
+static uint32_t song_same(const uint8_t *r, uint32_t n)
+{
+    uint32_t s, i;
+    uint8_t *b = ows2_buf();
+    ows2_init();
+    for (s = 0; s < OWS_N; s++) {
+        uint32_t l = 0;
+        for (i = 0; i < ows2.s[s].n; i++)
+            l += ows2.s[s].len[i];
+        if (ows2_has(s) && l == n && ows2_get(s, b) == n && !memcmp(b, r, n))
+            break;
+    }
+    ows2_done();
+    return s;
 }
 /* the songs' room: used and total bytes (the hold-SEQ memory) */
 static void song_room(uint32_t *used, uint32_t *total)

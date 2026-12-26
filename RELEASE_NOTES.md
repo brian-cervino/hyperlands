@@ -1,3 +1,17 @@
+# Hyperlands 1.0.9
+
+- Give each drum its own effects. On a drum track, tap FX twice and play a drum's key: that drum gets its own chorus, delay, reverb and share of the track's effect. Distort the snare and keep the hats clean.
+- Switch every circuit bend at once. PERFORM's new CIRCUIT key turns them all off and back on. Hold it to put the selected track's circuit on all four tracks. It takes the place of CLICK, which is still under a long press of REC and in GLO.
+- Every song starts clean. A pattern always loads the way it was made, with its drums on track 4 and nothing left over from the last song: not the mix, EQ, effects, key, chords, arpeggiator or swing. HOLD, mutes, solos and the OCT shift end when you load any song. NEW SEQ keeps your sounds and tempo.
+- Loading over changes you haven't saved now asks first. SAVE keeps them as a song, HOME lets them go, and any other button takes you back.
+- Shorten a song, then lengthen it again, and its bars come back. Saving keeps only the bars you can see.
+- LFOs that keep moving. Tap LFO again for START, SPEED, FADE IN and RANGE. Set START to FLOW and the LFO runs on instead of starting over with each note.
+- In the song view, the keys play the selected track, and KNOB 1 starts at the song you're on.
+- PRESETS, ALGORITHM and SELECT show their new name with the first click.
+- Cleaner sound: less hiss with WIDTH up, smoother vibrato, and SUPERSAW follows fine pitch changes when OSC SHIFT is on.
+- Fixed a memory bug that could happen when a note was written just as the song got shorter. If the firmware ever crashes while you play, it now tries to bring your song back when it restarts. That part is new and has only been tested on a computer, so keep saving as you go.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.0.8
 
 - Turning ALGORITHM while PERFORM holds a loop leaves the loop whole. It used to erase part of it.

@@ -60,6 +60,7 @@ static uint8_t panel_moved;                     /* a knob turned since ui.c scr_
 #if FM1SK_UI
 static uint32_t ow_turn_ms;              /* FM-1 SK: when this turn of the knobs began */
 static uint32_t ow_knob_ms;              /* FM-1 SK: a knob's last detent (ms | 1; ow_ui.c: the picture waits while turning) */
+static uint32_t ow_name_ms;              /* .. PRESETS', ALGORITHM's or SELECT's: the picture is their answer (Dec 26) */
 #endif
 static int32_t panel_enc(uint32_t role)
 {
@@ -70,6 +71,8 @@ static int32_t panel_enc(uint32_t role)
         if (!ow_knob_ms || fm1_ms - (ow_knob_ms & ~1u) >= 90u)
             ow_turn_ms = fm1_ms;           /* (a turn starts) */
         ow_knob_ms = fm1_ms | 1u;
+        if (role == EN_PRESET || role == EN_ALGO || role == EN_SELECT)
+            ow_name_ms = fm1_ms | 1u;
 #endif
     }
     return s;

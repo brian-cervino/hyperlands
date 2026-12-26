@@ -9,6 +9,7 @@
 #include "ui_test.c"
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/mman.h>
 
 static uint32_t blk(uint32_t b) { return key_at(1, b); }
 static void tap(uint32_t k) { key_down(k); frame(); key_up(k); frame(); }
@@ -150,6 +151,28 @@ int main(void)
         ok &= t->step[4].n == 2 && t->step[4].note[1] == n6 && ow.sel == 4;
         ok &= ((lit_keys() >> white(2)) & 1u) && ((lit_keys() >> white(6)) & 1u) && !((lit_keys() >> white(4)) & 1u);
         bad += check("a chord (keys held together), KNOB 2 STEP, 3 LENGTH, 4 VELOCITY; a key again: out; its LEDs", ok);
+    }
+
+    {   /* (Dec 23) the song gets shorter, the cursor in the part that goes, and a key is pressed before the page has a cursor
+         * again: the note stays inside the song (it was written at step -1, outside the track's steps) */
+        int16_t len0 = t->p[P_SLEN], sel0 = ow.sel;
+        uint8_t bar0 = ow.bar;
+        step_t was[16];
+        memcpy(was, t->step, sizeof was);
+        ow_lengthen(2);
+        ow.bar = 1; ow.sel = 20;
+        key_down(white(3));
+        ow_lengthen(1);
+        ok = ow.sel == -1;
+        frame();
+        ok &= t->p[P_SLEN] == 16 && t->step[0].time == ST_NOTE && t->step[0].n > 0 &&
+              t->step[0].note[t->step[0].n - 1u] == kb_map(t, white(3));
+        key_up(white(3)); frame();
+        ok &= ow.sel >= 0 && ow.sel < 16;
+        memcpy(t->step, was, sizeof was);
+        t->p[P_SLEN] = len0; ow.bar = bar0; ow.sel = sel0;
+        frame();
+        bad += check("a note as the song gets shorter in the same pass: inside the song (Dec 23)", ok);
     }
 
     btn_down(B_SCL); frame();                             /* SEL held: the black keys are the step tools */
@@ -403,8 +426,10 @@ int main(void)
          str_eq(ow_pick_rhy_name(8u), "COLDWAVE") && str_eq(ow_pick_rhy_name(11u), "WITCH");   /* (Dec 8: four genres after ECLASH) */
     btn_up(B_SEQ); frames(32);
     ok &= ow.seq_view && song.sel == 0u;                  /* let go: the view stays, nothing loaded yet */
-    press(B_SEQ);                                         /* SEQ closes it: the rhythm loads */
-    ok &= !ow.seq_view && song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
+    press(B_SEQ);                                         /* SEQ closes it: the rhythm loads (Dec 26: over changes, asked) */
+    ok &= ui.confirm == CF_LOAD_PROJ && trk[0].step[0].n == 1u;
+    press(B_HOME); frame();                               /* HOME: loads, the changes go */
+    ok &= !ui.confirm && !ow.seq_view && song.sel == 3u && song.g[G_BPM] == 124 && trk[3].p[P_SLEN] == 16 && trk[3].step[0].hit == GRIDS[4].hit[0] &&
           str_eq(ENGINES[ENGI_DRUM]->presets[trk[3].preset].name, "BODY") && ow.pick == 0u && !trk[0].step[0].n;
     {   /* (Dec 7, Notes 10) the song is named after the rhythm, a new song (no slot) */
         char nm[16];
@@ -422,7 +447,7 @@ int main(void)
         char nm[16];
         uint32_t i;
         song.sel = 3;
-        btn_down(B_SEQ); frames(600); turn(EN_K1, 1); btn_up(B_SEQ); frames(32); press(B_SEQ);
+        btn_down(B_SEQ); frames(600); turn(EN_K1, -1); btn_up(B_SEQ); frames(32); press(B_SEQ);   /* (from EBM, Dec 26) */
         project_cur_name(nm);
         ok = str_eq(nm, "NEW SEQ") && ow_world() == 6u;
         for (i = 0; i < NTRK; i++) ok &= !trk[i].step[0].hit && !trk[i].step[0].n;
@@ -902,16 +927,15 @@ int main(void)
         ok &= ar.extra == 1u;
         tap(blk(7));                                     /* (again: off; Dec 16, the user) */
         ok &= ar.extra == 0u;
-        tap(blk(9));                                     /* CLICK */
-        ok &= (menu_get(MI_CLICK) != 0u) != (ck != 0u);
-        menu_put(MI_CLICK, ck);
+        tap(blk(9));                                     /* CIRCUIT (Dec 26; CLICK before: the click is as it was) */
+        ok &= menu_get(MI_CLICK) == ck;
         tap(blk(4));                                     /* AGAIN, no song: nothing */
         ok &= !ar.qrow && !perf_held;
     }
     ok &= !perf_held && !ow.mute && !ow.solo;
     btn_up(B_HOME); frames(32);
     press(B_PLAY); transport_req = 0; frames(32);         /* (closes the view) */
-    bad += check("HOME held, the upper keys: LP HP (both: a band), SWEEP while held; then the song's: LOOP REPEAT CLICK (Dec 16)", ok);
+    bad += check("HOME held, the upper keys: LP HP (both: a band), SWEEP while held; then the song's: LOOP REPEAT (Dec 16)", ok);
 
     {   /* (Dec 16) song mode: sections and rows play in order, REPEAT and LOOP, the END stops; the arrangement is saved
          * with the song and comes back with it */
@@ -1331,11 +1355,13 @@ int main(void)
     press(B_SEQ);
     trk[0].p[P_LEVEL] = 60;                               /* (unsaved now) */
     btn_down(B_SEQ); frames(600);
-    turn(EN_K1, OW_NRHY + 1);                             /* A, the saved song (after NEW SEQ and the rhythms) */
+    turn(EN_K1, 1); turn(EN_K1, -1);                      /* (Dec 26: from the song playing, U01, and back on it: nothing) */
+    ok = ow.pick == 0u;
     btn_up(B_SEQ); frame();
+    ow.pick = (uint8_t)(OW_NRHY + 1u);                    /* U01, the saved song (after NEW SEQ and the rhythms) */
     press(B_SEQ);
-    ok = ui.confirm == CF_LOAD_PROJ;
-    press(B_OCTUP);                                       /* yes */
+    ok &= ui.confirm == CF_LOAD_PROJ;
+    press(B_HOME); frame();                               /* (Dec 26) HOME: loads, the change goes */
     ok &= !ui.confirm && trk[0].p[P_LEVEL] == 50;
     bad += check("the song view lists the saved songs after the rhythms; unsaved changes: asked first, then loaded", ok);
 #if FM1SK_SONG
@@ -2282,6 +2308,76 @@ int main(void)
         if (!ok) printf("  (width: centred at 0 %d, L-R up to %d at 100)\n", same, diff);
         bad += check("the light WIDTH: centred at 0, the highs spread at 100 (Dec 10)", ok);
     }
+    {   /* (Dec 23) WIDTH without a hiss: the sides against the same widener in exact maths, fed the sound's own middle. With
+         * the all-passes' low bits dropped they were 48 dB over their noise here; whole, 65 dB */
+        static int32_t o[2u * CTL];
+        static double sd[4096], rf[4096];
+        double l1 = 0, l2 = 0, x1[3] = {0}, y1[3] = {0}, e = 0, z = 0, me = 0, db;
+        uint32_t b, i, k, n = 0;
+        uint8_t was = ow_stv_off;
+        ow_stv_off = 1;                                 /* (the widener alone) */
+        for (k = 1; k < NTRK; k++) trk[k].p[P_MUTE] = 1;
+        set_engine_of(&trk[0], ENGI_JP); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = trk[0].p[P_PAN] = 0;
+        trk[0].p[P_SPRD] = 127;
+        for (b = 0; b < 2u * FS / CTL; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        trk_note_on(&trk[0], 72, 110);
+        for (b = 0; b < 400u; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            for (i = 0; i < CTL; i++) {
+                double x = (mix_l[i] + (double)mix_r[i]) / 2, h;
+                l1 += (x - l1) * (1. / 32 + 1. / 256);
+                l2 += (l1 - l2) * (1. / 32 + 1. / 256);
+                h = x - l2;
+                for (k = 0; k < 3u; k++) {
+                    double y = x1[k] + WN_C[k] / 32768. * (h - y1[k]);
+                    x1[k] = h; y1[k] = y; h = y;
+                }
+                if (b * CTL + i >= 400u * CTL - 4096u) {   /* (the last ~0.1 s: the note's start is settled) */
+                    sd[n] = (mix_l[i] - (double)mix_r[i]) / 2;
+                    rf[n++] = h * (127 * 206) / 32768.;
+                }
+            }
+        }
+        trk_note_off(&trk[0], 72);
+        for (i = 0; i < n; i++) me += (sd[i] - rf[i]) / n;
+        for (i = 0; i < n; i++) { e += (sd[i] - rf[i] - me) * (sd[i] - rf[i] - me); z += rf[i] * rf[i]; }
+        db = 10 * log10((z + 1e-9) / (e + 1e-9));
+        ok = n == 4096u && z > 1e6 && db > 56;
+        if (!ok) printf("  (width: the sides %.1f dB over their noise, %u frames)\n", db, n);
+        bad += check("WIDTH adds no hiss: the sides as in exact maths (Dec 23)", ok);
+        trk[0].p[P_SPRD] = 0;
+        ow_stv_off = was;
+        for (k = 1; k < NTRK; k++) trk[k].p[P_MUTE] = 0;
+    }
+    {   /* (Dec 23) LFO > PITCH at its smallest: the pitch glides (it moved in 1/16 semitones, 6 cents a step) */
+        static int32_t o[2u * CTL];
+        const jpv_t *j;
+        double was = 0, big = 0, lo = 1e18, hi = 0;
+        uint32_t b;
+        set_engine_of(&trk[0], ENGI_JP); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
+        trk[0].p[P_E0 + JP_WAVE] = 0;                   /* (SSAW: its base step is kept, key_inc) */
+        trk[0].p[P_GLIDE] = 0;
+        trk[0].p[P_LWAVE] = 0; trk[0].p[P_LRATE] = 60; trk[0].p[P_LFADE] = 0; trk[0].p[P_LD_PIT] = 1;
+        for (b = 0; b < 200u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }   /* (the sound's change-over) */
+        trk_note_on(&trk[0], 69, 100);
+        for (b = 0; b < 3u * FS / CTL; b++) {
+            memset(o, 0, sizeof o);
+            mix_block(o, CTL);
+            if (b < 100u) continue;
+            for (j = 0, ok = 0; ok < NVOICE; ok++) if (trk[0].v[ok].active && trk[0].v[ok].gate) j = jpv_of(&trk[0], &trk[0].v[ok]);
+            if (!j || !j->key_inc) continue;
+            if (was) { double c = fabs(1200 * log2(j->key_inc / was)); if (c > big) big = c; }
+            was = j->key_inc;
+            lo = was < lo ? was : lo; hi = was > hi ? was : hi;
+        }
+        trk_note_off(&trk[0], 69);
+        apply_preset_to(&trk[0], 0);
+        ok = hi > lo && 1200 * log2(hi / lo) > 25 && big < 2;
+        if (!ok) printf("  (vibrato: %.1f cents wide, the largest step %.2f)\n", 1200 * log2(hi / lo), big);
+        bad += check("the gentlest vibrato glides: no step of 2 cents or more (Dec 23)", ok);
+    }
     {   /* (Dec 15) ARP on a sequenced track: a step's chord is arpeggiated (one note at a time), and a new chord starts
          * the pattern from its first note (the user's "restart"); a chord tied over steps keeps running */
         static const uint8_t C[3] = {60, 64, 67}, F[3] = {65, 69, 72};
@@ -2367,6 +2463,467 @@ int main(void)
         TSEL->p[P_SLEN] = (int16_t)was_len;
         if (!ok) printf("  (follow: bar %u)\n", ow.bar);
         bad += check("SEQ follows the playing bar when the panel rests; a held key keeps the view (Dec 15)", ok);
+    }
+    {   /* (Dec 26, the user's notes) */
+        uint32_t k, b, okl = 1, okk = 1, oka = 1, okv = 1, okp = 1;
+        char v[4][14], nm[24];
+        const char *lb[4];
+        uint8_t dim[4];
+        static step_t was[NTRK][64];
+        ui_power_on();
+        /* 4 bars, each its own; 2, then 4 again: bars 3 and 4 as they were, bars 1 and 2 as edited meanwhile */
+        for (k = 0; k < NTRK; k++) {
+            trk[k].p[P_SLEN] = 64;
+            for (i = 0; i < TSTEP; i++) {
+                step_clear(&trk[k].step[i]);
+                if (i < 64u && i % 4u == 0u) {
+                    trk[k].step[i].time = ST_NOTE; trk[k].step[i].n = 1; trk[k].step[i].vel = 90;
+                    trk[k].step[i].note[0] = (uint8_t)(30u + i + k);
+                }
+            }
+            memcpy(was[k], trk[k].step, sizeof was[k]);
+        }
+        ow_lengthen(3); ow_lengthen(2);
+        trk[1].step[0].note[0] = 99;
+        ow_lengthen(3); ow_lengthen(4);
+        for (k = 0; k < NTRK; k++)
+            okl &= !memcmp(&trk[k].step[32], &was[k][32], 32u * sizeof(step_t)) && trk[k].p[P_SLEN] == 64;
+        okl &= trk[1].step[0].note[0] == 99;
+        for (i = 0; i < 32u; i++) step_clear(&trk[2].step[32u + i]);   /* a bar left empty on one track stays so */
+        ow_lengthen(1); ow_lengthen(4);
+        for (i = 0; i < 32u; i++) okl &= trk[2].step[32u + i].n == 0u;
+        /* a longer song still copies: a bar that only repeats the start is made again from the start as it is then */
+        for (k = 0; k < NTRK; k++) for (i = 0; i < TSTEP; i++) if (i >= 16u) step_clear(&trk[k].step[i]);
+        for (k = 0; k < NTRK; k++) trk[k].p[P_SLEN] = 16;
+        ow_past_clear();
+        ow_lengthen(5); ow_lengthen(1);
+        trk[0].step[4].note[0] = 77;
+        ow_lengthen(8);
+        for (b = 1; b < 8u; b++) okl &= trk[0].step[b * 16u + 4u].note[0] == 77;
+        bad += check("a song made shorter, then longer again: its bars come back; copies are made anew (Dec 26)", okl);
+
+        /* the song view's KNOB 1: the song playing, and the list from there */
+        ui_power_on();
+        ow_load_rhythm(ow_rhy_of(3u));
+        frame();
+        press(B_SEQ); btn_down(B_SEQ); frames(600); btn_up(B_SEQ); frame();
+        ow_knob_values(v, lb, dim);
+        okv &= ow.seq_view && str_eq(lb[0], "SEQ") && str_eq(v[0], "DARKWAVE") && !dim[0];
+        if (getenv("OW_SHOTS")) { frames(160); screen_save(getenv("OW_SHOTS"), "ow_song_now"); }
+        turn(EN_K1, 1); okv &= ow.pick == 4u;
+        turn(EN_K1, -1); okv &= ow.pick == 0u;
+        bad += check("the song view's KNOB 1 shows the song playing, and starts from it (Dec 26)", okv);
+
+        /* the keys play in the song view: SONG and SECTIONS all, ARRANGE all but its six; no step is written */
+        song.sel = 0;
+        ow.wr = 1;
+        for (b = 0; b < 3u; b++) {
+            uint32_t sig = steps_sig(&trk[0]), key = white(6);
+            ow.spg = (uint8_t)b;
+            frame(); frame();
+            key_down(key); frame();
+            okk &= kb_note[key] == kb_map(&trk[0], key) && ((ow_key_leds(0) >> key) & 1u);
+            key_up(key); frame();
+            okk &= steps_sig(&trk[0]) == sig && ow.seq_view;
+        }
+        arr.nrow = 1; ow.arow = 0; arr.row[0].mute = 0; frame();
+        key_down(white(1)); frame(); okk &= kb_note[white(1)] == KB_SILENT; key_up(white(1)); frame();
+        okk &= arr.row[0].mute == 2u;
+        ow.spg = 0;
+        arr_defaults();
+        song.sel = 3;                                      /* drums, WRITE: the kit plays */
+        frame(); frame();
+        key_down(white(0)); frame(); okk &= kb_note[white(0)] != KB_SILENT; key_up(white(0)); frame();
+        btn_down(B_SEQ); frame(); frame();                 /* (SEQ held again: the same) */
+        song.sel = 0; frame();
+        key_down(white(4)); frame(); okk &= kb_note[white(4)] != KB_SILENT; key_up(white(4)); frame();
+        btn_up(B_SEQ); frame();
+        press(B_HOME); frame();
+        bad += check("the song view: the keys play the track, no step is written; ARRANGE keeps its six (Dec 26)", okk);
+
+        /* ARP, its settings and what it held: gone with a beat and with NEW SEQ; a saved song brings its own */
+        for (b = 0; b < 3u; b++) {
+            ui_power_on();
+            for (k = 0; k < NTRK; k++) {
+                trk[k].p[P_AMODE] = 2; trk[k].p[P_AOCT] = 3; trk[k].p[P_AHOLD] = 1; trk[k].p[P_ARATE] = 1;
+            }
+            song.sel = 0; press(B_HOME); frame();
+            key_down(white(2)); aframes(32); key_up(white(2)); aframes(32);
+            if (b == 0u) ow_load_rhythm(4);
+            else if (b == 1u) ow_new_seq();
+            else {
+                song_save_as(3u, "ARPS");
+                ow_load_rhythm(4);
+                song_load(3u);
+            }
+            aframes(64);
+            for (k = 0; k < NTRK; k++)
+                oka &= b < 2u ? trk[k].p[P_AMODE] == TP[P_AMODE].def && trk[k].p[P_AOCT] == TP[P_AOCT].def && !trk[k].nheld && !trk[k].arp_note
+                              : trk[k].p[P_AMODE] == 2 && trk[k].p[P_AOCT] == 3;
+        }
+        bad += check("a beat or NEW SEQ: ARP off on every track; a saved song has its own (Dec 26)", oka);
+
+        /* loading over changes: SAVE keeps them, HOME lets them go, another button goes back */
+        ui_power_on();
+        for (k = 0; k < 32u; k++) (void)song_delete(k);
+        ow_load_rhythm(ow_rhy_of(2u)); frame();
+        press(B_SEQ);
+        ow.seq_view = 1; ow.pick = 5; frame(); press(B_SEQ);
+        okp &= !ui.confirm && !str_eq(proj_name, "EBM");   /* nothing changed: no question */
+        ow_load_rhythm(ow_rhy_of(2u)); frame();
+        trk[0].step[3].time = ST_NOTE; trk[0].step[3].n = 1; trk[0].step[3].note[0] = 41; trk[0].step[3].vel = 88;
+        press(B_SEQ);
+        ow.seq_view = 1; ow.pick = 5; frame(); press(B_SEQ);
+        okp &= ui.confirm == CF_LOAD_PROJ;
+        if (getenv("OW_SHOTS")) { frames(160); screen_save(getenv("OW_SHOTS"), "ow_save_first"); }
+        press(B_EDIT); frame();
+        okp &= !ui.confirm && str_eq(proj_name, "EBM") && trk[0].step[3].n == 1u;
+        press(B_SEQ); ow.seq_view = 1; ow.pick = 5; frame(); press(B_SEQ);
+        press(B_SAVE); frame(); frame();
+        project_cur_name(nm);
+        okp &= !ui.confirm && !song_used(1u) && song_used(0u) && str_eq(nm, ow_pick_rhy_name(5u)) && !trk[0].step[3].n;
+        if (!okp) printf("  (after SAVE: %s, slot 1 %d 2 %d, confirm %u, msg %s)\n", nm, song_used(0u), song_used(1u), ui.confirm, ui.msg);
+        song_load(0u); frame();
+        okp &= trk[0].step[3].n == 1u && trk[0].step[3].note[0] == 41 && str_eq(proj_name, "EBM");
+        /* playing: it stops, saves over its own slot, loads, plays on */
+        trk[0].step[3].note[0] = 43;
+        song.playing = 1;
+        press(B_SEQ); ow.seq_view = 1; ow.pick = 5; frame(); press(B_SEQ);
+        press(B_SAVE);
+        okp &= transport_req == 2u && str_eq(proj_name, "EBM");
+        song.playing = 0; transport_req = 0; frame(); frame();
+        okp &= transport_req == 1u && !song_used(1u) && !str_eq(proj_name, "EBM");
+        transport_req = 0;
+        song_load(0u); frame();
+        okp &= trk[0].step[3].note[0] == 43;
+        bad += check("loading over changes asks: SAVE keeps them as a song, HOME lets them go, another button goes back (Dec 26)", okp);
+    }
+    {   /* (Dec 26) the music through a crash: packed in the crash, put back once at the next start; not without one, not
+         * twice, not damaged */
+        static step_t keep[NTRK][TSTEP];
+        static int16_t kp[NTRK][P_COUNT];
+        uint32_t k;
+        ui_power_on();
+        ow_load_rhythm(6);
+        for (k = 0; k < NTRK; k++) {
+            trk[k].p[P_SLEN] = 128;
+            for (i = 0; i < 128u; i++)
+                if (i % 5u == k) { trk[k].step[i].time = ST_NOTE; trk[k].step[i].n = 1; trk[k].step[i].note[0] = (uint8_t)(40u + i % 40u); trk[k].step[i].vel = 91; }
+            trk[k].p[P_CHOR] = (int16_t)(10 + k); trk[k].p[P_SLCR] = (int16_t)(k + 2u); trk[k].p[P_SLDEPTH] = 64;
+            memcpy(keep[k], trk[k].step, sizeof keep[k]);
+            memcpy(kp[k], trk[k].p, sizeof kp[k]);
+        }
+        song.playing = 1;
+        ok = rescue_keep();
+        song.playing = 0;
+        {   /* (the restart: .noinit stays) */
+            static uint8_t stay[sizeof proj_slot];
+            memcpy(stay, proj_slot, sizeof stay);
+            ui_power_on();
+            memcpy(proj_slot, stay, sizeof stay);
+        }
+        ok &= rescue_boot(1) && !song.playing && proj_changed() && proj_cur_slot() == PROJ_NO_SLOT;
+        for (k = 0; k < NTRK; k++)
+            for (ok &= !memcmp(kp[k], trk[k].p, sizeof kp[k]), i = 0; i < 128u; i++)   /* (an empty step: empty) */
+                ok &= keep[k][i].n || keep[k][i].hit ? !memcmp(&keep[k][i], &trk[k].step[i], sizeof(step_t))
+                                                      : !trk[k].step[i].n && !trk[k].step[i].hit;
+        ok &= !rescue_boot(1);                             /* once */
+        ok &= rescue_keep() && !rescue_boot(0) && !rescue_boot(1);
+        ok &= rescue_keep();
+        rsc_mem()[100] ^= 1u;
+        ok &= !rescue_boot(1);
+        bad += check("a crash while playing: the song comes back at the next start, once (Dec 26)", ok);
+    }
+    {   /* (Dec 26, the user: "knobs sometimes don't scroll screens") PRESETS: the sound's name with the first click, on every
+         * page, and again while it turns; ALGORITHM: its name in the top bar on the song view's pages and CHORD too */
+        static const uint32_t PB[5] = {B_HOME, B_ENV, B_FX, B_LFO, B_ARP};
+        static uint16_t was[240u * 240u];
+        uint32_t b, c, n, okn = 1, oka = 1;
+        ui_power_on();
+        ow_load_rhythm(5);
+        for (b = 0; b < 5u; b++) {
+            song.sel = 2;
+            press(PB[b]); frames(400);
+            for (c = 0; c < 12u; c++) {                    /* a click each 48 ms */
+                for (n = 0, i = 0; i < 240u * HW_Y0; i++) was[i] = host_screen[i];
+                memcpy(was, host_screen, sizeof was);
+                turn(EN_PRESET, 1);
+                if (c == 0u)                               /* (HOME: the strip above the knobs, else the top bar) */
+                    okn &= memcmp(b ? was : was + 240u * 170u, b ? host_screen : host_screen + 240u * 170u, 240u * (b ? 18u : 40u) * 2u) != 0;
+                frames(32);
+            }
+            if (!okn) { printf("  (PRESETS, page %u: the first click not drawn)\n", (unsigned)b); break; }
+        }
+        bad += check("PRESETS turned: the sound's name with the first click, on every page (Dec 26)", okn);
+        for (b = 0; b < 4u; b++) {
+            press(B_HOME); frame();
+            song.sel = 3;
+            if (b < 3u) { press(B_SEQ); ow.seq_view = 1; ow.spg = (uint8_t)b; }
+            else { press(B_ARP); press(B_ARP); }
+            frames(3000);
+            memcpy(was, host_screen, sizeof was);
+            turn(EN_ALGO, -1); frame();
+            oka &= memcmp(was, host_screen, 240u * 18u * 2u) != 0;
+        }
+        bad += check("ALGORITHM turned on the song view's pages and CHORD: the top bar says which (Dec 26)", oka);
+        ow.seq_view = 0; ow.spg = 0;
+    }
+    {   /* (Dec 26, the user: an LFO that flows on instead of starting over with each note) LFO tapped again: START, SPEED */
+        uint32_t ok2, a, b;
+        ui_power_on();
+        song.sel = 2;
+        TSEL->p[P_LSYNC] = 5;
+        press(B_LFO); ok2 = op.pg == OP_LFO;
+        press(B_LFO); ok2 &= op.pg == OP_LFO2;
+        TSEL->lfo_ph = 0x40000000u; TSEL->p[P_LPHASE] = 0;
+        trk_note_on(TSEL, 60, 100); a = TSEL->lfo_ph;
+        trk_note_off(TSEL, 60); frames(3000);
+        turn(EN_K1, 1);
+        ok2 &= TSEL->p[P_LTRIG] == 1;
+        TSEL->lfo_ph = 0x40000000u;
+        trk_note_on(TSEL, 60, 100); b = TSEL->lfo_ph;
+        trk_note_off(TSEL, 60);
+        if (a != 0u || b != 0x40000000u) printf("  (LFO: KEY %08x, FLOW %08x)\n", a, b);
+        ok2 &= a == 0u && b == 0x40000000u;
+        a = (uint32_t)TSEL->p[P_LRATE];
+        turn(EN_K2, 1); ok2 &= !TSEL->p[P_LSYNC] && (uint32_t)TSEL->p[P_LRATE] == a;   /* off the tempo, at the speed it had */
+        turn(EN_K2, 1); ok2 &= (uint32_t)TSEL->p[P_LRATE] == a + 1u;
+        frames(400);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_lfo2");
+        press(B_LFO); ok2 &= op.pg == OP_LFO;
+        turn(EN_K2, 1); ok2 &= TSEL->p[P_LSYNC] != 0;      /* RATE: back on the tempo */
+        bad += check("LFO tapped again: START KEY / FLOW, SPEED off the tempo, RATE back on it (Dec 26)", ok2);
+    }
+    {   /* (Dec 26, the user's notes 1, 7, 13) */
+        static int32_t o[2 * CTL];
+        uint32_t k, b, okr = 1, okc = 1, okf = 1;
+        /* another song: how the last one was played is gone; a beat's parts start in its own key, chords and time */
+        for (b = 0; b < 3u; b++) {
+            static const uint8_t ID[] = {P_ROOT, P_SCALE, P_QUANT, P_TRANS, P_SDIV, P_SSWING, P_SGATE, P_CHRD, P_VOIC, P_MUTE};
+            ui_power_on();
+            for (k = 0; k < NTRK; k++)
+                for (i = 0; i < sizeof ID; i++)
+                    trk[k].p[ID[i]] = (int16_t)(TP[ID[i]].def + 1);
+            song.g[G_SWING] = 30;
+            if (b == 2u) song_save_as(3u, "PLAYED");
+            trk[0].p[P_MUTE] = 0;
+            song.sel = 0; press(B_HOME); frame();
+            press(B_SCL); frame();                         /* HOLD */
+            key_down(white(2)); aframes(32); key_up(white(2)); aframes(32);
+            okr &= ow_hold == 1u && gates() >= 1u;
+            ow.mute = 4; ow.solo = 2; ow_quiet_apply(); bend_off = 1;
+            if (b == 0u) ow_load_rhythm(4);
+            else if (b == 1u) ow_new_seq();
+            else song_load(3u);
+            aframes(100);
+            okr &= !ow_hold && !ow.mute && !ow.solo && !ow_quiet && !bend_off && gates() == 0u;
+            for (k = 0; k < NTRK; k++)
+                for (i = 0; i < sizeof ID; i++)
+                    okr &= trk[k].p[ID[i]] == TP[ID[i]].def + (b == 2u ? 1 : 0);
+            okr &= song.g[G_SWING] == (b == 2u ? 30 : GP[G_SWING].def);
+        }
+        bad += check("another song: HOLD, mutes, solos go; a beat: its own key, chords, division, swing, gate (Dec 26)", okr);
+
+        /* PERFORM's CIRCUIT key: a tap all off, on again; held, the selected track's on all four */
+        ui_power_on();
+        ow_load_rhythm(4);
+        trk[1].p[P_SLCR] = B_DATA; trk[1].p[P_SLDEPTH] = 90; trk[2].p[P_SLCR] = B_CLOCK;
+        song.sel = 1;
+        btn_down(B_HOME); frames(600);
+        tap(blk(9));
+        okc &= bend_off == 1u && !bend_all && bend_id(&trk[1]) == 0u && trk[1].p[P_SLCR] == B_DATA;
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_cx_off");
+        key_down(blk(9)); frame(); okc &= !bend_all;
+        frames(300);
+        okc &= bend_all == 2u && bend_id(&trk[0]) == B_DATA && bend_id(&trk[2]) == B_DATA && bend_src(&trk[3])->p[P_SLDEPTH] == 90;
+        for (k = 0; k < NTRK; k++) trk_note_on(&trk[k], 38, 100);
+        for (i = 0; i < 80u; i++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+        for (k = 0; k < NTRK; k++) trk_note_off(&trk[k], 38);
+        for (k = 0; k < NTRK; k++) okc &= bd[k].mode == B_DATA && (k != 3u || trk[k].p[P_SLCR] == 0);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_cx_all");
+        song.sel = 2; frame(); okc &= bend_all == 3u;      /* (SELECT meanwhile: that track's) */
+        key_up(blk(9)); frame(); okc &= !bend_all && bend_off == 1u;
+        tap(blk(9)); okc &= !bend_off;
+        tap(blk(9)); okc &= bend_off;
+        turn(EN_ALGO, 1); okc &= !bend_off;                /* a circuit picked: heard */
+        for (k = 0; k < NTRK; k++) trk[k].p[P_SLCR] = 0;
+        tap(blk(9)); okc &= !bend_off;                     /* none anywhere: nothing to switch off */
+        key_down(blk(9)); frames(300); okc &= !bend_all; key_up(blk(9)); frame();
+        btn_up(B_HOME); frames(32); press(B_HOME); frame();
+        bad += check("PERFORM's CIRCUIT key: a tap all off / on, held the selected track's on all four (Dec 26)", okc);
+
+        /* DRUM FX: FX again on a drum track; the reverb on the snare only; saved with the song; a mute mutes it */
+        {
+            double e[4][2];
+            static uint8_t rec[17408];
+            uint32_t n, q, m;
+            ui_power_on();
+            ow_load_rhythm(4);
+            song.sel = 3;
+            press(B_FX); okf &= op.pg == OP_FX;
+            press(B_FX); okf &= op.pg == OP_DFX;
+            key_down(ow_key(0, 1)); frame(); key_up(ow_key(0, 1)); frame();   /* (a key picks the drum) */
+            q = 1u;                                        /* the snare's lane */
+            ow_dk_sel[3] = (uint8_t)q;
+            trk[3].p[P_REV] = 0;
+            turn(EN_K3, -1); okf &= !ow_dfx[3][q][2];      /* TRACK: nothing under it */
+            turn(EN_K3, 1); okf &= ow_dfx[3][q][2] == 1u;  /* its own: from 0 % */
+            turn(EN_K3, 20);
+            okf &= !ow_dfx[3][q][0] && !ow_dfx[3][q][1] && !ow_dfx[3][q][3] && ow_dfx[3][q][2] > 10u && !ow_dfx[3][0][2];
+            turn(EN_K3, -127); okf &= ow_dfx[3][q][2] == 1u;   /* down: stops at 0 %, one more is TRACK */
+            turn(EN_K3, -1); okf &= !ow_dfx[3][q][2];
+            turn(EN_K4, 1); okf &= !ow_dfx[3][q][3];       /* no effect chosen on the track: nothing, a hint */
+            ow_dfx[3][q][2] = 101;
+            frames(300);
+            if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_dfx");
+            for (m = 0; m < 4u; m++) {                     /* own: kick, snare; none own: snare, REVERB on the track; muted */
+                memset(ow_dfx, 0, sizeof ow_dfx);
+                if (m != 2u) { ow_dfx[3][1][0] = ow_dfx[3][1][1] = 1; ow_dfx[3][1][2] = 101; }
+                trk[3].p[P_REV] = m == 2u ? 100 : 0;
+                ow.mute = m == 3u ? 8 : 0; ow_quiet_apply();
+                panic_req = 15; for (i = 0; i < 800u; i++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+                trk_note_on(&trk[3], m == 0u ? 36 : 38, 120);
+                e[m][0] = e[m][1] = 0;
+                for (i = 0; i < 100u; i++) {
+                    uint32_t j;
+                    memset(&mx[1], 0, sizeof mx[1]);
+                    mix_part(&trk[3], CTL, &mx[1]);
+                    for (j = 0; j < CTL; j++) { e[m][0] += (double)mx[1].l[j] * mx[1].l[j]; e[m][1] += (double)mx[1].v[j] * mx[1].v[j]; }
+                }
+                trk_note_off(&trk[3], m == 0u ? 36 : 38);
+            }
+            okf &= e[0][0] > 1e6 && e[0][1] == 0.0 && e[1][1] > 1e5 && fabs(10.0 * log10(e[1][1] / e[2][1])) < 0.2 &&
+                   e[3][1] < e[1][1] * 1e-4;
+            if (!okf) printf("  (DRUM FX: kick %.3g/%.3g snare %.3g/%.3g track's %.3g/%.3g muted %.3g/%.3g)\n", e[0][0], e[0][1], e[1][0], e[1][1], e[2][0], e[2][1], e[3][0], e[3][1]);
+            ow.mute = 0; ow_quiet_apply();
+            n = ows_capture(rec, sizeof rec);
+            memset(ow_dfx, 7, sizeof ow_dfx);
+            okf &= n && !ows_restore(rec, n) && ow_dfx[3][1][2] == 101u && !ow_dfx[3][0][0] && !ow_dfx[0][1][0];
+            ow_pg_open(OP_DFX); song.sel = 3; ow_dk_sel[3] = 1; frame();
+            trk[3].p[P_ITYPE] = IT_APAN; turn(EN_K4, 1); okf &= !ow_dfx[3][1][3];   /* (AUTO-PAN: the whole track) */
+            trk[3].p[P_ITYPE] = IT_HARD; turn(EN_K4, 1); turn(EN_K4, 30); okf &= ow_dfx[3][1][3] == 91u;
+            frame();
+            if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_dfx_ins");
+            n = ows_capture(rec, sizeof rec);
+            memset(ow_dfx, 7, sizeof ow_dfx);
+            okf &= n && !ows_restore(rec, n) && ow_dfx[3][1][3] == 91u && ow_dfx[3][1][2] == 101u && !ow_dfx[3][0][3];
+            {   /* a record of the first test build (three amounts a drum, no 0x80): read as it was */
+                uint32_t at = n - 2u - DV_NLANE * DFX_N;
+                okf &= rec[at] == 'F' && rec[at + 1u] == 0x88u;
+                rec[at + 1u] = 8u;
+                memset(rec + at + 2u, 0, DV_NLANE * 3u);
+                rec[at + 2u + 3u] = rec[at + 2u + 4u] = 1; rec[at + 2u + 5u] = 77;
+                memset(ow_dfx, 7, sizeof ow_dfx);
+                okf &= !ows_restore(rec, at + 2u + DV_NLANE * 3u) && ow_dfx[3][1][2] == 77u && !ow_dfx[3][1][3] && !ow_dfx[3][2][0];
+            }
+            ow_load_rhythm(5); okf &= !ow_dfx_any(3);      /* a new kit: the track's */
+            song.sel = 0; frame(); okf &= op.pg == OP_FX;  /* a synth track: its FX */
+            press(B_FX); okf &= op.pg == OP_FX;
+        }
+        bad += check("DRUM FX: FX again, one drum's own reverb (level as the track's), mute, saved, a new kit's off (Dec 26)", okf);
+    }
+    {   /* (Dec 26, the user: "a distorted snare, but clean hats") the track's effect drum by drum: each case from the same
+         * state (a child), the track's sound kept: a drum with all of it as the track's at 100 %, one with none as with no
+         * effect, both with the circuit on; and nothing lost between the two ways */
+        enum { NB = 500 };
+        static const struct { uint8_t note, type, mix, own, ins, bend; } C[] = {
+            /* note, effect, the track's MIX, the drum's own (0 none), another drum's own, circuit */
+            {38, IT_HARD, 127, 0, 0, 0}, {38, IT_HARD, 0, 128, 0, 0},          /* snare: the track's 100 % / its own */
+            {36, IT_OFF, 0, 0, 0, 0},    {36, IT_HARD, 0, 0, 128, 0},          /* kick: no effect / the snare's only */
+            {42, IT_OFF, 0, 0, 0, 0},    {42, IT_HARD, 127, 1, 0, 0},          /* hat: no effect / 0 % on a driven track */
+            {36, IT_OFF, 0, 0, 0, B_DATA}, {36, IT_HARD, 0, 0, 128, B_DATA},   /* the kick's circuit is kept */
+            {38, IT_OFF, 0, 0, 0, 0},    {38, IT_SOFT, 100, 40, 128, 0},       /* (less than the most: between) */
+            {38, IT_PHASER, 127, 0, 0, 0}, {38, IT_PHASER, 0, 128, 0, 0},
+        };
+        int32_t *w = mmap(0, sizeof(int32_t) * NB * CTL * (sizeof C / sizeof C[0]), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+        double r[6] = {0}, e[6] = {0};
+        uint32_t c, b, j, okd = 1;
+        ui_power_on();
+        ow_load_rhythm(4);
+        for (c = 0; c < sizeof C / sizeof C[0]; c++) {
+            pid_t pid;
+            fflush(stdout);
+            if (!(pid = fork())) {
+                static int32_t o[2 * CTL];
+                uint32_t l = dk_par(drum_lane(C[c].note)), other = l == 1u ? 0u : 1u;
+                trk[3].p[P_ITYPE] = C[c].type; trk[3].p[P_IMIX] = C[c].mix; trk[3].p[P_IA] = 100;
+                trk[3].p[P_CHOR] = trk[3].p[P_DLY] = trk[3].p[P_REV] = 0;
+                trk[3].p[P_SLCR] = C[c].bend; trk[3].p[P_SLDEPTH] = 100;
+                ow_dfx[3][l][3] = C[c].own;
+                ow_dfx[3][other][3] = C[c].ins;
+                for (b = 0; b < 100u; b++) { memset(o, 0, sizeof o); mix_block(o, CTL); }
+                trk_note_on(&trk[3], C[c].note, 120);
+                for (b = 0; b < NB; b++) {
+                    memset(&mx[1], 0, sizeof mx[1]);
+                    mix_part(&trk[3], CTL, &mx[1]);
+                    memcpy(w + (c * NB + b) * CTL, mx[1].l, sizeof(int32_t) * CTL);
+                }
+                _exit(0);
+            }
+            waitpid(pid, 0, 0);
+        }
+        for (c = 0; c < 6u; c++)
+            for (b = 0; b < NB * CTL; b++) {
+                double x = w[2u * c * NB * CTL + b], y = w[(2u * c + 1u) * NB * CTL + b];
+                e[c] += x * x; r[c] += (x - y) * (x - y);
+            }
+        for (c = 0; c < 6u; c++) {
+            double db = 10.0 * log10((r[c] + 1.0) / (e[c] + 1.0));
+            okd &= e[c] > 1e6 && (c == 4u ? db > -40.0 && db < 3.0 : db < -60.0);
+            if (getenv("OW_DFX")) printf("  (pair %u: energy %.3g, difference %.1f dB)\n", c, e[c], db);
+        }
+        for (j = 0, b = 0; b < NB * CTL; b++) j |= w[b] != w[8u * NB * CTL + b];
+        okd &= j;                                           /* (and the effect is heard at all) */
+        munmap(w, sizeof(int32_t) * NB * CTL * (sizeof C / sizeof C[0]));
+        bad += check("DRUM FX: the track's effect drum by drum: all of it, none of it, the circuit kept (Dec 26)", okd);
+    }
+    {   /* (Dec 26, the user: every song its own entity) every setting there is changed, the tracks' kinds too: each beat
+         * then is, to the last value, the beat on an FM-1 just started; only the FM-1's own stay (TUNE, clock, MIDI IN) */
+        static track_t t0[NTRK];
+        int16_t g0[G_COUNT];
+        uint32_t r, k, okb = 1;
+        for (r = 0; r < NGRIDS; r++) {
+            ui_power_on();
+            ow_load_rhythm(r); frames(64); aframes(64);
+            memcpy(t0, trk, sizeof t0);
+            memcpy(g0, song.g, sizeof g0);
+            ui_power_on();
+            for (k = 0; k < NTRK; k++) {
+                song.sel = (uint8_t)k;
+                select_engine(k == 0u || k == 2u ? ENGI_DRUM : k == 1u ? ENGI_JUNO : ENGI_P600);
+                for (i = 0; i < P_COUNT; i++)
+                    trk[k].p[i] = trk[k].p[i] != TP[i].max ? TP[i].max : TP[i].min;
+                trk[k].p[P_SLEN] = 256;
+                for (i = 0; i < 256u; i += 4u) trk[k].step[i] = (step_t){{50, 0, 0, 0}, 1, ST_NOTE, 0, 100, 0, 0, 0};
+                memset(ow_dk[k], 5, sizeof ow_dk[k]);
+                memset(ow_dfx[k], 9, sizeof ow_dfx[k]);
+            }
+            for (i = 0; i < G_COUNT; i++)
+                if (i != G_SLOT && GP[i].min != GP[i].max) song.g[i] = song.g[i] != GP[i].max ? GP[i].max : GP[i].min;
+            song.octave = 2; ow.mute = 5; ow.solo = 2; ow_quiet_apply(); ow_hold = 3; bend_off = 1;
+            aframes(64);
+            ow_load_rhythm(r); frames(64); aframes(64);
+            for (k = 0; k < NTRK; k++) {
+                for (i = 0; i < P_COUNT; i++)
+                    if (trk[k].p[i] != t0[k].p[i] && okb < 9u) { printf("  (beat %u track %u: %s is %d, not %d)\n", r, k + 1u, TP[i].label ? TP[i].label : "?", trk[k].p[i], t0[k].p[i]); okb = 0; }
+                okb &= trk[k].eng_req == t0[k].eng_req && trk[k].preset == t0[k].preset;
+                for (i = 0; i < TSTEP; i++) {               /* (an empty step's old pitches are not heard: step_clear) */
+                    step_t x = trk[k].step[i], y = t0[k].step[i];
+                    if (!x.n) memset(x.note, 0, sizeof x.note);
+                    if (!y.n) memset(y.note, 0, sizeof y.note);
+                    okb &= !memcmp(&x, &y, sizeof x);
+                }
+                for (i = 0; i < sizeof ow_dk[0]; i++) okb &= !((int8_t *)ow_dk[k])[i];
+                okb &= !ow_dfx_any(k);
+            }
+            for (i = 0; i < G_COUNT; i++) {
+                int own = i == G_TUNE || i == G_CLOCK || i == G_ROUTE || i == G_MIDI || i == G_SYNC || i == G_NAME || i == G_LOAD ||
+                          i == G_SAVE || i == G_ENGSEL || i == G_CLRSEQ || i == G_INITSND;
+                if (!own && song.g[i] != g0[i]) { printf("  (beat %u: %s is %d, not %d)\n", r, GP[i].label, song.g[i], g0[i]); okb = 0; }
+            }
+            okb &= song.g[G_TUNE] == GP[G_TUNE].max && !song.octave && !ow.mute && !ow.solo && !ow_hold && !bend_off && drum_track(&trk[3]);
+        }
+        bad += check("every beat after any song: as on an FM-1 just started: mix, EQ, effects, lengths, tracks (Dec 26)", okb);
     }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;

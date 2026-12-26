@@ -151,7 +151,8 @@ static void layer_masks(void)
     if (!UI_LY && layer_allowed() && !UI_MENU && !ui.confirm && !name_on()) {
         m |= 1u << panel.btn[B_HOME] | 1u << panel.btn[B_FX];   /* FM-1 SK: keys with HOME held: mute / solo, effects;
                                                          * with FX held: none (FX setup) */
-        if (ow_seq_on())                                /* with SEQ held on our SEQ page: the song view's (ow_ui.c) */
+        if (ow_seq_on() && !ow_song_view_on())          /* with SEQ held on our SEQ page: the song view opens (ow_ui.c);
+                                                         * open, the keys play (Dec 26) */
             m |= 1u << panel.btn[B_SEQ];
     }
 #endif
@@ -164,6 +165,7 @@ static void layer_masks(void)
 #if FM1SK_UI
     if (!UI_LY && ow_keys_locked())                     /* FM-1 SK: a hold view latched open: its keys, none sounds */
         kb_lock = 1;
+    kb_own = !UI_LY ? ow_keys_own() : 0u;               /* (ARRANGE's keys) */
 #endif
 }
 

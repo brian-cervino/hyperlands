@@ -203,7 +203,7 @@ static void run_ins(int32_t ty, int32_t a, int32_t b, int32_t c, int32_t mix, in
     set_ins(t, ty, a, b, c, mix);
     memcpy(out, sig_in, sizeof sig_in);
     for (i = 0; i < NS; i += CTL)
-        track_insert(t, out + i, CTL);
+        track_insert(t, out + i, CTL, t->p[P_IMIX]);
 }
 static void test_types(void)
 {
@@ -284,33 +284,33 @@ static void test_glide(void)
     fresh(0, 0);
     set_ins(t, IT_SOFT, 64, 96, 96, 127);
     memcpy(sig_a, sig_in, sizeof sig_in);
-    track_insert(t, sig_a, CTL);
+    track_insert(t, sig_a, CTL, t->p[P_IMIX]);
     w1 = ins[0].w;
     for (i = 1; i < 4u; i++)
-        track_insert(t, sig_a + i * CTL, CTL);
+        track_insert(t, sig_a + i * CTL, CTL, t->p[P_IMIX]);
     w4 = ins[0].w;
     ck("MIX 0 -> 100 %: the wet share glides in over 2.9 ms (128 samples)", w1 == CTL * SL_SLOPE && w4 == 32768);
     t->p[P_IMIX] = 0;
-    track_insert(t, sig_a + 4u * CTL, CTL);
+    track_insert(t, sig_a + 4u * CTL, CTL, t->p[P_IMIX]);
     wm = ins[0].w;
     for (i = 5; i < 9u; i++)
-        track_insert(t, sig_a + i * CTL, CTL);
+        track_insert(t, sig_a + i * CTL, CTL, t->p[P_IMIX]);
     ck("  and out again; then nothing runs (the input as it is)", wm == 32768 - CTL * SL_SLOPE && !ins[0].w &&
        !memcmp(sig_a + 8u * CTL, sig_in + 8u * CTL, CTL * sizeof(int32_t)));
     /* a TYPE change while it plays: SOFT fades out, FLANG fades in from rest */
     t->p[P_IMIX] = 127;
     for (i = 9; i < 16u; i++)
-        track_insert(t, sig_a + i * CTL, CTL);
+        track_insert(t, sig_a + i * CTL, CTL, t->p[P_IMIX]);
     t->p[P_ITYPE] = IT_FLANGER;
     ok = ins[0].type == IT_SOFT;
     for (i = 16; i < 20u; i++) {
-        track_insert(t, sig_a + i * CTL, CTL);
+        track_insert(t, sig_a + i * CTL, CTL, t->p[P_IMIX]);
         ok &= i < 19u ? ins[0].type == IT_SOFT && ins[0].w > 0 : 1;
     }
-    track_insert(t, sig_a + 20u * CTL, CTL);
+    track_insert(t, sig_a + 20u * CTL, CTL, t->p[P_IMIX]);
     ok &= ins[0].type == IT_FLANGER && ins[0].w == CTL * SL_SLOPE;
     for (i = 21; i < 24u; i++)
-        track_insert(t, sig_a + i * CTL, CTL);
+        track_insert(t, sig_a + i * CTL, CTL, t->p[P_IMIX]);
     {   /* no click: the largest step of the output over the change against the input's own */
         int32_t jmp = 0, jin = 0;
         for (i = 16u * CTL; i < 24u * CTL; i++) {

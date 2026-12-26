@@ -5,6 +5,8 @@
  *                                it holds (each track's engine, LEN, DIV and its non-empty steps)
  *   song_fixture dump FILE       JSON: what the firmware reads from a record FILE (as a load does), or {"ok":false}
  * The harness: tests/backup_test.c (the firmware's storage and projects on the host). */
+#define FM1SK_UI 1                                    /* (Dec 26: with our pages, as the firmware: the record holds theirs too) */
+#define FM1SK_KNOBS 1
 #define FM1SK_SONG 1
 #define BACKUP_NO_MAIN 1
 #include "backup_test.c"
@@ -113,6 +115,11 @@ int main(int argc, char **argv)
     trk[3].step[4].hit |= 1u << 1;                       /* (and a snare, accented) */
     trk[3].step[4].acc = 1u << 1;
     trk[3].step[2] = (step_t){{44, 0, 0, 0}, 1, ST_NOTE, 0, 80, 1u << 3, 0, 0};   /* (a drum key's note and a hat) */
+#if FM1SK_UI
+    ow_dfx[3][1][0] = ow_dfx[3][1][1] = 1;               /* (Dec 26: the snare's own reverb, DRUM FX) */
+    ow_dfx[3][1][2] = 101;
+    ow_dfx[3][1][3] = 90;                                /* (and its own share of the track's effect) */
+#endif
     memcpy(proj_name, "FIXTURE", 8);
     {
         const step_t *st[NTRK];

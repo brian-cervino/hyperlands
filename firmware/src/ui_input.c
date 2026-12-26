@@ -153,6 +153,10 @@ static uint32_t oct_leds(void)
                ui.menu_sel >= MI_VALUES ? OCT_BREATH :  /* CLEAR ALL / CALIBRATION / INFO / ABOUT: OCT+ opens */
                (menu_step(ui.menu_sel, -1) != menu_get(ui.menu_sel) ? OCT_BREATH_DN : 0u) |   /* a value: each */
                (menu_step(ui.menu_sel, 1) != menu_get(ui.menu_sel) ? OCT_BREATH : 0u);         /* way it can go */
+#if FM1SK_UI
+    if (ui.confirm == CF_LOAD_PROJ)                     /* (Hyperlands: SAVE and HOME answer it) */
+        return 0;
+#endif
     if (ui.confirm || act_cols())
         return 1u | (ui.confirm || act_ready() ? OCT_BREATH : 0u);
     if (mom.n && mom_down())                            /* MOMENTARY: OCT+ keeps the changes */
@@ -1391,6 +1395,7 @@ static void bend_turn(int32_t s)
     track_t *t = &trk[song.sel % NTRK];
     int16_t v = (int16_t)(((int32_t)t->p[P_SLCR] + (s > 0 ? 1 : B_COUNT - 1)) % B_COUNT);
     t->p[P_SLCR] = v;
+    bend_off = 0;                                       /* (Dec 26: off by PERFORM's key: a circuit picked is heard) */
     motion_capture(t, P_SLCR, v);
     ui_say(N_SLCR[v], "");
     str_cpy(ui.msg2, BEND_INFO[v], sizeof ui.msg2);
@@ -1787,6 +1792,14 @@ static void ui_input(void)
         undo_swap();
     else if (save == BT_TAP && !ui.confirm)             /* SAVE acts on release (a hold is the undo) */
         open_family(FAM_SAVE);
+#if FM1SK_UI
+    if (ui.confirm == CF_LOAD_PROJ) {                   /* (Hyperlands, Dec 26: SAVE, HOME: ow_ui.c) */
+        ow_svl_input(pressed);
+        ui.pg_down = 0;
+        enc_drop();
+        return;
+    }
+#endif
     if (ui.confirm) {                                   /* OCT- cancels, OCT+ does it; nothing else reacts */
         if (oct & 2u) {
             uint32_t kind = ui.confirm;

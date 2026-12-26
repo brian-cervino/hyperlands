@@ -1393,6 +1393,7 @@ static uint32_t autosave_sig(void)
     h = as_mix(h, &chain_config, sizeof chain_config);
 #if FM1SK_UI
     h = as_mix(h, ow_dk, sizeof ow_dk);                 /* (Hyperlands: the drums' own TUNE DECAY TONE) */
+    h = as_mix(h, ow_dfx, sizeof ow_dfx);               /* (.. and their own effects) */
     for (i = 0; i < NTRK; i++)                          /* (.. and which of the user's sounds a track plays) */
         h = as_mix(h, &trk[i].user, sizeof trk[i].user);
 #endif
@@ -1488,8 +1489,22 @@ static int autosave_boot(int allowed)
     as.saved = as.seen = autosave_sig();
     as.t = fm1_ms;
     proj_kept_now();
+#if FM1SK_UI && FM1SK_SONG && FELUCCA_FLASH
+    if (rc) {                                         /* (Hyperlands, Dec 26) the saved song it is, if one is the same:
+                                                       * else it is saved nowhere, and a load asks first */
+        uint32_t n = ows_capture(proj_wire_u.raw, PROJ_STORE_SIZE), s = n ? song_same(proj_wire_u.raw, n) : OWS_N;
+        proj_wire_gen++;
+        if (s < OWS_N) {
+            proj_cur = (uint8_t)s;
+            pat_from_set(0);
+        } else
+            proj_kept = ~as.saved;
+    }
+#endif
     return rc;
 }
+
+#include "rescue.c"                               /* Hyperlands: the music kept through a crash (main.c fm1_fault) */
 
 #if FELUCCA_FLASH
 _Static_assert(sizeof(project_store_t) <= ST_PAYLOAD_MAX, "project does not fit one flash sector");

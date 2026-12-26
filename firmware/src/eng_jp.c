@@ -236,9 +236,10 @@ static SK_HOT void jp_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, c
         mid = 1.0f;
         outg = (float)JP_FLT_T12_Q30[res] * (1.0f / 1073741824.0f);
     }
-    jp_ssaw_set(j, inc1, (uint32_t)clamp(p[P_E0 + JP_DET], 0, 127), (uint32_t)clamp(p[P_E0 + JP_MIX], 0, 127));
-    if (sh16)
+    if (sh16)                                          /* (before the Super Saw's steps: with OSC SHIFT its seven saws missed
+                                                        * the fine part of TUNE, a bend, a vibrato) */
         inc1 += (uint32_t)((int32_t)(inc1 >> 12) * m->fine);
+    jp_ssaw_set(j, inc1, (uint32_t)clamp(p[P_E0 + JP_DET], 0, 127), (uint32_t)clamp(p[P_E0 + JP_MIX], 0, 127));
     inc2 = pitch_inc(clamp(m->pitch16 + sh16 + clamp(p[JP_SEMI], -24, 24) * 16 + clamp(p[JP_FINE], -50, 50) * 16 / 100, 0, 2047));
     inc2 += (uint32_t)((int32_t)(inc2 >> 12) * m->fine);
     inv1 = inc1 > 1u ? 1.0f / (float)inc1 : 0.0f;

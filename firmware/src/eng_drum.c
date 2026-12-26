@@ -385,6 +385,28 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
  * block after the automation), cleared when a sound loads (ui.c apply_preset_to) */
 enum { DK_TUNE, DK_DECAY, DK_TONE };
 static int8_t ow_dk[NPART][DV_NLANE][3];
+/* (Dec 26, the user: "reverb only on the snare", "a distorted snare, but clean hats") a drum's own amounts, 1 + 0..127
+ * each, 0: the track's. [0..2] CHORUS DELAY REVERB: while any drum of a track has one, the track's sends are summed here,
+ * drum by drum, before its circuit, effect and EQ (what comes after them is one sound: a drum cannot be taken out of it
+ * again). [3] the track's own effect (the INSERT): while any drum has one, each drum's share goes through it and the rest
+ * goes round it (ow_dfx_bus[3]), then the circuit takes both (fx.c mix_part) */
+enum { DFX_CHO, DFX_DLY, DFX_REV, DFX_INS, DFX_N };
+#define DFX_SENDS 1u                     /* ow_dfx_on: this block's sends / effect are the drums' (fx.c ow_dfx_begin) */
+#define DFX_SPLIT 2u
+static uint8_t ow_dfx[NPART][DV_NLANE][DFX_N];
+static int32_t ow_dfx_bus[NPART][DFX_N][CTL] __attribute__((section(".pool")));
+static uint8_t ow_dfx_on[NPART];
+static uint8_t ow_dfx_mix[NPART];        /* the effect's MIX: the most any drum has; the others send it less */
+static int32_t ow_dfx_rq[NPART];         /* 2^23 / that: a drum's amount -> its share (Q15, >> 8) */
+static uint32_t ow_dfx_any(uint32_t k)   /* DFX_SENDS | DFX_SPLIT: what any drum of part k has of its own */
+{
+    uint32_t i, m = 0;
+    for (i = 0; i < DV_NLANE; i++) {
+        const uint8_t *f = ow_dfx[k % NPART][i];
+        m |= (f[DFX_CHO] | f[DFX_DLY] | f[DFX_REV] ? DFX_SENDS : 0u) | (f[DFX_INS] ? DFX_SPLIT : 0u);
+    }
+    return m;
+}
 #endif
 #if FM1SK_UI
 /* Hyperlands (Dec 18, the user: the kits were ~9 dB over the synths at the default VOLUME, the bass sounded empty under
@@ -400,6 +422,36 @@ static uint32_t drum_trim(const int16_t *p)
 }
 #else
 static uint32_t drum_trim(const int16_t *p) { (void)p; return 8192u; }
+#endif
+#if FM1SK_UI
+/* (Dec 26) what lane l's voice added to its track (out - was) to the track's effects, by its own amounts or the track's */
+static OW_RF __attribute__((noinline)) void drum_dfx_send(const track_t *t, uint32_t l, int32_t *out, const int32_t *was, uint32_t n)
+{
+    uint32_t k = (uint32_t)(t - trk) % NPART, i, on = ow_dfx_on[k];
+    const uint8_t *f = ow_dfx[k][l % DV_NLANE];
+    if (on & DFX_SENDS) {
+        int32_t *b0 = ow_dfx_bus[k][DFX_CHO], *b1 = ow_dfx_bus[k][DFX_DLY], *b2 = ow_dfx_bus[k][DFX_REV];
+        int32_t c = (f[DFX_CHO] ? f[DFX_CHO] - 1 : t->p[P_CHOR]) * 258, d = (f[DFX_DLY] ? f[DFX_DLY] - 1 : t->p[P_DLY]) * 258,
+                w = (f[DFX_REV] ? f[DFX_REV] - 1 : t->p[P_REV]) * 258;
+        for (i = 0; i < n; i++) {
+            int32_t x = clamp(out[i] - was[i], -65535, 65535);
+            b0[i] += mulq15(x, c);
+            b1[i] += mulq15(x, d);
+            b2[i] += mulq15(x, w);
+        }
+    }
+    if (on & DFX_SPLIT) {
+        int32_t *dry = ow_dfx_bus[k][DFX_INS], a = f[DFX_INS] ? f[DFX_INS] - 1 : clamp(t->p[P_IMIX], 0, 127), q;
+        if (a && a >= ow_dfx_mix[k])
+            return;                                      /* (the most: all of it through the effect) */
+        q = (a * ow_dfx_rq[k]) >> 8;
+        for (i = 0; i < n; i++) {
+            int32_t x = out[i] - was[i], y = mulq15(clamp(x, -65535, 65535), q);
+            out[i] = was[i] + y;
+            dry[i] += x - y;
+        }
+    }
+}
 #endif
 static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
@@ -462,12 +514,23 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
         g = 4096 + drv * 3 * 4096 / 127;
         mk = (int32_t)((19661u << 15) / (uint32_t)softclip((19661 * g) >> 12));
     }
+#if FM1SK_UI
+    uint32_t fx = ow_dfx_on[(uint32_t)(t - trk) % NPART];   /* (Dec 26) each drum's own share of the effects: what this
+                                                         * voice adds to the track (mb: the track before it) */
+    if (fx)
+        for (i = 0; i < n; i++)
+            mb[i] = out[i];
+#endif
     for (i = 0; i < n; i++) {                            /* x1.25 and the knee below, in 32 bits */
         int32_t s = y[i];
         if (g)
             s = (softclip((s * g) >> 12) * mk) >> 15;
         out[i] += (int32_t)((voice_amp(soft_knee(s + (s >> 2), 24000), m, i) * (int32_t)tg) >> 12);   /* (x2, the kit's trim) */
     }
+#if FM1SK_UI
+    if (fx)
+        SK_FAR(drum_dfx_send)(t, dk_par((uint32_t)v->s[0]), out, mb, n);
+#endif
 }
 
 /* FM-1 SK: on SK-ONE the black keys 1..8 play its 8 drums in the kit's order (KICK SNARE CL HAT OP HAT CYMBAL LOW TOM

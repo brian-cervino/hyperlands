@@ -9,6 +9,7 @@ static void panel_setup(void);
 static void project_load(uint32_t slot);
 static int project_new(void);
 static int proj_changed(void);
+static void proj_kept_now(void);
 static int project_used(uint32_t slot);
 static uint32_t chain_prepare(void);
 static int up_used(uint32_t k);              /* user presets: upreset.c */
@@ -60,6 +61,12 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
 static void ow_seq_draw(void);
 static uint32_t ow_home_btn(uint32_t lkeys, uint32_t pressed);
 static int ow_keys_locked(void);
+static uint32_t ow_keys_own(void);
+static int ow_song_view_on(void);
+static void ow_past_clear(void);
+static void ow_play_reset(void);                /* (Dec 26: HOLD, mutes, solos, circuits off: another song) */
+static void ow_svl_input(uint32_t pressed);
+static void ow_svl_draw(void);
 static int ow_oct_taken(void);                  /* FM-1 SK (Dec 7): the song view takes OCT */
 static uint32_t ows_capture(uint8_t *b, uint32_t max);   /* (ow_song.c: the song view's clear keeps a copy) */
 static int ows_restore(const uint8_t *b, uint32_t len);
@@ -1514,6 +1521,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     panic_req |= (uint8_t)(1u << trk_index(t));       /* MONO/POLY may change: release what sounds */
 #if FM1SK_UI
     memset(ow_dk[trk_index(t) % NPART], 0, sizeof ow_dk[0]);   /* (Hyperlands: a new sound, its drums as designed) */
+    memset(ow_dfx[trk_index(t) % NPART], 0, sizeof ow_dfx[0]);   /* (.. and on the track's effects) */
 #endif
     t->user = 0;
     if (t == TSEL)

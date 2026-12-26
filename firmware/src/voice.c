@@ -49,6 +49,19 @@ static uint32_t lfo_rand(track_t *t)
  * advances 2^32 x CTL / cycle a block (two 32-bit divides; the 1-bit truncation of 0xFFFFFFFF drifts by less than a
  * millionth of a cycle a cycle). OFF: RATE's table, as before */
 static uint32_t div_samples(uint32_t div);         /* (fx.c) */
+/* Hyperlands (Dec 26, the user: a PERFORM key for the circuits, and a circuit on the whole mix) bend_off: every track's
+ * circuit off, its setting kept; bend_all: 1 + the track whose circuit all four play while the key is held (each its own
+ * bend stage: no more memory). Performance state: not saved. bend_src: the track whose settings t's circuit follows */
+static volatile uint8_t bend_off, bend_all;
+static inline __attribute__((always_inline)) const track_t *bend_src(const track_t *t)
+{
+    uint32_t a = bend_all;
+    return a ? &trk[(a - 1u) % NTRK] : t;
+}
+static inline __attribute__((always_inline)) uint32_t bend_id(const track_t *t)
+{
+    return bend_off && !bend_all ? 0u : (uint32_t)bend_src(t)->p[P_SLCR];
+}
 static __attribute__((noinline)) uint32_t lfo_sync_inc(const track_t *t)   /* (not inlined: its divides stay out of
                                                                            * the audio ISR's loop over the tracks) */
 {
@@ -830,7 +843,7 @@ OW_RA static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     uint32_t vm = e->oneshot ? V_POLY : (uint32_t)p[P_VOICE];   /* (trk_vmode, trk_nvoice: here in RAM, not called) */
     uint32_t nvu = vm == V_UNISON ? (e->poly && e->poly < NVOICE ? e->poly : NVOICE) : 1u;
     int32_t *sd = ow_side[ti % NTRK], *vb = SPREAD_BUF(t), ctr = 0;
-    int st = !ow_stv_off && p[P_SPRD] > 0 && (vm == V_POLY || vm == V_UNISON) && !e->oneshot && !p[P_SLCR] && !p[P_ITYPE];
+    int st = !ow_stv_off && p[P_SPRD] > 0 && (vm == V_POLY || vm == V_UNISON) && !e->oneshot && !bend_id(t) && !p[P_ITYPE];
     ow_st[ti % NTRK] = (uint8_t)st;
     if (st) {
         uint32_t k, cn = 0;
@@ -893,15 +906,20 @@ OW_RA static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         pitch = v->pitch_cur + tune + bend16 + ((lfo * p[P_LD_PIT] * 3) >> 15) + ((m.envq15 * p[P_ED_PIT] * 3) >> 15);
         m.pitch16 = clamp(pitch, 0, 2047);
         m.inc = pitch_inc(m.pitch16);
-        m.fine = v->fine + tune_fine + bend_fine;
-        if (v->fine + tune_fine + bend_fine)             /* residual below 1/16 semitone */
-            m.inc += (uint32_t)((int32_t)(m.inc >> 12) * (v->fine + tune_fine + bend_fine));
+        int32_t fine = v->fine + tune_fine + bend_fine;
+#if FM1SK_UI
+        fine += (((lfo * p[P_LD_PIT] * 3) & 32767) * 15) >> 15;   /* (the vibrato's part under 1/16 semitone, or a gentle one
+                                                         * is a few 6-cent steps; 14.8 / 4096 a 1/16) */
+#endif
+        m.fine = fine;
+        if (fine)                                        /* residual below 1/16 semitone */
+            m.inc += (uint32_t)((int32_t)(m.inc >> 12) * fine);
         m.cutoff = ((lfo * p[P_LD_FLT]) >> 7) + ((m.envq15 * p[P_ED_FLT]) >> 7);
         if (v->vel > 110)                               /* accent opens the filter with the env */
             m.cutoff += (m.envq15 * 24) >> 7;
         m.shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7) + ((m.envq15 * p[P_ED_SHP]) >> 7);
         if (MOD(t).on)                                  /* the modulation matrix (mod.c) */
-            mod_voice(t, v, &m, v->fine + tune_fine + bend_fine);
+            mod_voice(t, v, &m, fine);
 #if FM1SK_UI
         if (st) {                                       /* STEREO VOICES: straight into its group */
             int8_t *g = &ow_vbus[ti % NTRK][i];
@@ -931,9 +949,10 @@ OW_RA static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         int32_t wq = clamp(p[P_SPRD], 0, 127) * 142;   /* Q15: WIDTH / 127 x 0.55: a side's voice ~75 / 25 at most (WIDTH's
                                                          * widener adds its highs on top) */
         for (k = 0; k < n; k++) {
-            int32_t l = vb[k], r = sd[k];
+            int32_t l = vb[k], r = sd[k], d = l - r;
             out[k] += l + r;
-            sd[k] = (((l - r) >> 8) * wq) >> 7;         /* (32 bits: no 64-bit multiply on this chip) */
+            sd[k] = ((d >> 8) * wq + (((d & 255) * wq) >> 8)) >> 7;   /* (32 bits: no 64-bit multiply on this chip; in
+                                                         * two halves, or the low 8 bits lost are a hiss in the sides) */
         }
     }
 #endif

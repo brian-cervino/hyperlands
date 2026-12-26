@@ -1678,6 +1678,11 @@ static void ui_draw_page(uint32_t counting)
     }
     if (ui.confirm) {                                   /* the OCT- / OCT+ dialog */
         if (ui.force) {
+#if FM1SK_UI
+            if (ui.confirm == CF_LOAD_PROJ)             /* (Hyperlands: SAVE, HOME: ow_ui.c) */
+                ow_svl_draw();
+            else
+#endif
             draw_confirm();
             ui.force = 0;
         }

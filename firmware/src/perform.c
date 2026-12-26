@@ -93,6 +93,7 @@ static volatile uint8_t perf_remap;   /* main: perf_map changed (seq.c: a key he
 
 static volatile uint32_t perf_mask;   /* main: the FX button's bit while its layer may own keys, 0 = none */
 static volatile uint32_t kb_mask;     /* main: the button bits whose hold makes keys a layer's (ui_layer.c), 0 = none */
+static volatile uint32_t kb_own;     /* main: keys that are the page's, not notes, with no button held (Hyperlands: ARRANGE) */
 static volatile uint8_t kb_lock;      /* main: a layer locked open (#83, no button held): 1 keys are the layer's, 2 FX's */
 static volatile uint8_t ow_quiet;     /* FM-1 SK: tracks muted by hold HOME (ow_ui.c: its mutes, a solo's others) */
 static volatile uint8_t ow_qbase;     /* (Dec 16) .. the user's alone; ow_quiet adds the playing row's (ow_arr.c) */
@@ -403,6 +404,19 @@ OW_RA static __attribute__((noinline)) void perf_mute(uint32_t k, int32_t *b, ui
     }
     pf.mg[k] = g;
 }
+#if FM1SK_UI
+/* .. and the drums' own effect sends (fx.c, Dec 26): the same ramp, before perf_mute moves it on */
+OW_RA static __attribute__((noinline)) void perf_mute_dfx(uint32_t k, int32_t (*bs)[CTL], uint32_t n)
+{
+    uint32_t i, j;
+    int32_t g = pf.mg[k], t = (pf.act >> (PF_M1 + k)) & 1u ? 0 : 32768;
+    for (i = 0; i < n; i++) {
+        g += clamp(t - g, -SL_SLOPE, SL_SLOPE);
+        for (j = 0; j < 3u; j++)
+            bs[j][i] = mulq16(bs[j][i], (uint32_t)g << 1);
+    }
+}
+#endif
 /* perf_mute with SPREAD's side signal sd (fx.c mix_spread): the same ramp on both */
 OW_RA static __attribute__((noinline)) void perf_mute_sd(uint32_t k, int32_t *b, int32_t *sd, uint32_t n)
 {

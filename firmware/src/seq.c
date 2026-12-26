@@ -870,7 +870,7 @@ static __attribute__((noinline)) void kb_lat(uint32_t k)
 static void keyboard_block(void)
 {
     uint32_t cur = fm1_in.notes, ch, k;
-    uint32_t lay, fx, mute;
+    uint32_t lay, fx, mute, own;
     ch = cur ^ kb_prev;                          /* keys also sound while entering steps */
 #if FM1SK_UI
     if (ow_hold_off) {                           /* HOLD off: the track's held notes end */
@@ -898,6 +898,7 @@ static void keyboard_block(void)
     }
     lay = (fm1_in.buttons & kb_mask) || kb_lock;  /* (#83: kb_lock, a layer locked open with no button held) */
     fx = (fm1_in.buttons & perf_mask) || (kb_lock & 2u);
+    own = kb_own;                                 /* (ARRANGE's keys: read once, the same for this whole scan) */
     mute = song.grid == 2u ? ~0u : song.grid == 3u ? SONG_KEYS : 0u;   /* the keys that never sound here */
     for (k = 0; k < 27u; k++) {
         if (!((ch >> k) & 1u))
@@ -908,7 +909,7 @@ static void keyboard_block(void)
                 kb_note[k] = KB_SILENT;
                 continue;
             }
-            if (lay) {                            /* a layer's button held (or locked): the key is the layer's */
+            if (lay || ((own >> k) & 1u)) {       /* a layer's button held (or locked): the key is the layer's */
                 kb_note[k] = KB_SILENT;           /* (ui_layer.c), with FX an effect (perform.c) */
                 kb_layer |= 1u << k;
                 if (fx)
@@ -1275,7 +1276,7 @@ static uint32_t shuf_rs[NTRK] = {12345u, 23456u, 34567u, 45678u};
 static __attribute__((noinline)) void shuf_beat(const track_t *t)
 {
     uint32_t k = trk_index(t) % NTRK, i, q[4] = {0, 1, 2, 3}, use = 0;
-    if (t->p[P_SLCR] == B_SHUF) {
+    if (bend_id(t) == B_SHUF) {
         uint32_t *rs = &shuf_rs[k];
         for (i = 3; i > 0; i--) {
             uint32_t j, v;
@@ -1286,7 +1287,7 @@ static __attribute__((noinline)) void shuf_beat(const track_t *t)
             q[j] = v;
         }
         *rs = *rs * 1664525u + 1013904223u;
-        use = *rs < (uint32_t)(t->p[P_SLDEPTH] * 258) << 17;
+        use = *rs < (uint32_t)(bend_src(t)->p[P_SLDEPTH] * 258) << 17;
     }
     for (i = 0; i < 4u; i++)
         shuf_perm[k][i] = (uint8_t)(use ? q[i] : i);
@@ -1294,7 +1295,7 @@ static __attribute__((noinline)) void shuf_beat(const track_t *t)
 static inline uint32_t shuf_idx(const track_t *t, uint32_t idx)
 {
     uint32_t len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u, j;
-    if (t->p[P_SLCR] != B_SHUF)
+    if (bend_id(t) != B_SHUF)
         return idx;
     j = (idx & ~3u) + shuf_perm[trk_index(t) % NTRK][idx & 3u];
     return j < len ? j : idx;

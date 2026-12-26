@@ -1220,13 +1220,13 @@ OW_RA static __attribute__((noinline)) void ins_rest(track_t *t)
 }
 
 /* the track's INSERT on its block b (mix_part, mix_spread): nothing while TYPE is OFF or MIX is 0 and faded */
-OW_RA static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint32_t n)
+OW_RA static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint32_t n, int32_t mix)
 {
     ins_t *s = &ins[(uint32_t)(t - trk) % NTRK];
     int32_t ty = clamp(t->p[P_ITYPE], 0, IT_N - 1), tw;
     if (s->type != ty && !s->w)                         /* faded out: the new type from rest */
         s->type = (uint8_t)ty;
-    tw = s->type == ty && ty ? ins_mixq(t->p[P_IMIX]) : 0;
+    tw = s->type == ty && ty ? ins_mixq(mix) : 0;
     if (!s->w) {
         if (!tw) {
             t->ins_run = 0;
@@ -1250,6 +1250,44 @@ OW_RA static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b,
         ins_drive(s, t, b, n, tw);
     t->ins_run = s->w != 0;                             /* (mix_part calls again while it fades) */
 }
+
+#if FM1SK_UI
+/* (Dec 26) DRUM FX, before a drum track's voices: what of its effects goes drum by drum this block (eng_drum.c ow_dfx), its
+ * buses cleared. The effect: while it runs or fades; not AUTO-PAN (it moves the whole track) */
+OW_RA static __attribute__((noinline)) uint32_t ow_dfx_begin(track_t *t)
+{
+    uint32_t k = (uint32_t)(t - trk) % NPART, i, on = 0;
+    int32_t m = clamp(t->p[P_IMIX], 0, 127), *z = ow_dfx_bus[k][0];
+    if (t->engine % NENGINES == ENGI_DRUM)
+        for (i = 0; i < DV_NLANE; i++) {                /* (as ow_dfx_any, here in RAM) */
+            const uint8_t *f = ow_dfx[k][i];
+            on |= (f[DFX_CHO] | f[DFX_DLY] | f[DFX_REV] ? DFX_SENDS : 0u) | (f[DFX_INS] ? DFX_SPLIT : 0u);
+            if (f[DFX_INS] > m + 1)
+                m = f[DFX_INS] - 1;
+        }
+    if (!(t->p[P_ITYPE] | t->ins_run) || t->p[P_ITYPE] == IT_APAN || (t->ins_run && ins[k % NTRK].type == IT_APAN))
+        on &= ~DFX_SPLIT;
+    ow_dfx_on[k] = (uint8_t)on;
+    if (!on)
+        return 0;
+    if (on & DFX_SPLIT) {
+        ow_dfx_mix[k] = (uint8_t)m;
+        ow_dfx_rq[k] = m ? 8388608 / m : 0;
+    }
+    for (i = 0; i < DFX_N * CTL; i++)                   /* (a loop: this runs from RAM, memset is in the flash) */
+        z[i] = 0;
+    return on;
+}
+/* .. after them: the effect on the drums' shares, and what went round it */
+OW_RA static __attribute__((noinline)) void ow_dfx_join(track_t *t, int32_t *b, uint32_t n)
+{
+    uint32_t k = (uint32_t)(t - trk) % NPART, i;
+    const int32_t *dry = ow_dfx_bus[k][DFX_INS];
+    track_insert(t, b, n, ow_dfx_mix[k]);
+    for (i = 0; i < n; i++)
+        b[i] += dry[i];
+}
+#endif
 
 /* one block of the whole mix (shared with hostsim.c): events -> each part (with its modulation matrix)
  * -> dist -> INSERT -> SLICER -> level / pan / sends -> buses -> master; out: stereo Q15 */
@@ -1286,7 +1324,7 @@ OW_RA static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, u
     bend_track(t, b, d, n);                             /* FM-1 SK: the bend (bend.c), mono while bent */
     track_dist(t, b, n);
     if (t->p[P_ITYPE] | t->ins_run)
-        track_insert(t, b, n);                          /* (the mono sum, as DIST) */
+        track_insert(t, b, n, t->p[P_IMIX]);                          /* (the mono sum, as DIST) */
     if ((pf.mute >> (t - trk)) & 1u)
         perf_mute_sd((uint32_t)(t - trk), b, d, n);
     for (i = 0; i < n; i++) {
@@ -1433,6 +1471,7 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
 #endif
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
 #if FM1SK_UI
+    uint32_t dfx = ow_dfx_begin(t);                     /* (Dec 26: the drums with their own effects) */
     T_SPREAD(t) = 0;                                    /* (FM-1 SK: WIDTH is the widener below; no voice SPREAD) */
 #else
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
@@ -1479,6 +1518,11 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
     if (T_SPREAD(t))
         mix_spread(t, b, n SM_ARG(sm));
     else {
+#if FM1SK_UI
+        if (dfx & DFX_SPLIT)
+            ow_dfx_join(t, b, n);                       /* (Dec 26: the effect first, or the circuit would miss the drums
+                                                         * that go round it) */
+#endif
 #if FM1SK_RT && FM1SK_UI
         {
             uint32_t tt = PROF_T();
@@ -1496,8 +1540,11 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
         prof_acc[16] += PROF_T() - tq;
         tq = PROF_T();
 #endif
+#if FM1SK_UI
+        if (!(dfx & DFX_SPLIT))
+#endif
         if (t->p[P_ITYPE] | t->ins_run)
-            track_insert(t, b, n);                      /* the INSERT (1.5): off, nothing */
+            track_insert(t, b, n, t->p[P_IMIX]);        /* the INSERT (1.5): off, nothing */
 #if FM1SK_RT && FM1SK_UI
         prof_acc[17] += PROF_T() - tq;
         tq = PROF_T();
@@ -1513,6 +1560,8 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
 #endif
         if ((pf.mute >> (t - trk)) & 1u) {
 #if FM1SK_UI
+            if (dfx & DFX_SENDS)
+                perf_mute_dfx((uint32_t)(t - trk), ow_dfx_bus[(uint32_t)(t - trk) % NPART], n);
             if (ow_st[(uint32_t)(t - trk) % NTRK])      /* (Dec 17: STEREO VOICES' side fades with it) */
                 perf_mute_sd((uint32_t)(t - trk), b, ow_side[(uint32_t)(t - trk) % NTRK], n);
             else
@@ -1539,6 +1588,17 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
         gl = 4096 - (pan > 0 ? pan * 64 : 0);
         gr = 4096 + (pan < 0 ? pan * 64 : 0);
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak;
+#if FM1SK_UI
+        if (dfx & DFX_SENDS) {
+            const int32_t (*bs)[CTL] = (const int32_t (*)[CTL])ow_dfx_bus[(uint32_t)(t - trk) % NPART];
+            for (i = 0; i < n; i++) {
+                SM(c)[i] += ((bs[0][i] >> 2) * lvl) >> 10;
+                SM(d)[i] += ((bs[1][i] >> 2) * lvl) >> 10;
+                SM(v)[i] += ((bs[2][i] >> 2) * lvl) >> 10;
+            }
+            c = d = r = 0;
+        }
+#endif
         int32_t xmax = c > d ? c : d;
         xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);   /* sends: loud chords at a high LEVEL */
         for (i = 0; i < n; i++) {
@@ -1581,12 +1641,14 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
                 l2 += ((l1 - l2) >> 5) + ((l1 - l2) >> 8);
                 h = clamp(x - l2, -262143, 262143);       /* (|h| < 2^18: c (h - y1) fits 32 bits) */
                 for (k = 0; k < 3u; k++) {               /* y = c x + x1 - c y1 */
-                    int32_t y = w->x1[k] + ((WN_C[k] * ((h - w->y1[k]) >> 4)) >> 11);
+                    int32_t d = h - w->y1[k];           /* (in two halves: every bit of d counts. Dropping its low 4 was
+                                                         * a hiss in the sides only, ~20 dB up) */
+                    int32_t y = w->x1[k] + ((WN_C[k] * (d >> 8) + ((WN_C[k] * (d & 255)) >> 8) + 64) >> 7);
                     w->x1[k] = h;
                     w->y1[k] = y;
                     h = y;
                 }
-                s = ((h >> 3) * wq) >> 12;               /* w s (32 bits: no 64-bit multiply on this chip) */
+                s = ((h >> 4) * wq + (((h & 15) * wq) >> 4)) >> 11;   /* w s (32 bits: no 64-bit multiply on this chip) */
                 SM(l)[i] += (s * gl) >> 12;
                 SM(r)[i] -= (s * gr) >> 12;
             }

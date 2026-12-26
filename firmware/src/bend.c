@@ -611,8 +611,9 @@ OW_RA static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, i
     uint32_t k = (uint32_t)(t - trk) % NTRK, i = 0, j;
     bend_t *s = &bd[k];
     int32_t *raw = bend_raw[bend_par][k], x[CTL], y[CTL];
-    uint32_t want = (uint32_t)t->p[P_SLCR] % B_COUNT;
-    int32_t a = t->p[P_SLDEPTH] * 258, tg;
+    const track_t *src = bend_src(t);   /* (PERFORM's CIRCUIT key held: another track's circuit) */
+    uint32_t want = bend_id(t) % B_COUNT;
+    int32_t a = src->p[P_SLDEPTH] * 258, tg;
     int on;
     for (j = 0; j < n; j++) {
         raw[j] = b[j];
@@ -629,7 +630,7 @@ OW_RA static __attribute__((noinline)) void bend_track(track_t *t, int32_t *b, i
     }
     on = s->mode != B_CLEAN && !(sl_lent && ((B_HIST >> s->mode) & 1u));
     /* MIX (ow_ui.c: P_SLRATE the dry share, 0 = fully bent): the stage's level glides to it (B_FADE, 10 ms) */
-    tg = want == s->mode && on ? (t->p[P_SLRATE] > 0 ? (127 - clamp(t->p[P_SLRATE], 0, 127)) * 258 : 32768) : 0;
+    tg = want == s->mode && on ? (src->p[P_SLRATE] > 0 ? (127 - clamp(src->p[P_SLRATE], 0, 127)) * 258 : 32768) : 0;
     if (!s->g && !tg) {                 /* nothing to do: the 16ths run on */
         while (i < n) {
             uint32_t m;
@@ -690,7 +691,7 @@ OW_RA static void bend_idle(track_t *t, uint32_t n)
     while (i < n) {
         uint32_t m;
         if (s->pos >= s->len)
-            b_step(t, s, t->p[P_SLDEPTH] * 258);
+            b_step(t, s, bend_src(t)->p[P_SLDEPTH] * 258);
         m = s->len - s->pos;
         if (m > n - i)
             m = n - i;
@@ -704,7 +705,7 @@ OW_RA static void bend_idle(track_t *t, uint32_t n)
 OW_RA static int bend_busy(const track_t *t)
 {
     const bend_t *s = &bd[(uint32_t)(t - trk) % NTRK];
-    uint32_t want = (uint32_t)t->p[P_SLCR] % B_COUNT;
+    uint32_t want = bend_id(t) % B_COUNT;
     if (want == B_BLEED)
         return 1;
     if (s->g)                                           /* (Dec 10: a bend set, but silent in and out a second: idle) */

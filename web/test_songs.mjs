@@ -27,6 +27,7 @@ fixture.tracks.forEach((t, k) => {
   ok &&= s.engine === t.engine && s.len === t.len && (s.values[K.P_SDIV] | 0) === t.div && JSON.stringify(nonEmpty(s)) === JSON.stringify(t.steps);
 });
 check("a firmware record decodes: name, tempo, swing, each track's engine, LEN, DIV and steps", ok);
+check("the drums' own effects come along (Dec 26)", song.drumfx && song.drumfx[1] === 0x88 && song.drumfx.length === 34 && song.drumfx[2 + 6] === 101 && song.drumfx[2 + 7] === 90);
 check("decoded and encoded again: the same bytes", Buffer.compare(Buffer.from(encodeSong(song)), Buffer.from(rec)) === 0);
 check("one song to a file and back", Buffer.compare(Buffer.from(readSongFile(songFile(rec, "FIXTURE"))), Buffer.from(rec)) === 0);
 

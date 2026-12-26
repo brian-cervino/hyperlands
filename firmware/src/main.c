@@ -45,6 +45,7 @@ static void fm1_fault(const fm1_crash_t *c)
     t0 = fm1_ticks();
     while ((uint32_t)(fm1_ticks() - t0) < 4000u * 1000u * FM1_TICKS_PER_US)
         ;
+    (void)rescue_keep();                              /* (Hyperlands: the music, for the next start: rescue.c) */
     fm1_reboot();
 }
 
@@ -182,6 +183,7 @@ static void fm1_main(void)
         settings_save();
     }
     autosave_boot(boot_clean);                /* (1.2) the last session's music, under the splash */
+    rescue_boot(!boot_clean && !bootguard.failed);   /* Hyperlands: after a crash, the music it cut off (rescue.c) */
 #if FM1SK_UI
     for (ms = 0; ms < OW_INTRO_MS; ms += 10u) {   /* Hyperlands' intro (ow_ui.c), a frame every 50 ms; the pot followed */
         fm1_delay_ms(10);

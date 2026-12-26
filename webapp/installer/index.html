@@ -1167,7 +1167,7 @@ const TEXT = {
     s1: "FM-1 をパソコンにつなぐ", s1b: "USB ケーブルで直接つなぎ、Chrome か Edge でこのページを開きます。",
     s2: "「インストール」を押す", s2b: "ブラウザが MIDI の使用をたずねたら、許可してください。",
     s3: "再起動するまで抜かない", s3b: "ソングと保存した音色は FM-1 に残ります。",
-    news: "PERFORM のループ中に ALGORITHM を回しても、ループが欠けなくなりました。別のファームウェアのソングを消す前には確認します。",
+    news: "ドラムごとにエフェクトをかけられます。サーキットベンドは1つのキーでまとめてオン/オフ。パターンは毎回まっさらな状態で始まり、未保存の変更があるときは読み込む前に確認します。",
     version: "バージョン ", install: "インストール ", again: "もう一度試す",
     connYes: "FM-1 接続中", connNo: "FM-1 はまだつながっていません", running: "現在のバージョン ",
     backupAll: "先にソングと音色を保存", restoreAll: "バックアップを戻す",
@@ -1212,7 +1212,7 @@ const TEXT = {
     s1: "Plug your FM-1 into this computer", s1b: "Use a USB cable straight to the computer, and open this page in Chrome or Edge.",
     s2: "Press Install", s2b: "Allow MIDI when your browser asks.",
     s3: "Leave it plugged in until it restarts", s3b: "Your songs and saved sounds stay on the FM-1.",
-    news: "Change circuit bends during a PERFORM loop without losing any of it. Hyperlands also asks before it erases another firmware's songs.",
+    news: "Give each drum its own effects, switch every circuit bend with one key, and start every pattern clean. Loading over unsaved changes now asks first.",
     version: "Version ", install: "Install ", again: "Try again",
     connYes: "FM-1 connected", connNo: "No FM-1 connected yet", running: "running ",
     backupAll: "Back up my songs and sounds first", restoreAll: "Restore a backup",
@@ -1248,7 +1248,7 @@ const TEXT = {
     license: "GPL-3.0, no warranty. Source:",
   },
 };
-const meta = {"version": "1.0.8", "product": "FM-1_910", "pkg": "../../firmware/hyperlands-1.0.8.fwsc"};
+const meta = {"version": "1.0.9", "product": "FM-1_910", "pkg": "../../firmware/hyperlands-1.0.9.fwsc"};
 let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
 const t = (k) => TEXT[lang][k];
 let last = null, fm1 = null, failed = false, image = null, stock = null, stockEpoch = 0, writing = false, stepKey = "start", keepKey = "keepIn";

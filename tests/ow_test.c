@@ -255,10 +255,11 @@ int main(void)
     held(blk(10), 600);                                   /* (Dec 7, Notes 5) CLR held: a tap (the track stays) */
     ok = t->step[4].time == ST_NOTE;
     btn_up(B_SCL); frame(); frame();
-    btn_down(B_REC); frames(600); tap(white(0)); btn_up(B_REC); frames(400);   /* the track: hold REC > CLEAR */
+    btn_down(B_REC); frames(600); btn_up(B_REC); frames(32);   /* the track: REC long-pressed, KNOB 4 TRACK, OCT+ (Dec 27) */
+    turn(EN_K4, 2); press(B_OCTUP); press(B_REC); frames(400);
     for (i = 0; i < NSTEP; i++)
         ok &= t->step[i].time != ST_NOTE || !t->step[i].n;
-    bad += check("CLR held: no track clear (hold REC > CLEAR clears the track)", ok);
+    bad += check("CLR held: no track clear (REC's page clears the track)", ok);
 
     turn(EN_K2, -10);                                     /* step 1: a chord again (for the song view below) */
     key_down(white(5)); frame();
@@ -493,10 +494,11 @@ int main(void)
     }
     bad += check("song view: NEW SEQ first (empty, ETHER); each rhythm its world, the SK-1's ETHER", ok);
 
-    btn_down(B_REC); frames(600); tap(white(0)); btn_up(B_REC); frames(32);   /* drums: hold REC > CLEAR */
+    btn_down(B_REC); frames(600); btn_up(B_REC); frames(32);   /* drums: REC long-pressed, KNOB 4 TRACK, OCT+ */
+    turn(EN_K4, 2); press(B_OCTUP); press(B_REC); frames(32);
     for (i = 0, ok = 1; i < NSTEP; i++)
         ok &= !trk[3].step[i].hit;
-    bad += check("drums: hold REC > CLEAR: the drum track cleared", ok);
+    bad += check("drums: REC's page: the drum track cleared", ok);
 
     song.sel = 0;
     frame();

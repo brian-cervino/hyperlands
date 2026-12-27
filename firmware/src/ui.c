@@ -52,6 +52,9 @@ static uint32_t ows_steps_put(uint8_t *b, uint32_t max, const step_t *s, uint32_
 static uint32_t ows_steps_get(const uint8_t *b, uint32_t len, step_t *s, uint32_t n, uint32_t from, uint32_t to);
 static uint8_t *ows_scratch(void);
 #endif
+#if !FM1SK_UI
+#define rk_tail_back(t) 0
+#endif
 #if FM1SK_UI                            /* FM-1 SK: our pages (ow_ui.c, after ui_layer.c) */
 static int ow_seq_on(void);
 static void ow_open(void);
@@ -78,7 +81,13 @@ static void ow_pg_open(uint32_t pg);
 static void ow_home_open(void);
 static int ow_head_own(void);
 static void hw_top(void);
-static void ow_layer_draw(uint32_t l);
+static uint32_t ow_rec_btn(uint32_t pressed);   /* (Dec 27) REC: tapped records, long-pressed its page (ow_rec.c) */
+static int ow_rec_on(void);
+static int ow_rec_seq(void);
+static void ow_rec_draw(void);
+static uint32_t rk_oct_leds(void);
+static int rk_tail_back(track_t *t);
+static void rk_tail_gone(void);
 static void ow_sel_btn(uint32_t pressed);                         /* FM-1 SK: SEL (ow_ui.c) */              /* FM-1 SK: REC / SCL held (ow_ui.c) */                         /* FM-1 SK: the prototype's top bar (ow_ui.c) */                    /* FM-1 SK: HOME draws its own top bar (ow_ui.c) */
 static int ow_page_tap(uint32_t b);
 static void ow_pg_input(uint32_t pressed, uint32_t lay);
@@ -307,10 +316,10 @@ enum { LAYER_NONE, LAYER_FX, LAYER_GLO, LAYER_SCL, LAYER_EDIT, LAYER_SEQ, LAYER_
 #if FM1SK_UI
 #define UI_HOME 1
 #define UI_MENU 0
-#define UI_REC_ONLY(l) ((l) ? LAYER_REC : LAYER_NONE)   /* (of the quick layers only REC's opens: layer_arm) */
-#define UI_LY UI_REC_ONLY(ui.ly)
-#define UI_LAYER UI_REC_ONLY(ui.layer)
-#define UI_LOCK UI_REC_ONLY(ui.lock)
+#define UI_LY 0                                         /* (no quick layer opens: each has our own page or view; REC's was
+                                                         * the last, Dec 27: layer_arm) */
+#define UI_LAYER 0
+#define UI_LOCK 0
 #define UI_SEQMODE 0                                    /* (song.seq_mode: Felucca's SEQ pages) */
 #define UI_CONFIRM_KIND(k) ((k) == CF_LOAD_PROJ || (k) == CF_LEARN_CLEAR || (k) == CF_CLEAR_ALL)   /* (the dialogs ow_ui.c opens) */
 #else
@@ -999,7 +1008,7 @@ static void undo_tail_swap(track_t *t)                  /* (main loop; the seque
         fm1_irq_off();
         (void)ows_steps_get(undo.tail, undo.tail_n, &t->step[NSTEP], TSTEP - NSTEP, 0, TSTEP - NSTEP);
         fm1_irq_on();
-    } else if (undo.tail_n == 0xFFFFu) {
+    } else if (undo.tail_n == 0xFFFFu && !rk_tail_back(t)) {
         ui_message("BARS 5-32 NOT UNDONE");
     }
     if (n)

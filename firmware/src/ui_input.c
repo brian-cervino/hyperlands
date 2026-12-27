@@ -145,6 +145,10 @@ static uint32_t oct_leds(void)
 {
     if (name_on() && !ui.confirm && !UI_MENU)           /* NAME: OCT- cancels, OCT+ (breathing) writes */
         return 1u | OCT_BREATH;
+#if FM1SK_UI
+    if (ow_rec_on())                                    /* REC's page: OCT+ clears, OCT- puts it back */
+        return rk_oct_leds();
+#endif
     if (layer_set_open())                               /* a SET layer: OCT- puts back (UNDO), OCT+ nothing */
         return 1u;
     if (UI_MENU && !ui.confirm)
@@ -446,6 +450,13 @@ static void ui_leds(void)
         led_put(nl, panel.btn[B_HOME], 1);
     if (ow_fx_on())
         led_put(nl, panel.btn[B_FX], 1);
+    if (ow_rec_on()) {                                  /* REC's page: REC breathes (lit it records), SEQ's under it lit */
+        led_put(nb, panel.btn[B_REC], !song.rec);
+        if (ow_rec_seq()) {
+            led_clear(nl, panel.btn[FAM_BTN[fam]]);
+            led_put(nl, panel.btn[B_SEQ], 1);
+        }
+    }
     led_put(nl, panel.btn[B_SCL], ow_sel_led());       /* (HOLD on, a fill coming) */
     if (ow_save_on())
         led_put(nl, panel.btn[B_SAVE], 1);
@@ -1628,6 +1639,9 @@ static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
     uint32_t home, rec, save;
+#if FM1SK_UI
+    uint32_t rtap;
+#endif
     uint32_t oct;
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
@@ -1672,6 +1686,7 @@ static void ui_input(void)
     rec = btn_hold(&ui.rec_t0, B_REC, now, 0);          /* (a tap; held, the REC layer: ui_layer.c) */
 #if FM1SK_UI
     save = BT_NONE;                                     /* (FM-1 SK: SAVE is ow_save_btn: tap saves, held the SAVE menu) */
+    rec = BT_NONE;                                      /* (.. REC ow_rec_btn: tap records, long-pressed its page) */
 #else
     save = btn_hold(&ui.save_t0, B_SAVE, now, !UI_MENU && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
 #endif
@@ -1705,6 +1720,7 @@ static void ui_input(void)
     ow_gd_note(pressed);                                /* (Dec 18: GLO's GUIDE opens on the screen it came from) */
     (void)ow_home_btn(lkeys, pressed);                 /* FM-1 SK: HOME held = mute / solo (ow_ui.c) */
     ow_fx_btn(pressed);
+    rtap = ow_rec_btn(pressed);                         /* .. REC tapped = record (below), long-pressed = its page */
     ow_save_btn(pressed);                               /* .. SAVE tapped = save, held = the SAVE menu */
     ow_sel_btn(pressed);                                       /* .. SEL tapped = HOLD / a fill, held on drums = a 2-bar fill */
     ow_glo_btn(pressed);                                /* .. GLO: our settings pages, held MIDI LEARN, + SELECT tempo */
@@ -1736,6 +1752,10 @@ static void ui_input(void)
                 combo = 1;                              /* (with the button let go this frame: no tap) */
     }
     lytap = layer_gesture(now, combo);
+#if FM1SK_UI
+    if (rtap)
+        lytap = LAYER_REC;                              /* (the song view's, else layer_tap: rec_tap) */
+#endif
     layer_show();
     layer_keys(lkeys);
     for (k = 0; k < 4u; k++)
@@ -1874,7 +1894,7 @@ static void ui_input(void)
         ow_seq_press_open();
     if (ow_seq_on())                                    /* our SEQ page: the keys, KNOB 1..4, SEQ held, REC (ow_ui.c) */
         ow_seq_input(pressed, &notes, lkeys, &lytap, lay);
-    else if (ow_pg_on())                                /* our track pages: KNOB 1..4 */
+    else if (ow_pg_on() && !ow_rec_on())                /* our track pages: KNOB 1..4 */
         ow_pg_input(pressed, lay);
 #endif
     if (lytap)                                          /* a layer's button acts on release (held: the layer; SEQ's */
@@ -2024,6 +2044,11 @@ static void ui_input(void)
             lock_ms = fm1_ms | 1u;
         }
     }
+#if FM1SK_UI
+    /* (Dec 27, the user's FELT PIANO: DELAY turned, its tone moved) KNOB 1..4 are our pages' alone, on every page: a detent
+     * counted after ours read them went to Felucca's HOME underneath, the engine's four (FM6: MRAT). It stays for the next pass */
+    kq = 1;
+#endif
     for (k = 0; k < 4u && !kq; k++) {
         const page_t *pg = cur_page();
         int16_t *hv;

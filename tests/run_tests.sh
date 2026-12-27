@@ -606,6 +606,10 @@ run "regression: target cost of the render loops (pi32v2 disassembly)" env TARGE
 
 run "installer CLI (fm1_install.py) against a simulated FM-1" python3 tests/install_test.py
 
+cc -O1 -w $HALI -Ibuild/gen -Ifirmware/src -o "$OUT/knob_late_test" tests/knob_late_test.c -lm
+run "FM-1 SK pages: a knob's late detents stay on our page, every page and engine" "$OUT/knob_late_test"
+cc -O1 -w $HALI -Ibuild/gen -Ifirmware/src -o "$OUT/rec_page_test" tests/rec_page_test.c -lm
+run "FM-1 SK REC's page (ow_rec.c): opens and stays, its keys play, a bar or the track cleared and put back whole" "$OUT/rec_page_test"
 if command -v node >/dev/null 2>&1; then
     run "web pages: editor protocol + samples, package builder, update protocol" node web/test_web.mjs
     run "web backup: capture, validation before writes, restore order" node web/test_backup.mjs

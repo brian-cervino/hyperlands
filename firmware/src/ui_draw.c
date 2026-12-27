@@ -1694,8 +1694,8 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
 #if FM1SK_UI
-    if (ow_mute_on() || ow_fx_on() || ow_save_on() || ow_glo_on()) {   /* FM-1 SK: HOME held, mute / solo; FX held, FX setup (ow_ui.c) */
-        if (!ow_mute_on() || ow_save_on() || ow_glo_on() || ow_fx_on())   /* (PERFORM: the prototype's top bar, its own) */
+    if (ow_mute_on() || ow_fx_on() || ow_save_on() || ow_glo_on() || ow_rec_on()) {   /* FM-1 SK: HOME held, mute / solo; FX held, FX setup (ow_ui.c) */
+        if (!(ow_mute_on() || ow_rec_on()) || ow_save_on() || ow_glo_on() || ow_fx_on())   /* (PERFORM: the prototype's top bar, its own) */
             draw_head();
         if (ow_save_on())
             ow_save_draw();
@@ -1703,6 +1703,8 @@ static void ui_draw_page(uint32_t counting)
             ow_glo_draw();
         else if (ow_fx_on())
             ow_fx_draw();
+        else if (ow_rec_on())
+            ow_rec_draw();
         else
             ow_mute_draw();
         if (ui.hot_t)

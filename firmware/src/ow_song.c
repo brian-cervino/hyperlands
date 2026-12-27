@@ -507,25 +507,50 @@ static void ows2_done(void) {}
  * through the save buffer (the canvas) */
 #define OW_SCLR_MAX 17408u
 static uint8_t ow_sclr_end[OW_SCLR_MAX - sizeof proj_slot];
+static void ow_sclr_io(uint8_t *b, uint32_t n, int out)   /* n bytes of b kept (out 0), or back into b (1) */
+{
+    uint32_t a = n < sizeof proj_slot ? n : (uint32_t)sizeof proj_slot;
+    memcpy(out ? (void *)b : (void *)proj_slot, out ? (const void *)proj_slot : (const void *)b, a);
+    memcpy(out ? b + a : ow_sclr_end, out ? ow_sclr_end : b + a, n - a);
+}
 static uint32_t ow_sclr_keep(void)
 {
     uint8_t *b = ows2_buf();
-    uint32_t n = ows_capture(b, OW_SCLR_MAX), a = n < sizeof proj_slot ? n : (uint32_t)sizeof proj_slot;
-    memcpy(proj_slot, b, a);
-    memcpy(ow_sclr_end, b + a, n - a);
+    uint32_t n = ows_capture(b, OW_SCLR_MAX);
+    rk_tail_gone();                                     /* (REC's page may have kept a track there) */
+    ow_sclr_io(b, n, 0);
     ows2_done();
     return n;
 }
 static int ow_sclr_back(uint32_t n)
 {
     uint8_t *b = ows2_buf();
-    uint32_t a = n < sizeof proj_slot ? n : (uint32_t)sizeof proj_slot;
     int rc;
-    memcpy(b, proj_slot, a);
-    memcpy(b + a, ow_sclr_end, n - a);
+    ow_sclr_io(b, n, 1);
     rc = ows_restore(b, n);
     ows2_done();
     return rc;
+}
+/* (Dec 27, REC's page) a track's bars 5.. in the same place: 13 bytes a step at most (ows_steps_put), so any track fits */
+_Static_assert((TSTEP - NSTEP) * (sizeof(step_t) + 2u) <= OW_SCLR_MAX, "a full track's bars 5.. fit CLEAR SONG's copy");
+static uint32_t ow_sclr_tail(const track_t *t)
+{
+    uint8_t *b = ows2_buf();
+    uint32_t n = ows_steps_put(b, OW_SCLR_MAX, &t->step[NSTEP], TSTEP - NSTEP);
+    ow_sclr_io(b, n, 0);
+    ows2_done();
+    return n;
+}
+static int ow_sclr_tail_back(track_t *t, uint32_t n)
+{
+    uint8_t *b = ows2_buf();
+    uint32_t got;
+    ow_sclr_io(b, n, 1);
+    fm1_irq_off();
+    got = ows_steps_get(b, n, &t->step[NSTEP], TSTEP - NSTEP, 0, TSTEP - NSTEP);
+    fm1_irq_on();
+    ows2_done();
+    return got == 0u;
 }
 #endif
 #if FELUCCA_FLASH

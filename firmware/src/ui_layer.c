@@ -127,7 +127,8 @@ static uint32_t layer_bits(void)
 {
     uint32_t l, m = 0;
     for (l = LAYER_FX; l < LAYER_N; l++)
-        m |= ly_bit(l);                                 /* (1.2: every layer on every page, SEQ's too) */
+        if (!FM1SK_UI || l != LAYER_REC)                /* (FM-1 SK: the keys play with REC down) */
+            m |= ly_bit(l);                             /* (1.2: every layer on every page, SEQ's too) */
     return m;
 }
 static uint32_t layer_btn(void) { return LAYERS[UI_LAYER % LAYER_N].btn; }
@@ -184,6 +185,7 @@ static void layer_arm(uint32_t pressed, uint32_t now)
             && l != LAYER_EDIT                          /* (EDIT held: our deep pages, ow_ui.c) */
             && l != LAYER_SCL                           /* (SEL: tap HOLD / a fill, held a 2-bar fill; ow_ui.c ow_sel_btn.
                                                          * Scales: the CHORD page, ARP held) */
+            && l != LAYER_REC                           /* (REC: its page, ow_rec.c) */
 #endif
             ) {
             ui.ly = (uint8_t)l;
@@ -1269,7 +1271,6 @@ static void layer_cards(uint32_t l)
 static void draw_layer(void)
 {
 #if FM1SK_UI
-    ow_layer_draw(UI_LAYER % LAYER_N);                  /* FM-1 SK: REC and SCL held, in our look (ow_ui.c) */
 }
 #else
     uint32_t l = UI_LAYER % LAYER_N, sig = l * 7919u + ux.gen * 977u;

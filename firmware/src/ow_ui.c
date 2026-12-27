@@ -193,7 +193,8 @@ static struct {
     uint32_t sig_body, sig_bar;
 } op;
 
-static int ow_seq_on(void) { return ow.on && !ow.glo && !UI_MENU && !ui.confirm && !name_on(); }
+static int ow_rec_on(void);                                /* (ow_rec.c: REC long-pressed; SEQ underneath waits) */
+static int ow_seq_on(void) { return ow.on && !ow.glo && !ow_rec_on() && !UI_MENU && !ui.confirm && !name_on(); }
 static uint32_t ow_cpu(void);
 static void ow_theme(void);
 static void ow_cpu_text(int32_t y, uint16_t bg);
@@ -432,7 +433,7 @@ static void ow_black_holds(void)
                     ow.clip[j] = ow.bar * 16u + j < ow_len() ? t->step[ow.bar * 16u + j] : (step_t){0};
                 ow.clip_kind = 2;
                 ui_message("BAR COPIED");
-            } else {                                       /* (Dec 7, Notes 5: the track's clear is hold REC > CLEAR's) */
+            } else {                                       /* (Dec 7, Notes 5: the track's clear is REC's page's: ow_rec.c) */
                 ow.bk_t0[p] &= ~2u;                        /* .. a held CLR is a tap */
             }
         } else if (!held) {
@@ -945,6 +946,8 @@ static void ow_new_seq(void)
  * taken before the clear */
 static uint32_t ow_sclr_keep(void);             /* (Dec 27: ow_song.c, the copy) */
 static int ow_sclr_back(uint32_t n);
+static uint32_t ow_sclr_tail(const track_t *t); /* (REC's page: a full track's bars 5..) */
+static int ow_sclr_tail_back(track_t *t, uint32_t n);
 static uint16_t ow_sclr_len;
 static void ow_song_clear_tap(void)
 {
@@ -1027,7 +1030,7 @@ static int ow_seq_play(void)
     return 1;
 }
 /* the song view takes OCT (ui_input.c: OCT- its undo, no octave change while it is open) */
-static int ow_oct_taken(void) { return ow.seq_view && ow_seq_on(); }
+static int ow_oct_taken(void) { return (ow.seq_view && ow_seq_on()) || ow_rec_on(); }
 
 static void ow_arr_knob(uint32_t k, int32_t s);
 static void ow_arr_keys(uint32_t lkeys);
@@ -5358,7 +5361,7 @@ static void hw_top(void)
         str_cpy(o + str_len(o), tb, sizeof o - str_len(o));
         str_cpy(tb, o, sizeof tb);
     }
-    if (ui.msg_t && (ow_sv_said() || op.pg == OP_CHORD || !(ow_pg_on() && !ow_seq_on() && !ow_save_on() && !ow_glo_on() && !ow_fx_on() && !ow_mute_on())))
+    if (ui.msg_t && (ow_sv_said() || op.pg == OP_CHORD || !(ow_pg_on() && !ow_seq_on() && !ow_save_on() && !ow_glo_on() && !ow_fx_on() && !ow_mute_on() && !ow_rec_on())))
         str_cpy(ti, ui.msg, sizeof ti), said = 1;          /* (a message, where no page's caption line shows it; what
                                                             * SAVE did: always, HOME has no such line) */
     else if (songs)
@@ -6582,85 +6585,6 @@ static void ow_mute_draw(void)                             /* hold HOME: the pro
     }
 }
 
-/* REC held (CLEAR, CLICK, COUNT-IN, LEVEL on white keys 1..4) and SCL held (the scales, 4 x 4; ROOT SCALE STYLE VOICING
- * on the knobs): Felucca's layers drawn in our look (Felucca's cards, key caps and icons left the build, Dec 2) */
-static void ow_layer_draw(uint32_t l)
-{
-    const track_t *t = TSEL;
-    uint32_t li = ow_layer(ow_trk_cat(t)), r, v, sig = l * 7919u + (uint32_t)song.sel * 31u, sc = (uint32_t)t->p[P_SCALE];
-    int32_t y, ch = OW_BAR_Y - HW_Y0;
-    char b[20];
-    const char *lb[4] = {"", "", "", ""};
-    char vb[4][14];
-    uint16_t lit = LY_LIGHT[li], base = OW_RGB(0x0d, 0x11, 0x17);
-    if (l == LAYER_REC)
-        sig += (uint32_t)ui_rec_prefs * 131u + (uint32_t)chain_busy() * 3u + (uint32_t)rec_clearable() * 5u;
-    else
-        sig += sc * 131u + (uint32_t)t->p[P_ROOT] * 7u + (uint32_t)t->p[P_CHRD] * 1031u + (uint32_t)t->p[P_VOIC] * 65537u;
-    hw_top();
-    if (!ui.force && sig == ui.layer_sig)
-        return;
-    ui.layer_sig = sig;
-    for (y = 0; y < ch; y += 96) {
-        int32_t hh = ch - y < 96 ? ch - y : 96;
-        cv_begin(240, (uint32_t)hh, OW_BLACK);
-        cv_oy = -y;
-        cv_text(8, 4, &AF_S, l == LAYER_REC ? "RECORDING" : "SCALE", HW_DIMT);
-        cv_text_r(232, 4, &AF_S, l == LAYER_REC ? "OCT- UNDO \xb7 REC DONE" : "KEYS ROOT \xb7 SEL DONE", HW_DIMT, OW_BLACK);
-        if (l == LAYER_REC)
-            for (r = 0; r < 4u; r++) {                     /* a row a white key: its letter, what it is, its choices */
-                int32_t yy = 28 + (int32_t)r * 34, x = 66;
-                b[0] = W_NOTE[r];
-                b[1] = 0;
-                cv_rect(6, yy, 20, 24, base);
-                ow_text_c(6, 20, yy + 4, &AF_S, b, HW_DIMT);
-                cv_text(32, yy + 4, &AF_S, r ? RL_LABEL[r - 1u] : "CLEAR", HW_WHITE);
-                if (!r) {
-                    b[0] = 'T';
-                    b[1] = (char)('1' + song.sel);
-                    str_cpy(b + 2, rec_clearable() ? " SEQUENCE" : " EMPTY", sizeof b - 2);
-                    if (chain_busy())
-                        str_cpy(b, "STOP TO EDIT", sizeof b);
-                    cv_text(80, yy + 4, &AF_S, b, rec_clearable() && !chain_busy() ? lit : HW_DIMT);
-                    continue;
-                }
-                for (v = 0, x = 80; v < 3u; v++, x += 53) {
-                    int on = v == rp_get(RL_F[r - 1u]);
-                    cv_rect(x, yy, 50, 24, on ? lit : base);
-                    ow_text_c(x, 50, yy + 4, &AF_S, rl_name(r - 1u, v), on ? HW_BAR : HW_DIMT);
-                }
-            }
-        else
-            for (r = 0; r < 16u && r <= (uint32_t)TP[P_SCALE].max; r++) {   /* the scales, 4 x 4, this one lit */
-                int32_t x = 6 + (int32_t)(r % 4u) * 58, yy = 28 + (int32_t)(r / 4u) * 32, on = r == sc;
-                cv_rect(x, yy, 54, 26, on ? lit : base);
-                ow_text_c(x, 54, yy + 5, &AF_S, TP[P_SCALE].names[r], on ? HW_BAR : HW_DIMT);
-            }
-        cv_oy = 0;
-        cv_blit(0, (uint32_t)(HW_Y0 + y));
-    }
-    for (r = 0; r < 4u; r++) {                             /* the knob bar: the layer's four */
-        vb[r][0] = 0;
-        if (l == LAYER_REC) {
-            if (r < 3u) {
-                lb[r] = RL_LABEL[r];
-                str_cpy(vb[r], rl_name(r, rp_get(RL_F[r])), 14);
-            }
-        } else {
-            static const uint8_t ID[4] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC};
-            static const char *const LB[4] = {"KEY", "SCALE", "STYLE", "VOICING"};
-            const char *unit = "";
-            lb[r] = LB[r];
-            param_format(track_desc(t, ID[r]), t->p[ID[r]], vb[r], &unit);
-        }
-    }
-    cv_begin(240, 240 - OW_BAR_Y, LY_BG[li]);
-    for (r = 0; r < 4u; r++) {
-        ow_text_c((int32_t)r * 60, 60, 0, &AF_S, lb[r], LY_DIM[li]);
-        ow_text_c((int32_t)r * 60, 60, 11, &AF_M, vb[r], ui.hot_t && ui.hot_col == r ? 0xFFFFu : lit);
-    }
-    cv_blit(0, OW_BAR_Y);
-}
 static void ow_home_open(void) { ow_pg_open(OP_HOME); }
 static int ow_head_own(void) { return op.pg != OP_NONE && !ow_seq_on(); }   /* (our pages: the prototype's top bar) */   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
@@ -6982,7 +6906,7 @@ static const char *const OW_GUIDE[] = {
     "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH\nLFO AGAIN|START: KEY or FLOW, never starting over. SPEED: its own, off the tempo\n"
     "LFO x3|NOTES: each note moves the sound. FROM what, TO what, AMOUNT, two ROUTES",
     "ARP\nK1-4|MODE RATE OCTAVES GATE\nARP AGAIN|CHORD: KEY SCALE STYLE VOICING\nSEL|HOLD keeps it going",
-    "REC SAVE\nREC|playing: record. Again: stop\nLONG PRESS|REC: LOW 1 CLEAR 2 CLICK 3 COUNT-IN 4 LEVEL\n"
+    "REC SAVE\nREC|playing: record. Again: stop\nLONG PRESS|REC: its page. K1-4 CLICK COUNT LEVEL CLEAR\nCLEAR|a bar or the track. OCT+: do it. OCT-: put it back\n"
     "SAVE|the song where it is. Lit: unsaved\nLONG PRESS|SAVE: SONG SOUND or UNDO, slot, name",
     "GLO\nTAP|the next page\nSELECT|turn through the pages\nLONG PRESS|MIDI LEARN: a knob, then a controller\n"
     "GLO+SELECT|held, turned: the tempo\nINFO|K1: a CPU test for a bug report",
@@ -8463,3 +8387,4 @@ static void ow_save_draw(void)
             str_cpy(v[k], "-", 14);
     ow_kbar(lb, v, sv.what == SV_UNDO ? 14u : 0u);
 }
+#include "ow_rec.c"                                         /* (Dec 27) REC long-pressed: the RECORDING page */

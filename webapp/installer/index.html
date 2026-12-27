@@ -38,7 +38,8 @@ ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;g
 .track{height:14px;border-radius:7px;background:#24263a;overflow:hidden}
 .track i{display:block;height:100%;width:0;border-radius:7px;background:var(--pad);transition:width .25s linear}
 .step{font-weight:700;font-size:19px}
-.msg{font-size:15px}.msg:empty{display:none}.msg.bad{color:var(--bad)}.msg.good{color:var(--ok)}
+.msg{font-size:16px;line-height:1.5;border:1px solid var(--line2);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}.msg b{display:block;font-size:18px;margin-bottom:4px}.msg b:empty{display:none}.msg.bad{border-color:var(--bad)}.msg.good{border-color:var(--ok)}.msg.bad b{color:var(--bad)}.msg.good b{color:var(--ok)}
+#ask:focus{outline:none}#ask{display:flex;flex-direction:column;gap:16px;flex:1;justify-content:center}#ask b{font-size:24px;line-height:1.2}#ask p{white-space:pre-line;overflow-wrap:anywhere}#ask div{display:flex;flex-wrap:wrap;gap:10px}
 .ed{margin-top:72px;border:1px solid var(--line);border-radius:18px;background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);overflow:hidden}
 .ed-t{padding:40px;display:flex;flex-direction:column;gap:18px;align-items:flex-start;justify-content:center}
 .ed-t p{max-width:44ch}
@@ -86,6 +87,7 @@ pre{font-size:12px;color:var(--mut);white-space:pre-wrap;margin:0}
     </div>
     <section class="card" aria-label="Install">
       <div class="conn" id="conn"><span class="dot" aria-hidden="true"></span><b id="conn-t"></b><span class="mut" id="conn-v"></span></div>
+      <div class="msg" id="note" role="status" aria-live="polite" hidden><b id="note-t"></b><span id="status"></span></div>
       <div id="idle" style="display:contents">
         <div><div class="ver" id="ver"></div><p class="rel"><a id="news" href="../../releases/" data-t="news"></a><a href="../../releases/" data-t="allNews"></a></p></div>
         <button id="go" class="pri big" disabled></button>
@@ -97,7 +99,8 @@ pre{font-size:12px;color:var(--mut);white-space:pre-wrap;margin:0}
         <div class="track" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="step"><i></i></div>
         <div><div class="step" id="step"></div><p class="mut" id="keep"></p></div>
       </div>
-      <p class="msg" id="status" role="status" aria-live="polite"></p>
+      <div id="ask" role="dialog" aria-labelledby="ask-t" aria-describedby="ask-p" tabindex="-1" hidden><b id="ask-t"></b><p id="ask-p"></p>
+        <div><button class="pri" id="ask-yes"></button><button id="ask-again" hidden></button><button id="ask-no"></button></div></div>
       <a class="btn" id="after" href="../editor/" data-t="edGo" hidden></a>
     </section>
   </div>
@@ -1159,11 +1162,11 @@ function saveFile(data, name, type = "application/json") {
 const $ = (id) => document.getElementById(id);
 const TEXT = {
   ja: {
-    otherSaving: "先に FM-1 のソングと音色を保存中", otherSaved: "% のソングと音色をこのパソコンに保存しました。ファイルがあることを確かめてください。\n\nHyperlands をインストールしますか？ % に戻すときは、% をもう一度インストールしてからこのファイルを戻してください。",
-    otherCant: "この % のバージョンはバックアップに対応していません。ソングと音色は、Hyperlands で消去を選ぶまで FM-1 に残ります。\n\nこのままインストールしますか？",
-    otherStay: "インストールはしていません。FM-1 は元のままです。", otherBack: " 以前の Hyperlands のソングと音色は「バックアップを戻す」で戻せます。",
+    otherSaving: "先に FM-1 のソングと音色を保存中", 
+    
+    otherBack: " 以前の Hyperlands のソングと音色は「バックアップを戻す」で戻せます。",
     otherRuns: "この FM-1 では別のファームウェアが動いています。先に Hyperlands をインストールしてください。",
-    otherClear: "この FM-1 には、別のファームウェアのソングと音色が残っています。ここにバックアップを戻すと、それらはすべて消去されます。\n\n先にそのファームウェアのインストールページでバックアップしてください。消去して続けますか？",
+    
     title: "Hyperlands をインストール", other: "English",
     s1: "FM-1 をパソコンにつなぐ", s1b: "USB ケーブルで直接つなぎ、Chrome か Edge でこのページを開きます。",
     s2: "「インストール」を押す", s2b: "ブラウザが MIDI の使用をたずねたら、許可してください。",
@@ -1177,20 +1180,20 @@ const TEXT = {
     riskTitle: "自己責任でお使いください", risk: "Hyperlands はコミュニティによるカスタムファームウェアです。FM-1 が壊れたり不具合が起きたりしても、作者は責任を負いません。公式ファームウェアにはいつでも戻せます。", report: "GitHub で不具合を知らせる",
     credTitle: "クレジットとライセンス",
     keepIn: "USB を抜かず、このページを開いたままにしてください。", keepShort: "USB を接続したままにしてください。",
-    saving: "ソングと音色を保存中", saved: "このパソコンに保存しました: ", restoring: "バックアップを戻しています", restored: "FM-1 に戻しました: ",
-    nothing: "保存するものはまだありません。この FM-1 にはソングも音色も保存されていません。", nSong: " ソング", nSongs: " ソング", nSounds: "音色", restoreConfirm: "FM-1 の同じスロットのソングと音色は、このファイルの内容に置き換えられます。続けますか？",
+    saving: "ソングと音色を保存中", restoring: "バックアップを戻しています", 
+    nSong: " ソング", nSongs: " ソング", nSounds: "音色", 
     oldFw: "この FM-1 のファームウェアはバックアップに対応していません。先に最新版をインストールしてください。",
     back: "M-VAVEから公式FM-1 V15かV16を取得し、未変更のFM-1.fwscを選んでください。ファイルはこのブラウザ内で検証し、サーバーへ送りません。",
     stockTitle: "公式ファームウェア（V15 / V16）に戻す", stockFile: "公式FM-1.fwsc", stockGo: "バックアップして公式ファームウェアへ戻す",
     stockBackup: "現在の曲・保存曲・音色・設定を先にこのパソコンへ保存します。Hyperlands を再インストールしたあと、「バックアップを戻す」でこのファイルからソングと音色を戻せます。",
     stockRecovery: "更新中断の再開：全体バックアップはすでにパソコンへ保存済み",
-    stockValid: "公式ファームウェアを確認しました: ", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式ファームウェアへ戻します。Hyperlandsのソングは公式ファームウェアでは開けません。",
+    stockValid: "公式ファームウェアを確認しました: ", 
     stockNeedBackup: "書き込みモードからはバックアップできません。保存済みバックアップがある場合だけ、更新中断の再開にチェックしてください。",
     stockUnsupported: "このファームウェアは全体バックアップに未対応です。先に最新の Hyperlands をインストールしてください。",
     backup: "全体バックアップ保存中", stockError: "公式ファイルを確認できません: ",
     nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", loadfail: "読み込めませんでした: ",
     start: "開始します", verify: "確認中", loader: "書き込みモードに切り替え中", write: "書き込み中",
-    reboot: "再起動中", done: "完了しました。FM-1 で Hyperlands が動いています: ", doneStock: "完了しました。公式ファームウェアに戻りました。", stopped: "途中で止まりました。USB を挿し直してもう一度押してください。",
+    reboot: "再起動中", stopped: "途中で止まりました。USB を挿し直してもう一度押してください。",
     error: "エラー: ",
     denied: "MIDI の使用が許可されませんでした。アドレスバーのサイト設定で MIDI を許可して、もう一度押してください。",
     notfound: "FM-1 が見つかりません。USB ケーブル（データ通信用か）を確かめ、MIDI を使う他のアプリを閉じてから、もう一度押してください。",
@@ -1200,15 +1203,51 @@ const TEXT = {
     noreturn: "FM-1 が戻ってきません。電源を入れ直してください。",
     mismatch: "書き込みは終わりましたが、FM-1 が別のバージョンを報告しています: ",
     badpkg: "インストールするファイルが壊れています。ページを再読み込みしてください。",
-    leave: "書き込み中です。ページを閉じないでください。",
+    leave: "書き込み中です。ページを閉じないでください。", emptyFile: "このバックアップファイルにはソングも音色も入っていません。",
     license: "GPL-3.0、無保証。ソース:",
+    stop: "中止",
+    cancel: "キャンセル",
+    saveAgain: "もう一度保存",
+    nothingT: "保存済みのソングも音色もありません",
+    nothing: "この FM-1 にはまだ何も保存されていません。作業中のソングを含めるには、FM-1 で SAVE を押してから、もう一度バックアップしてください。",
+    savedT: "バックアップを保存しました",
+    saved: "% ダウンロードフォルダーにあります。",
+    restoreT: "このバックアップを戻しますか？",
+    restoreQ: "%\n\nFM-1 の同じスロットの内容は置き換えられます。ほかはそのまま残ります。",
+    restoreYes: "戻す",
+    madeOn: "作成日: ",
+    restoredT: "バックアップを戻しました",
+    restored: "FM-1 に入りました: %",
+    whereSongs: " ソングは SEQ を長押しして KNOB 1 で選べます。",
+    whereSounds: " 音色は PRESETS の USER にあります。",
+    strangerT: "この FM-1 では別のファームウェアが動いています",
+    strangerQ: "Hyperlands は別のファームウェアのソングと音色をバックアップできず、上書きすることがあります。\n\n残したい場合はここで中止し、先にそのファームウェアのインストーラーでバックアップしてください。",
+    strangerYes: "Hyperlands をインストール",
+    otherSavedT: "% のソングと音色を保存しました",
+    otherSaved: "続ける前に、ダウンロードフォルダーにファイルがあることを確かめてください。\n\n% に戻すときは、% をもう一度インストールしてからこのファイルを戻してください。",
+    otherCantT: "% はここではバックアップできません",
+    otherCant: "ソングと音色は、Hyperlands で消去を選ぶまで FM-1 に残ります。",
+    otherClearT: "別のファームウェアのソングと音色を消去しますか？",
+    otherClear: "この FM-1 にまだ残っています。バックアップを戻すと、すべて消去されます。残したい場合はここで中止し、先にそのファームウェアのインストールページでバックアップしてください。",
+    otherClearYes: "消去して戻す",
+    otherStayT: "インストールはしていません",
+    otherStay: "FM-1 は元のままです。",
+    stockT: "続ける前にバックアップを確かめてください",
+    stockQ: "ダウンロードフォルダーにファイルがあるか見てください。\n\n公式ファームウェアでは Hyperlands のソングを開けません。戻すには、Hyperlands をもう一度インストールしてこのファイルを戻してください。",
+    stockHaveT: "バックアップファイルはありますか？",
+    stockHave: "中断した更新を最後まで行います。公式ファームウェアでは Hyperlands のソングを開けないので、戻すにはこのファイルが必要です。",
+    stockYes: "ファイルがあります。続ける",
+    doneT: "Hyperlands % をインストールしました",
+    done: "FM-1 はすぐに演奏できます。",
+    doneStockT: "公式ファームウェアに戻りました",
+    doneStock: "FM-1 は M-VAVE の公式ファームウェアで動いています。",
   },
   en: {
-    otherSaving: "Saving the music on your FM-1 first", otherSaved: "Your % songs and sounds are saved to this computer. Check that the file is there.\n\nInstall Hyperlands now? To go back later, install % again and restore this file.",
-    otherCant: "This version of % can't back up. Its songs and sounds stay on your FM-1 until you choose to erase them in Hyperlands.\n\nInstall anyway?",
-    otherStay: "Nothing was installed. Your FM-1 is as it was.", otherBack: " If you have a Hyperlands backup, Restore a backup brings your songs and sounds back.",
+    otherSaving: "Saving the music on your FM-1 first", 
+    
+    otherBack: " If you have a Hyperlands backup, Restore a backup brings your songs and sounds back.",
     otherRuns: "Your FM-1 is running a different firmware. Install Hyperlands first, then restore your backup.",
-    otherClear: "Another firmware's songs and sounds are still on this FM-1. Restoring your backup erases all of them.\n\nBack them up first, on that firmware's own install page. Erase them and continue?",
+    
     title: "Install Hyperlands", other: "日本語",
     s1: "Plug your FM-1 into this computer", s1b: "Use a USB cable straight to the computer, and open this page in Chrome or Edge.",
     s2: "Press Install", s2b: "Allow MIDI when your browser asks.",
@@ -1222,20 +1261,20 @@ const TEXT = {
     riskTitle: "Use at your own risk", risk: "Hyperlands is custom firmware made by the community. The authors take no responsibility if your FM-1 is damaged or misbehaves. You can go back to the official firmware at any time.", report: "Report a problem on GitHub",
     credTitle: "Credits and licences",
     keepIn: "Keep the cable in and this page open.", keepShort: "Keep the cable in.",
-    saving: "Saving your songs and sounds", saved: "Saved to this computer: ", restoring: "Restoring your backup", restored: "Back on your FM-1: ",
-    nothing: "Nothing to back up yet: this FM-1 has no saved songs or sounds.", nSong: " song", nSongs: " songs", nSounds: "your sounds", restoreConfirm: "The songs and sounds in the same slots on your FM-1 are replaced by the ones in this file. Continue?",
+    saving: "Saving your songs and sounds", restoring: "Restoring your backup", 
+    nSong: " song", nSongs: " songs", nSounds: "your sounds", 
     oldFw: "This FM-1's firmware can't back up. Install the current version first.",
     back: "Get official FM-1 V15 or V16 from M-VAVE and choose the unmodified FM-1.fwsc here. Your browser checks the file; it isn't sent anywhere.",
     stockTitle: "Go back to the official firmware (V15 / V16)", stockFile: "Official FM-1.fwsc", stockGo: "Back up and go back",
     stockBackup: "Your music, sounds and settings are saved to this computer first. If you install Hyperlands again, Restore a backup brings your songs and sounds back from that file.",
     stockRecovery: "Resume an interrupted update: I already have a complete backup on this computer",
-    stockValid: "Official firmware checked: ", stockConfirm: "Is the backup file saved on this computer? Continue to go back to the official firmware. It can't open Hyperlands songs.",
+    stockValid: "Official firmware checked: ", 
     stockNeedBackup: "In update mode the FM-1 can't export a backup. Tick the resume box only if you already have one.",
     stockUnsupported: "This firmware doesn't support complete backups. Install the current Hyperlands first.",
     backup: "Saving a complete backup", stockError: "This isn't an official firmware file: ",
     nomidi: "This browser can't install it. Open this page in Chrome or Edge.", loadfail: "Could not load: ",
     start: "Starting", verify: "Checking", loader: "Switching to update mode", write: "Writing",
-    reboot: "Restarting your FM-1", done: "Done. Your FM-1 now runs Hyperlands ", doneStock: "Done. Your FM-1 is back on the official firmware.", stopped: "It stopped. Replug the USB cable and press the button again.",
+    reboot: "Restarting your FM-1", stopped: "It stopped. Replug the USB cable and press the button again.",
     error: "Error: ",
     denied: "MIDI wasn't allowed. Allow it in the site settings (left of the address), then try again.",
     notfound: "No FM-1 found. Check that the USB cable carries data, close other apps that use MIDI, and try again.",
@@ -1245,11 +1284,47 @@ const TEXT = {
     noreturn: "The FM-1 did not come back. Turn it off and on again.",
     mismatch: "Written, but the FM-1 reports another version: ",
     badpkg: "The file to install is damaged. Reload the page.",
-    leave: "Writing. Do not close the page.",
+    leave: "Writing. Do not close the page.", emptyFile: "This backup file has no songs or sounds in it.",
     license: "GPL-3.0, no warranty. Source:",
+    stop: "Stop",
+    cancel: "Cancel",
+    saveAgain: "Save the file again",
+    nothingT: "No saved songs or sounds to back up",
+    nothing: "This FM-1 has nothing saved on it yet. To include the song you're working on, tap SAVE on the FM-1, then back up again.",
+    savedT: "Backup saved",
+    saved: "% Look for the file in your Downloads folder.",
+    restoreT: "Restore this backup?",
+    restoreQ: "%\n\nIt replaces what is in the same slots on your FM-1. Everything else stays as it is.",
+    restoreYes: "Restore",
+    madeOn: "Made on ",
+    restoredT: "Backup restored",
+    restored: "Now on your FM-1: %",
+    whereSongs: " To find your songs, long-press SEQ and turn KNOB 1.",
+    whereSounds: " Your sounds are in PRESETS, under USER.",
+    strangerT: "Another firmware is on this FM-1",
+    strangerQ: "Hyperlands can't back up another firmware's songs and sounds, and may write over them.\n\nTo keep them, stop here and back them up with that firmware's own installer first.",
+    strangerYes: "Install Hyperlands",
+    otherSavedT: "%'s songs and sounds are backed up",
+    otherSaved: "Look for the file in your Downloads folder before you go on.\n\nTo go back later, install % again and restore this file.",
+    otherCantT: "% can't be backed up from here",
+    otherCant: "Its songs and sounds stay on your FM-1 until you choose to erase them in Hyperlands.",
+    otherClearT: "Erase another firmware's songs and sounds?",
+    otherClear: "They're still on this FM-1, and restoring your backup erases all of them. To keep them, stop here and back them up on that firmware's own install page first.",
+    otherClearYes: "Erase and restore",
+    otherStayT: "Nothing was installed",
+    otherStay: "Your FM-1 is as it was.",
+    stockT: "Check your backup before you go on",
+    stockQ: "Look for the file in your Downloads folder.\n\nThe official firmware can't open Hyperlands songs. To get them back, install Hyperlands again and restore this file.",
+    stockHaveT: "Do you have your backup file?",
+    stockHave: "This finishes the interrupted update. The official firmware can't open Hyperlands songs, so you need the file to get them back.",
+    stockYes: "I have the file. Continue",
+    doneT: "Hyperlands % is installed",
+    done: "Your FM-1 is ready to play.",
+    doneStockT: "The official firmware is back",
+    doneStock: "Your FM-1 is running M-VAVE's own firmware again.",
   },
 };
-const meta = {"version": "1.1", "product": "FM-1_911", "pkg": "../../firmware/hyperlands-1.1.fwsc"};
+const meta = {"version": "1.1.1", "product": "FM-1_4857", "pkg": "../../firmware/hyperlands-1.1.1.fwsc"};
 let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
 const t = (k) => TEXT[lang][k];
 let last = null, fm1 = null, failed = false, image = null, stock = null, stockEpoch = 0, writing = false, stepKey = "start", keepKey = "keepIn";
@@ -1260,7 +1335,7 @@ function applyLang() {
   $("ver").textContent = t("version") + meta.version; $("news").href = "../../releases/#" + meta.version;
   $("go").textContent = failed ? t("again") : t("install") + meta.version;
   $("step").textContent = t(stepKey); $("keep").textContent = t(keepKey);
-  drawConn(); if (last) $("status").textContent = t(last[0]) + last[1];
+  drawConn(); if (last) say(...last);
 }
 function drawConn() {
   $("conn").classList.toggle("on", !!fm1);
@@ -1268,7 +1343,26 @@ function drawConn() {
   $("conn-v").textContent = fm1?.version ? t("running") + fm1.version : "";
 }
 $("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });
-const say = (k, arg = "", kind = "") => { last = k ? [k, arg] : null; $("status").textContent = k ? t(k) + arg : ""; $("status").className = "msg " + kind; };
+// what happened: a line, with a title when it has one ("%" in either: the argument), at the top of the card until the next thing
+const put = (text, arg) => (text.includes("%") ? text.replaceAll("%", arg) : text);
+function say(k, arg = "", kind = "") {
+  last = k ? [k, arg, kind] : null; $("note").hidden = !k; $("note").className = "msg " + kind;
+  const title = k && TEXT[lang][k + "T"]; $("note-t").textContent = title ? put(title, arg) : "";
+  $("status").textContent = !k ? "" : title || t(k).includes("%") ? put(t(k), arg) : t(k) + arg;
+  if (k) $("note").scrollIntoView?.({ block: "nearest" });
+}
+// a question in the page (a browser's own box says too little and hides what it asks about): true for yes.
+// again: a third button that does something and leaves the question there
+async function ask(title, text, yes, no = "stop", again = null) {
+  const was = !$("busy").hidden;
+  $("ask-t").textContent = title; $("ask-p").textContent = text; $("ask-yes").textContent = t(yes); $("ask-no").textContent = t(no);
+  $("ask-again").hidden = !again; $("ask-again").textContent = t("saveAgain"); $("ask-again").onclick = again;
+  $("idle").style.display = "none"; $("busy").hidden = true; $("note").hidden = true; $("ask").hidden = false; $("ask").focus(); $("ask").scrollIntoView?.({ block: "nearest" });
+  const r = await new Promise((ok) => { $("ask-yes").onclick = () => ok(true); $("ask-no").onclick = () => ok(false); });
+  $("ask").hidden = true; if (was) $("busy").hidden = false; else $("idle").style.display = "contents";
+  return r;
+}
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const bad = (k, arg = "") => say(k, arg, "bad");
 const log = (s) => { $("log").textContent += s + "\n"; };
 const failWith = (e) => { if (e?.code && TEXT[lang][e.code]) bad(e.code, e.detail || ""); else bad("error", e?.message || String(e)); log(String(e?.stack || e)); };
@@ -1280,8 +1374,10 @@ function progress(share, key) {
   const p = Math.max(0, Math.min(100, Math.round(share * 100)));
   $("pct").textContent = p + "%"; $("bar").firstElementChild.style.width = p + "%"; $("bar").setAttribute("aria-valuenow", p);
 }
+let since = 0;                             // a quick job still shows for a moment: a flash reads as a fault
+const seen = async () => { progress(1); await new Promise((r) => setTimeout(r, Math.max(300, 1200 - (performance.now() - since)))); };
 function busy(on, key = "start", keep = "keepIn") {
-  writing = on;
+  writing = on; since = performance.now();
   if (on) { keepKey = keep; $("keep").textContent = t(keep); say(null); finished(false); progress(0, key); $("bar").scrollIntoView?.({ block: "nearest" }); }
   $("idle").style.display = on ? "none" : "contents"; $("busy").hidden = !on; $("conn").hidden = on;
   $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
@@ -1333,23 +1429,28 @@ async function open() {                    // a connection for one job, or null 
   } catch (e) { bad("loadfail", e.message); }
 })();
 
-// another firmware of this family is on the FM-1: its songs and sounds to a file first, for the day it comes back.
+// another firmware is on the FM-1. One of this family (it says whose music it keeps): its songs and sounds to a file
+// first, for the day it comes back. Any other but M-VAVE's own: this page can't save its music, so it says so and asks.
 // true: go on with the install
 let switching = false;
-async function keepOther(m) {
+async function keepOther(m, up) {
   const c = await findFm1(m); switching = false;
-  if (!c) return true;                       // (the installer looks for itself, and says what is wrong)
+  const stranger = () => ask(t("strangerT"), t("strangerQ"), "strangerYes");
+  if (!c) {
+    const d = await up.find((id) => /^FM-1$/i.test(id.model)); if (!d) return true;      // (the installer looks for itself, and says what is wrong)
+    d.link.close(); return d.id.version < 100 || d.id.text === meta.product || stranger();   // (FM-1_015, FM-1_016: M-VAVE's)
+  }
   try {
     const o = c.info.own;
-    if (!o.mark || c.info.mine) return true;
+    if (c.info.mine) return true;
+    if (!o.mark) return await stranger();
     switching = true;
-    const words = (k) => t(k).replaceAll("%", o.name);
-    if (!c.info.backup) return confirm(words("otherCant"));
+    if (!c.info.backup) return await ask(put(t("otherCantT"), o.name), put(t("otherCant"), o.name), "strangerYes");
     progress(0, "otherSaving");
     const f = await captureAll((r, x) => c.link.request(r, x), c.info.version, (x) => progress(x), o);
     if (!f.songs.length && !f.sounds.length) return true;
-    saveFile(JSON.stringify(f), `${o.name}-backup-${new Date().toISOString().slice(0, 10)}.json`);
-    return confirm(words("otherSaved") + "\n\n" + what(f.songs.length, f.sounds.length));
+    const name = `${o.name}-backup-${today()}.json`, save = () => saveFile(JSON.stringify(f), name); save();
+    return await ask(put(t("otherSavedT"), o.name), name + "\n" + what(f.songs, f.sounds.length) + "\n\n" + put(t("otherSaved"), o.name), "strangerYes", "stop", save);
   } finally { c.link.close(); }
 }
 $("go").addEventListener("click", async () => {
@@ -1361,11 +1462,11 @@ $("go").addEventListener("click", async () => {
     const up = new Updater(m, log);
     const ota = await up.find((id) => /^ota-/i.test(id.model));
     if (ota) { ota.link.close(); progress(0.1, "write"); ok = await up.resume(image, installStep, meta.product); if (!ok) bad("stopped"); }
-    else if (!await keepOther(m)) stay = true;
+    else if (!await keepOther(m, up)) stay = true;
     else { progress(0, "start"); await up.install(image, meta.product, installStep); ok = true; }
   } catch (e) { failWith(e); }
   failed = !ok && !stay; busy(false); $("go").textContent = failed ? t("again") : t("install") + meta.version;
-  if (ok) { say("done", meta.version + "." + (switching ? t("otherBack") : ""), "good"); finished(true); }
+  if (ok) { say("done", meta.version, "good"); if (switching) $("status").textContent += t("otherBack"); finished(true); }
   if (stay) say("otherStay");
   look();
 });
@@ -1373,16 +1474,19 @@ $("go").addEventListener("click", async () => {
 // ---- songs and sounds, to one file and back
 // after an install the next step is the editor: its button takes the first place
 const finished = (on) => { $("after").hidden = !on; $("after").classList.toggle("pri", on); $("go").classList.toggle("pri", !on); };
-const what = (songs, sounds) => [songs ? songs + (songs === 1 ? t("nSong") : t("nSongs")) : "", sounds ? t("nSounds") : ""].filter(Boolean).join(lang === "ja" ? "、" : ", ") + (lang === "ja" ? "" : ".");
+// "2 songs (U01, U05), your sounds."
+const what = (songs, sounds) => { const n = songs.length;
+  return [n ? n + (n === 1 ? t("nSong") : t("nSongs")) + (n <= 8 ? " (" + songs.map((o) => "U" + String(o.slot).padStart(2, "0")).join(", ") + ")" : "") : "", sounds ? t("nSounds") : ""].filter(Boolean).join(lang === "ja" ? "、" : ", ") + (lang === "ja" ? "。" : "."); };
 $("save").addEventListener("click", async () => {
   if (writing) return;
   busy(true, "saving", "keepShort"); let c = null;
   try {
     c = await open(); if (!c) return;
     const f = await captureAll((r, o) => c.link.request(r, o), c.info.version, (x) => progress(x), c.info.own.mark ? c.info.own : undefined);
+    await seen();
     if (!f.songs.length && !f.sounds.length) { say("nothing"); return; }
-    saveFile(JSON.stringify(f), `${c.info.own.name || "Hyperlands"}-backup-${new Date().toISOString().slice(0, 10)}.json`);
-    say("saved", what(f.songs.length, f.sounds.length), "good");
+    const name = `${c.info.own.name || "Hyperlands"}-backup-${today()}.json`;
+    saveFile(JSON.stringify(f), name); say("saved", name + ": " + what(f.songs, f.sounds.length), "good");
   } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
 });
 $("load").addEventListener("click", () => { if (!writing) $("load-file").click(); });
@@ -1390,14 +1494,16 @@ $("load-file").addEventListener("change", async () => {
   const file = $("load-file").files[0]; $("load-file").value = "";
   if (!file || writing) return;
   let text, f; try { text = await file.text(); f = readAll(text); } catch (e) { failWith(e); return; }
-  if (!confirm(t("restoreConfirm") + "\n\n" + what(f.songCount, f.sounds.length))) return;
+  const songs = f.songs?.songs || [], made = new Date(JSON.parse(text).created), has = what(songs, f.sounds.length);
+  if (!songs.length && !f.sounds.length) { bad("emptyFile"); return; }
+  if (!await ask(t("restoreT"), put(t("restoreQ"), (isNaN(made) ? "" : t("madeOn") + made.toLocaleDateString(lang === "ja" ? "ja" : "en-GB", { day: "numeric", month: "long", year: "numeric" }) + "\n") + has), "restoreYes", "cancel")) return;
   busy(true, "restoring", "keepIn"); let c = null;
   try {
     c = await open(); if (!c) return;
     if (c.info.own.mark && !c.info.mine) { bad("otherRuns"); return; }
-    c.link.onOther = async () => confirm(t("otherClear"));
+    c.link.onOther = () => ask(t("otherClearT"), t("otherClear"), "otherClearYes");
     await restoreAll((r, o) => c.link.request(r, o), text, (x) => progress(x));
-    say("restored", what(f.songCount, f.sounds.length), "good");
+    await seen(); say("restored", has + (songs.length ? t("whereSongs") : "") + (f.sounds.length ? t("whereSounds") : ""), "good");
   } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
 });
 
@@ -1424,7 +1530,7 @@ $("stock-go").addEventListener("click", async () => {
     if (loader) {
       loader.link.close();
       if (!$("stock-recovery").checked) { bad("stockNeedBackup"); return; }
-      if (!confirm(t("stockConfirm"))) return;
+      if (!await ask(t("stockHaveT"), t("stockHave"), "stockYes")) { say("otherStay"); return; }
       progress(0.1, "write"); ok = await up.resume(selected.image, installStep, selected.product); if (!ok) bad("stopped");
     } else {
       c = await findFm1(m);
@@ -1434,9 +1540,9 @@ $("stock-go").addEventListener("click", async () => {
       const archive = await captureBackup(req, c.info.version, (d, n) => progress(0.9 * d / Math.max(1, n)));
       archive.more = (await captureSounds(req)).filter((o) => o.id >= 10);        // the sounds in slots 33..128
       if (c.info.own.mark) archive.from = { mark: c.info.own.mark, name: c.info.own.name };
-      progress(1); saveFile(JSON.stringify(archive), `${c.info.own.name || "Hyperlands"}-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      await seen(); const name = `${c.info.own.name || "Hyperlands"}-backup-${today()}.json`, save = () => saveFile(JSON.stringify(archive), name); save();
       c.link.close(); c = null;
-      if (!confirm(t("stockConfirm"))) return;
+      if (!await ask(t("stockT"), name + "\n\n" + t("stockQ"), "stockYes", "stop", save)) { say("otherStay"); return; }
       progress(0, "start"); await up.install(selected.image, selected.product, installStep); ok = true;
     }
   } catch (e) { failWith(e); }

@@ -96,7 +96,7 @@ static uint32_t proj_cur_slot(void);
 #if FM1SK_SONG                                          /* FM-1 SK: the songs (ow_song.c, in project.c) */
 static int song_used(uint32_t s);
 static int song_name(uint32_t s, char *b);
-static void song_load(uint32_t s);
+static int song_load(uint32_t s);
 static int song_save_as(uint32_t s, const char *name);
 #endif
 static void ow_fill_poll(void);

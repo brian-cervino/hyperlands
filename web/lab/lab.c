@@ -143,6 +143,39 @@ static void lab_val(uint32_t id, int32_t v)          /* "txt": the value as the 
     lab_q(val);
 }
 
+/* (Dec 27) a control that picks from a list ("o": [value, name]) and what an unused slot of the matrix gets with it
+ * ("f": [id, value], where it is 0) */
+static char lab_more[1024];
+static uint32_t lab_opts(const track_t *t, uint32_t first)   /* where the LFO or a note can go; first: skip the LFO's own three */
+{
+    uint8_t o[OW_MLIST];
+    uint32_t i, k = lab_n, n = ow_mlist(t, o, (int)first);
+    lab_s(",\"o\":[[0,\"OFF\"]");
+    for (i = 0; i < n; i++) {
+        if (first && (o[i] == MD_PITCH || o[i] == MD_CUT || o[i] == MD_AMP))
+            continue;
+        lab_s(",[");
+        lab_i(o[i]);
+        lab_s(",");
+        lab_q(ow_mname(t, o[i]));
+        lab_s("]");
+    }
+    lab_s("]");
+    return k;
+}
+static void lab_fill(uint32_t id, int32_t v, uint32_t id2, int32_t v2)
+{
+    lab_s(",\"f\":[[");
+    lab_i(id); lab_s(","); lab_i(v);
+    if (id2) { lab_s("],["); lab_i(id2); lab_s(","); lab_i(v2); }
+    lab_s("]]");
+}
+static void lab_cut(uint32_t k)                      /* what was written since k: lab_more, for the next lab_knob */
+{
+    str_cpy(lab_more, lab_buf + k, sizeof lab_more);
+    lab_n = k;
+    lab_buf[k] = 0;
+}
 static void lab_knob(uint32_t id, const char *lb)
 {
     const lab_x_t *x = lab_x(TSEL->eng_req % NENGINES, id);
@@ -158,6 +191,8 @@ static void lab_knob(uint32_t id, const char *lb)
     lab_i(x ? x->max : id == P_SGAIN ? 9 : d->max);
     lab_s(",\"inv\":");
     lab_i(x ? x->inv : 0);
+    lab_s(lab_more);
+    lab_more[0] = 0;
     lab_s(",\"v\":");
     lab_i(v);
     lab_s(",\"txt\":");
@@ -173,7 +208,7 @@ static void lab_knob(uint32_t id, const char *lb)
 /* the selected track's sound: its pages as the FM-1 shows them, then the hidden ones */
 static const struct { uint8_t pg, e2; const char *title; } LAB_PAGES[] = {
     {OP_EDIT, 0, 0}, {OP_EDIT, 1, 0}, {OP_FENV, 0, 0}, {OP_AMP, 0, 0}, {OP_ENV, 0, "ENV"}, {OP_FX, 0, "FX"},
-    {OP_LFO, 0, "LFO"},
+    {OP_LFO, 0, "LFO"}, {OP_LFO2, 0, "LFO MOTION"}, {OP_NOTES, 0, "NOTES"},
 };
 EXPORT uint32_t lab_sound(void)
 {
@@ -207,10 +242,39 @@ EXPORT uint32_t lab_sound(void)
                 if (id == OP_DEPTH)
                     continue;
                 for (i = 0; i < 3u; i++) {
+                    shown[OP_LD[i]] = 1;
+                    if (i < 2u && !ow_mhas(t, i ? MD_CUT : MD_PITCH))
+                        continue;                          /* (a kit; MONO's filter: nothing would move) */
                     lab_s(n++ ? "," : (any++ ? ",{\"t\":" : "{\"t\":"));
                     if (n == 1) { lab_q(title); lab_s(",\"k\":["); }
                     lab_knob(OP_LD[i], LD[i]);
-                    shown[OP_LD[i]] = 1;
+                }
+                i = lab_opts(t, 1); lab_fill(P_M2SRC, MS_LFO, 0, 0); lab_cut(i);
+                lab_s(","); lab_knob(P_M2DST, "LFO > MORE");
+                i = lab_n; lab_fill(P_M2SRC, MS_LFO, P_M2DST, MD_PAN); lab_cut(i);
+                lab_s(","); lab_knob(P_M2AMT, "MORE: DEPTH");
+                shown[P_M2SRC] = shown[P_M2DST] = shown[P_M2AMT] = 1;
+                continue;
+            }
+            if (op.pg == OP_NOTES) {                       /* (Dec 27) its two routes, side by side */
+                static const char *const LB[2][3] = {{"1 FROM", "1 TO", "1 AMOUNT"}, {"2 FROM", "2 TO", "2 AMOUNT"}};
+                static const char *const FR[4] = {"VELOCITY", "KEY", "RANDOM", "ENVELOPE"};
+                uint32_t r, q;
+                if (k)
+                    continue;
+                for (r = 0; r < 2u; r++) {
+                    uint32_t s0 = ow_nr(r), to = ow_mhas(t, MD_CUT) ? MD_CUT : MD_DIST;
+                    lab_s(n++ ? "," : (any++ ? ",{\"t\":" : "{\"t\":"));
+                    if (n == 1) { lab_q(title); lab_s(",\"k\":["); }
+                    i = lab_n;
+                    lab_s(",\"o\":[[0,\"OFF\"]");
+                    for (q = 0; q < ow_nr_nsrc(t); q++) { lab_s(",["); lab_i(OW_NSRC[q]); lab_s(","); lab_q(FR[q]); lab_s("]"); }
+                    lab_s("]"); lab_fill(s0 + 1u, to, 0, 0); lab_cut(i); lab_knob(s0, LB[r][0]);
+                    lab_s(",");
+                    i = lab_opts(t, 0); lab_fill(s0, MS_VEL, 0, 0); lab_cut(i); lab_knob(s0 + 1u, LB[r][1]);
+                    lab_s(",");
+                    i = lab_n; lab_fill(s0, MS_VEL, s0 + 1u, to); lab_cut(i); lab_knob(s0 + 2u, LB[r][2]);
+                    shown[s0] = shown[s0 + 1u] = shown[s0 + 2u] = 1;
                 }
                 continue;
             }

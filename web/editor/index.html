@@ -149,7 +149,7 @@ const TEXT = {
     fams: ["ベース", "ドラム", "パッド", "リード", "テクスチャー", "キー"],
     setTitle: "セットリスト", setHelp: "演奏する順にソングを並べます。ソングの END が NEXT SONG なら、リストの次のソングが再生されます。1 曲をファイルに保存、MIDI に書き出し、MIDI ファイルの読み込みもできます。再生を止めて、USB を接続したままにしてください。",
     setShow: "ソングを表示", setRefresh: "更新", setReading: "ソングを読み込み中…", setEmpty: "空き",
-    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む",
+    setUp: "▲", setDown: "▼", setSave: "保存", setMidi: "MIDI", setDel: "削除", setLoadHere: "ここに読み込む", setOpen: "開く", setOpened: "FM-1 で開きました: ", setOpenQ: "FM-1 の今のソングには保存していない変更があります。破棄して、このソングを開きますか？", setBusy: "FM-1 は今、別の処理中です。もう一度お試しください。", setOldFw: "この機能には新しい Hyperlands が必要です。",
     setLoadOne: "ソングファイルを読み込む…", setImport: "MIDI を読み込む…", setMoving: "移動中…", setMoved: "移動しました",
     setDelConfirm: "このソングを FM-1 から削除しますか？ 元に戻せません（必要なら先にファイルに保存してください）: ",
     setDeleted: "削除しました ", setSaved: "このパソコンに保存しました: ", setExported: "MIDI を保存しました: ",
@@ -178,7 +178,7 @@ const TEXT = {
     fams: ["Bass", "Drums", "Pad", "Lead", "Texture", "Keys"],
     setTitle: "Setlist", setHelp: "Put your songs in the order you'll play them: at a song's END, NEXT SONG plays the next one down the list. Save one song to a file, export it as MIDI, or bring in a MIDI file. Playback stops while it writes.",
     setShow: "Show songs", setRefresh: "Refresh", setReading: "Reading songs…", setEmpty: "empty",
-    setUp: "▲", setDown: "▼", setSave: "Export", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here",
+    setUp: "▲", setDown: "▼", setSave: "Export", setMidi: "MIDI", setDel: "Delete", setLoadHere: "Load here", setOpen: "Open", setOpened: "Open on the FM-1: ", setOpenQ: "The song on your FM-1 has changes you haven't saved. Open this one and lose them?", setBusy: "The FM-1 is busy. Try again in a moment.", setOldFw: "This needs a newer version of Hyperlands on your FM-1.",
     setLoadOne: "Load a song file…", setImport: "Import MIDI…", setMoving: "Moving…", setMoved: "Moved",
     setDelConfirm: "Delete this song from the FM-1? This can't be undone (save it to a file first if you might want it back): ",
     setDeleted: "Deleted ", setSaved: "Saved to this computer: ", setExported: "MIDI saved: ",
@@ -402,16 +402,23 @@ function graph(path) {
 let kid = 0;
 function knob(k, L) {
   const tx = k.pct ? null : D.texts[L.tx[k.i]], say = (v) => (tx ? tx[v - k.min] ?? String(v) : Math.round(v / 1.27) + " %");
-  const names = tx && k.max - k.min <= 48 && tx.some((s) => /^[A-Za-z]/.test(s)) && new Set(tx).size > 1;
+  const names = k.o || tx && k.max - k.min <= 48 && tx.some((s) => /^[A-Za-z]/.test(s)) && new Set(tx).size > 1;
   const row = el("div", "k"), lb = el("label", "", k.l), out = el("output"), u = el("button", "u", t("undo")), id = "k" + ++kid; lb.htmlFor = id; u.setAttribute("aria-label", `${t("undo")}: ${k.l}`);
   let c;
-  if (names) { c = el("select"); const seen = new Set(); tx.forEach((s, i) => { if (!seen.has(s) || i + k.min === p[k.i]) { const o = el("option", "", s); o.value = i + k.min; c.append(o); } seen.add(s); }); }
+  if (k.o) { c = el("select"); for (const [v, n] of k.o) { const o = el("option", "", n); o.value = v; c.append(o); } }
+  else if (names) { c = el("select"); const seen = new Set(); tx.forEach((s, i) => { if (!seen.has(s) || i + k.min === p[k.i]) { const o = el("option", "", s); o.value = i + k.min; c.append(o); } seen.add(s); }); }
   else { c = el("input"); c.type = "range"; c.min = k.min; c.max = k.max; c.step = 1; if (k.inv) c.style.direction = "rtl"; }
   c.id = id;
   const show = () => { const v = p[k.i]; if (+c.value !== v) c.value = v; if (names && c.value !== String(v)) { const o = el("option", "", say(v)); o.value = v; c.append(o); c.value = v; } if (!names) { out.textContent = say(v); c.setAttribute("aria-valuetext", say(v)); } row.classList.toggle("ch", v !== orig[k.i]); };
-  const set = (v) => { const relabel = k.i === D.e0 && layoutKey(v) !== layoutKey(p[k.i]); p[k.i] = v; send(k.i, v); if (relabel) drawSound(); else { show(); graphs.forEach((g) => g()); drawState(); } };
+  const set = (v) => { const relabel = k.i === D.e0 && layoutKey(v) !== layoutKey(p[k.i]); wheelOff(k.i); p[k.i] = v; if (v) for (const [i, x] of k.f || []) if (!p[i]) { p[i] = x; send(i, x); showKnob(i); } send(k.i, v); if (relabel) drawSound(); else { show(); graphs.forEach((g) => g()); drawState(); } };
   c.addEventListener(names ? "change" : "input", () => set(+c.value)); u.onclick = () => { set(orig[k.i]); c.focus(); };
   row.append(lb, u, ...(names ? [] : [out]), c); knobs.set(k.i, show); show(); return row;
+}
+// a sound that gives its LFO to the mod wheel (PROPHET's: wheel down, no LFO): moving one of the LFO's depths takes it
+// back, from what was heard, as DEPTH on the FM-1 does (ow_ui.c ow_lfo_take)
+function wheelOff(id) {
+  const [s, sv, d, dv, a] = D.wheel, amt = p[a]; if (!D.depths.includes(id) || p[s] !== sv || p[d] !== dv || amt <= 0) return;
+  for (const i of [...D.depths, a]) { p[i] = i === a ? 0 : Math.trunc(p[i] * (64 - amt) / 64); send(i, p[i]); showKnob(i); }
 }
 function showKnob(id) { knobs.get(id)?.(); graphs.forEach((g) => g()); }
 function drawState() {
@@ -497,6 +504,11 @@ function drawSet() {
     btn("setUp", () => move(-1), s.slot === 1); btn("setDown", () => move(1), s.slot === songs.length);
     const id = `${slotName(s.slot)} ${s.name}`;
     if (s.size) {
+      btn("setOpen", () => job("", async () => {              // on the FM-1 now, as picking it there
+        let r = await openSong(req, s.slot); if (r === "changed") { if (!confirm(t("setOpenQ"))) return; r = await openSong(req, s.slot, true); }
+        if (r !== "open") throw new Error(t(r === "old" ? "setOldFw" : r === "empty" ? "setEmpty" : "setBusy"));
+        if (editable) await readTrack(); toast(t("setOpened") + id);
+      }));
       btn("setSave", () => job("", async () => { const b = await getSong(req, s); saveFile(songFile(b, s.name), `${slotName(s.slot)}-${safe(s.name)}.hlsong`); toast(t("setSaved") + id); }));
       btn("setMidi", () => job("", async () => { const g = decodeSong(await getSong(req, s)); saveFile(exportMidi(g), `${slotName(s.slot)}-${safe(s.name)}.mid`, "audio/midi"); toast(t("setExported") + id); }));
       btn("setDel", () => { if (confirm(t("setDelConfirm") + id)) withSongs(t("working"), async () => { await deleteSong(req, s.slot); return t("setDeleted") + id; }); });

@@ -137,7 +137,7 @@ static struct {
     uint8_t bank_c;                      /* .. the category it landed on */
 } ow = {.sel = -1, .dpend = -1, .def_len = 1, .def_pitch = 60, .def_vel = 100, .wr = 1};
 
-enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AMP, OP_FENV, OP_LFO2, OP_DFX, OP_N };   /* (AMP, FENV: hold
+enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AMP, OP_FENV, OP_LFO2, OP_DFX, OP_NOTES, OP_N };   /* (AMP, FENV: hold
                                          * EDIT on SYNTH / SYNTH 2: offsets of the sound's own, core.h DP_*) */
 #define OP_DEST 0xFEu                    /* LFO: virtual knobs (one destination, one depth) */
 #define OP_DEPTH 0xFDu
@@ -147,6 +147,10 @@ enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AM
 #define OP_DDLY 0xF5u                    /* .. the track's own effect (eng_drum.c ow_dfx, in its order) */
 #define OP_DREV 0xF6u
 #define OP_DINS 0xF7u
+#define OP_NFROM 0xF0u                   /* NOTES (LFO's third page, Dec 27): what a note sends, where, how much, which of two */
+#define OP_NTO 0xF1u
+#define OP_NAMT 0xF2u
+#define OP_NRTE 0xF3u
 #define OP_DTUNE 0xFBu                   /* ENV on a drum track (Dec 8): the picked drum's TUNE DECAY TONE (eng_drum.c ow_dk) */
 #define OP_DDEC 0xFAu
 #define OP_DTONE 0xF9u
@@ -154,7 +158,7 @@ static uint8_t ow_dk_sel[NTRK];
 static const char *ow_ins_name(int32_t ty);
 static const char *ow_ins_family(int32_t ty);
 static void ow_ins_type(track_t *t, int32_t s);          /* each drum track's picked drum (a kit lane, 0..7): the last key played or picked */
-static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV", "LFO MOTION", "DRUM FX"};
+static const char *const OP_TITLE[OP_N] = {"", "HOME", "ENV", "FX", "EDIT", "LFO", "ARP", "CHORD", "AMP", "FILTER ENV", "LFO MOTION", "DRUM FX", "NOTES"};
 static const uint8_t OP_ID[OP_N][4] = {
     [OP_HOME] = {P_LEVEL, P_PAN, OP_CMIX, P_SPRD},
     [OP_FX] = {P_CHOR, P_DLY, P_REV, OP_INS},   /* (Dec 8: KNOB 4 the INSERT's MIX, was DRIVE) */
@@ -162,6 +166,7 @@ static const uint8_t OP_ID[OP_N][4] = {
     [OP_DFX] = {OP_DCHO, OP_DDLY, OP_DREV, OP_DINS},
     [OP_LFO2] = {P_LTRIG, P_LRATE, P_LFADE, P_LPOL},   /* (Dec 26, the user: an LFO that flows on, with the tempo or at
                                                             * its own speed, instead of starting over with each note) */
+    [OP_NOTES] = {OP_NFROM, OP_NTO, OP_NAMT, OP_NRTE},
     [OP_ARP] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE},
     [OP_CHORD] = {P_ROOT, P_SCALE, P_CHRD, P_VOIC},
     [OP_AMP] = {DP_ADEC, DP_ASUS, P_GLIDE, DP_SLOPE},
@@ -173,17 +178,18 @@ static const char *const OP_LBL[OP_N][4] = {
     [OP_LFO] = {"SHAPE", "RATE", "DEST", "DEPTH"},
     [OP_DFX] = {"CHORUS", "DELAY", "REVERB", "DRIVE"},
     [OP_LFO2] = {"START", "SPEED", "FADE IN", "RANGE"},
+    [OP_NOTES] = {"FROM", "TO", "AMOUNT", "ROUTE"},
     [OP_ARP] = {"MODE", "RATE", "OCTAVES", "GATE"},
     [OP_CHORD] = {"KEY", "SCALE", "STYLE", "VOICING"},
     [OP_AMP] = {"DECAY", "SUSTAIN", "GLIDE", "SLOPE"},
     [OP_FENV] = {"AMOUNT", "ATTACK", "DECAY", "SUSTAIN"},
 };
-static const uint8_t OP_LD[3] = {P_LD_PIT, P_LD_FLT, P_LD_AMP};
-static const char *const OP_LD_NAME[3] = {"PITCH", "FILTER", "VOLUME"};
+static const uint8_t OP_LD[3] = {P_LD_PIT, P_LD_FLT, P_LD_AMP};   /* the LFO's own three depths: PITCH FILTER VOLUME */
 
 static struct {
     uint8_t pg, edit2;                   /* the page (OP_*), EDIT's second page */
-    uint8_t ldest[NTRK];                 /* LFO: each track's destination (0..2) when its depth is 0 */
+    uint8_t ldest[NTRK];                 /* LFO: each track's destination (mod.c MD_*) when its depth is 0; 0: the first */
+    uint8_t nrt;                         /* NOTES: the route shown (0, 1) */
     uint32_t sig_body, sig_bar;
 } op;
 
@@ -2988,9 +2994,9 @@ static uint32_t ow_pg_pages(const track_t *t, uint32_t *cur)
         *cur = op.pg == OP_DFX;
         return 2u;
     }
-    if (op.pg == OP_ARP || op.pg == OP_CHORD || op.pg == OP_LFO || op.pg == OP_LFO2) {
-        *cur = op.pg == OP_CHORD || op.pg == OP_LFO2;
-        return 2u;
+    if (op.pg == OP_ARP || op.pg == OP_CHORD || op.pg == OP_LFO || op.pg == OP_LFO2 || op.pg == OP_NOTES) {
+        *cur = op.pg == OP_CHORD || op.pg == OP_LFO2 ? 1u : op.pg == OP_NOTES ? 2u : 0u;
+        return op.pg == OP_ARP || op.pg == OP_CHORD ? 2u : 3u;
     }
     return 1u;
 }
@@ -3011,19 +3017,179 @@ static int ow_page_tap(uint32_t b)
     (void)e;
     if (pg == OP_ARP && ow_pg_on() && (op.pg == OP_ARP || op.pg == OP_CHORD))
         pg = op.pg == OP_ARP ? OP_CHORD : OP_ARP;
-    if (pg == OP_LFO && ow_pg_on() && op.pg == OP_LFO)
-        pg = OP_LFO2;
+    if (pg == OP_LFO && ow_pg_on())                        /* (Dec 27) LFO, LFO MOTION, NOTES, round */
+        pg = op.pg == OP_LFO ? OP_LFO2 : op.pg == OP_LFO2 ? OP_NOTES : OP_LFO;
     ow_pg_open(pg);
     return 1;
 }
 
+/* ------------------------------------------- what the LFO and the notes can move (Dec 27) --- */
+/* (Dec 27, the user: the LFO "doesn't have a lot of parameters to choose from", "another page to add modulation from the
+ * triggers themselves") DEST and NOTES' TO share one list, in mod.c's destinations (MD_*): PITCH FILTER VOLUME PAN DRIVE
+ * CHORUS DELAY REVERB, then the engine's own knobs by their names on its pages. Only what was measured to change that
+ * engine's sound (tests/ow_test.c checks each one), so no knob does nothing. Kept in the matrix's four slots, which songs
+ * and sounds hold already: slot 1 NOTES' route 1, slot 2 the LFO past its own three depths, slot 3 route 2 (PROPHET's
+ * sounds: velocity to the filter), slot 4 the mod wheel (PROPHET's) */
+static const struct { uint8_t e, d; const char *lb; } OW_MX[] = {   /* (lb 0: the knob's own label, MONO's change with TYPE) */
+    {ENGI_P600, MD_E1 + P6_RES, "RESO"}, {ENGI_P600, MD_E1 + P6_MIX, "A/B MIX"}, {ENGI_P600, MD_E1 + P6_B_FRQ, "B TUNE"},
+    {ENGI_JUNO, MD_E1 + JU_RES, "RESO"}, {ENGI_JUNO, MD_E1 + JU_PWM, "PWM"}, {ENGI_JUNO, MD_E1 + JU_SUB, "SUB"},
+    {ENGI_JUNO, MD_E1 + JU_NOISE, "NOISE"},
+    {ENGI_JP, MD_E1 + JP_RES, "RESO"}, {ENGI_JP, MD_E1 + JP_DET, "SPREAD"}, {ENGI_JP, MD_E1 + JP_BAL, "1/2 MIX"},
+    {ENGI_FMINI, MD_E1 + 1, "RESO"}, {ENGI_FMINI, MD_E1 + 2, "ENV AMT"},
+#if FM1SK_OBV
+    {ENGI_OBV, MD_E1 + OB_RES, "RESO"}, {ENGI_OBV, MD_E1 + OB_SEMI, "TUNE 2"}, {ENGI_OBV, MD_E1 + OB_DET, "FINE 2"},
+#endif
+    {ENGI_MONO, MD_E1 + 1, 0}, {ENGI_MONO, MD_E1 + 2, 0}, {ENGI_MONO, MD_E1 + 3, 0}, {ENGI_MONO, MD_E1 + 6, "SUB"},
+    {ENGI_MONO, MD_E1 + 7, "DIRT"},
+    {ENGI_FM6, MD_E1 + 2, "MOD LVL"}, {ENGI_FM6, MD_E1 + 6, "DETUNE"},
+    {ENGI_DRUM, MD_E1 + 1, "TUNE"}, {ENGI_DRUM, MD_E1 + 3, "DECAY"},   /* (its TONE and SNAP: nothing on our thirteen kits) */
+};
+#define OW_NMX (sizeof OW_MX / sizeof OW_MX[0])
+#define OW_MLIST (8u + 8u)
+static const char *ow_long(const char *l)                  /* an engine's short label, whole (the knob bar has the room) */
+{
+    static const char *const SHORT[][2] = {{"CUT", "CUTOFF"}, {"RES", "RESO"}, {"ATK", "ATTACK"}, {"REL", "RELEASE"},
+                                           {"DEC", "DECAY"}, {"SUS", "SUSTAIN"}, {"LVL", "LEVEL"}, {"DET", "DETUNE"}};
+    uint32_t j;
+    for (j = 0; j < sizeof SHORT / sizeof SHORT[0]; j++)
+        if (str_eq(l, SHORT[j][0]))
+            return SHORT[j][1];
+    return l;
+}
+/* what track t's sound lets them move, in the knob's order -> o (OW_MLIST), how many. lfo: DEST's (a kit reads its DECAY
+ * as a hit starts, where the LFO starts too: nothing to hear) */
+static uint32_t ow_mlist(const track_t *t, uint8_t *o, int lfo)
+{
+    static const uint8_t ALL[6] = {MD_AMP, MD_PAN, MD_DIST, MD_CHO, MD_DLY, MD_REV};
+    uint32_t e = t->eng_req % NENGINES, n = 0, i;
+    if (!drum_track(t)) {
+        o[n++] = MD_PITCH;
+        if (e != ENGI_MONO)                                /* (MONO's filter is one of its own knobs) */
+            o[n++] = MD_CUT;
+    }
+    for (i = 0; i < 6u; i++)
+        o[n++] = ALL[i];
+    for (i = 0; i < OW_NMX && n < OW_MLIST; i++)
+        if (OW_MX[i].e == e && !(lfo && e == ENGI_DRUM && OW_MX[i].d == MD_E1 + 3)) {
+            const param_desc_t *d = track_desc(t, P_E0 + OW_MX[i].d - MD_E1);
+            if (!OW_MX[i].lb && (d->fmt == F_ENUM || str_eq(d->label, "-")))
+                continue;                                  /* (a MONO type with no such knob, or a switch) */
+            o[n++] = OW_MX[i].d;
+        }
+    return n;
+}
+static const char *ow_mname(const track_t *t, uint32_t d)
+{
+    static const char *const NM[MD_REV + 1] = {"-", "PITCH", "FILTER", "SHAPE", "VOLUME", "PAN", "DRIVE", "CHORUS", "DELAY", "REVERB"};
+    uint32_t i, e = t->eng_req % NENGINES;
+    if (d <= MD_REV)
+        return NM[d];
+    for (i = 0; i < OW_NMX; i++)
+        if (OW_MX[i].e == e && OW_MX[i].d == d && OW_MX[i].lb)
+            return OW_MX[i].lb;
+    return ow_long(mod_dst_name(t, (int32_t)d));
+}
+static int ow_mhas(const track_t *t, uint32_t d)
+{
+    uint8_t o[OW_MLIST];
+    uint32_t i, n = ow_mlist(t, o, 0);
+    for (i = 0; i < n; i++)
+        if (o[i] == d)
+            return 1;
+    return 0;
+}
+static uint32_t ow_mturn(const track_t *t, uint32_t d, int32_t s, int lfo)   /* the one s places on (one not in the list: its ends) */
+{
+    uint8_t o[OW_MLIST];
+    int32_t i, n = (int32_t)ow_mlist(t, o, lfo);
+    for (i = 0; i < n && o[i] != d; i++)
+        ;
+    if (i == n)
+        i = s > 0 ? -1 : n;
+    return o[clamp(i + s, 0, n - 1)];
+}
+/* a setting written: the new base while knob moves play back (a recording takes the amounts only, ow_pg_knob) */
+static void ow_pset(track_t *t, uint32_t id, int32_t v)
+{
+    t->p[id] = (int16_t)clamp(v, TP[id].min, TP[id].max);
+    if (!rec_on(t))
+        (void)motion_capture(t, id, t->p[id]);
+}
+/* the LFO's destination (MD_*): slot 2's, else the first of its own depths that is up, else the last one picked */
 static uint32_t ow_lfo_dest(const track_t *t)
 {
+    static const uint8_t D[3] = {MD_PITCH, MD_CUT, MD_AMP};
+    uint8_t o[OW_MLIST];
     uint32_t i;
+    if (t->p[P_M2SRC] == MS_LFO && t->p[P_M2DST])
+        return (uint32_t)t->p[P_M2DST];
     for (i = 0; i < 3u; i++)
         if (t->p[OP_LD[i]])
-            return i;
-    return op.ldest[trk_index(t)] % 3u;
+            return D[i];
+    i = op.ldest[trk_index(t)];
+    if (i && ow_mhas(t, i))
+        return i;
+    (void)ow_mlist(t, o, 1);
+    return o[0];
+}
+static uint32_t ow_lfo_did(uint32_t d) { return d == MD_PITCH ? P_LD_PIT : d == MD_CUT ? P_LD_FLT : d == MD_AMP ? P_LD_AMP : P_M2AMT; }
+/* PROPHET's sounds give the LFO to the mod wheel (slot 4: wheel down, no LFO), so DEPTH moved a number and nothing was
+ * heard (found Dec 27). How much of it plays with the wheel down, /64 */
+static int32_t ow_lfo_open(const track_t *t)
+{
+    return t->p[P_M4SRC] == MS_MODW && t->p[P_M4DST] == MD_DEPTH && t->p[P_M4AMT] > 0 ? 64 - t->p[P_M4AMT] : 64;
+}
+static int32_t ow_lfo_depth(const track_t *t) { return t->p[ow_lfo_did(ow_lfo_dest(t))] * ow_lfo_open(t) / 64; }
+/* .. DEST or DEPTH turned: the LFO is the knobs' from here on, the wheel lets go; it starts from what was heard */
+static void ow_lfo_take(track_t *t)
+{
+    static const uint8_t ID[5] = {P_LD_PIT, P_LD_SHP, P_LD_FLT, P_LD_AMP, P_M2AMT};
+    int32_t g = ow_lfo_open(t);
+    uint32_t i;
+    if (g == 64)
+        return;
+    op.ldest[trk_index(t)] = (uint8_t)ow_lfo_dest(t);
+    for (i = 0; i < 5u; i++)
+        if (i < 4u || t->p[P_M2SRC] == MS_LFO)
+            ow_pset(t, ID[i], t->p[ID[i]] * g / 64);
+    ow_pset(t, P_M4AMT, 0);
+    if (!t->p[P_LSYNC] && !t->p[P_LRATE])                  /* (a sound that never used it: its speed at 0, too slow to hear) */
+        ow_pset(t, P_LSYNC, 6);                            /* 1/8 */
+}
+static void ow_lfo_to(track_t *t, uint32_t d)              /* DEST: the depth moves to d */
+{
+    uint32_t a = ow_lfo_dest(t), ia = ow_lfo_did(a), ib = ow_lfo_did(d);
+    int32_t v = t->p[ia];
+    op.ldest[trk_index(t)] = (uint8_t)d;
+    if (a == d)
+        return;
+    v = d == MD_AMP ? (v < 0 ? -v : v) * 2 : a == MD_AMP ? v / 2 : v;   /* (VOLUME 0..127, the others -64..63) */
+    ow_pset(t, ia, 0);
+    if (ib == P_M2AMT) {
+        ow_pset(t, P_M2DST, (int32_t)d);
+        ow_pset(t, P_M2SRC, MS_LFO);
+    } else if (t->p[P_M2SRC] == MS_LFO) {
+        ow_pset(t, P_M2SRC, MS_OFF);
+        ow_pset(t, P_M2DST, MD_OFF);
+    }
+    ow_pset(t, ib, v);
+}
+/* NOTES: route r's slot (its SRC; DST and AMT after it) and what it holds; an unused one shows where it will start */
+static uint32_t ow_nr(uint32_t r) { return r ? P_M3SRC : P_M1SRC; }
+static uint32_t ow_nr_from(const track_t *t, uint32_t r) { return t->p[ow_nr(r)] ? (uint32_t)t->p[ow_nr(r)] : MS_VEL; }
+static uint32_t ow_nr_to(const track_t *t, uint32_t r)
+{
+    uint32_t d = (uint32_t)t->p[ow_nr(r) + 1u];
+    return d ? d : ow_mhas(t, MD_CUT) ? MD_CUT : MD_DIST;
+}
+static int32_t ow_nr_amt(const track_t *t, uint32_t r)     /* (switched off on the editor page: 0, whatever is left there) */
+{
+    return t->p[ow_nr(r)] && t->p[ow_nr(r) + 1u] ? t->p[ow_nr(r) + 2u] : 0;
+}
+static const uint8_t OW_NSRC[4] = {MS_VEL, MS_KEY, MS_RAND, MS_ENV};
+static uint32_t ow_nr_nsrc(const track_t *t)    /* ENVELOPE: not FM6's (it has no one envelope) or a kit's (a hit plays out) */
+{
+    return t->eng_req % NENGINES == ENGI_FM6 || drum_track(t) ? 3u : 4u;
 }
 
 /* a drone (SYNTH 2's evolving sounds): EDIT's third knob is EVOLVE (gv_voice.c gv_evolve), 0..2 = 0..200 % */
@@ -3148,14 +3314,8 @@ static uint32_t ow_pg_id(uint32_t k, const char **lb)
     else
         id = OP_ID[op.pg % OP_N][k & 3u];
     if (op.pg == OP_ENV || op.pg == OP_EDIT) {
-        static const char *const SHORT[][2] = {{"CUT", "CUTOFF"}, {"RES", "RESO"}, {"ATK", "ATTACK"}, {"REL", "RELEASE"},
-                                               {"DEC", "DECAY"}, {"SUS", "SUSTAIN"}, {"LVL", "LEVEL"}, {"DET", "DETUNE"}};
         const param_desc_t *d = track_desc(t, id);
-        uint32_t j;
-        *lb = d->label;
-        for (j = 0; j < sizeof SHORT / sizeof SHORT[0]; j++)   /* (the knob bar has room for the whole word) */
-            if (str_eq(d->label, SHORT[j][0]))
-                *lb = SHORT[j][1];
+        *lb = ow_long(d->label);
         if (str_eq(d->label, "-"))
             id = 0xFFu;
     } else {
@@ -3348,19 +3508,40 @@ static void ow_pg_knob(uint32_t k, int32_t s)
     const param_desc_t *d;
     if (id == 0xFFu)
         return;
-    if (id == OP_DEST) {                                   /* the depth moves to the new destination */
-        uint32_t a = ow_lfo_dest(t), b = (uint32_t)clamp((int32_t)a + s, 0, 2);
-        int32_t v = t->p[OP_LD[a]];
-        if (a == b)
-            return;
-        t->p[OP_LD[a]] = 0;
-        v = b == 2u ? (v < 0 ? -v : v) * 2 : a == 2u ? v / 2 : v;   /* (VOLUME 0..127, the others -64..63) */
-        t->p[OP_LD[b]] = (int16_t)clamp(v, TP[OP_LD[b]].min, TP[OP_LD[b]].max);
-        op.ldest[song.sel] = (uint8_t)b;
+    if (id == OP_DEST) {
+        ow_lfo_take(t);
+        ow_lfo_to(t, ow_mturn(t, ow_lfo_dest(t), s, 1));
         return;
     }
-    if (id == OP_DEPTH)
-        id = OP_LD[ow_lfo_dest(t)];
+    if (id == OP_DEPTH) {
+        uint32_t dst;
+        ow_lfo_take(t);
+        dst = ow_lfo_dest(t);
+        op.ldest[trk_index(t)] = (uint8_t)dst;             /* (through 0: still this one) */
+        id = ow_lfo_did(dst);
+        if (id == P_M2AMT)
+            t->p[P_M2SRC] = MS_LFO;
+    }
+    if (id == OP_NRTE) {
+        op.nrt = (uint8_t)(s > 0);
+        return;
+    }
+    if (id >= OP_NFROM && id <= OP_NAMT) {                 /* (Dec 27) NOTES */
+        uint32_t r = ow_nr(op.nrt), from = ow_nr_from(t, op.nrt), to = ow_nr_to(t, op.nrt), q, n = ow_nr_nsrc(t);
+        if (id == OP_NFROM) {
+            for (q = 0; q < n && OW_NSRC[q] != from; q++)
+                ;
+            from = OW_NSRC[q == n ? 0 : clamp((int32_t)q + s, 0, (int32_t)n - 1)];
+        } else if (id == OP_NTO)
+            to = ow_mturn(t, to, s, 0);
+        if (!ow_nr_amt(t, op.nrt))
+            t->p[r + 2u] = 0;
+        ow_pset(t, r + 1u, (int32_t)to);
+        ow_pset(t, r, (int32_t)from);
+        if (id != OP_NAMT)
+            return;
+        id = r + 2u;
+    }
     if (id == OP_DTUNE || id == OP_DDEC || id == OP_DTONE) {   /* (Dec 8) the picked drum's: TUNE a semitone a click,
                                                             * DECAY and TONE 2 a click (-64 .. +63 on the kit's) */
         int8_t *v = &ow_dk[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE][id == OP_DTUNE ? DK_TUNE : id == OP_DDEC ? DK_DECAY : DK_TONE];
@@ -3576,11 +3757,13 @@ static struct {
     uint32_t lt, frame, snap;
     hw_ev_t ev[HW_NEV];
     uint32_t evn;
+    int8_t evr[HW_NEV];                                    /* .. the note's RANDOM and VELOCITY as mod.c has them (NOTES) */
+    uint8_t evv[HW_NEV];
     uint32_t age[NTRK][NVOICE], act[NTRK];
     int8_t st[5][HW_NST];                                  /* the bass's last shapes: the strata */
     uint8_t stn, st_k;
     uint32_t sig_top, sig_strip;
-} hw;
+} hw __attribute__((section(".pool")));                  /* (the same SRAM; RAM's 4 KB headroom kept, Dec 27) */
 static uint8_t hw_mask = 15;                              /* the tracks drawn (all) */
 typedef struct {
     uint8_t cat, ly, kind, nth, arp;
@@ -3601,6 +3784,8 @@ static void hw_poll(void)                                  /* the voices started
                 hw.ev[j].k = (uint8_t)k;
                 hw.ev[j].m = t->v[i].note;
                 hw.ev[j].g = t->v[i].vel;
+                hw.evr[j] = (int8_t)(t->v[i].mrnd >> 8);
+                hw.evv[j] = t->v[i].mvel;
                 hw.ev[j].lane = HW_LANE[drum_lane(t->v[i].note) & 7u];
                 hw.act[k] = now | 1u;
             }
@@ -5434,7 +5619,7 @@ static const char *ow_cat_name(uint32_t c);
 static int hw_fb_page(void)
 {
     return op.pg == OP_ENV || op.pg == OP_AMP || op.pg == OP_FENV || op.pg == OP_FX || op.pg == OP_LFO ||
-           op.pg == OP_LFO2 || op.pg == OP_DFX || op.pg == OP_ARP || op.pg == OP_EDIT;
+           op.pg == OP_LFO2 || op.pg == OP_NOTES || op.pg == OP_DFX || op.pg == OP_ARP || op.pg == OP_EDIT;
 }
 /* the envelope's times (s) and sustain: the analog voice's own (with the knobs' offsets), else ATTACK / RELEASE */
 static void hw_adsr(const track_t *t, float *A, float *D, float *S, float *R)
@@ -5640,32 +5825,108 @@ static void hw_lfo(int L)
 {
     const track_t *t = TSEL;
     uint32_t w = (uint32_t)t->p[P_LWAVE] % 5u, dest = ow_lfo_dest(t);
-    int32_t dp = t->p[OP_LD[dest]];
-    float X0 = 14.0f, W = 212.0f, Y = 104.0f, cyc = 1.0f + (float)t->p[P_LRATE] * 7.0f / 127.0f,
+    int32_t dp = ow_lfo_depth(t);
+    static uint32_t ph0;
+    static uint8_t cn;
+    /* (Dec 27) one bar of it across: RATE is seen (it was drawn from SPEED only); from a sixth of a cycle to 16 */
+    float X0 = 14.0f, W = 212.0f, Y = 104.0f,
+          cyc = clampf(240.0f / (float)(song.g[G_BPM] > 20 ? song.g[G_BPM] : 120) *
+                       (float)(t->p[P_LSYNC] ? lfo_sync_inc(t) : LFO_INC[t->p[P_LRATE] & 127]) * (FS / (float)CTL / 4294967296.0f), 0.17f, 16.0f),
+          u1 = (float)(t->lfo_ph >> 8) / 16777216.0f, u0 = cyc < 1.0f ? (float)ifloor(u1 / cyc) * cyc : 0.0f,
           A = 44.0f * (0.12f + 0.88f * (float)(dp < 0 ? -dp : dp) / 64.0f), pl[2 * 107], ml[2 * 107];
     int i, off = !dp;
+    if (t->lfo_ph < ph0)                                   /* (the dot goes through all of them) */
+        cn++;
+    ph0 = t->lfo_ph;
+    if ((float)cn + u1 > cyc)
+        cn = 0;
+    u1 += (float)cn;
     g_layer(L);
     g_rect(X0, Y, W, 1.0f, AC(0.2f));
     g_rect(X0 + W / 2.0f, Y - A, 1.0f, 2.0f * A, AC(0.2f));
     for (i = 0; i <= 106; i++) {
-        float u = (float)i / 106.0f * cyc, v = (t->p[P_LPOL] ? hw_lfo_at(w, u) * 0.5f + 0.5f : hw_lfo_at(w, u)) * (dp < 0 ? -1.0f : 1.0f);
+        float u = u0 + (float)i / 106.0f * cyc, v = (t->p[P_LPOL] ? hw_lfo_at(w, u) * 0.5f + 0.5f : hw_lfo_at(w, u)) * (dp < 0 ? -1.0f : 1.0f);
         pl[2 * i] = ml[2 * i] = X0 + (float)i / 106.0f * W;
         pl[2 * i + 1] = Y - v * A * 0.9f;
         ml[2 * i + 1] = Y + v * A * 0.9f;
     }
-    if (!off && dest == 1u)                                /* FILTER: the sweep filled to the axis */
+    if (!off && dest != MD_PITCH && dest != MD_AMP)        /* FILTER and the rest: the sweep filled to the axis */
         for (i = 1; i <= 106; i++) {
             float c4[8] = {pl[2 * i - 2], pl[2 * i - 1], pl[2 * i], pl[2 * i + 1], pl[2 * i], Y, pl[2 * i - 2], Y};
             g_fill(c4, 4, AC(0.22f));
         }
-    if (!off && dest == 2u)                                /* VOLUME: its mirror, a swelling band */
+    if (!off && dest == MD_AMP)                                /* VOLUME: its mirror, a swelling band */
         g_poly(ml, 107, 0, 1.2f, AC(0.45f));
     g_poly(pl, 107, 0, 2.0f, off ? AC(0.25f) : AL(1.0f));
     if (!off) {
-        float u = (float)(t->lfo_ph >> 8) / 16777216.0f, x = X0 + u / cyc * W, y = Y - (t->p[P_LPOL] ? hw_lfo_at(w, u) * 0.5f + 0.5f : hw_lfo_at(w, u)) * (dp < 0 ? -1.0f : 1.0f) * A * 0.9f;
+        float u = u1, x = X0 + clampf((u - u0) / cyc, 0.0f, 1.0f) * W, y = Y - (t->p[P_LPOL] ? hw_lfo_at(w, u) * 0.5f + 0.5f : hw_lfo_at(w, u)) * (dp < 0 ? -1.0f : 1.0f) * A * 0.9f;
         g_layer(HLY(LY_ATMO));
         g_disc(x, y, 4.0f, AL(1.0f));
         g_glow(x, y, 12.0f, AC(0.35f));
+    }
+}
+/* NOTES (Dec 27): the last eight notes, how far each one moves what TO names: up from the line, down from the top one
+ * when AMOUNT is under 0; KEY and RANDOM go both ways from the middle. ENVELOPE: the sound's own rise and fall */
+static void hw_nroute(uint32_t now, int L)
+{
+    const track_t *t = TSEL;
+    const hw_ev_t *ev;
+    uint32_t from = ow_nr_from(t, op.nrt), n = 0, i;
+    int32_t am = ow_nr_amt(t, op.nrt);
+    int both = from != MS_VEL && from != MS_ENV;
+    float a = (float)am / 64.0f, Y = both ? 106.0f : am < 0 ? 44.0f : 172.0f, H = both ? 62.0f : 126.0f, pl[16];
+    g_layer(L);
+    g_rect(14.0f, Y, 212.0f, 1.0f, AC(0.25f));
+    if (from == MS_ENV) {
+        float A, D, S, R, tot, c4[8];
+        hw_adsr(t, &A, &D, &S, &R);
+        tot = A + D + 0.6f + R;
+        pl[0] = 0.0f; pl[1] = 0.0f; pl[2] = A; pl[3] = 1.0f; pl[4] = A + D; pl[5] = S; pl[6] = A + D + 0.6f; pl[7] = S;
+        pl[8] = tot; pl[9] = 0.0f;
+        for (i = 0; i < 5u; i++) {
+            pl[2 * i] = 16.0f + pl[2 * i] / tot * 208.0f;
+            pl[2 * i + 1] = Y - pl[2 * i + 1] * a * H;
+        }
+        for (i = 0; i < 4u; i++) {
+            int m = 0;                                     /* (a corner on the line once: twice is half a fill) */
+            c4[m++] = pl[2 * i]; c4[m++] = Y;
+            if (pl[2 * i + 1] != Y) { c4[m++] = pl[2 * i]; c4[m++] = pl[2 * i + 1]; }
+            if (pl[2 * i + 3] != Y) { c4[m++] = pl[2 * i + 2]; c4[m++] = pl[2 * i + 3]; }
+            c4[m++] = pl[2 * i + 2]; c4[m++] = Y;
+            if (m > 4)
+                g_fill(c4, m / 2, AC(0.2f));
+        }
+        g_poly(pl, 5, 0, 1.4f, am ? AL(1.0f) : AC(0.3f));
+        HW_EACH(ev, song.sel, (uint32_t)(tot * 1000.0f)) {
+            float x = (float)(now - ev->w) / 1000.0f,
+                  v = x < A ? x / A : x < A + D ? 1.0f - (1.0f - S) * (x - A) / D : x < A + D + 0.6f ? S : S * (1.0f - (x - A - D - 0.6f) / R);
+            g_layer(HL_N);
+            g_disc(16.0f + x / tot * 208.0f, Y - v * a * H, 2.4f, 1.0f);
+        }
+        return;
+    }
+    HW_EACH(ev, song.sel, 0x7FFFFFFFu)
+        n++;
+    i = 0;
+    HW_EACH(ev, song.sel, 0x7FFFFFFFu) {
+        if (i++ + 8u >= n) {
+            uint32_t q = i - 1u + 8u - n;                  /* (fewer than eight: from the right) */
+            float v = from == MS_VEL ? (float)hw.evv[ev - hw.ev] / 127.0f : from == MS_KEY ? clampf(((float)ev->m - 60.0f) / 64.0f, -1.0f, 1.0f)
+                    : (float)hw.evr[ev - hw.ev] / 128.0f,
+                  x = 26.0f + (float)q * 26.8f, y = Y - clampf(v * a, -1.0f, 1.0f) * H;
+            pl[2 * q] = x;
+            pl[2 * q + 1] = y;
+            g_rect(x - 1.0f, y < Y ? y : Y, 2.0f, y < Y ? Y - y : y - Y, AC(0.35f));
+        }
+    }
+    n = n > 8u ? 8u : n;
+    if (n > 1u)
+        g_poly(pl + 2u * (8u - n), (int)n, 0, 1.2f, AC(0.45f));
+    g_layer(L);
+    for (i = 8u - n; i < 8u; i++) {
+        g_disc(pl[2 * i], pl[2 * i + 1], i == 7u ? 4.5f : 3.0f, am ? AL(1.0f) : AC(0.5f));
+        if (i == 7u)
+            g_glow(pl[14], pl[15], 14.0f, AC(0.4f));
     }
 }
 /* ARP: the notes it played over the last 1.5 bars as a line of lights, newest at the right (DESERT's) */
@@ -5785,9 +6046,16 @@ static void hw_pstrip(void)
         str_cpy(cap, drum_lane_name(t, ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE), sizeof cap);
         str_cpy(cap + str_len(cap), " \xb7 PLAY A KEY", sizeof cap - str_len(cap));
     } else if (op.pg == OP_LFO2)
-        str_cpy(cap, t->p[P_LTRIG] ? "NEVER STARTS OVER" : "STARTS OVER WITH A NOTE", sizeof cap);
+        str_cpy(cap, t->p[P_LTRIG] ? "NEVER RESTARTS" : "NOTES RESTART IT", sizeof cap);
     else if (op.pg == OP_LFO)
-        str_cpy(cap, !t->p[OP_LD[ow_lfo_dest(t)]] ? "DEPTH 0% = OFF" : OP_LD_NAME[ow_lfo_dest(t)], sizeof cap);
+        str_cpy(cap, !ow_lfo_depth(t) ? "DEPTH 0% = OFF" : "TAP LFO: NEXT PAGE", sizeof cap);
+    else if (op.pg == OP_NOTES) {                          /* (Dec 27) what the notes do, said once */
+        uint32_t from = ow_nr_from(t, op.nrt);
+        int32_t am = ow_nr_amt(t, op.nrt);
+        str_cpy(cap, !am ? "AMOUNT 0% = OFF" : from == MS_RAND ? "EACH NOTE DIFFERS" : from == MS_ENV ? "FOLLOWS EACH NOTE"
+                   : from == MS_KEY ? (am > 0 ? "HIGHER KEY: MORE" : "HIGHER KEY: LESS")
+                   : am > 0 ? "LOUDER NOTE: MORE" : "LOUDER NOTE: LESS", sizeof cap);
+    }
     else if (op.pg == OP_ARP)
         str_cpy(cap, drum_track(t) ? "FOR SYNTH TRACKS" : !t->p[P_AMODE] ? "OFF \xb7 TURN MODE" : "HOLD KEYS TO PLAY IT", sizeof cap);
     else if (op.pg == OP_EDIT && ow_sy_param(t, P_E4))
@@ -5830,6 +6098,8 @@ static void hw_page(void)                                  /* a track page: its 
             hw_fx(now, L, sat(hw.lvs[k] * 6.0f));
         else if (op.pg == OP_LFO || op.pg == OP_LFO2)
             hw_lfo(L);
+        else if (op.pg == OP_NOTES)
+            hw_nroute(now, L);
         else if (op.pg == OP_ARP)
             hw_arp(now, L);
         else if ((op.pg == OP_EDIT && !(ow_uni(TSEL) >= 0 && op.edit2)) || (op.pg == OP_AMP && ow_uni(TSEL) >= 0))
@@ -6035,7 +6305,14 @@ static uint32_t ow_pg_kval(uint32_t k, const char **lb, char *v)
         str_cpy(v, "-", 14);
         *lb = "";
     } else if (id == OP_DEST) {
-        str_cpy(v, OP_LD_NAME[ow_lfo_dest(t)], 14);
+        str_cpy(v, ow_mname(t, ow_lfo_dest(t)), 14);
+    } else if (id == OP_NFROM) {                           /* (Dec 27) NOTES */
+        uint32_t fr = ow_nr_from(t, op.nrt);
+        str_cpy(v, fr == MS_VEL ? "VELOCITY" : fr == MS_KEY ? "KEY" : fr == MS_RAND ? "RANDOM" : fr == MS_ENV ? "ENVELOPE" : N_MSRC[fr % MS_N], 14);
+    } else if (id == OP_NTO) {
+        str_cpy(v, ow_mname(t, ow_nr_to(t, op.nrt)), 14);
+    } else if (id == OP_NRTE) {
+        str_cpy(v, op.nrt ? "2 OF 2" : "1 OF 2", 14);
     } else if (id >= OP_DCHO && id <= OP_DINS) {           /* (Dec 26) DRUM FX */
         const uint8_t *f = ow_dfx[trk_index(t) % NPART][ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE];
         if (id == OP_DINS && !t->p[P_ITYPE])
@@ -6084,12 +6361,12 @@ static uint32_t ow_pg_kval(uint32_t k, const char **lb, char *v)
             fmt_int(v + 1, pn < 0 ? (-pn * 50 + 32) / 64 : (pn * 50 + 31) / 63);
         }
     } else {
-        uint32_t rid = id == OP_DEPTH ? OP_LD[ow_lfo_dest(t)] : id;
+        uint32_t rid = id == OP_DEPTH ? ow_lfo_did(ow_lfo_dest(t)) : id == OP_NAMT ? ow_nr(op.nrt) + 2u : id;
         if (ow_sy_param(t, rid)) {
             ow_sy_format(t, rid, v);
             unit = "";
         } else {
-            param_format(track_desc(t, rid), t->p[rid], v, &unit);
+            param_format(track_desc(t, rid), id == OP_DEPTH ? ow_lfo_depth(t) : id == OP_NAMT ? ow_nr_amt(t, op.nrt) : t->p[rid], v, &unit);
         }
         if (unit && unit[0] && str_len(v) + str_len(unit) < 13u)
             str_cpy(v + str_len(v), unit, 14 - str_len(v));
@@ -6702,7 +6979,8 @@ static const char *const OW_GUIDE[] = {
     "FX\nK1-3|CHORUS DELAY REVERB: how much\nK4|the track's own effect\nFX AGAIN|on drums: one drum's own amounts. Under 0%: TRACK, as the track\nLONG PRESS|setup: K1 effect, K2 type, K3-4 its settings\n"
     "EQ|setup's last row: LOW MID HIGH",
     "SOUND\nENV|AMP ENV: ATTACK DECAY SUSTAIN RELEASE\nEDIT|OSC: the sound's source\nEDIT AGAIN|FILTER, FILTER ENV, VOICE\nLONG PRESS|EDIT: straight to FILTER ENV\n"
-    "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH\nLFO AGAIN|START: KEY or FLOW, never starting over. SPEED: its own, off the tempo",
+    "DRUMS|ENV: the drum last played. TUNE DECAY TONE LEVEL\nLFO|SHAPE RATE DEST DEPTH\nLFO AGAIN|START: KEY or FLOW, never starting over. SPEED: its own, off the tempo\n"
+    "LFO x3|NOTES: each note moves the sound. FROM what, TO what, AMOUNT, two ROUTES",
     "ARP\nK1-4|MODE RATE OCTAVES GATE\nARP AGAIN|CHORD: KEY SCALE STYLE VOICING\nSEL|HOLD keeps it going",
     "REC SAVE\nREC|playing: record. Again: stop\nLONG PRESS|REC: LOW 1 CLEAR 2 CLICK 3 COUNT-IN 4 LEVEL\n"
     "SAVE|the song where it is. Lit: unsaved\nLONG PRESS|SAVE: SONG SOUND or UNDO, slot, name",

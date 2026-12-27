@@ -835,20 +835,20 @@ static int song_name(uint32_t s, char *b)
     proj_name_get(b, nm);
     return 1;
 }
-static void song_load(uint32_t s)
+static int song_load(uint32_t s)                       /* 0: loaded */
 {
     uint32_t n;
     s %= OWS_N;
     ows2_init();
     if (!ows2_has(s)) {
         ui_message("EMPTY SLOT");
-        return;
+        return 1;
     }
     n = ows2_get(s, ows2_buf());
     if (!n || ows_restore(ows2_buf(), n)) {
         ows2_done();
         ui_message("LOAD ERROR");
-        return;
+        return 1;
     }
     ows2_done();
 #if FM1SK_UI
@@ -856,6 +856,7 @@ static void song_load(uint32_t s)
 #endif
     proj_cur = (uint8_t)s;
     pat_from_set(0);
+    return 0;
 }
 /* the music as it is now -> slot s, named name (0: the current name). 0 saved, else refused or failed */
 static int song_save_as(uint32_t s, const char *name)

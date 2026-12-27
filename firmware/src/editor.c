@@ -446,6 +446,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     if (ed_backup_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_fm6_handle(cmd, a, na)) { ed_send(); return; }
     if (!((cmd >= ED_INFO && cmd <= ED_DUMP) || cmd == ED_PRESET || cmd == ED_PING || cmd == ED_WATCH || cmd == ED_TRACK ||
+          (FM1SK_SONG && cmd == ED_PROJECT) ||
           (cmd >= ED_SMP_BEGIN && cmd <= ED_SMP_INFO) || (cmd >= ED_UP_LIST && cmd <= ED_UP_ERASE))) {
         ed_send();                                      /* (an empty answer: "not here") */
         return;
@@ -601,6 +602,32 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(TSEL->preset);
         break;
     }
+#if FM1SK_SONG
+    case ED_PROJECT: {                                     /* Hyperlands (Dec 27): open song `slot` (0..31) now, as KNOB 1 in
+                                                            * the song view does. op 0: rc 2 if the music has changes not
+                                                            * saved (nothing opened); 3: anyway. rc 0 open, 1 empty or not
+                                                            * readable, 3 busy (a restore or an old song chain running) */
+        uint32_t rc;
+        if (na < 2u || (a[0] != 0u && a[0] != 3u) || a[1] >= 32u)
+            return;
+        if (ow_bk_hold || chain_busy())
+            rc = 3;
+        else if (!song_used(a[1]))
+            rc = 1;
+        else if (!a[0] && proj_changed())
+            rc = 2;
+        else {
+            rc = song_load(a[1]) ? 1u : 0u;
+            ui.confirm = 0;                                /* (a question about the song that was here) */
+            sync_reload = 1;
+            ui.force = 1;
+        }
+        ed_b(a[0]);
+        ed_b(a[1]);
+        ed_b(rc);
+        break;
+    }
+#else
     case ED_PROJECT:                                       /* 0 = load, 1 = save, 2 = query; slot 0..3 */
         if (na < 2u || a[0] > 2u || a[1] >= 4u)
             return;
@@ -614,6 +641,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         ed_b(a[1] & 3u);
         ed_b(project_used(a[1] & 3u));
         break;
+#endif
     case ED_NAMES:                                         /* preset names of an engine */
         if (na < 1u || a[0] >= NENGINES)
             return;

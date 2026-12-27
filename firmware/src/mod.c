@@ -262,6 +262,23 @@ OW_RA static __attribute__((noinline)) void mod_end(track_t *t)
     mw->on = 0;
 }
 
+#if FM1SK_UI
+/* (Dec 27) ENV for an engine whose envelope is its own (engine_t.ownenv), Q15, as its last block left it; FM6: 0 (its
+ * operators have one each). Only the matrix's: ENV DEST and the accent stay as they were on these */
+static inline __attribute__((always_inline)) int32_t ow_own_env(const track_t *t, const voice_t *v)
+{
+#if FM1SK_JUNO
+    if (ENGINES[t->engine] == &ENG_JUNO)
+        return clamp((int32_t)juv_of(t, v)->adsr.env14 << 1, 0, 32767);
+#endif
+#if FM1SK_JP
+    if (ENGINES[t->engine] == &ENG_JP)
+        return clamp((int32_t)(jpv_of(t, v)->ae * 32767.0f), 0, 32767);
+#endif
+    return 0;
+}
+#endif
+
 /* a voice's modulation (voice.c track_render, when mw->on), onto its vmod_t m as track_render made it:
  * pitch (the increment again, with the fine factor fine as there), cutoff and shape (clamped to what the
  * fixed routings can reach), the amplitude (and v->env_out, the next block's start). env: its envelope */
@@ -270,6 +287,10 @@ OW_RA static __attribute__((noinline)) void mod_voice(track_t *t, voice_t *v, vm
     const modw_t *mw = &MOD(t);
     int32_t pit = mw->pit, cut = mw->cut, shp = mw->shp, gain = mw->gain, env = m->envq15;
     uint32_t k;
+#if FM1SK_UI
+    if (ENGINES[t->engine]->ownenv)                      /* (Dec 27) JUNO, SUPERSAW: their own envelope (it was 0 here) */
+        env = ow_own_env(t, v);
+#endif
     if (v == &t->v[t->m_vi])
         t->m_env = env;                                 /* ENV of the latest note, for per-block destinations */
     for (k = 0; k < mw->nv; k++) {

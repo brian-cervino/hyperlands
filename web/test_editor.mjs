@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { simFm1 } from "./editor/sim_midi.mjs";
 import * as H from "./hllink.js";
 import { captureBackup, captureSongs } from "./fm1backup.js";
-import { listSongs } from "./hlsong.js";
+import { listSongs, openSong } from "./hlsong.js";
 const { ED, v14, r14 } = H;
 const wasm = readFileSync(new URL("../build/editor/sim.wasm", import.meta.url));
 let failed = 0; const ck = (what, ok, more = "") => { console.log(`editor page: ${what.padEnd(84)} ${ok ? "ok" : "FAIL " + more}`); if (!ok) failed++; };
@@ -66,6 +66,14 @@ await H.eraseSound(d.req, 60); list = await H.listSounds(d.req);
 ck("deleted", !list[60].used && list.filter((s) => s.used).length === 3);
 
 ck("a song saved on the FM-1", d.sim.ex.sim_save_song(2) === 0 && (await listSongs(d.req))[2].name === "TEST SONG");
+{ // (Dec 27) "open this song now": empty, changes kept until asked, opened
+  const fresh = await device(); fresh.sim.ex.sim_save_song(2);
+  const r = [await openSong(fresh.req, 8)]; r.push(await openSong(fresh.req, 3, true)); const p0 = (await dump(fresh)).p;
+  await fresh.req([ED.SET, [0, E0 + 1, ...v14(p0[E0 + 1] === 9 ? 10 : 9)]]); r.push(await openSong(fresh.req, 3)); const p1 = (await dump(fresh)).p;
+  r.push(await openSong(fresh.req, 3, true)); const p2 = (await dump(fresh)).p; r.push(await openSong(fresh.req, 3));
+  ck("a song opened from the page; unsaved changes stay until the page is told", same(r, ["empty", "open", "changed", "open", "open"]) && KEPT(p0, p1) === 1 && same(p0, p2), JSON.stringify(r) + KEPT(p0, p1) + KEPT(p0, p2));
+  ck("an older Hyperlands: the page knows it can't", await openSong(() => Promise.resolve([]), 3) === "old");
+}
 const shares = []; const all = await H.captureAll(d.req, d.info.version, (x) => shares.push(x)), text = JSON.stringify(all);
 ck("songs and sounds in one backup, its progress rising to the end", all.sounds.length > 0 && shares.at(-1) === 1 && shares.every((x, i) => !i || x >= shares[i - 1]));
 const n = await device(); await H.restoreAll(n.req, text);

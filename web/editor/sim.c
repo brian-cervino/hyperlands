@@ -195,7 +195,9 @@ int main(void)
     printf("],\"lanes\":[");
     for (i = 0; i < 8u; i++)
         printf("%s\"%s\"", i ? "," : "", param_desc_of(ENGI_DRUM, P_LN0 + i)->label);
-    printf("],\"lane0\":%u,\"e0\":%u,\"ranges\":[", (unsigned)P_LN0, (unsigned)P_E0);
+    printf("],\"wheel\":[%u,%u,%u,%u,%u],\"depths\":[%u,%u,%u,%u,%u]", (unsigned)P_M4SRC, MS_MODW, (unsigned)P_M4DST, MD_DEPTH,
+           (unsigned)P_M4AMT, (unsigned)P_LD_PIT, (unsigned)P_LD_SHP, (unsigned)P_LD_FLT, (unsigned)P_LD_AMP, (unsigned)P_M2AMT);
+    printf(",\"lane0\":%u,\"e0\":%u,\"ranges\":[", (unsigned)P_LN0, (unsigned)P_E0);
     for (i = 0; i < P_E0; i++)
         printf("%s[%d,%d]", i ? "," : "", TP[i].min, TP[i].max);
     printf("]}\n");

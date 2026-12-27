@@ -28,6 +28,44 @@ static void aframes(uint32_t ms)                  /* frames with the audio runni
         frame();
     }
 }
+/* (Dec 27) a second of track 1's sound, src 0 plain, 1 the LFO, 2 VELOCITY, 3 ENVELOPE onto d, from the same start */
+#define MT_NB ((uint32_t)FS / CTL)
+#define MT_N (MT_NB * CTL)
+static void mod_take(uint32_t src, uint32_t d, int32_t *to)
+{
+    static int32_t out[2 * CTL];
+    track_t *u = &trk[0];
+    uint32_t r;
+    pid_t c;
+    fflush(stdout);
+    c = fork();
+    if (c) {
+        waitpid(c, 0, 0);
+        return;
+    }
+    song.master_q12 = 4096;
+    for (r = 0; r < 200u; r++)
+        mix_block(out, CTL);
+    u->p[P_LSYNC] = 0; u->p[P_LRATE] = 90; u->p[P_LFADE] = 0; u->p[P_M4AMT] = 0; u->lfo_ph = 0;
+    u->p[P_LD_PIT] = u->p[P_LD_FLT] = u->p[P_LD_AMP] = u->p[P_LD_SHP] = 0;
+    if (src == 1u) {
+        ow_lfo_to(u, d);
+        u->p[ow_lfo_did(d)] = 50;
+    } else if (src) {
+        u->p[P_M1SRC] = src == 2u ? MS_VEL : MS_ENV;
+        u->p[P_M1DST] = (int16_t)d;
+        u->p[P_M1AMT] = 50;
+    }
+    for (r = 0; r < MT_NB; r++) {
+        uint32_t q = r / (MT_NB / 4u), nt = drum_track(u) ? (q == 1u ? 38u : 36u) : 48u + 7u * q;
+        if (r % (MT_NB / 4u) == 0u) trk_note_on(u, nt, 40u + 28u * q);
+        if (r % (MT_NB / 4u) == MT_NB / 6u) trk_note_off(u, nt);
+        memset(out, 0, sizeof out);
+        mix_block(out, CTL);
+        memcpy(to + 2u * CTL * r, out, sizeof out);
+    }
+    _exit(0);
+}
 int main(void)
 {
     int bad = 0, ok;
@@ -2690,9 +2728,143 @@ int main(void)
         turn(EN_K2, 1); ok2 &= (uint32_t)TSEL->p[P_LRATE] == a + 1u;
         frames(400);
         if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_lfo2");
+        press(B_LFO); ok2 &= op.pg == OP_NOTES;
         press(B_LFO); ok2 &= op.pg == OP_LFO;
         turn(EN_K2, 1); ok2 &= TSEL->p[P_LSYNC] != 0;      /* RATE: back on the tempo */
         bad += check("LFO tapped again: START KEY / FLOW, SPEED off the tempo, RATE back on it (Dec 26)", ok2);
+    }
+    {   /* (Dec 27, the user: "more LFO functionality": more places to go, and notes that move the sound) */
+        uint32_t okp = 1, okw = 1, okd = 1, okk = 1, e, q, b;
+        char v[14];
+        const char *lb;
+        track_t *t2;
+        ui_power_on();
+        song.sel = 1; t2 = TSEL;                           /* HOLLOW PAD */
+        op.pg = 0; press(B_LFO); frame();
+        okp &= ow_pg_pages(t2, &b) == 3u && b == 0u;
+        for (i = 0; i < 40u && ow_lfo_dest(t2) != MD_PITCH; i++) turn(EN_K3, -1);
+        for (i = 0; i < 100u && t2->p[P_LD_PIT] < 20; i++) turn(EN_K4, 1);
+        okp &= ow_lfo_dest(t2) == MD_PITCH && t2->p[P_LD_PIT] >= 20;
+        q = (uint32_t)t2->p[P_LD_PIT];
+        turn(EN_K3, 1); okp &= t2->p[P_LD_FLT] == (int32_t)q && !t2->p[P_LD_PIT] && !t2->p[P_M2SRC];
+        turn(EN_K3, 1); turn(EN_K3, 1);                    /* VOLUME, PAN: the depth goes along, one place at a time */
+        okp &= ow_lfo_dest(t2) == MD_PAN && t2->p[P_M2SRC] == MS_LFO && t2->p[P_M2DST] == MD_PAN && t2->p[P_M2AMT] == (int32_t)q &&
+               !t2->p[P_LD_PIT] && !t2->p[P_LD_FLT] && !t2->p[P_LD_AMP];
+        (void)ow_pg_kval(2, &lb, v); okp &= str_eq(v, "PAN");
+        frames(400);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_lfo_pan");
+        for (i = 0; i < 100u && t2->p[P_M2AMT]; i++) turn(EN_K4, -1);
+        turn(EN_K4, -1); okp &= ow_lfo_dest(t2) == MD_PAN && t2->p[P_M2AMT] < 0;   /* (through 0: still PAN) */
+        for (i = 0; i < 40u; i++) turn(EN_K3, 1);
+        okp &= ow_mhas(t2, ow_lfo_dest(t2)) && ow_lfo_dest(t2) >= MD_E1;
+        for (i = 0; i < 40u; i++) turn(EN_K3, -1);
+        okp &= ow_lfo_dest(t2) == MD_PITCH && !t2->p[P_M2SRC] && !t2->p[P_M2DST] && !t2->p[P_M2AMT] && t2->p[P_LD_PIT] > 0;   /* (VOLUME on the way has no minus) */
+        bad += check("LFO: DEST past PITCH FILTER VOLUME: PAN .. the sound's own knobs, its depth along with it (Dec 27)", okp);
+
+        press(B_LFO); press(B_LFO); okp = op.pg == OP_NOTES;
+        (void)ow_pg_kval(0, &lb, v); okp &= str_eq(v, "VELOCITY") && !t2->p[P_M1SRC];   /* unused: nothing written yet */
+        (void)ow_pg_kval(1, &lb, v); okp &= str_eq(v, "FILTER");
+        for (i = 0; i < 100u && t2->p[P_M1AMT] < 38; i++) turn(EN_K3, 1);
+        okp &= t2->p[P_M1SRC] == MS_VEL && t2->p[P_M1DST] == MD_CUT && t2->p[P_M1AMT] >= 38;
+        for (i = 0; i < 8u; i++) {
+            static const uint8_t VV[8] = {52, 96, 40, 78, 120, 60, 88, 34};
+            trk_note_on(t2, 50 + 3 * i, VV[i]); aframes(120); trk_note_off(t2, 50 + 3 * i); aframes(60);
+        }
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_notes_vel");
+        turn(EN_K4, 1); okp &= op.nrt == 1u;
+        (void)ow_pg_kval(3, &lb, v); okp &= str_eq(v, "2 OF 2");
+        turn(EN_K1, 1); turn(EN_K1, 1);                    /* KEY, RANDOM */
+        turn(EN_K2, 1); turn(EN_K2, 1);                    /* VOLUME, PAN */
+        for (i = 0; i < 100u && t2->p[P_M3AMT] < 40; i++) turn(EN_K3, 1);
+        okp &= t2->p[P_M3SRC] == MS_RAND && t2->p[P_M3DST] == MD_PAN && t2->p[P_M1SRC] == MS_VEL && t2->p[P_M1DST] == MD_CUT;
+        aframes(100);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_notes_rand");
+        turn(EN_K1, 1); trk_note_on(t2, 60, 100); aframes(300);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_notes_env");
+        trk_note_off(t2, 60);
+        for (i = 0; i < 200u && t2->p[P_M3AMT] > -30; i++) turn(EN_K3, -1);
+        aframes(100);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_notes_env_neg");
+        turn(EN_K4, -1); okp &= op.nrt == 0u;
+        {   /* switched off elsewhere (the editor page), its amount left: 0 here, and a turn starts from 0 */
+            int16_t k3 = t2->p[P_M1SRC], ka = t2->p[P_M1AMT];
+            t2->p[P_M1SRC] = 0;
+            (void)ow_pg_kval(2, &lb, v); okp &= str_eq(v, "0%");
+            turn(EN_K3, 1); okp &= t2->p[P_M1SRC] == MS_VEL && t2->p[P_M1AMT] > 0 && t2->p[P_M1AMT] < 8;
+            t2->p[P_M1SRC] = k3; t2->p[P_M1AMT] = ka;
+        }
+        {   /* a song keeps both, and another sound starts with neither */
+            int16_t k12[12];
+            memcpy(k12, &t2->p[P_M1SRC], sizeof k12);
+            okp &= song_save_as(5u, "ROUTES") == 0;
+            ow_new_seq(); ow_load_rhythm(4); okp &= !trk[1].p[P_M1SRC] && !trk[1].p[P_M1AMT];
+            okp &= song_load(5u) == 0 && !memcmp(k12, &trk[1].p[P_M1SRC], sizeof k12);
+            okp &= song_load(6u) == 1;                     /* (an empty slot says so) */
+        }
+        bad += check("NOTES (LFO's third page): FROM TO AMOUNT, two ROUTES; a song keeps them (Dec 27)", okp);
+
+        /* PROPHET: the wheel had the LFO, DEPTH was silent; a turn takes it back from what was heard */
+        ui_power_on();
+        song.sel = 0; t2 = TSEL;                           /* EBM SEQ: wheel 64, speed 0 */
+        okw &= t2->eng_req == ENGI_P600 && ow_lfo_open(t2) == 0;
+        op.pg = 0; press(B_LFO); turn(EN_K4, 1);
+        okw &= ow_lfo_open(t2) == 64 && !t2->p[P_M4AMT] && t2->p[P_LSYNC] == 6 && ow_lfo_depth(t2) > 0 && ow_lfo_depth(t2) < 8;
+        for (q = 0; q < OW_NLIST && !str_eq(ENGINES[OW_LIST[q][1]]->presets[OW_LIST[q][2]].name, "DEEP SQUARE"); q++) ;
+        if (q < OW_NLIST) {                                /* FILTER 63 behind the wheel: a click must not open all of it */
+            apply_preset(OW_LIST[q][2]);
+            okw &= t2->p[P_LD_FLT] == 63 && ow_lfo_depth(t2) == 0 && ow_lfo_dest(t2) == MD_CUT;
+            turn(EN_K4, 1);
+            okw &= ow_lfo_dest(t2) == MD_CUT && t2->p[P_LD_FLT] > 0 && t2->p[P_LD_FLT] < 8 && !t2->p[P_M4AMT];
+        } else
+            okw = 0;
+        bad += check("PROPHET: DEPTH is heard: the LFO taken back from the mod wheel, from what was heard (Dec 27)", okw);
+
+        song.sel = 3; t2 = TSEL;                           /* a kit */
+        okk &= drum_track(t2) && !ow_mhas(t2, MD_PITCH) && !ow_mhas(t2, MD_CUT) && ow_lfo_dest(t2) == MD_AMP;
+        op.pg = OP_NOTES; op.nrt = 0; (void)ow_pg_kval(1, &lb, v); okk &= str_eq(v, "DRIVE");
+        turn(EN_K3, 30);
+        for (i = 0; i < 8u; i++) { trk_note_on(t2, 36u + i % 3u, 40u + 11u * ((i * 5u) & 7u)); aframes(100); }
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_notes_drum");
+        bad += check("a drum track: only what a kit has, no PITCH or FILTER (Dec 27)", okk);
+
+        /* every place each engine offers changes its sound, from the LFO, from velocity and from the envelope (each take
+         * from the same start: with no route the samples are the same) */
+        {
+            uint32_t sn, k, n;
+            int32_t *A = mmap(0, MT_N * 8u, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0),
+                    *B = mmap(0, MT_N * 8u, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+            for (e = 0; e < NENGINES; e++) {
+                uint8_t o[OW_MLIST];
+                uint32_t hit[3] = {0}, all[3] = {0}, tried = 0;
+                for (q = 0; q < (e == ENGI_DRUM ? 3u : OW_NLIST) && tried < 5u; q++) {
+                    uint32_t pr = e == ENGI_DRUM ? OW_KIT[q] : OW_LIST[q][2];
+                    if (e != ENGI_DRUM && OW_LIST[q][1] != e)
+                        continue;                          /* (up to five sounds: a knob may do nothing on one, SPREAD on a sine) */
+                    tried++;
+                    song.sel = 0;
+                    if (trk[0].eng_req != e) select_engine(e);
+                    apply_preset(pr);
+                    mod_take(0, 0, A);
+                    for (sn = 0; sn < 3u; sn++)
+                        for (k = 0, n = ow_mlist(&trk[0], o, !sn); k < n && !(sn == 2u && ow_nr_nsrc(&trk[0]) < 4u); k++) {
+                            double x = 0, y = 0;
+                            all[sn] |= 1u << o[k];
+                            if ((hit[sn] >> o[k]) & 1u) continue;
+                            mod_take(1u + sn, o[k], B);
+                            for (i = 0; i < 2u * MT_N; i++) { double d = (double)A[i] - B[i]; x += (double)A[i] * A[i]; y += d * d; }
+                            if (x > 1e6 && y > x * 1e-4) hit[sn] |= 1u << o[k];
+                        }
+                }
+                for (sn = 0; sn < 3u; sn++)
+                    for (k = 1; k < MD_N; k++)
+                        if (((all[sn] & ~hit[sn]) >> k) & 1u) {
+                            printf("  (%s: %s does not move %s)\n", ENGINES[e]->name, sn == 0u ? "the LFO" : sn == 1u ? "VELOCITY" : "ENVELOPE", ow_mname(&trk[0], k));
+                            okd = 0;
+                        }
+            }
+            munmap(A, MT_N * 8u); munmap(B, MT_N * 8u);
+        }
+        bad += check("every DEST and TO an engine offers changes its sound: LFO, VELOCITY, ENVELOPE (Dec 27)", okd);
     }
     {   /* (Dec 26, the user's notes 1, 7, 13) */
         static int32_t o[2 * CTL];

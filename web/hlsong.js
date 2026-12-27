@@ -363,6 +363,12 @@ export async function putSong(request, slot, bytes) {
     await put([2, id]);
   } catch (e) { await put([3, id]).catch(() => {}); throw e; }
 }
+// open a song on the FM-1 now, as picking it there: "open", "changed" (its music has changes not saved: ask, then
+// anyway), "busy", "empty" or "old" (Hyperlands 1.0.9 and before can't)
+export async function openSong(request, slot, anyway = false) {
+  const a = await request([9, [anyway ? 3 : 0, slot - 1]], { timeout: 2500 });
+  return a.length < 3 ? "old" : ["open", "empty", "changed", "busy"][a[2]] || "busy";
+}
 export async function deleteSong(request, slot) {
   const a = await request([BACKUP_CMD.PUT, [4, SONG_ID0 + slot - 1]], { timeout: 6000, retries: 0 });
   songCheck(a[2]);

@@ -68,6 +68,8 @@ The same page backs up your songs and sounds.
 
 **Editing on your computer.** The [Hyperlands editor](https://brian-cervino.github.io/hyperlands/webapp/editor/) shows every setting of a sound at once and changes it on the FM-1 as you listen. It also keeps your 128 sounds and your setlist in order, and exports or imports songs as MIDI.
 
+**Coming from another firmware.** Hyperlands opens only its own songs and sounds, and may write over another firmware's when you save. If you want to keep those, back them up with that firmware's own installer first. The Hyperlands installer reminds you before it installs.
+
 **Going back.** **Go back to the official firmware** on the installer page saves a backup of your music, then installs M-VAVE's own firmware from the file you download from M-VAVE (V15 or V16).
 
 Hyperlands is based on Felucca 1.8.3, which supports the newer FM-1 units with UC25HQ80 flash. If an install ever fails and the FM-1 won't start, recovery needs an [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter).

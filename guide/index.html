@@ -161,7 +161,7 @@ a { color: var(--accent) }
 @media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
 @media print{.hlbar{display:none}}
 </style>
-<header class="hlbar flat"><div class="hlbar-in"><a class="hlbar-brand" href="https://brian-cervino.github.io/hyperlands/">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="https://brian-cervino.github.io/hyperlands/#video">Watch</a><a href="https://brian-cervino.github.io/hyperlands/#how">How it works</a><a href="https://brian-cervino.github.io/hyperlands/webapp/emu/">Emulator</a><a href="https://brian-cervino.github.io/hyperlands/guide/" aria-current="page">Manual</a><a href="https://brian-cervino.github.io/hyperlands/webapp/editor/">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install</a></div></header><!--/HLBAR-->
+<header class="hlbar flat"><div class="hlbar-in"><a class="hlbar-brand" href="https://brian-cervino.github.io/hyperlands/">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="https://brian-cervino.github.io/hyperlands/#video">Watch</a><a href="https://brian-cervino.github.io/hyperlands/#how">How it works</a><a href="https://brian-cervino.github.io/hyperlands/webapp/emu/">Emulator</a><a href="https://brian-cervino.github.io/hyperlands/guide/" aria-current="page">Manual</a><a href="https://brian-cervino.github.io/hyperlands/webapp/sequencer/">Sequencer</a><a href="https://brian-cervino.github.io/hyperlands/webapp/editor/">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="https://brian-cervino.github.io/hyperlands/webapp/installer/">Install</a></div></header><!--/HLBAR-->
 <header class="hero">
   <svg class="ridges" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
     <path d="M0 70 L90 48 L170 62 L260 30 L340 55 L430 22 L520 50 L610 34 L700 58 L800 40" fill="none" stroke="#a064ff" stroke-width="2"/>
@@ -178,7 +178,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.0.9</span><span>Updated 26 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.1</span><span>Updated 27 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -446,7 +446,7 @@ a { color: var(--accent) }
       <tr><td>FX</td><td>Chorus, delay and reverb amounts, and the track's own effect. Again on a drum track: DRUM FX</td><td>Effect setup: types, settings and EQ</td></tr>
       <tr><td>ENV</td><td>The sound's volume: ATTACK, DECAY, SUSTAIN, RELEASE. On a drum track: one drum</td><td class="dim">—</td></tr>
       <tr><td>EDIT</td><td>OSC, the sound's source. Again: FILTER, FILTER ENV, VOICE</td><td>Straight to FILTER ENV</td></tr>
-      <tr><td>LFO</td><td>SHAPE, RATE, DEST, DEPTH. Again: START, SPEED, FADE IN, RANGE</td><td class="dim">—</td></tr>
+      <tr><td>LFO</td><td>SHAPE, RATE, DEST, DEPTH. Again: START, SPEED, FADE IN, RANGE. Again: NOTES (FROM, TO, AMOUNT, ROUTE)</td><td class="dim">—</td></tr>
       <tr><td>ARP</td><td>Arpeggiator. Again: CHORD</td><td>CHORD</td></tr>
       <tr><td>GLO</td><td>Settings, starting with GUIDE. Again: the next page</td><td>MIDI LEARN on or off</td></tr>
     </tbody>
@@ -528,8 +528,20 @@ a { color: var(--accent) }
       <ul><li>ENV is the AMP ENV: ATTACK, DECAY, SUSTAIN, RELEASE. The knob bar names each control.</li>
       <li>EDIT's pages on the synths: OSC (the sound's source), FILTER (CUTOFF, RESO, ENV AMT), FILTER ENV (the filter's own attack, decay, sustain and release) and VOICE (GLIDE, MODE). Long-press EDIT to go straight to FILTER ENV.</li>
       <li>On a drum track, ENV edits the drum you last played or picked: TUNE, DECAY, TONE, LEVEL. EDIT shapes the whole kit.</li>
-      <li>LFO (shown): one per track, in time with the tempo.</li>
+      <li>LFO (shown): one per track, in time with the tempo. DEST picks what it moves: PITCH, FILTER, VOLUME, PAN, DRIVE, CHORUS, DELAY, REVERB, then the sound's own knobs, such as PWM on JUNO or SPREAD on SUPERSAW. You only see what works on that sound.</li>
       <li>LFO again: START picks KEY (the movement starts over when you play a new note) or FLOW (it never starts over, good for slow pads). SPEED sets its own speed, off the tempo; turn RATE to put it back in time.</li></ul>
+    </div>
+
+    <div class="page">
+      <h3>NOTES</h3><span class="how">tap LFO until NOTES shows</span>
+      <div class="knobs" style="--c:#a064ff"><span>FROM</span><span>TO</span><span>AMOUNT</span><span>ROUTE</span></div>
+      <ul><li>Each note you play moves the sound. For example, louder notes open the filter, higher keys get more delay, or every note lands somewhere else in the stereo field.</li>
+      <li>FROM: VELOCITY (how loud the note is), KEY (how high it is), RANDOM (different every note) or ENVELOPE (rises and falls with the note).</li>
+      <li>TO is the same list as DEST on LFO. AMOUNT sets how far it moves. Below 0% it goes the other way.</li>
+      <li>ROUTE switches between two of these. Both play at once.</li>
+      <li>The FM-1's own keys all play at one velocity. VELOCITY comes to life with step velocities in SEQ or a MIDI keyboard.</li>
+      <li>On drum tracks: TUNE and DECAY per hit, plus volume, pan and effects. Try RANDOM to TUNE for hats that never sound the same twice.</li>
+      <li>Many PROPHET sounds already use ROUTE 2 to open the filter with velocity.</li></ul>
     </div>
 
     <div class="page">
@@ -668,9 +680,24 @@ a { color: var(--accent) }
 
 <section id="computer">
   <span class="eyebrow">14 · Your music and your computer</span>
-  <h2>Edit, organise, back up</h2>
+  <h2>Write, edit, organise, back up</h2>
   <p class="lede">The Hyperlands editor is a web page for your FM-1. See every setting of a sound at once and hear each change as you make it, keep your sounds and songs in order, and back everything up. Connect the FM-1 by USB, open <a href="https://brian-cervino.github.io/hyperlands/webapp/editor/">the editor</a> in Chrome or Edge, and press Connect.</p>
+  <p>The Hyperlands sequencer is a second page, for writing a whole song on a big screen. It plays the firmware's own sounds in your browser, so you can write with no FM-1 connected and save to it later. Open <a href="https://brian-cervino.github.io/hyperlands/webapp/sequencer/">the sequencer</a>; saving straight to the FM-1 needs Chrome or Edge.</p>
   <div class="flows">
+    <div class="flow"><h3>Write a song on the big screen</h3><ol>
+      <li>Start from an empty song, a built-in pattern, a song on your FM-1, a song file or a MIDI file.</li>
+      <li>Click a track to edit it. Click its name to choose another sound or kit, and use <b>Notes</b> and <b>Drums</b> to switch what it plays.</li>
+      <li>Click in the grid to add a note and drag to make it longer. Drag a note to move it; double-click deletes it. On a drum track, click a square on or off; hold Shift for an accent.</li>
+      <li>Select a note to set its length, velocity, accent, slide, chance and repeats. The bars along the bottom are how hard each step plays.</li>
+      <li>Faded notes repeat from earlier bars. Change anything there and that part becomes its own.</li></ol></div>
+    <div class="flow"><h3>Arrange it and save it</h3><ol>
+      <li>You start with one loop. When it sounds good, press <b>+ Add section</b>: copy what you have and change it, start an empty section, or play one you already have again.</li>
+      <li>The blocks run in the order you'll hear them, and the lines in each show which tracks have notes there. Click a block to edit it, drag it to move it, or double-click to play from there.</li>
+      <li>Under the blocks, set the section's name and length, how many times it plays, which tracks play and a drum fill at the end. A section that's in the song more than once always has the same notes; <b>Make this one separate</b> gives that block its own.</li>
+      <li><b>Listen to</b> chooses what Play plays: <b>Whole song</b>, or just the section you're working on, looped. M and S on a track are for listening and aren't saved.</li>
+      <li><b>Key</b> brightens the rows that belong to a key, to help you pick notes. It never changes notes you've written.</li>
+      <li><b>Save</b> puts the song in one of the FM-1's 32 slots and can open it there. It asks before it replaces another song. You can also save a song file, or a MIDI file for your DAW.</li>
+      <li>Moves recorded with the FM-1's knobs stay in the song, but the page doesn't show them.</li></ol></div>
     <div class="flow"><h3>Shape a sound</h3><ol>
       <li>Pick a track, then one of your own sounds or a built-in one. It loads onto that track.</li>
       <li>Move a slider and hear it on the FM-1, also while the song plays. Turn a knob on the FM-1 and the slider follows.</li>
@@ -706,7 +733,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.0.9. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+  <p>This guide covers Hyperlands 1.1. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
 </footer>
 
 <script>

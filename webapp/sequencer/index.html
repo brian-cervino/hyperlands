@@ -1,0 +1,1911 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Hyperlands: the song page: a whole song written on a big screen, heard with the firmware's own sound (seq.wasm, the
+     firmware itself: web/sequencer/seq.c), saved to an FM-1 or a file. The song is the FM-1's own record (web/hlsong.js),
+     the editing web/hlseq.js; names, sounds and patterns come from the firmware, so each firmware's page is its own. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyperlands sequencer</title>
+<style>
+:root{--bg:#06070c;--card:#11121b;--line:#24263a;--line2:#3a3d55;--sel:#1d2030;--tx:#ececf3;--mut:#9a9eb6;--c:#9a9eb6;--ok:#2ee67f;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1680px;margin:0 auto;padding:16px 24px 64px;display:grid;gap:14px}
+h1{margin:0;font-size:28px;line-height:1.15;font-weight:800}h2{margin:0;font-size:15px;font-weight:800}p{margin:0}.mut{color:var(--mut)}
+button,select,input[type=text],input[type=search],input[type=number]{font:inherit;min-height:40px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--tx);padding:6px 14px}
+button{font-weight:700;cursor:pointer;white-space:nowrap}select{padding:6px 8px;max-width:100%}input[type=number]{padding:6px 4px 6px 10px;width:74px;font-variant-numeric:tabular-nums}
+button:hover:not(:disabled){border-color:#6a6e8e}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #3fb8e8;outline-offset:2px}
+.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{margin-right:auto}
+label.f{display:flex;gap:8px;align-items:center;color:var(--mut);font-weight:600;font-size:14px}
+.seg{display:inline-flex;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:3px}
+.seg button{border:0;background:none;color:var(--mut);min-height:34px;border-radius:8px;padding:4px 12px}.seg button[aria-pressed=true]{background:#2a2d42;color:var(--tx)}
+.tgl[aria-pressed=true]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+#top{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0;margin:-10px 0}#play{min-width:96px;font-size:16px}#play.on{background:var(--ok);border-color:var(--ok);color:#04130a}
+#name{font-weight:800;font-size:20px;width:166px;text-transform:uppercase;border-color:transparent;background:none;padding-left:6px}#name:hover,#name:focus{border-color:var(--line2);background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
+.lab{width:76px;flex:none;font-weight:800;font-size:14px;color:var(--mut)}
+.cell{display:grid;gap:0;padding:4px 10px 3px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:12px;line-height:1.3;font-weight:600;color:var(--mut);min-height:44px}
+.cell input,.cell select,.cell output{border:0;background:none;color:var(--tx);min-height:22px;padding:0;font-weight:800;font-size:16px;line-height:22px;border-radius:4px}.cell input[type=number]{width:48px}.cell select{cursor:pointer;field-sizing:content;max-width:128px}.cell option{background:var(--card)}.cell:hover{border-color:var(--line2)}.cell div{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.ico{width:40px;padding:0;font-size:17px;line-height:1}#len{width:34px}.ico svg{display:block;margin:auto}
+#top{gap:8px}#top button{min-height:44px}
+.rows{display:flex;gap:4px;overflow-x:auto;padding:3px;min-width:0;align-items:stretch}
+.tl{display:flex;gap:8px;align-items:stretch;min-width:0}.tl .rows{flex:0 1 auto}
+.rw{position:relative;flex:none;display:grid;grid-template-rows:auto auto 1fr;justify-items:start;text-align:left;min-height:66px;padding:5px 10px 6px;border-radius:9px;border:2px solid transparent;background:color-mix(in srgb,var(--h) 24%,var(--bg));overflow:hidden;line-height:1.3;touch-action:pan-x}
+.rw b{font-weight:800;white-space:nowrap}.rw b em{font-style:normal;color:var(--h);margin-right:6px}.rw small{font-size:12px;font-weight:600;color:#c9ccdc;white-space:nowrap}.rw[aria-pressed=true]{border-color:var(--h);background:color-mix(in srgb,var(--h) 38%,var(--bg))}
+.rw .ln{align-self:end;width:100%;display:grid;gap:2px}.rw .ln u{height:3px;border-radius:2px;background:var(--k);opacity:.16}.rw .ln u.on{opacity:1}.rw .ln u.off{background:none;border-top:1px dotted #8d92ad;height:1px;margin:1px 0;opacity:.7}
+.rw i{position:absolute;left:0;top:0;bottom:0;width:2px;background:#fff;display:none}
+.rw.out{border:2px dashed var(--line2);background:none}.rw.drag{opacity:.75;z-index:2;cursor:grabbing}.rw.bef::before,.rw.aft::after{content:"";position:absolute;top:0;bottom:0;width:4px;background:#fff}.rw.bef::before{left:0}.rw.aft::after{right:0}
+#add{flex:none;min-height:66px;margin:3px 0;border-style:dashed;padding:6px 16px}
+#hint{align-self:center;max-width:64ch;font-size:14px;line-height:1.4}
+#rowopt{border-top:1px solid var(--line);padding-top:10px}#rowopt .trk button{min-width:34px;padding:4px 8px;color:#6a6e8e;text-decoration:line-through}#rowopt .trk button[aria-pressed=true]{color:var(--k);text-decoration:none}
+#rowopt .hue{width:10px;align-self:stretch;border-radius:4px;background:var(--h)}#rowopt{gap:8px}#rowopt input[type=number]{width:52px}#rowopt .note{flex-basis:100%;font-size:14px;color:var(--mut)}.lnk{border:0;background:none;padding:0 2px;min-height:24px;text-decoration:underline;text-underline-offset:3px}
+#addm{margin:0;padding:16px;width:min(380px,calc(100vw - 24px));background:#171927;color:var(--tx);border:1px solid var(--line2);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.6)}#addm:popover-open{display:grid;gap:8px}
+#addm h3{margin:6px 0 0;font-size:14px;font-weight:800}#addm .big{display:grid;justify-items:start;text-align:left;white-space:normal;line-height:1.3;padding:9px 14px}#addm small,#addm p{color:var(--mut);font-weight:600;font-size:13px}#addm .chip b{color:var(--h);margin-right:6px}
+.tr{display:grid;grid-template-columns:30px minmax(130px,210px) 40px 40px 116px 96px minmax(140px,2fr);gap:8px;align-items:center;padding:3px 8px;border-radius:10px;border:1px solid transparent}
+.tr.cur{background:var(--sel);border-color:var(--c)}
+.tr .n{border:0;background:none;color:var(--c);padding:0;min-height:40px;font-size:17px}
+.tr .snd{display:grid;justify-items:start;line-height:1.2;padding:3px 12px;min-height:40px;overflow:hidden}.tr .snd b{overflow:hidden;text-overflow:ellipsis;max-width:100%}.tr .snd small{color:var(--c);font-weight:600;font-size:13px}
+.tr .ms{padding:0;width:40px;min-height:36px;color:var(--mut)}.tr .ms[aria-pressed=true]{background:#ffd166;border-color:#ffd166;color:#1a1200}.tr .ms.m[aria-pressed=true]{background:#8d92ad;border-color:#8d92ad;color:#0a0b12}
+.tr label{display:grid;gap:0;font-size:12px;font-weight:600;color:var(--mut)}.tr input[type=range]{width:100%;margin:0;height:22px;accent-color:var(--c)}.tr label span{display:flex;justify-content:space-between}
+.tr canvas{width:100%;height:40px;border-radius:6px;border-left:3px solid var(--s,transparent);background:#0a0b12;cursor:pointer;display:block}
+#roll{position:relative;overflow:auto;height:clamp(340px,calc(100vh - 300px),680px);border:1px solid var(--line);border-radius:10px;background:#0a0b12;overscroll-behavior:contain}
+#roll canvas{position:sticky;left:0;top:0;display:block;outline-offset:-3px}
+#insp{min-height:42px}#insp .v{font-variant-numeric:tabular-nums;font-weight:700;min-width:30px;color:var(--tx)}#insp input[type=range]{width:130px;accent-color:var(--c)}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line2);border-radius:18px;padding:26px;width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 48px)}dialog::backdrop{background:rgba(3,4,8,.72)}
+dialog .b{display:grid;gap:16px}.pats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.pats button{display:grid;justify-items:start;line-height:1.25;min-height:52px}.pats small,.sl small{color:var(--mut);font-weight:600;font-size:13px}
+.sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:260px;overflow:auto;padding:3px}.sl button{display:flex;gap:10px;align-items:baseline;text-align:left;overflow:hidden}
+#snd{padding:0;overflow:hidden;margin:auto 0 auto auto;height:100vh;max-height:100vh;width:min(420px,100vw);border-radius:18px 0 0 18px}#snd::backdrop{background:rgba(3,4,8,.35)}
+#snd .b{height:100vh;grid-template-rows:auto auto 1fr auto;padding:20px;gap:12px}#snd .list{overflow:auto;min-height:0;margin:0 -6px;padding:0 6px}
+#snd h3{margin:14px 8px 4px;font-size:13px;font-weight:800;color:var(--h)}.it{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;text-align:left;min-height:38px;padding:4px 10px;font-weight:500;border-radius:8px}.it:hover{background:#1a1c29}.it i{width:11px;height:11px;border-radius:3px;background:var(--h);flex:none}.it[aria-pressed=true]{background:#262a3e;font-weight:800}
+.opt{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:10px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.grid2 label{display:grid;gap:4px;font-weight:600;font-size:14px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1d2b;border:1px solid var(--line2);border-radius:14px;padding:12px 20px;max-width:min(560px,calc(100vw - 32px));z-index:60}
+#toast.bad{border-color:var(--bad)}dialog #toast{position:static;transform:none}
+[hidden]{display:none!important}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:860px){#top{position:static}.tr{grid-template-columns:34px minmax(0,1fr) 40px 40px 100px}.tr .pan{display:none}.tr canvas{grid-column:1/-1}main{padding:12px 12px 64px}}
+@media (max-width:600px){.tr{grid-template-columns:28px minmax(0,1fr) 40px 40px}.tr .vol{display:none}.lab{width:100%}}
+</style>
+</head>
+<body>
+<!--HLBAR--><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+.hlbar{position:sticky;top:0;z-index:50;background:rgba(6,7,12,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid #24263a;font-family:"Inter Tight",Inter,system-ui,-apple-system,sans-serif;color:#ececf3}
+.hlbar.flat{position:relative}
+.hlbar-in{max-width:1120px;margin:0 auto;padding:0 24px;min-height:60px;display:flex;align-items:center;gap:22px}
+.hlbar a{text-decoration:none;color:inherit}
+.hlbar-brand{font-weight:800;letter-spacing:.08em;font-size:15px;margin-right:auto}
+.hlbar nav{display:flex;gap:22px}
+.hlbar nav a{font-size:14px;font-weight:600;color:#9a9eb6;white-space:nowrap}
+.hlbar nav a:hover,.hlbar nav a[aria-current]{color:#ececf3}
+.hlbar-cta{font-size:14px;font-weight:700;background:#ececf3;color:#06070c!important;padding:8px 16px;border-radius:10px;white-space:nowrap}
+@media (max-width:760px){.hlbar-in{flex-wrap:wrap;gap:0 16px;padding:10px 16px 0}.hlbar nav{order:3;width:100%;overflow-x:auto;gap:20px;padding:10px 0 12px;scrollbar-width:none}.hlbar nav::-webkit-scrollbar{display:none}}
+@media print{.hlbar{display:none}}
+</style>
+<header class="hlbar flat"><div class="hlbar-in"><a class="hlbar-brand" href="../../">HYPERLANDS</a><nav aria-label="Hyperlands"><a href="../../#video">Watch</a><a href="../../#how">How it works</a><a href="../../webapp/emu/">Emulator</a><a href="../../guide/">Manual</a><a href="../../webapp/sequencer/" aria-current="page">Sequencer</a><a href="../../webapp/editor/">Editor</a><a href="https://github.com/brian-cervino/hyperlands">Source</a></nav><a class="hlbar-cta" href="../../webapp/installer/">Install</a></div></header>
+<main id="main">
+  <div class="row" id="top">
+    <button id="play" class="pri" aria-pressed="false"></button>
+    <label class="vh" for="name" data-t="songName"></label><input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false">
+    <label class="cell"><span data-t="tempo"></span><input id="bpm" type="number" min="40" max="240"></label>
+    <label class="cell"><span data-t="swing"></span><input id="swing" type="number" min="0" max="100"></label>
+    <label class="cell"><span data-t="length"></span><div><input id="len" type="number" min="1" max="64"><output id="lent"></output></div></label>
+    <div class="cell sp" id="keyc"><span data-t="key"></span><div><select id="root" data-al="key"></select><select id="scale" data-al="scale"></select></div></div>
+    <button id="undo" class="ico" data-al="undo"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h8.5a4.5 4.5 0 0 1 0 9H8"/></svg></button><button id="redo" class="ico" data-al="redo"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:scaleX(-1)"><path d="M7 4 3 8l4 4M3 8h8.5a4.5 4.5 0 0 1 0 9H8"/></svg></button>
+    <button id="open" data-t="open"></button><button id="save" class="pri" data-t="save"></button></div>
+
+  <div class="card" id="secs">
+    <div class="row" id="sechead"><h2 data-t="sections"></h2><label class="f" id="whatl"><span data-t="plays"></span></label><div class="seg" id="what" role="group" aria-labelledby="whatl"><button data-w="song" data-t="whole"></button><button data-w="sec" id="loopb"></button></div>
+      <span class="sp"></span><label class="f"><span data-t="end"></span><select id="end"></select></label></div>
+    <div class="tl"><div class="rows" id="rows"></div><button id="add" popovertarget="addm" data-t="addSec"></button><p class="mut" id="hint" data-t="hint"></p></div>
+    <div class="row" id="rowopt"></div>
+  </div>
+  <div id="addm" popover></div>
+
+  <div class="card" id="tracks" style="gap:2px;padding:8px"></div>
+
+  <div class="card" id="edit">
+    <div class="row"><h2 id="ed-t"></h2><div class="seg" id="kind" role="group"><button data-k="notes" data-t="notes"></button><button data-k="drums" data-t="drums"></button></div>
+      <label class="f" id="everyl"><span data-t="every"></span><select id="tlen"></select></label><span class="mut" id="ed-n"></span><span class="sp"></span>
+      <button id="zo" data-al="zoomOut">−</button><button id="zi" data-al="zoomIn">+</button></div>
+    <div class="row" id="insp"></div>
+    <div id="roll"><canvas id="cv" tabindex="0" role="application"></canvas><div id="space" aria-hidden="true"></div></div>
+    <div class="row" style="flex-wrap:nowrap;align-items:start"><p class="mut sp" id="help" style="font-size:14px"></p><button id="lang" style="font-size:14px"></button></div>
+  </div>
+</main>
+
+<dialog id="d-open"><div class="b">
+  <div><h1 id="o-h"></h1><p class="mut" id="o-p" style="margin-top:6px"></p></div>
+  <button id="o-go" class="pri" hidden></button>
+  <h2 data-t="fresh"></h2><div class="pats" id="o-pats"></div>
+  <h2 data-t="openH"></h2><div class="row"><button id="o-fm1" data-t="fromFm1"></button><button id="o-file" data-t="fromFile"></button><input id="file" type="file" accept=".hlsong,.json,.mid,.midi,application/json,audio/midi" hidden></div>
+  <p id="o-msg" role="status" hidden></p><div class="sl" id="o-list" hidden></div>
+  <div class="row"><span class="sp"></span><button data-x data-t="cancel" id="o-x"></button></div></div></dialog>
+
+<dialog id="d-save"><div class="b"><h1 data-t="saveH"></h1>
+  <div class="opt"><h2 data-t="toFm1"></h2><p class="mut" id="s-msg" role="status"></p>
+    <div class="row"><button id="s-conn" data-t="connect"></button><select id="s-slot" data-al="slot" hidden></select><button id="s-go" class="pri" data-t="saveHere" hidden></button><label class="f" id="s-ol" hidden><input id="s-open" type="checkbox" checked><span data-t="openThere"></span></label></div></div>
+  <div class="opt"><h2 data-t="toFile"></h2><p class="mut" data-t="toFileP"></p><div class="row"><button id="s-file" data-t="saveFile"></button><button id="s-midi" data-t="saveMidi"></button></div></div>
+  <div class="row"><span class="sp"></span><button data-x data-t="close"></button></div></div></dialog>
+
+<dialog id="d-midi"><div class="b"><div><h1 data-t="midiH"></h1><p class="mut" data-t="midiP" style="margin-top:6px"></p></div><div class="grid2" id="m-map"></div>
+  <div class="row"><button id="m-go" class="pri" data-t="midiGo"></button><button data-x data-t="cancel"></button></div></div></dialog>
+
+<dialog id="snd"><div class="b"><div class="row"><h1 id="snd-h" class="sp" style="font-size:22px"></h1></div>
+  <div><label class="vh" for="find" data-t="find"></label><input id="find" type="search" style="width:100%"></div>
+  <div class="list" id="snd-l"></div><div class="row"><button class="pri" id="snd-ok" data-t="keep"></button><button id="snd-no" data-t="back"></button></div></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module">
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+// Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
+// 8: the FM6 patch bank of 1.0..1.0.2 (listed empty since 1.0.3: a restore of an older archive's bank moves its patches
+// into the user presets restored before it); 9: the user presets' FM6 patches (1.0.3)
+const BACKUP_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 33, 34];
+const BACKUP_IDS_V2 = BACKUP_IDS.filter((id) => id !== 9);              // 1.0..1.0.2, and their archives
+const BACKUP_IDS_V1 = BACKUP_IDS_V2.filter((id) => id !== 8);           // firmware before FM6, and its archives
+// Hyperlands (Dec 16): its 32 songs follow, ids 40..71 (slots U01..U32: each song's record as the FM-1 stores it)
+const SONG_ID0 = 40, SONG_SLOTS = 32;
+const BACKUP_IDS_HL = [...BACKUP_IDS, ...Array.from({ length: SONG_SLOTS }, (_, i) => SONG_ID0 + i)];
+const isSample = (id) => id >= 32 && id < SONG_ID0;
+const idsOf = (n) => [BACKUP_IDS_HL, BACKUP_IDS, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
+const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
+const BACKUP_CHUNK = 256;
+const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
+const bkR32 = (a, off = 0) => {
+  if (a.length < off + 5 || a[off + 4] > 15) throw new Error("Invalid archive number");
+  return (a[off] | a[off + 1] << 7 | a[off + 2] << 14 | a[off + 3] << 21 | a[off + 4] << 28) >>> 0;
+};
+function bkPack(bytes) {
+  const a = [];
+  for (let off = 0; off < bytes.length; off += 7) {
+    const chunk = bytes.subarray(off, off + 7);
+    a.push(chunk.reduce((m, b, i) => m | (b >>> 7) << i, 0), ...chunk.map((b) => b & 127));
+  }
+  return a;
+}
+function bkUnpack(a, size) {
+  const out = new Uint8Array(size); let i = 0, j = 0;
+  while (j < size) {
+    const n = Math.min(7, size - j), mask = a[i++];
+    if (mask == null || mask >>> n) throw new Error("Invalid archive bytes");
+    for (let k = 0; k < n; k++) {
+      if (a[i] == null || a[i] > 127) throw new Error("Short archive chunk");
+      out[j++] = a[i++] | (mask >>> k & 1) << 7;
+    }
+  }
+  if (i !== a.length) throw new Error("Trailing archive bytes");
+  return out;
+}
+function bkCrc(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (~c) >>> 0;
+}
+function bkCheck(rc) {
+  if (rc) throw new Error(({ 1: "Invalid archive object", 2: "Archive data failed validation", 3: "Stop playback first", 4: "Flash write failed", 5: "Start a fresh backup" })[rc] || `Archive error ${rc}`);
+}
+function bkManifest(a) {
+  if (a[0] !== 1) throw new Error("Unsupported archive protocol");
+  bkCheck(a[1]);
+  const ids = idsOf(a[2]);
+  if (!ids || a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
+  return ids.map((id, i) => {
+    const p = 3 + i * 11;
+    if (a[p] !== id) throw new Error("Unexpected archive object");
+    const size = bkR32(a, p + 1), crc = bkR32(a, p + 6);
+    if (size > (id >= 32 ? 81920 : 3840) || (!size && crc)) throw new Error("Archive object too large");
+    return { id, size, crc };
+  });
+}
+const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+function readBackup(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  const ids = file && Array.isArray(file.objects) ? idsOf(file.objects.length) : null;
+  if (!file || file.format !== "felucca-backup" || file.version !== 1 || !ids)
+    throw new Error("Not a complete Felucca backup");
+  const objects = file.objects.map((o, i) => {
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > (o.id >= 32 ? 81920 : 3840) ||
+        !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
+        o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
+      throw new Error("Invalid backup object");
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
+    if (isSample(o.id) && o.size) {
+      if (o.size < 512) throw new Error("Short sample backup");
+      const view = new DataView(bytes.buffer), length = view.getUint32(16, true), count = bytes[6];
+      if (view.getUint32(0, true) !== 0x504d5346 || view.getUint16(4, true) !== 1 || !count || count > 16 ||
+          length !== o.size - 512 || bkCrc(bytes.subarray(512)) !== view.getUint32(20, true)) throw new Error("Invalid sample backup");
+      for (let z = 0; z < count; z++) {
+        const off = 32 + z * 28, start = view.getUint32(off,true), n = view.getUint32(off+4,true),
+          ls = view.getUint32(off+8,true), le = view.getUint32(off+12,true), rate = view.getUint32(off+16,true);
+        if (!n || start > length || Math.ceil(n/2) > length - start || n > 163840 || ls > le || le >= n ||
+            !rate || rate > 262144 || bytes[off+24] > 88 || bytes[off+25] > bytes[off+26]) throw new Error("Invalid sample zone");
+      }
+    }
+    return { ...o, bytes };
+  });
+  // (Hyperlands: a song longer than Felucca's 4 bars has no runtime object: the songs, ids 40..71, carry the music)
+  if ((!objects[0].size && ids !== BACKUP_IDS_HL) || !objects[1].size) throw new Error("Backup is missing the current music or settings");
+  return { ...file, objects };
+}
+async function captureBackup(request, firmware, onProgress = () => {}) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 3000, retries: 0 }));
+  const objects = [], total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  for (const o of manifest) {
+    const bytes = new Uint8Array(o.size);
+    for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+      const size = Math.min(BACKUP_CHUNK, o.size - off);
+      const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+      bkCheck(a[1]);
+      if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+      bytes.set(bkUnpack(a.slice(9), size), off);
+      done += size; onProgress(done, total);
+    }
+    if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+    objects.push({ ...o, data: bkBase64(bytes) });
+  }
+  const file = { format: "felucca-backup", version: 1, firmware, created: new Date().toISOString(), objects };
+  readBackup(file); return file;
+}
+async function restoreBackup(request, file, onProgress = () => {}) {
+  const archive = readBackup(file); // Validate every byte before the first destructive request.
+  const total = archive.objects.reduce((n, o) => n + o.size, 0); let done = 0;
+  const ask = async (r, o = {}) => request(r, { timeout: 4000, retries: 0, ...o });
+  const put = async (args) => { const a = await ask([BACKUP_CMD.PUT, args]); bkCheck(a[2]); return a; };
+  // Restore live music last. Other objects commit individually; a disconnect can leave a partial restore.
+  for (const o of [...archive.objects.slice(2), archive.objects[1], archive.objects[0]]) {
+    if (o.id === 0 && !o.size) continue;   // (Hyperlands: no runtime object in the archive)
+    if (isSample(o.id)) {
+      const slot = o.id - 32;
+      const check = (a) => { if (a[0] !== slot) throw new Error("Unexpected sample reply"); bkCheck(a.at(-1)); };
+      if (!o.size) check(await ask([14, [slot]]));
+      else {
+        if (o.size < 512) throw new Error("Short sample backup");
+        check(await ask([11, [slot]]));
+        for (let off = 512; off < o.size; off += BACKUP_CHUNK) {
+          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+          check(await ask([12, [slot, off & 127, off >>> 7 & 127, off >>> 14 & 127, ...bkPack(chunk)]]));
+          done += chunk.length; onProgress(done, total);
+        }
+        check(await ask([13, [slot, ...bkPack(o.bytes.subarray(0, 480))]]));
+        done += 512; onProgress(done, total);
+      }
+    } else {
+      if (o.id === 9) {                    // firmware before 1.0.3 does not take id 9 (rc 1 at begin, nothing written): skip it
+        const a = await ask([BACKUP_CMD.PUT, [0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]]);
+        if (a[2] === 1) { done += o.size; onProgress(done, total); continue; }
+        bkCheck(a[2]);
+      } else await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+      try {
+        for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+          const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+          await put([1, o.id, ...bkU32(off), ...bkPack(chunk)]);
+          done += chunk.length; onProgress(done, total);
+        }
+        await put([2, o.id]);
+      } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
+    }
+  }
+  return archive;
+}
+
+// whose music a page works with: its firmware's mark, in every song and sound it stores (core.h OWN_MAGIC).
+// A song holds the numbers of its own firmware's sounds, so another's is refused by name, never opened with wrong sounds.
+const OWN = { mark: "OWS", name: "Hyperlands" };
+const HL_MARK = "OWS";
+const markOfSong = (b) => { const m = String.fromCharCode(...b.subarray(0, 4)); return /^[A-Z0-9]{3}1$/.test(m) ? m.slice(0, 3) : ""; };
+const notOurs = (name) => new Error(`This file is from ${name || "another firmware"}. Hyperlands would play it with the wrong sounds. Install ${name || "that firmware"} again to use it.`);
+
+// Hyperlands (Dec 16): the songs alone, U01..U32, to a file and back (the installer page's "Your songs").
+// File: { format: "hyperlands-songs", version: 1, firmware, created, songs: [{ slot (1..32), size, crc, data }] }
+// (only the slots with a song). Restoring writes each song into its slot; slots not in the file are left as they are.
+const SONG_MAX = 28672;
+async function getObject(request, o, onPiece) {
+  const bytes = new Uint8Array(o.size);
+  for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+    const size = Math.min(BACKUP_CHUNK, o.size - off);
+    const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 1000, retries: 1 });
+    bkCheck(a[1]);
+    if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+    bytes.set(bkUnpack(a.slice(9), size), off);
+    onPiece(size);
+  }
+  if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+  return bytes;
+}
+function readSongs(file, mark = OWN.mark) {
+  if (typeof file === "string") file = JSON.parse(file);
+  // (Dec 18: the editor is not in Hyperlands 1.0: a complete backup, as the page saves before returning to the official
+  // firmware, gives back its songs here; the songs alone, U01..U32)
+  if (file && file.format === "felucca-backup") {
+    const full = readBackup(file), songs = full.objects.filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS && o.size);
+    if (full.objects.length !== BACKUP_IDS_HL.length) throw new Error("This backup holds no Hyperlands songs");
+    file = { format: "hyperlands-songs", version: 1, firmware: file.firmware, created: file.created,
+      songs: songs.map((o) => ({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: o.data })) };
+  }
+  if (!file || file.format !== "hyperlands-songs" || file.version !== 1 || !Array.isArray(file.songs))
+    throw new Error("Not a Hyperlands songs file");
+  const seen = new Set();
+  const songs = file.songs.map((o) => {
+    if (!o || !Number.isInteger(o.slot) || o.slot < 1 || o.slot > SONG_SLOTS || seen.has(o.slot) ||
+        !Number.isInteger(o.size) || o.size < 24 || o.size > SONG_MAX || !Number.isInteger(o.crc) || o.crc < 0 ||
+        o.crc > 0xffffffff || typeof o.data !== "string") throw new Error("Invalid song in the file");
+    seen.add(o.slot);
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error(`Song U${String(o.slot).padStart(2, "0")}: checksum mismatch`);
+    const whose = markOfSong(bytes);
+    if (!whose) throw new Error("Not a Hyperlands song");
+    if (whose !== mark) throw notOurs(file.from?.name || (whose === HL_MARK ? "Hyperlands" : ""));
+    return { ...o, bytes };
+  });
+  return { ...file, songs };
+}
+async function captureSongs(request, firmware, onProgress = () => {}, mark = OWN.mark) {
+  const manifest = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (manifest.length !== SONG_SLOTS) throw new Error("This firmware cannot back up songs. Install the current Hyperlands build first.");
+  const total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  const songs = [];
+  for (const o of manifest.filter((o) => o.size)) {
+    const bytes = await getObject(request, o, (n) => { done += n; onProgress(done, total); });
+    songs.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, data: bkBase64(bytes) });
+  }
+  const file = { format: "hyperlands-songs", version: 1, firmware, created: new Date().toISOString(), songs };
+  readSongs(file, mark); return file;
+}
+async function restoreSongs(request, file, onProgress = () => {}) {
+  const archive = readSongs(file);   // every byte checked before the first write
+  const total = archive.songs.reduce((n, o) => n + o.size, 0); let done = 0;
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); bkCheck(a[2]); return a; };
+  for (const o of archive.songs) {
+    const id = SONG_ID0 + o.slot - 1;
+    await put([0, id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+        const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+        await put([1, id, ...bkU32(off), ...bkPack(chunk)]);
+        done += chunk.length; onProgress(done, total);
+      }
+      await put([2, id]);
+    } catch (e) { await put([3, id]).catch(() => {}); throw e; }
+  }
+  return archive;
+}
+
+// Installer connection: no editor page or watcher owns this input simultaneously.
+class BackupConnection {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.pending = null;
+    input.onmidimessage = (e) => {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 240 || d[1] !== 125 || d[2] !== 70 || d[3] !== 76 || d.at(-1) !== 247) return;
+      if (this.pending?.cmd === d[4]) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(Array.from(d.slice(5, -1))); }
+    };
+  }
+  async request([cmd, args], opt = {}) {
+    if (this.pending || this.closed || this.input.state === "disconnected" || this.output.state === "disconnected") throw new Error("Backup connection closed or busy");
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending = null; reject(new Error("Backup timed out. Keep the FM-1 connected and stopped.")); }, opt.timeout || 1200);
+      this.pending = { cmd, timer, resolve, reject };
+      try { this.output.send([240, 125, 70, 76, cmd, ...args, 247]); }
+      catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
+    });
+  }
+  close() {
+    this.closed = true; this.input.onmidimessage = null;
+    if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error("Backup connection closed")); }
+  }
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Hyperlands (Dec 18): a song as the FM-1 stores it (firmware/src/ow_song.c, the OWS1 record), read and written here
+// for the installer page's song tools: setlists (the songs' order, one song to a file and back, delete), MIDI export
+// (a Standard MIDI File of a song, as it plays) and MIDI import (a .mid file's notes into a song's steps, on the
+// sounds of a song already saved). tests: web/test_songs.mjs against tests/song_fixture.c (the firmware's own code).
+
+// the firmware's constants (song_fixture make prints them; the test checks these)
+const K = {
+  P_SLEN: 29, P_SDIV: 30, P_SSWING: 31, P_SGATE: 32, G_BPM: 0, G_SWING: 1, PROJ_NAME_LEN: 12, FM6_PACKED: 128,
+  ENGI_DRUM: 10, ENGI_FM6: 12, TSTEP: 1024, NTRK: 4, STEP_SIZE: 11, NLANE: 8, MOTION_MAX: 128, OWS_MAX: 28672,
+  DRUM_LANE_NOTE: [36, 38, 39, 42, 46, 45, 37, 56],
+};
+const ST_NOTE = 0, ST_TIE = 1, ST_REST = 2;
+const SF_ACCENT = 1, SF_SLIDE = 2, SF_RATCH_SH = 3;
+const ARR_NSEC = 8, ARR_NROW = 32, ARR_SIZE = ARR_NSEC * 4 + ARR_NROW * 4 + 4;
+// a step of each division, in MIDI ticks at 96 a quarter (fx.c div_samples: N_DIV 1/4 1/8 1/16 1/32 8T 16T 1/2 1/1 2BAR 4BAR)
+const PPQ = 96;
+const DIV_TICKS = [96, 48, 24, 12, 32, 16, 192, 384, 768, 1536];
+
+const emptyStep = () => ({ note: [0, 0, 0, 0], n: 0, time: 0, flags: 0, vel: 0, hit: 0, acc: 0, prob: 0 });
+const stepBytes = (s) => [s.note[0], s.note[1], s.note[2], s.note[3], s.n, s.time, s.flags, s.vel, s.hit, s.acc, s.prob];
+const stepOf = (b) => ({ note: [b[0], b[1], b[2], b[3]], n: b[4], time: b[5], flags: b[6], vel: b[7], hit: b[8], acc: b[9], prob: b[10] });
+const canon = (s) => (s.n ? s : { ...s, note: [0, 0, 0, 0] });
+function kind(s) {   // 1 empty, 2 rest, 3 tie (all else 0), 0 anything else (ow_song.c ows_kind)
+  const b = stepBytes(canon(s));
+  for (let i = 0; i < b.length; i++) if (b[i] && i !== 5) return 0;
+  return s.time === 0 ? 1 : s.time === ST_REST ? 2 : s.time === ST_TIE ? 3 : 0;
+}
+
+// ---------------------------------------------------------------------------------------------- the record ---
+function stepsGet(b, o, n) {   // ows_steps_get: n steps from b at o -> { steps, end }
+  const steps = [];
+  while (steps.length < n) {
+    if (o >= b.length) throw new Error("Song damaged (steps)");
+    const c = b[o++];
+    if (c < 0x80) {
+      const k = c >> 5, r = (c & 31) + 1;
+      if (!k || k > 3 || steps.length + r > n) throw new Error("Song damaged (a run)");
+      for (let i = 0; i < r; i++) steps.push({ ...emptyStep(), time: k === 2 ? ST_REST : k === 3 ? ST_TIE : 0 });
+    } else {
+      if (o >= b.length) throw new Error("Song damaged (a step)");
+      const m = (c & 0x7f) | b[o++] << 7, v = new Array(K.STEP_SIZE).fill(0);
+      for (let j = 0; j < K.STEP_SIZE; j++) if (m >> j & 1) { if (o >= b.length) throw new Error("Song damaged"); v[j] = b[o++]; }
+      steps.push(stepOf(v));
+    }
+  }
+  return { steps, end: o };
+}
+function stepsPut(out, steps) {   // ows_steps_put
+  let i = 0;
+  while (i < steps.length) {
+    const c = canon(steps[i]), k = kind(c);
+    if (k) {
+      let r = 1;
+      while (i + r < steps.length && r < 32 && kind(canon(steps[i + r])) === k) r++;
+      out.push(k << 5 | (r - 1)); i += r;
+    } else {
+      const v = stepBytes(c); let m = 0;
+      v.forEach((x, j) => { if (x) m |= 1 << j; });
+      out.push(0x80 | (m & 0x7f), m >> 7, ...v.filter((x) => x)); i++;
+    }
+  }
+}
+// a record -> { name, g, mch, tracks: [{ engine, preset, fm, len, values (by the record's index), fm6, steps }],
+// motion: [on, count, ...], drums ('D' block bytes or null), arr (parsed or null), np, ng }
+function decodeSong(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), rd16 = (o) => b[o] | b[o + 1] << 8;
+  if (b.length < 8 + K.PROJ_NAME_LEN || !markOfSong(b) || b[4] !== 1) throw new Error("Not a Hyperlands song");
+  if (markOfSong(b) !== OWN.mark) throw notOurs(markOfSong(b) === HL_MARK ? "Hyperlands" : "");
+  const np = b[5], ng = b[6];
+  let o = 8 + K.PROJ_NAME_LEN;
+  const name = String.fromCharCode(...b.subarray(8, o)).replace(/\0.*$/s, "");
+  const g = []; for (let i = 0; i < ng; i++, o += 2) g.push(dv.getInt16(o, true));
+  const mch = Array.from(b.subarray(o, o + K.NTRK)); o += K.NTRK;
+  const tracks = [];
+  for (let k = 0; k < K.NTRK; k++) {
+    if (o + 5 > b.length) throw new Error("Song damaged (a track)");
+    const engine = b[o], preset = b[o + 1], fm = b[o + 2] & 1, len = rd16(o + 3), nm = (np + 7) >> 3;
+    if (!len || len > K.TSTEP) throw new Error("Song damaged (a length)");
+    let v = o + 5 + nm;
+    const values = [];
+    for (let i = 0; i < np; i++) values.push(b[o + 5 + (i >> 3)] >> (i & 7) & 1 ? b[v++] - 64 : 0);
+    o = v;
+    const fm6 = fm ? b.slice(o, o + K.FM6_PACKED) : null; if (fm) o += K.FM6_PACKED;
+    const s = stepsGet(b, o, len); o = s.end;
+    tracks.push({ engine, preset, fm, len, values, fm6, steps: s.steps });
+  }
+  if (o + 2 > b.length || o + 2 + 3 * b[o + 1] > b.length) throw new Error("Song damaged (automation)");
+  const motion = Array.from(b.subarray(o, o + 2 + 3 * b[o + 1])); o += motion.length;
+  let drums = null, arr = null;
+  if (o + 2 <= b.length && b[o] === 0x44) {   // 'D': the drums' own values
+    const m = b[o + 1]; let e = o + 2;
+    for (let k = 0; k < K.NTRK; k++) if (m >> k & 1) e += 24;
+    drums = b.slice(o, e); o = e;
+  }
+  if (o + 1 + ARR_SIZE <= b.length && b[o] === 0x41) {   // 'A': the arrangement (ow_arr.c arr_t)
+    const a = b.subarray(o + 1, o + 1 + ARR_SIZE);
+    arr = {
+      sec: Array.from({ length: ARR_NSEC }, (_, i) => ({ start: a[i * 4], len: a[i * 4 + 1], name: a[i * 4 + 2] })),
+      row: Array.from({ length: ARR_NROW }, (_, i) => { const p = ARR_NSEC * 4 + i * 4; return { sec: a[p], rep: a[p + 1], mute: a[p + 2], flags: a[p + 3] }; }),
+      nrow: a[ARR_SIZE - 4], end: a[ARR_SIZE - 3], mode: a[ARR_SIZE - 2], raw: a.slice(),
+    };
+    o += 1 + ARR_SIZE;
+  }
+  // 'N': which of the user's sounds each track plays (its name and colour; the sound itself is in the track)
+  const users = b[o] === 0x4e && o + 1 + 3 * K.NTRK <= b.length ? b.slice(o, o + 1 + 3 * K.NTRK) : null;
+  if (users) o += users.length;
+  // 'F': the drums' own effect amounts, a mask of the tracks that have any, then 32 bytes each (0x80 not set: 24)
+  let drumfx = null;
+  if (o + 2 <= b.length && b[o] === 0x46) {
+    const m = b[o + 1]; let e = o + 2;
+    for (let k = 0; k < K.NTRK; k++) if (m >> k & 1) e += m & 0x80 ? 32 : 24;
+    if (e <= b.length) drumfx = b.slice(o, e);
+  }
+  return { name, sel: b[7], g, mch, tracks, motion, drums, arr, users, drumfx, np, ng };
+}
+// the song -> a record (ows_encode's layout), the arrangement left out when song.arr is null
+function encodeSong(song) {
+  const out = [0x4f, 0x57, 0x53, 0x31, 1, song.np, song.ng, song.sel | 0];
+  const nm = (song.name || "").toUpperCase().replace(/[^\x20-\x7e]/g, "").slice(0, K.PROJ_NAME_LEN);
+  for (let i = 0; i < K.PROJ_NAME_LEN; i++) out.push(i < nm.length ? nm.charCodeAt(i) : 0);
+  for (let i = 0; i < song.ng; i++) { const v = song.g[i] & 0xffff; out.push(v & 255, v >> 8); }
+  out.push(...song.mch);
+  for (const t of song.tracks) {
+    const len = Math.max(1, Math.min(K.TSTEP, t.len));
+    out.push(t.engine, t.preset, t.fm6 ? 1 : 0, len & 255, len >> 8);
+    const mask = new Array((song.np + 7) >> 3).fill(0), vals = [];
+    for (let i = 0; i < song.np; i++) {
+      const v = i === K.P_SLEN ? 0 : t.values[i] | 0;
+      if (v < -64 || v > 191) throw new Error("A value the song cannot hold");
+      if (v) { mask[i >> 3] |= 1 << (i & 7); vals.push(v + 64); }
+    }
+    out.push(...mask, ...vals);
+    if (t.fm6) out.push(...t.fm6);
+    const st = t.steps.slice(0, len); while (st.length < len) st.push(emptyStep());
+    stepsPut(out, st);
+  }
+  out.push(...song.motion);
+  if (song.drums) out.push(...song.drums);
+  if (song.arr) out.push(0x41, ...song.arr.raw);
+  if (song.users) out.push(...song.users);
+  if (song.drumfx) out.push(...song.drumfx);
+  if (out.length > K.OWS_MAX) throw new Error("The song is too big for the FM-1 (64 bars of busy steps at most)");
+  return Uint8Array.from(out);
+}
+
+// ------------------------------------------------------------------------------------------- MIDI export ---
+const vlq = (n) => { const a = [n & 127]; while ((n >>= 7)) a.unshift(n & 127 | 128); return a; };
+function mtrk(events) {   // events: [{ t, d: [bytes] }] -> an MTrk chunk
+  events.sort((a, b) => a.t - b.t || a.o - b.o);
+  const body = []; let last = 0;
+  for (const e of events) { body.push(...vlq(e.t - last), ...e.d); last = e.t; }
+  body.push(0, 0xff, 0x2f, 0);
+  return [0x4d, 0x54, 0x72, 0x6b, body.length >>> 24, body.length >> 16 & 255, body.length >> 8 & 255, body.length & 255, ...body];
+}
+const textMeta = (type, s) => { const b = Array.from(s, (c) => c.charCodeAt(0) & 127); return [0xff, type, ...vlq(b.length), ...b]; };
+// the bars as they play: [{ bar (material, 0-based), mute (bits) }]; the arrangement (SONG mode, rows) or the longest track
+function songBars(song) {
+  const a = song.arr;
+  if (a && a.mode === 0 && a.nrow) {
+    const out = [];
+    for (let r = 0; r < a.nrow; r++) {
+      const row = a.row[r], sec = a.sec[row.sec % ARR_NSEC];
+      if (!sec.len) continue;
+      for (let p = 0; p < Math.max(1, row.rep); p++)
+        for (let i = 0; i < sec.len; i++) out.push({ bar: sec.start + i, mute: row.mute & 15 });
+    }
+    if (out.length) return out;
+  }
+  const quarters = Math.max(...song.tracks.map((t) => t.len * DIV_TICKS[(t.values[K.P_SDIV] | 0) % 10] / PPQ));
+  return Array.from({ length: Math.max(1, Math.ceil(quarters / 4)) }, (_, i) => ({ bar: i, mute: 0 }));
+}
+// a song -> a Standard MIDI File (format 1, 96 ticks a quarter): a tempo track, then a track for each of the four with
+// notes, on its MIDI channel (the drums on 10); the arrangement played as written; ties, slides, ratchets, accents,
+// swing and gate as the sequencer plays them; chance steps exported as written
+function exportMidi(song, opt = {}) {
+  const bpm = Math.max(40, Math.min(240, song.g[K.G_BPM] || 120)), bars = songBars(song);
+  const chunks = [mtrk([{ t: 0, o: 0, d: textMeta(3, song.name || "HYPERLANDS") },
+    { t: 0, o: 1, d: [0xff, 0x51, 3, ...[16, 8, 0].map((s) => Math.round(60000000 / bpm) >> s & 255)] },
+    { t: 0, o: 2, d: [0xff, 0x58, 4, 4, 2, 24, 8] }])];
+  song.tracks.forEach((t, k) => {
+    const drum = t.engine === K.ENGI_DRUM, ch = drum ? 9 : k;
+    const per = DIV_TICKS[(t.values[K.P_SDIV] | 0) % 10], gate = Math.max(1, Math.min(127, t.values[K.P_SGATE] || 64));
+    const swing = Math.min(100, (t.values[K.P_SSWING] | 0) + (song.g[K.G_SWING] | 0)), sw = Math.round(swing * per / 250);
+    const ev = [], perBar = 4 * PPQ / per;   // (steps a bar: 16 at 1/16)
+    let pos = 0, idx = 0;                    // the song's step count for this track, and its step in the track
+    const startOf = (n) => n * per + (n & 1 ? sw : 0);
+    const lenOf = (n) => per + (n & 1 ? -sw : sw);
+    for (const { bar, mute } of bars) {
+      for (let j = 0; j < perBar; j++, pos++) {
+        idx = Math.round(bar * perBar + j) % t.len;
+        const s = t.steps[idx];
+        if (mute >> k & 1 || !s || s.time !== ST_NOTE || (!s.n && !s.hit) || s.prob === 101) continue;
+        // the chain: ties after it (on the track, wrapping), a slide holds into the next step
+        let span = 1;
+        while (span < t.len && t.steps[(idx + span) % t.len]?.time === ST_TIE) span++;
+        const hold = !!(s.flags & SF_SLIDE), hits = (s.flags >> SF_RATCH_SH & 3) + 1;
+        const t0 = startOf(pos), last = pos + span - 1;
+        const notes = [];
+        for (let i = 0; i < s.n && i < 4; i++) notes.push([s.note[i], s.flags & SF_ACCENT ? 127 : s.vel || 100]);
+        for (let l = 0; l < K.NLANE; l++) if (s.hit >> l & 1) notes.push([K.DRUM_LANE_NOTE[l], s.acc >> l & 1 ? 127 : s.vel || 100]);
+        for (let h = 0; h < hits; h++) {
+          const part = Math.floor(lenOf(pos) / hits), a = t0 + h * part;
+          const end = hits > 1 ? a + Math.max(1, Math.floor(part * gate / 128))
+            : hold ? startOf(last + 1) + 1 : startOf(last) + Math.max(1, Math.floor(lenOf(last) * gate / 128));
+          for (const [n, v] of notes) {
+            ev.push({ t: a, o: 1, d: [0x90 | ch, n & 127, Math.max(1, Math.min(127, v))] });
+            ev.push({ t: end, o: 0, d: [0x80 | ch, n & 127, 0] });
+          }
+        }
+      }
+    }
+    if (!ev.length && !opt.allTracks) return;
+    ev.push({ t: 0, o: -1, d: textMeta(3, drum ? `T${k + 1} DRUMS` : `T${k + 1}`) });
+    chunks.push(mtrk(ev));
+  });
+  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, chunks.length, 0, PPQ];
+  return Uint8Array.from([...head, ...chunks.flat()]);
+}
+
+// ------------------------------------------------------------------------------------------- MIDI import ---
+// a Standard MIDI File -> { ppq, bpm, tracks: [{ name, channel, notes: [{ t, len, note, vel }] }] } (format 0 split by
+// channel; running status; note-on at velocity 0 as an off)
+function parseMidi(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  const u32 = (o) => (b[o] << 24 | b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]) >>> 0, u16 = (o) => b[o] << 8 | b[o + 1];
+  if (b.length < 14 || u32(0) !== 0x4d546864) throw new Error("Not a MIDI file");
+  const ntr = u16(10), div = u16(12);
+  if (div & 0x8000) throw new Error("This MIDI file uses SMPTE time, which isn't supported");
+  let o = 8 + u32(4), bpm = 0;
+  const out = [];
+  for (let n = 0; n < ntr && o + 8 <= b.length; n++) {
+    if (u32(o) !== 0x4d54726b) { o += 8 + u32(o + 4); n--; continue; }
+    const end = Math.min(b.length, o + 8 + u32(o + 4));
+    let p = o + 8, t = 0, run = 0, name = "";
+    const open = new Map(), byCh = new Map();
+    const vl = () => { let v = 0, c; do { c = b[p++]; v = v << 7 | c & 127; } while (c & 128 && p < end); return v; };
+    while (p < end) {
+      t += vl();
+      let st = b[p];
+      if (st & 0x80) p++; else st = run;
+      if (st === 0xff) {
+        const type = b[p++], l = vl();
+        if (type === 0x51 && !bpm && l === 3) bpm = 60000000 / (b[p] << 16 | b[p + 1] << 8 | b[p + 2]);
+        if (type === 3 && !name) name = String.fromCharCode(...b.subarray(p, p + l));
+        p += l; continue;
+      }
+      if (st === 0xf0 || st === 0xf7) { p += vl(); continue; }
+      run = st;
+      const ty = st & 0xf0, ch = st & 15, d1 = b[p], d2 = b[p + 1];
+      p += ty === 0xc0 || ty === 0xd0 ? 1 : 2;
+      if (ty === 0x90 && d2) {
+        const key = ch << 8 | d1;
+        if (!open.has(key)) open.set(key, { t, vel: d2 });
+      } else if (ty === 0x80 || ty === 0x90) {
+        const key = ch << 8 | d1, on = open.get(key);
+        if (on) {
+          open.delete(key);
+          if (!byCh.has(ch)) byCh.set(ch, []);
+          byCh.get(ch).push({ t: on.t, len: Math.max(1, t - on.t), note: d1, vel: on.vel });
+        }
+      }
+    }
+    for (const [ch, notes] of byCh) out.push({ name: name.trim(), channel: ch, notes: notes.sort((x, y) => x.t - y.t) });
+    o = end;
+  }
+  return { ppq: div || 96, bpm: bpm ? Math.round(bpm) : 0, tracks: out.filter((x) => x.notes.length) };
+}
+// the MIDI parts picked for each track (map[k]: an index into midi.tracks, or -1: the track keeps its own steps) ->
+// a new song on the template's sounds: the parts quantised to 1/16 (up to 4 notes a step, the loudest kept; held notes
+// as ties), at most 64 bars; a drum track's kit notes onto its lanes, other notes as its keys; the tempo from the file;
+// the arrangement left out (its bars were the template's)
+function importMidi(midi, template, map, name) {
+  const song = { ...template, tracks: template.tracks.map((t) => ({ ...t, values: [...t.values], steps: t.steps.slice() })), g: [...template.g], arr: null };
+  if (name != null) song.name = name;
+  if (midi.bpm) song.g[K.G_BPM] = Math.max(40, Math.min(240, midi.bpm));
+  const q = midi.ppq / 4;   // a 1/16 in the file's ticks
+  map.forEach((m, k) => {
+    if (m < 0 || !midi.tracks[m]) return;
+    const t = song.tracks[k], drum = t.engine === K.ENGI_DRUM, notes = midi.tracks[m].notes;
+    const last = notes.reduce((x, n) => Math.max(x, Math.round(n.t / q) + (drum ? 1 : Math.max(1, Math.round(n.len / q)))), 1);
+    const len = Math.min(K.TSTEP, Math.max(16, Math.ceil(last / 16) * 16));
+    const steps = Array.from({ length: len }, emptyStep), cand = Array.from({ length: len }, () => []);
+    for (const n of notes) {
+      const i = Math.round(n.t / q);
+      if (i < len) cand[i].push(n);
+    }
+    for (let i = 0; i < len; i++) {
+      if (!cand[i].length) continue;
+      const s = steps[i];                              // (a new note where a held one was going: the hold ends here)
+      const lanes = [], keys = [];
+      for (const n of cand[i].sort((x, y) => y.vel - x.vel)) {
+        const l = drum ? K.DRUM_LANE_NOTE.indexOf(n.note) : -1;
+        if (l >= 0) { if (!lanes.some((x) => x.l === l)) lanes.push({ l, n }); }
+        else if (!keys.some((x) => x.note === n.note) && keys.length < 4) keys.push(n);
+      }
+      s.time = ST_NOTE;
+      s.n = keys.length;
+      keys.sort((x, y) => x.note - y.note).forEach((n, j) => { s.note[j] = n.note; });
+      s.vel = Math.max(...[...keys, ...lanes.map((x) => x.n)].map((n) => n.vel));
+      for (const { l, n } of lanes) { s.hit |= 1 << l; if (n.vel >= 120) s.acc |= 1 << l; }
+      if (!drum && keys.length) {   // held: ties to the longest's end, up to the next note
+        const span = Math.max(1, Math.round(Math.max(...keys.map((n) => n.len)) / q));
+        for (let j = 1; j < span && i + j < len && !cand[i + j].length; j++) steps[i + j] = { ...emptyStep(), time: ST_TIE };
+      }
+    }
+    t.len = len;
+    t.values[K.P_SLEN] = len;
+    t.values[K.P_SDIV] = 2;   // (1/16)
+    t.steps = steps;
+  });
+  return song;
+}
+
+// ------------------------------------------------------------------------- the songs on the FM-1 (setlists) ---
+// (the backup protocol, web/fm1backup.js: LIST / GET / PUT; ids 40..71 = U01..U32; PUT op 4 deletes a song)
+const CHUNK = 256;
+function songCheck(rc) {
+  if (rc) throw new Error(({ 1: "The FM-1 refused the request (update to the current Hyperlands build)", 2: "The song failed its check",
+    3: "Stop playback first", 4: "Flash write failed (the songs may be full)", 5: "Start again" })[rc] || `Error ${rc}`);
+}
+async function getBytes(request, id, size, off = 0) {
+  const out = new Uint8Array(size);
+  for (let o = 0; o < size; o += CHUNK) {
+    const n = Math.min(CHUNK, size - o);
+    const a = await request([BACKUP_CMD.GET, [id, ...bkU32(off + o), n & 127, n >>> 7]], { timeout: 1500, retries: 1 });
+    songCheck(a[1]);
+    if (a[0] !== id || bkR32(a, 2) !== off + o) throw new Error("Unexpected reply");
+    out.set(bkUnpack(a.slice(9), n), o);
+  }
+  return out;
+}
+// every slot: { slot (1..32), size, crc, name } (the name read from each song's first bytes)
+async function listSongs(request) {
+  const man = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000, retries: 0 }))
+    .filter((o) => o.id >= SONG_ID0 && o.id < SONG_ID0 + SONG_SLOTS);
+  if (man.length !== SONG_SLOTS) throw new Error("This firmware has no song tools. Install the current Hyperlands build first.");
+  const out = [];
+  for (const o of man) {
+    let name = "";
+    if (o.size >= 8 + K.PROJ_NAME_LEN) {
+      const h = await getBytes(request, o.id, 8 + K.PROJ_NAME_LEN);
+      name = String.fromCharCode(...h.subarray(8)).replace(/\0.*$/s, "");
+    }
+    out.push({ slot: o.id - SONG_ID0 + 1, size: o.size, crc: o.crc, name });
+  }
+  return out;
+}
+async function getSong(request, entry) {
+  const b = await getBytes(request, SONG_ID0 + entry.slot - 1, entry.size);
+  if (bkCrc(b) !== entry.crc) throw new Error("The song changed while it was read. Stop playback and try again.");
+  return b;
+}
+async function putSong(request, slot, bytes) {
+  decodeSong(bytes);   // (whole and readable, before anything is written)
+  const id = SONG_ID0 + slot - 1, crc = bkCrc(bytes);
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000, retries: 0 }); songCheck(a[2]); };
+  await put([0, id, ...bkU32(bytes.length), ...bkU32(crc)]);
+  try {
+    for (let o = 0; o < bytes.length; o += CHUNK) await put([1, id, ...bkU32(o), ...bkPack(bytes.subarray(o, o + CHUNK))]);
+    await put([2, id]);
+  } catch (e) { await put([3, id]).catch(() => {}); throw e; }
+}
+// open a song on the FM-1 now, as picking it there: "open", "changed" (its music has changes not saved: ask, then
+// anyway), "busy", "empty" or "old" (Hyperlands 1.0.9 and before can't)
+async function openSong(request, slot, anyway = false) {
+  const a = await request([9, [anyway ? 3 : 0, slot - 1]], { timeout: 2500 });
+  return a.length < 3 ? "old" : ["open", "empty", "changed", "busy"][a[2]] || "busy";
+}
+async function deleteSong(request, slot) {
+  const a = await request([BACKUP_CMD.PUT, [4, SONG_ID0 + slot - 1]], { timeout: 6000, retries: 0 });
+  songCheck(a[2]);
+}
+// two slots' songs swapped (either may be empty): both read first, then written (an empty one deleted)
+async function swapSongs(request, songs, a, b) {
+  const A = songs.find((s) => s.slot === a), B = songs.find((s) => s.slot === b);
+  const ba = A?.size ? await getSong(request, A) : null, bb = B?.size ? await getSong(request, B) : null;
+  if (bb) await putSong(request, a, bb); else await deleteSong(request, a);
+  if (ba) await putSong(request, b, ba); else await deleteSong(request, b);
+}
+// one song as a file ({ format: "hyperlands-song", version 1, name, data (base64) }) and back
+function songFile(bytes, name) {
+  let s = ""; for (const x of bytes) s += String.fromCharCode(x);
+  return JSON.stringify({ format: "hyperlands-song", version: 1, name, created: new Date().toISOString(), data: btoa(s) });
+}
+function readSongFile(text) {
+  const f = typeof text === "string" ? JSON.parse(text) : text;
+  if (!f || f.format !== "hyperlands-song" || f.version !== 1 || typeof f.data !== "string") throw new Error("Not a Hyperlands song file");
+  const b = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+  decodeSong(b);
+  return b;
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Hyperlands (Dec 27): a song (web/hlsong.js decodeSong) edited on the song page (web/sequencer/): notes with a length
+// (a step and the ties after it), drums by lane, bars put in and taken out, sections and the song's rows, and the record
+// the page's player gets. Only what the FM-1 itself can hold and play. tests: web/test_seq.mjs, against the firmware.
+
+const BAR = 16, MAXBARS = K.TSTEP / BAR, NSEC = 8, NROW = 32, NOTE = 0, TIE = 1;
+const ACCENT = 1, SLIDE = 2, RATCH = 3 << 3;
+const LETTER = "ABCDEFGH";
+const NEXTNAME = [1, 3, 4, 5, 6, 0, 9, 11];     // a new section's name: VERSE CHORUS BRIDGE BREAK DROP INTRO HOOK OUTRO
+const copy = (s) => ({ ...s, note: [...s.note] });
+const sounds = (s) => !!s && s.time === NOTE && (s.n > 0 || s.hit > 0);
+const tie = (slide) => ({ ...emptyStep(), time: TIE, flags: slide ? SLIDE : 0 });
+
+// ------------------------------------------------------------------------------------------ one track's steps ---
+// the step whose note is still sounding at i (i itself if a note starts there), -1 none
+function headOf(t, i) {
+  let j = i;
+  while (j > 0 && t.steps[j].time === TIE) j--;
+  return sounds(t.steps[j]) ? j : -1;
+}
+function spanOf(t, i) { let n = 1; while (i + n < t.len && t.steps[i + n].time === TIE) n++; return n; }
+// the note at i n steps long (up to the next note, or the track's end); -> what it became
+function setSpan(t, i, n) {
+  const old = spanOf(t, i);
+  let max = 1; while (i + max < t.len && !sounds(t.steps[i + max])) max++;
+  n = Math.max(1, Math.min(max, n));
+  for (let j = 1; j < Math.max(n, old); j++) t.steps[i + j] = j < n ? tie(t.steps[i].flags & SLIDE) : emptyStep();
+  return n;
+}
+function clearAt(t, i) { const n = spanOf(t, i); for (let j = 0; j < n; j++) t.steps[i + j] = emptyStep(); }
+// room for a new note at i: one held over it ends there
+function open(t, i) {
+  const h = headOf(t, i);
+  if (h >= 0 && h < i) setSpan(t, h, i - h);
+  if (!sounds(t.steps[i])) t.steps[i] = emptyStep();
+}
+// notes that start together are one step: one length, one velocity, up to four. false: full
+function putNote(t, i, p, { len = 1, vel = 0, like = null } = {}) {
+  const s = t.steps[i];
+  if (sounds(s) && s.n) {
+    if (s.note.slice(0, s.n).includes(p)) return true;
+    if (s.n >= 4) return false;
+    const a = [...s.note.slice(0, s.n), p].sort((x, y) => x - y);
+    s.n = a.length; s.note = [0, 1, 2, 3].map((k) => a[k] || 0);
+    return true;
+  }
+  open(t, i);
+  t.steps[i] = { ...emptyStep(), ...(like ? { flags: like.flags, vel: like.vel, prob: like.prob } : { vel }), n: 1, note: [p, 0, 0, 0] };
+  setSpan(t, i, len);
+  return true;
+}
+function takeNote(t, i, p) {
+  const s = t.steps[i], a = s.note.slice(0, s.n).filter((x) => x !== p);
+  if (a.length === s.n) return;
+  if (!a.length && !s.hit) { clearAt(t, i); return; }
+  s.n = a.length; s.note = [0, 1, 2, 3].map((k) => a[k] || 0);
+}
+// notes [{ i, p }] taken out as they are, for a move or the clipboard: [{ i, p: [pitches], len, like }]
+function liftNotes(t, sel) {
+  const by = new Map();
+  for (const { i, p } of sel) if (sounds(t.steps[i]) && t.steps[i].note.slice(0, t.steps[i].n).includes(p)) by.set(i, [...(by.get(i) || []), p]);
+  return [...by].sort((a, b) => a[0] - b[0]).map(([i, p]) => ({ i, p, len: spanOf(t, i), like: copy(t.steps[i]) }));
+}
+// .. and put down di steps and dp semitones away -> the new selection, null when a step would hold more than four
+function dropNotes(t, lifted, di, dp) {
+  const out = [];
+  for (const g of lifted)
+    for (const p of g.p) {
+      const i = g.i + di, q = p + dp;
+      if (i < 0 || i >= t.len || q < 0 || q > 127 || !putNote(t, i, q, { len: g.len, like: g.like })) return null;
+      out.push({ i, p: q });
+    }
+  return out;
+}
+function moveNotes(t, sel, di, dp) {
+  const was = t.steps.map(copy), g = liftNotes(t, sel);
+  for (const x of g) for (const p of x.p) takeNote(t, x.i, p);
+  const out = dropNotes(t, g, di, dp);
+  if (!out) t.steps = was;
+  return out;
+}
+function setFlag(t, i, f, on) {
+  const s = t.steps[i]; s.flags = on ? s.flags | f : s.flags & ~f;
+  if (f === SLIDE) for (let j = 1, n = spanOf(t, i); j < n; j++) t.steps[i + j].flags = on ? SLIDE : 0;   // (a held note slides from its last step)
+}
+const repeatsOf = (s) => (s.flags >> 3 & 3) + 1;
+function setRepeats(s, n) { s.flags = s.flags & ~RATCH | Math.max(0, Math.min(3, n - 1)) << 3; }
+// chance: 0..100, or 102..112 a condition; stored 0 for always and 101 for never
+const chanceOf = (s) => (s.prob === 0 ? 100 : s.prob === 101 ? 0 : s.prob);
+function setChance(s, v) { s.prob = v >= 102 ? v : v >= 100 ? 0 : v <= 0 ? 101 : v; }
+const velOf = (s) => s.vel || 96;                // (a step that says nothing plays at 96: seq.c)
+
+// the track's steps written out to n steps, its loop repeated as it plays
+function unroll(t, n) {
+  n = Math.min(K.TSTEP, n);
+  for (let i = t.len; i < n; i++) t.steps[i] = copy(t.steps[i % t.len]);
+  if (n > t.len) t.len = n;
+}
+function setLen(t, n) {
+  unroll(t, n);
+  t.len = Math.max(1, Math.min(K.TSTEP, n)); t.steps.length = t.len;
+}
+
+// ---------------------------------------------------------------------------------------------------- drums ---
+// lanes: the firmware's 24 [note, hit or -1]; laneOf: the lane each note shows on (ow_ui.c ow_lset, ow_lacc)
+function lanesOf(s, lanes, laneOf) {
+  const on = new Set();
+  if (s.time !== NOTE) return on;
+  lanes.forEach(([, h], L) => { if (h >= 0 && s.hit >> h & 1) on.add(L); });
+  for (let k = 0; k < s.n; k++) on.add(laneOf[s.note[k]]);
+  return on;
+}
+function setLane(t, i, L, on, lanes, laneOf, vel = 0) {
+  const [n, h] = lanes[L]; let s = t.steps[i];
+  if (s.time !== NOTE) { if (!on) return true; open(t, i); s = t.steps[i]; }
+  const fresh = !sounds(s);
+  if (on) {
+    if (h >= 0) s.hit |= 1 << h;
+    else if (!s.note.slice(0, s.n).includes(n)) { if (s.n >= 4) return false; s.note[s.n++] = n; }
+    if (fresh) s.vel = vel;
+  } else {
+    if (h >= 0) { s.hit &= ~(1 << h); s.acc &= ~(1 << h); }
+    const a = s.note.slice(0, s.n).filter((x) => laneOf[x] !== L);
+    s.n = a.length; s.note = [0, 1, 2, 3].map((k) => a[k] || 0);
+    if (!s.n && !s.hit) t.steps[i] = emptyStep();
+  }
+  return true;
+}
+function laneAccent(s, L, lanes) { const h = lanes[L][1]; return !!(s.flags & ACCENT) || (h >= 0 && !!(s.acc >> h & 1)); }
+function setLaneAccent(s, L, on, lanes) {
+  const h = lanes[L][1];
+  if (h < 0) { s.flags = on ? s.flags | ACCENT : s.flags & ~ACCENT; return; }   // (these drums share the step's accent)
+  if (s.flags & ACCENT) { s.acc |= s.hit; s.flags &= ~ACCENT; }
+  s.acc = on ? s.acc | 1 << h : s.acc & ~(1 << h);
+}
+
+// ------------------------------------------------------------------------------------- bars and the arrangement ---
+const trackBars = (t) => Math.ceil(t.len / BAR);
+const secs = (song) => (song.arr ? song.arr.sec.map((s, i) => ({ ...s, i })).filter((s) => s.len) : []);
+const songLen = (song) => Math.max(1, ...song.tracks.map(trackBars), ...secs(song).map((s) => s.start + s.len));
+const playedBars = (song) => (song.arr ? song.arr.row.slice(0, song.arr.nrow).reduce((n, r) => n + song.arr.sec[r.sec].len * r.rep, 0) : 0);
+function arrRaw(a) {
+  const b = [];
+  for (let i = 0; i < NSEC; i++) { const s = a.sec[i]; b.push(s.start, s.len, s.name, 0); }
+  for (let i = 0; i < NROW; i++) { const r = a.row[i]; b.push(r.sec, r.rep, r.mute, r.flags); }
+  return Uint8Array.from([...b, a.nrow, a.end, a.mode, 0]);
+}
+const freeSec = () => ({ start: 0, len: 0, name: 0 }), freeRow = () => ({ sec: 0, rep: 1, mute: 0, flags: 0 });
+const newArr = () => ({ sec: Array.from({ length: NSEC }, freeSec), row: Array.from({ length: NROW }, freeRow), nrow: 0, end: 0, mode: 0 });
+const cloneArr = (a) => ({ sec: a.sec.map((s) => ({ ...s })), row: a.row.map((r) => ({ ...r })), nrow: a.nrow, end: a.end, mode: a.mode });
+
+// knob moves recorded on the FM-1 sit on a track's first 64 steps: they move with their bars, off the end they go
+function shiftMotion(song, k, f) {
+  const m = song.motion, out = [];
+  for (let e = 2; e + 2 < m.length; e += 3) {
+    if (m[e] >> 6 !== k) { out.push(m[e], m[e + 1], m[e + 2]); continue; }
+    const s = f(m[e] & 63);
+    if (s >= 0 && s < 64) out.push(k << 6 | s, m[e + 1], m[e + 2]);
+  }
+  song.motion = [m[0], out.length / 3, ...out];
+}
+// n bars put in at bar `at`; from(i): the bar the i-th new one is a copy of (null: empty). A track that repeats and
+// would play the same without them stays as it is
+function insertBars(song, at, n, from = null) {
+  const total = songLen(song), a = at * BAR, m = n * BAR;
+  if (total + n > MAXBARS) throw new Error("FULL");
+  song.tracks.forEach((t, k) => {
+    if (from && at >= total && t.len <= a && Array.from({ length: n }, (_, i) => (at + i - from(i)) * BAR % t.len === 0).every(Boolean)) return;
+    unroll(t, total * BAR);
+    const put = [];
+    for (let i = 0; i < n; i++) for (let j = 0; j < BAR; j++) put.push(from ? copy(t.steps[from(i) * BAR + j]) : emptyStep());
+    t.steps.splice(a, 0, ...put); t.len = t.steps.length = total * BAR + m;
+    shiftMotion(song, k, (s) => (s >= a ? s + m : s));
+  });
+  if (song.arr) for (const s of song.arr.sec) if (s.len) { if (s.start >= at) s.start += n; else if (s.start + s.len > at) s.len += n; }
+}
+function deleteBars(song, at, n) {
+  const total = songLen(song), a = at * BAR, m = n * BAR;
+  song.tracks.forEach((t, k) => {
+    if (t.len <= a && m % t.len === 0) return;
+    if (t.len > a || at + n < total) {
+      unroll(t, total * BAR);
+      t.steps.splice(a, m);
+      if (!t.steps.length) t.steps = Array.from({ length: BAR }, emptyStep);
+      t.len = t.steps.length;
+      if (t.steps[0].time === TIE) t.steps[0] = emptyStep();
+      shiftMotion(song, k, (s) => (s < a ? s : s < a + m ? -1 : s - m));
+    }
+  });
+  if (song.arr) for (const s of song.arr.sec) if (s.len) {
+    const e = s.start + s.len, lost = Math.max(0, Math.min(e, at + n) - Math.max(s.start, at));
+    s.len -= lost; if (s.start >= at + n) s.start -= n; else if (s.start > at) s.start = at;
+    if (!s.len) Object.assign(s, freeSec());
+  }
+}
+// the song's bars become section A when it has none yet
+function ensureArr(song) {
+  if (!song.arr) song.arr = newArr();
+  if (!secs(song).length) song.arr.sec[0] = { start: 0, len: songLen(song), name: NEXTNAME[0] };
+}
+// a new section after the rest: a copy of section `of` or as many empty bars; it goes on the end of the song too -> its index
+function addSection(song, of, blank) {
+  const had = secs(song).length > 0, L = had ? song.arr.sec[of].len : songLen(song);
+  if (songLen(song) + L > MAXBARS) throw new Error("FULL");
+  if (had && secs(song).length >= NSEC) throw new Error("SECTIONS");
+  ensureArr(song);
+  const a = song.arr, src = a.sec[had ? of : 0], at = songLen(song), start = src.start;
+  insertBars(song, at, L, blank ? null : (i) => start + i);
+  const i = a.sec.findIndex((s) => !s.len);
+  a.sec[i] = { start: at, len: L, name: NEXTNAME[i] };
+  if (!had) { a.nrow = 0; addRow(song, 0); }
+  if (a.nrow < NROW) addRow(song, i);
+  return i;
+}
+function setSectionLen(song, i, n) {
+  const s = song.arr.sec[i], was = s.len, start = s.start;
+  n = Math.max(1, Math.min(MAXBARS, n));
+  if (n > was) { insertBars(song, start + was, n - was, (j) => start + j % was); s.len = n; }
+  else if (n < was) deleteBars(song, start + n, was - n);
+}
+function deleteSection(song, i) {
+  const a = song.arr, s = a.sec[i], shared = secs(song).some((x) => x.i !== i && x.start < s.start + s.len && x.start + x.len > s.start);
+  if (secs(song).length === 1) { song.arr = null; return; }     // (the last one: the song is its bars again)
+  const { start, len } = s;
+  a.sec[i] = freeSec();
+  if (!shared) deleteBars(song, start, len);
+  const rows = a.row.slice(0, a.nrow).filter((r) => r.sec !== i);
+  a.nrow = rows.length; a.row = [...rows, ...Array.from({ length: NROW - rows.length }, freeRow)];
+}
+function addRow(song, sec, at = song.arr.nrow) {
+  const a = song.arr; if (a.nrow >= NROW) return false;
+  a.row.splice(at, 0, { ...freeRow(), sec }); a.row.length = NROW; a.nrow++; a.mode = 0;
+  return true;
+}
+function removeRow(song, r) { const a = song.arr; a.row.splice(r, 1); a.row.push(freeRow()); a.nrow--; }
+function moveRow(song, r, to) { const a = song.arr; if (to < 0 || to >= a.nrow) return r; a.row.splice(to, 0, a.row.splice(r, 1)[0]); return to; }
+// a block out of the song; a section no other block plays goes with it. One plain block left: the song is a loop again
+// -> the block to show now (-1: the loop)
+function removeBlock(song, r) {
+  const a = song.arr, i = a.row[r].sec;
+  removeRow(song, r);
+  if (!a.row.slice(0, a.nrow).some((x) => x.sec === i)) deleteSection(song, i);
+  const b = song.arr; if (!b) return -1;
+  const o = b.row[0];
+  if (b.nrow === 1 && secs(song).length === 1 && o.rep === 1 && !o.mute && !o.flags && b.sec[o.sec].len === songLen(song)) { song.arr = null; return -1; }
+  return Math.min(r, b.nrow - 1);
+}
+// block r gets a section of its own, the same to begin with -> the section
+function splitBlock(song, r) {
+  const a = song.arr, was = a.row[r].sec, n = a.nrow, i = addSection(song, was, false);
+  if (a.nrow > n) removeRow(song, n);
+  a.sec[i].name = a.sec[was].name; a.row[r].sec = i;
+  return i;
+}
+
+// the song as encodeSong wants it
+const seal = (song) => ({ ...song, arr: song.arr ? { ...song.arr, raw: arrRaw(song.arr) } : null });
+// what the player gets: one section round and round (sec), or the song from row `row` -> { song, sec, off } (off: the
+// row its first one is). FM-1s never see this
+function forPlay(song, { sec = -1, row = 0 } = {}) {
+  let a = song.arr ? cloneArr(song.arr) : newArr(), off = 0;
+  if (sec >= 0 || !a.nrow) {
+    if (!a.sec.some((s) => s.len)) a.sec[0] = { start: 0, len: songLen(song), name: 0 };
+    a.mode = 1; sec = Math.max(0, sec);
+  } else {
+    a.mode = 0;
+    const rows = a.row.slice(0, a.nrow);
+    if (a.end === 2) a.end = 0;                       // (NEXT SONG: there is no next one here)
+    if (row > 0 && row < rows.length) {
+      off = row;
+      const list = a.end === 1 ? [...rows.slice(row), ...rows.slice(0, row)] : rows.slice(row);
+      a.nrow = list.length; a.row = [...list, ...Array.from({ length: NROW - list.length }, freeRow)];
+    }
+  }
+  return { song: seal({ ...song, arr: a }), sec, off };
+}
+
+// a MIDI file's parts onto the four tracks: its drums (channel 10) on the drum track, then the fullest parts -> map for importMidi
+function autoMap(midi, song) {
+  const map = [-1, -1, -1, -1], dk = song.tracks.findIndex((t) => t.engine === K.ENGI_DRUM);
+  const dr = midi.tracks.findIndex((x) => x.channel === 9);
+  if (dk >= 0) map[dk] = dr;
+  const rest = midi.tracks.map((x, i) => ({ i, n: x.notes.length, low: x.notes.reduce((s, y) => s + y.note, 0) / x.notes.length }))
+    .filter((x) => x.i !== dr).sort((a, b) => b.n - a.n).slice(0, dk >= 0 ? 3 : 4).sort((a, b) => a.low - b.low);
+  let j = 0; for (let k = 0; k < 4; k++) if (k !== dk && rest[j]) map[k] = rest[j++].i;
+  return map;
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Hyperlands (Dec 22): the pages' link to an FM-1 (web/EDITOR_PROTOCOL.md): find it, ask it one thing at a time, hear
+// what it says by itself; its 128 sounds (list, read, write, files); songs and sounds in one backup file and back.
+// Used by the install page and the editor (web/make_site.py puts it into both), checked by web/test_editor.mjs.
+
+const ED = { INFO: 1, GET: 2, SET: 3, DUMP: 4, PRESET: 8, UP_LIST: 16, UP_GET: 17, UP_PUT: 18, UP_STORE: 19, UP_LOAD: 20,
+  UP_ERASE: 21, WATCH: 22, CHANGED: 23, RELOAD: 24, PING: 25, TRACK: 27, FM6_GET: 68, FM6_PUT: 69 };
+const PUSHES = [23, 24, 26, 32];
+// what stores music: a sound put, saved or erased, an FM6 sound's patch, a song or sound restored or deleted
+const WRITES = ([cmd, a]) => [ED.UP_PUT, ED.UP_STORE, ED.UP_ERASE].includes(cmd) || (cmd === ED.FM6_PUT && a[0] === 3) || (cmd === BACKUP_CMD.PUT && (a[0] === 0 || a[0] === 4));
+const FM1_PORT = /fm-1|felucca|hyperlands|composite|sinco|usb-midi/i;          // never probe other gear
+const v14 = (v) => { const u = Math.max(-8192, Math.min(8191, v)) + 8192; return [u & 127, u >> 7]; };
+const r14 = (a, i) => (a[i] | a[i + 1] << 7) - 8192;
+const str0 = (a, i) => { const e = a.indexOf(0, i); if (e < 0) throw new Error("Unexpected reply"); return [String.fromCharCode(...a.slice(i, e)), e + 1]; };
+
+// one MIDI in/out pair: requests one after another, each with its reply; pushes to onPush(cmd, args)
+class Fm1Link {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.pending = null; this.tail = Promise.resolve(); this.onPush = null; this.closed = false;
+    input.onmidimessage = (e) => {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 240 || d[1] !== 125 || d[2] !== 70 || d[3] !== 76 || d[d.length - 1] !== 247) return;
+      const args = Array.from(d.slice(5, -1));
+      if (PUSHES.includes(d[4])) { this.onPush?.(d[4], args); return; }
+      if (this.pending?.cmd === d[4]) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(args); }
+    };
+  }
+  get lost() { return this.closed || this.input.state === "disconnected" || this.output.state === "disconnected"; }
+  once(cmd, args, ms) {
+    if (this.lost) return Promise.reject(new Error("The FM-1 was unplugged."));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending = null; reject(new Error("The FM-1 did not answer. Check the USB cable and try again.")); }, ms);
+      this.pending = { cmd, timer, resolve, reject };
+      try { this.output.send([240, 125, 70, 76, cmd, ...args, 247]); }
+      catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
+    });
+  }
+  // onOther: asked once, before the first write to an FM-1 with another firmware's music on it (its answer: clear
+  // it and go on, or write nothing); the firmware itself refuses such a write until then (owner.c)
+  async settle(r) {
+    if (!this.onOther || this.settled || !WRITES(r)) return;
+    const { own } = parseInfo(await this.once(ED.INFO, [], 1500));
+    if (own.other) {
+      if (!await this.onOther()) throw new Error("Nothing was saved. The other firmware's music is still on your FM-1.");
+      const a = await this.once(BACKUP_CMD.PUT, [5, 0], 15000);
+      if (a[2]) throw new Error("The FM-1 could not make room. Stop playback and try again.");
+    }
+    this.settled = true;
+  }
+  request([cmd, args = []], opt = {}) {
+    const run = async () => {
+      await this.settle([cmd, args]);
+      for (let n = opt.retries || 0; ; n--) {
+        try { return await this.once(cmd, args, opt.timeout || 1200); } catch (e) { if (n <= 0 || this.lost) throw e; }
+      }
+    };
+    const r = this.tail.then(run, run);
+    this.tail = r.catch(() => {});
+    return r;
+  }
+  close() {
+    this.closed = true; this.input.onmidimessage = null;
+    if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error("The connection was closed.")); }
+  }
+}
+
+function parseInfo(a) {
+  let [text, i] = str0(a, 0);
+  const engines = a[i], count = a[i + 1]; i += 5;
+  const names = [];
+  for (let k = 0; k < engines; k++) { let s; [s, i] = str0(a, i); names.push(s); }
+  const ext = a.slice(i + 1);
+  const backup = /^FELUCCA /i.test(text) && ext[0] === 16 && ext[1] === 0x55 && ext[2] === 1 && ext[4] === 0x4d && ext[5] === 1 &&
+    ext[8] === 0x42 && ext[9] === 1 && !!(ext[10] & 1);
+  // whose music this firmware keeps: 48 01 name 0 mark(3) other(0/1), the reply's end; Hyperlands before marks
+  // says nothing, and is known by its engines
+  let own = names.includes("OBERVAVE") ? { mark: HL_MARK, name: "Hyperlands", other: false, asks: false } : { mark: "", name: "", other: false, asks: false };
+  let k = ext.length - 6; while (k > 1 && ext[k] >= 32) k--;
+  if (k > 0 && ext[ext.length - 5] === 0 && ext[k] === 1 && ext[k - 1] === 0x48)
+    own = { name: String.fromCharCode(...ext.slice(k + 1, -5)), mark: String.fromCharCode(...ext.slice(-4, -1)), other: ext[ext.length - 1] === 1, asks: true };
+  return { text, version: text.replace(/^FELUCCA\s*/i, ""), count, names, backup, own, mine: own.mark === OWN.mark };
+}
+// the first port pair that answers INFO: { link, info }, or null
+async function findFm1(access) {
+  const outs = [...access.outputs.values()];
+  for (const input of access.inputs.values()) {
+    if (input.state === "disconnected" || !FM1_PORT.test(input.name || "")) continue;
+    const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
+    if (!output) continue;
+    try { await input.open(); await output.open(); } catch { continue; }
+    const link = new Fm1Link(input, output);
+    try { return { link, info: parseInfo(await link.request([ED.INFO], { timeout: 700, retries: 2 })) }; } catch { link.close(); }
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------------------------------------ sounds ---
+const rcCheck = (rc) => { if (rc) throw new Error(({ 1: "The FM-1 did not accept this.", 2: "The FM-1 could not write it. Stop playback and try again." })[rc] || `The FM-1 answered ${rc}.`); };
+const cleanName = (s) => String(s || "").toUpperCase().replace(/[^ -~]/g, "").trim().slice(0, 12).trim();
+
+// every slot: { slot (0..), used, engine, name, cat, bank }; bank: its sound bank + 1, null when the firmware does not say
+async function listSounds(request) {
+  const out = [];
+  for (let start = 0, total = 1; start < total; start += 16) {
+    const a = await request([ED.UP_LIST, [start, 16]], { timeout: 1500, retries: 1 });
+    const n = a[1]; let i = 3; const page = [];
+    for (let k = 0; k < n; k++) { const used = a[i], engine = a[i + 1]; let name; [name, i] = str0(a, i + 2); page.push({ slot: start + k, used: !!used, engine, name }); }
+    page.forEach((s, k) => { s.cat = a[i + k] || 0; }); i += n;
+    total = a.length >= i + 2 ? a[i] | a[i + 1] << 7 : a[2]; i += 2;
+    page.forEach((s, k) => { s.bank = a.length >= i + n ? a[i + k] : null; });
+    out.push(...page);
+    if (!n) break;
+  }
+  return out;
+}
+// a slot whole: { engine, name, p, pat (32 bytes), kind, hi, cat, bank, fm6 (128 bytes or null) }
+async function getSound(request, slot, count, fm6Engine) {
+  const a = await request([ED.UP_GET, [slot]], { timeout: 1500, retries: 1 });
+  if (!a[1]) throw new Error("This slot is empty.");
+  let [name, i] = str0(a, 3);
+  const p = Array.from({ length: count }, (_, k) => r14(a, i + 2 * k)); i += 2 * count;
+  const pat = a.slice(i, i + 32); i += 32;
+  const kind = a[i++], hi = kind ? a.slice(i, i + 16) : []; i += hi.length;
+  const s = { engine: a[2], name, p, pat, kind, hi, cat: a[i] || 0, bank: a[i + 1] || 0, fm6: null };
+  if (s.engine === fm6Engine) {
+    const f = await request([ED.FM6_GET, [3, slot]], { timeout: 1500, retries: 1 });
+    if (f.length === 131 && !f[2]) s.fm6 = f.slice(3);
+  }
+  return s;
+}
+async function putSound(request, slot, s) {
+  const name = cleanName(s.name) || "SOUND";
+  const put = [slot, s.engine, ...[...name].map((c) => c.charCodeAt(0)), 0, ...s.p.flatMap((v) => v14(Math.max(-64, Math.min(127, v)))),
+    ...(s.pat || Array(32).fill(0)), s.kind ? 1 : 0, ...(s.kind ? s.hi : Array(16).fill(0)), s.cat || 0, s.bank || 0];
+  const a = await request([ED.UP_PUT, put], { timeout: 4000 }); rcCheck(a[1]);
+  if (s.fm6) { const f = await request([ED.FM6_PUT, [3, slot, ...s.fm6]], { timeout: 4000 }); rcCheck(f[2]); }
+}
+async function eraseSound(request, slot) { rcCheck((await request([ED.UP_ERASE, [slot]], { timeout: 4000 }))[1]); }
+async function storeSound(request, slot, name) {
+  rcCheck((await request([ED.UP_STORE, [slot, ...[...cleanName(name)].map((c) => c.charCodeAt(0)), 0]], { timeout: 4000 }))[1]);
+}
+// two slots change places (either may be empty): both read first; the one that would be lost is written first
+async function swapSounds(request, a, b, list, count, fm6Engine) {
+  const read = async (k) => (list[k]?.used ? getSound(request, k, count, fm6Engine) : null);
+  const A = await read(a), B = await read(b);
+  if (A) await putSound(request, b, A); else await eraseSound(request, b);
+  if (B) await putSound(request, a, B); else await eraseSound(request, a);
+}
+// one sound as a file, its engine by name (a later firmware may number them otherwise)
+function soundFile(s, engineName) {
+  return JSON.stringify({ format: "hyperlands-sound", version: 1, from: { mark: OWN.mark, name: OWN.name }, name: s.name, engine: engineName, created: new Date().toISOString(),
+    values: s.p, pattern: s.pat || null, grid: s.kind ? s.hi : null, category: s.cat || 0, bank: s.bank || 0, fm6: s.fm6 || null });
+}
+function readSoundFile(text, names, count) {
+  let f; try { f = JSON.parse(text); } catch { f = null; }
+  const bytes = (a, n) => a == null || (Array.isArray(a) && a.length === n && a.every((v) => Number.isInteger(v) && v >= 0 && v < 128));
+  if (!f || f.format !== "hyperlands-sound" || f.version !== 1 || !Array.isArray(f.values) || f.values.some((v) => !Number.isInteger(v)))
+    throw new Error("This is not a Hyperlands sound file.");
+  // (a synth's settings mean the same in every firmware with that engine; a kit is a number, each firmware's own)
+  if (f.engine === "DRUM" && (f.from?.mark || HL_MARK) !== OWN.mark) throw notOurs(f.from?.name || "Hyperlands");
+  const engine = names.indexOf(f.engine);
+  if (engine < 0 || f.values.length !== count) throw new Error("This sound was made with a different version. Update your FM-1 and try again.");
+  if (!bytes(f.pattern, 32) || !bytes(f.grid, 16) || !bytes(f.fm6, 128)) throw new Error("This sound file is damaged.");
+  const small = (v) => (Number.isInteger(v) && v >= 0 && v < 128 ? v : 0);
+  return { engine, name: cleanName(f.name) || "SOUND", p: f.values, pat: f.pattern, kind: f.grid ? 1 : 0, hi: f.grid || [],
+    cat: small(f.category) < 9 ? small(f.category) : 0, bank: small(f.bank), fm6: f.fm6 };
+}
+
+// --------------------------------------------------------------------------- songs and sounds in one file ---
+// { format: "hyperlands-backup", version: 1, firmware, created, songs: [as fm1backup.js captureSongs], sounds: [{ id, size, crc, data }] }
+// from: { mark, name }, the firmware it was made on (a file without it: told by its songs' and sounds' marks)
+// sounds: the FM-1's own records of its sound slots (BACKUP ids 6, 7, 9: 1..32; 10..18: 33..128)
+const SOUND_IDS = [6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+const b64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function soundObjects(request) {
+  const list = bkManifest(await request([BACKUP_CMD.LIST, []], { timeout: 5000 })).filter((o) => SOUND_IDS.includes(o.id));
+  const a = await request([BACKUP_CMD.LIST, [1]], { timeout: 5000 }).catch(() => []);     // (firmware before 128 sounds: refused)
+  if (a[0] === 1 && !a[1] && a.length === 3 + a[2] * 11)
+    for (let k = 0; k < a[2]; k++) list.push({ id: a[3 + 11 * k], size: bkR32(a, 4 + 11 * k), crc: bkR32(a, 9 + 11 * k) });
+  return list;
+}
+async function captureSounds(request, onPiece = () => {}, list = null) {
+  const out = [];
+  for (const o of (list || await soundObjects(request)).filter((x) => x.size)) {
+    const bytes = new Uint8Array(o.size);
+    for (let off = 0; off < o.size; off += 256) {
+      const n = Math.min(256, o.size - off);
+      const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), n & 127, n >>> 7]], { timeout: 1500, retries: 1 });
+      if (a[1] || a[0] !== o.id || bkR32(a, 2) !== off) throw new Error("The backup stopped. Stop playback on the FM-1 and try again.");
+      bytes.set(bkUnpack(a.slice(9), n), off); onPiece(n);
+    }
+    if (bkCrc(bytes) !== o.crc) throw new Error("The FM-1 changed during the backup. Stop playback and try again.");
+    out.push({ id: o.id, size: o.size, crc: o.crc, data: b64(bytes) });
+  }
+  return out;
+}
+async function captureAll(request, firmware, onProgress = () => {}, from = OWN) {
+  const objs = await soundObjects(request), size = objs.reduce((n, o) => n + o.size, 0); let done = 0;
+  const sounds = await captureSounds(request, (n) => { done += n; onProgress(done / Math.max(1, size) * 0.4); }, objs);
+  const songs = await captureSongs(request, firmware, (d, t) => onProgress(0.4 + 0.6 * d / Math.max(1, t)), from.mark);
+  onProgress(1);
+  return { format: "hyperlands-backup", version: 1, from: { mark: from.mark, name: from.name }, firmware, created: new Date().toISOString(), songs: songs.songs, sounds };
+}
+// a stored sound object's mark ("UPB1", "UPF6": Hyperlands'), "" when it has none
+const markOfSound = (b) => { const m = String.fromCharCode(...b.subarray(0, 4)); return m === "UPB1" || m === "UPF6" ? HL_MARK : /^[A-Z0-9]{3}[34]$/.test(m) ? m.slice(0, 3) : ""; };
+// any backup these pages ever saved -> { songs: a songs file or null, sounds: [{ id, size, crc, bytes }] }
+function readAll(text) {
+  let f; try { f = typeof text === "string" ? JSON.parse(text) : text; } catch { f = null; }
+  if (!f || !["hyperlands-backup", "hyperlands-songs", "felucca-backup"].includes(f.format)) throw new Error("This is not a Hyperlands backup file.");
+  let songs = null, raw = [];
+  if (f.format === "hyperlands-backup") {
+    if (f.version !== 1 || !Array.isArray(f.songs) || !Array.isArray(f.sounds)) throw new Error("This is not a Hyperlands backup file.");
+    songs = readSongs({ format: "hyperlands-songs", version: 1, firmware: f.firmware, created: f.created, from: f.from, songs: f.songs });
+    raw = f.sounds;
+  } else {
+    songs = readSongs(f);
+    if (f.format === "felucca-backup") raw = [...readBackup(f).objects.filter((o) => SOUND_IDS.includes(o.id) && o.size), ...(Array.isArray(f.more) ? f.more : [])];
+  }
+  const sounds = raw.map((o) => {
+    if (!o || !SOUND_IDS.includes(o.id) || typeof o.data !== "string" || !(o.size > 0 && o.size <= 4096)) throw new Error("This backup file is damaged.");
+    const bytes = unb64(o.data);
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("This backup file is damaged.");
+    if (markOfSound(bytes) && markOfSound(bytes) !== OWN.mark) throw notOurs(f.from?.name || (markOfSound(bytes) === HL_MARK ? "Hyperlands" : ""));
+    return { id: o.id, size: o.size, crc: o.crc, bytes };
+  });
+  return { songs: songs.songs.length ? songs : null, songCount: songs.songs.length, sounds };
+}
+async function restoreAll(request, text, onProgress = () => {}) {
+  const f = readAll(text);                                     // every byte checked before the first write
+  const able = new Set((await soundObjects(request)).map((o) => o.id));
+  if (f.sounds.some((o) => !able.has(o.id))) throw new Error("This backup has more sounds than your FM-1's version can hold. Install the current version first.");
+  const part = f.sounds.length ? 0.4 : 0; let done = 0;
+  const size = f.sounds.reduce((n, o) => n + o.size, 0);
+  const put = async (args) => { const a = await request([BACKUP_CMD.PUT, args], { timeout: 6000 }); if (a[2]) throw new Error(a[2] === 3 ? "Stop playback on the FM-1 and try again." : "The FM-1 could not write the backup."); };
+  for (const o of f.sounds) {
+    await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += 256) {
+        const c = o.bytes.subarray(off, off + 256);
+        await put([1, o.id, ...bkU32(off), ...bkPack(c)]); done += c.length; onProgress(done / size * part);
+      }
+      await put([2, o.id]);
+    } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
+  }
+  if (f.songs) await restoreSongs(request, f.songs, (d, t) => onProgress(part + (1 - part) * d / Math.max(1, t)));
+  onProgress(1);
+  return f;
+}
+function saveFile(data, name, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const VER = "44eef4498b", $ = (id) => document.getElementById(id);
+const TEXT = {
+  en: {
+    other: "日本語", play: "▶ Play", stop: "■ Stop", whole: "Whole song", songName: "Song name", tempo: "Tempo", swing: "Swing", key: "Key", scale: "Scale", undo: "Undo (⌘Z)", redo: "Redo (⇧⌘Z)", open: "Open…", save: "Save…",
+    sections: "Sections", addSec: "+ Add section", hint: "When your loop sounds good, add a section to grow it into a song.", loopName: "LOOP", bars: (n) => (n === 1 ? "1 bar" : `${n} bars`), barsU: (n) => (n === 1 ? "bar" : "bars"), name: "Section name", length: "Length", plays: "Listen to", loopSec: (n) => `Just ${n}`,
+    addH: "Something new", copyOf: (n) => `Copy ${n}`, thisLoop: "this loop", copyP: (n) => `Starts the same. Change it, and ${n} stays as it is.`, empty2: "Empty section", emptyP2: (n) => `${n}, no notes yet`, againH: "Play one again", againP2: "The same section, once more. Change its notes and they change everywhere it plays.",
+    times: "Plays", timesU: (n) => (n === 1 ? "time" : "times"), plays2: "Tracks", inHere: (n) => `${n} plays here`, outHere: (n) => `${n} is left out here`, fill: "Drum fill", fillT: "End this section with a drum fill", left: "Move earlier", right: "Move later", remove: "Remove", removed: (n) => `${n} removed. Undo brings it back.`, places: (n, k) => `${n} is in the song ${k} times, always with the same notes and length.`, split: "Make this one separate",
+    notIn: "Not in the song:", addBack: "Add to the song", delSec: "Delete", blockT: "Click to edit. Double-click to play from here. Drag to move.", end: "When it ends", ends: ["Stop", "Start again", "Next song on the FM-1"],
+    noKey: "Off", keyT: "Pick a key to see which notes belong to it. It never changes the notes you've written.", keyHint: (k) => `Bright rows are in ${k}.`,
+    volume: "Volume", pan: "Pan", mute: "Mute", solo: "Solo", change: "Change sound", yours: "Your own sound", notes: "Notes", drums: "Drums", every: "Loops every", track: (n) => `Track ${n}`, div: (d) => `Each step is ${d} on this track.`, ghost: "Faded notes repeat from earlier bars. Change anything here and this part becomes its own.", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    helpN: "Drag a note to move it, its right edge to change its length. Double-click deletes. Shift-drag selects several. The bars along the bottom are how hard each step plays.",
+    helpD: "Shift-click makes a drum an accent. The bars along the bottom are how hard each step plays: click one to give that step a chance or repeats.",
+    none: "Click the grid to add a note, and drag to make it longer. Click a note to change how it plays.", noneD: "Click a square to add or remove a drum. Click a bar along the bottom to change how that step plays.", at: (b, s) => `Bar ${b}, step ${s}`, many: (n) => `${n} notes`, len: "Length", vel: "Velocity", accent: "Accent", slide: "Slide", chance: "Chance", always: "Always", repeats: "Repeats", del: "Delete", cond: (a, b) => `Round ${a} of ${b}`, fillOn: "Only in fills", fillOff: "Never in fills",
+    four: "A step holds four notes at most.", fourD: "A step holds four of these drums at most.", full: "A song holds 64 bars at most.", maxSec: "A song holds eight sections at most.", maxRow: "A song holds 32 rows at most.", big: "This song is too full for the FM-1. The last change was taken back.",
+    first: "Write a song for your FM-1", firstP: (n) => `Lay out every part on a big screen and hear it with ${n}' own sounds. Save it to your FM-1 when it's ready. You can write without one connected.`, again: "Open another song", againP: "Undo brings back the song you have open.", goOn: (n) => `Continue ${n}`, fresh: "Start fresh", empty: "Empty song", emptyP: "Four sounds, no notes", openH: "Open a song", fromFm1: "From my FM-1", fromFile: "Song or MIDI file…", cancel: "Cancel", close: "Close",
+    saveH: "Save your song", toFm1: "To your FM-1", connect: "Connect", connP: "Connect the FM-1 with a USB cable. Stop playback on it first.", slot: "Slot", saveHere: "Save here", replace: (n) => `Replace ${n}`, again2: "Save again", emptySlot: "empty", openThere: "Open it on the FM-1 too", toFile: "To this computer", toFileP: "The song file opens here again with everything in it. MIDI is for your DAW.", saveFile: "Song file", saveMidi: "MIDI file",
+    looking: "Looking for your FM-1…", reading: "Reading its songs…", saving: "Saving to your FM-1…", saved: (s) => `Saved to your FM-1 in ${s}`, savedOpen: (s) => `Saved in ${s} and open on your FM-1`, savedNot: (s) => `Saved in ${s}. Open it on the FM-1 from its song list.`, dirty: (s) => `Saved in ${s}. The song open on your FM-1 has changes you haven't saved. Open this one and lose them?`, sure: (s, n) => `${s} holds ${n}. Replace it with this song? This can't be undone.`, noSongs: "No saved songs on this FM-1 yet.",
+    nomidi: "This browser can't reach your FM-1. Open this page in Chrome or Edge.", denied: "MIDI wasn't allowed. Allow it in the site settings (left of the address) and try again.", notfound: "No FM-1 found. Check that the USB cable carries data, close other apps that use MIDI, and try again.", notMine: (n) => `This FM-1 doesn't run ${n}. Install it first.`, otherClear: "This FM-1 still holds another firmware's songs and sounds. Saving here erases all of them.\n\nBack them up on that firmware's install page first. Erase them and go on?", lost: "The FM-1 was unplugged.",
+    midiH: "Bring in a MIDI file", midiP: "Pick the part each track plays. Notes land on 1/16 steps, up to four at once and 64 bars. You can change every sound afterwards.", midiGo: "Bring it in", part: (n) => `${n} notes`, nothing: "Nothing", noNotes: "There are no notes in this MIDI file.", cut: "The file is longer than 64 bars. The first 64 are here.",
+    find: "Find a sound", keep: "Use this sound", back: "Keep the old one", sndH: (n) => `Sound for track ${n}`, loading: "Loading the sounds…", noAudio: "The sound engine didn't start. Reload the page and try again.", wasmBad: "The page couldn't load the sounds. Check your connection and reload.",
+    scales: ["", "Major", "Minor", "Dorian", "Mixolydian", "Pentatonic", "Minor pentatonic", "Harmonic minor", "Phrygian", "Lydian", "Locrian", "Melodic minor", "Blues", "Whole tone", "Half-whole", "Whole-half"],
+  },
+  ja: {
+    other: "English", play: "▶ 再生", stop: "■ 停止", whole: "曲全体", songName: "曲名", tempo: "テンポ", swing: "スウィング", key: "キー", scale: "スケール", undo: "元に戻す (⌘Z)", redo: "やり直す (⇧⌘Z)", open: "開く…", save: "保存…",
+    sections: "セクション", addSec: "＋ セクションを追加", hint: "ループができたら、セクションを追加して曲に広げましょう。", loopName: "ループ", bars: (n) => `${n} 小節`, barsU: () => "小節", name: "セクション名", length: "長さ", plays: "聴く範囲", loopSec: (n) => `${n} だけ`,
+    addH: "新しく作る", copyOf: (n) => `${n} を複製`, thisLoop: "このループ", copyP: (n) => `同じ内容から始めます。変えても ${n} はそのままです。`, empty2: "空のセクション", emptyP2: (n) => `${n}、ノートなし`, againH: "もう一度鳴らす", againP2: "同じセクションをもう一度使います。変更は、鳴るところすべてに反映されます。",
+    times: "くり返し", timesU: () => "回", plays2: "トラック", inHere: (n) => `${n} はここで鳴ります`, outHere: (n) => `${n} はここでは休みます`, fill: "ドラムフィル", fillT: "このセクションの最後にドラムフィルを入れる", left: "前へ移動", right: "後へ移動", remove: "外す", removed: (n) => `${n} を外しました。「元に戻す」で戻せます。`, places: (n, k) => `${n} は曲の ${k} か所にあり、ノートと長さは共通です。`, split: "ここだけ別にする",
+    notIn: "曲に入っていないもの:", addBack: "曲に追加", delSec: "削除", blockT: "クリックで編集、ダブルクリックでここから再生、ドラッグで移動。", end: "曲の終わり", ends: ["停止", "最初から", "FM-1 の次の曲"],
+    noKey: "オフ", keyT: "キーを選ぶと、そのキーの音がわかります。書いたノートは変わりません。", keyHint: (k) => `明るい行が ${k} の音です。`,
+    volume: "音量", pan: "パン", mute: "ミュート", solo: "ソロ", change: "音色を変える", yours: "自分の音色", notes: "ノート", drums: "ドラム", every: "ループの長さ", track: (n) => `トラック ${n}`, div: (d) => `このトラックの 1 ステップは ${d} です。`, ghost: "薄いノートは前の小節のくり返しです。ここで変えると、この部分だけの内容になります。", zoomIn: "拡大", zoomOut: "縮小",
+    helpN: "ノートをドラッグで移動、右端で長さを変更。ダブルクリックで削除。Shift + ドラッグで複数選択。下のバーは各ステップの強さです。",
+    helpD: "Shift + クリックでアクセント。下のバーは各ステップの強さです。クリックすると、確率やくり返しを設定できます。",
+    none: "クリックでノートを追加、そのままドラッグで長くします。ノートをクリックすると鳴り方を変えられます。", noneD: "マスをクリックしてドラムを追加・削除。下のバーをクリックすると、そのステップの鳴り方を変えられます。", at: (b, s) => `${b} 小節目 ${s} ステップ`, many: (n) => `${n} ノート`, len: "長さ", vel: "強さ", accent: "アクセント", slide: "スライド", chance: "確率", always: "必ず", repeats: "連打", del: "削除", cond: (a, b) => `${b} 回中 ${a} 回目`, fillOn: "フィルのときだけ", fillOff: "フィル以外",
+    four: "1 ステップは 4 音までです。", fourD: "このドラムは 1 ステップに 4 つまでです。", full: "曲は 64 小節までです。", maxSec: "セクションは 8 つまでです。", maxRow: "曲の行は 32 までです。", big: "FM-1 に入りきらないため、最後の変更を取り消しました。",
+    first: "FM-1 の曲をここで作る", firstP: (n) => `すべてのパートを大きな画面で並べ、${n} の音で聴けます。できあがったら FM-1 に保存。FM-1 をつながなくても作れます。`, again: "別の曲を開く", againP: "今の曲には「元に戻す」で戻れます。", goOn: (n) => `${n} を続ける`, fresh: "新しく始める", empty: "空の曲", emptyP: "4 つの音色、ノートなし", openH: "曲を開く", fromFm1: "FM-1 から", fromFile: "曲ファイル / MIDI…", cancel: "キャンセル", close: "閉じる",
+    saveH: "曲を保存", toFm1: "FM-1 へ", connect: "接続", connP: "FM-1 を USB でつなぎ、FM-1 の再生を止めてください。", slot: "スロット", saveHere: "ここに保存", replace: (n) => `${n} と置き換える`, again2: "もう一度保存", emptySlot: "空", openThere: "FM-1 でも開く", toFile: "このパソコンへ", toFileP: "曲ファイルはこのページでそのまま開けます。MIDI は DAW 用です。", saveFile: "曲ファイル", saveMidi: "MIDI ファイル",
+    looking: "FM-1 を探しています…", reading: "曲を読み込んでいます…", saving: "FM-1 に保存しています…", saved: (s) => `FM-1 の ${s} に保存しました`, savedOpen: (s) => `${s} に保存し、FM-1 で開きました`, savedNot: (s) => `${s} に保存しました。FM-1 の曲リストから開いてください。`, dirty: (s) => `${s} に保存しました。FM-1 で開いている曲に保存していない変更があります。破棄してこの曲を開きますか？`, sure: (s, n) => `${s} には ${n} があります。この曲と置き換えますか？元には戻せません。`, noSongs: "この FM-1 に保存した曲はまだありません。",
+    nomidi: "このブラウザでは FM-1 につながりません。Chrome か Edge で開いてください。", denied: "MIDI が許可されませんでした。アドレスの左のサイト設定で許可して、もう一度お試しください。", notfound: "FM-1 が見つかりません。データ通信できる USB ケーブルか確かめ、MIDI を使うほかのアプリを閉じて、もう一度お試しください。", notMine: (n) => `この FM-1 のファームウェアは ${n} ではありません。先にインストールしてください。`, otherClear: "この FM-1 には、別のファームウェアのソングと音色が残っています。ここに保存すると、それらはすべて消去されます。\n\n先にそのファームウェアのインストールページでバックアップしてください。消去して続けますか？", lost: "FM-1 の接続が切れました。",
+    midiH: "MIDI ファイルを読み込む", midiP: "各トラックで鳴らすパートを選んでください。ノートは 1/16 ステップに置かれ、同時に 4 音、64 小節までです。音色はあとで変えられます。", midiGo: "読み込む", part: (n) => `${n} ノート`, nothing: "なし", noNotes: "この MIDI ファイルにはノートがありません。", cut: "64 小節より長いため、最初の 64 小節だけ読み込みました。",
+    find: "音色を探す", keep: "この音色を使う", back: "元の音色に戻す", sndH: (n) => `トラック ${n} の音色`, loading: "音色を読み込んでいます…", noAudio: "音が出せませんでした。ページを再読み込みしてください。", wasmBad: "音色を読み込めませんでした。接続を確かめて再読み込みしてください。",
+    scales: ["", "メジャー", "マイナー", "ドリアン", "ミクソリディアン", "ペンタトニック", "マイナーペンタ", "ハーモニックマイナー", "フリジアン", "リディアン", "ロクリアン", "メロディックマイナー", "ブルース", "ホールトーン", "半全", "全半"],
+  },
+};
+const COL = ["#e0a050", "#b8ab8a", "#2fc4a0", "#3fb8e8", "#9b7cf0", "#e8609e"];           // the FM-1's layers: BASS DRUMS PAD LEAD TEXTURE KEYS
+const SCOL = ["#5aa9ff", "#ff8f5a", "#5ad6a0", "#e07ae0", "#ffd166", "#8f8cff", "#ff7a8a", "#6fd3e8"];   // sections A..H
+const PITCH = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], pname = (n) => PITCH[n % 12] + (Math.floor(n / 12) - 1);
+const CONDS = [[1, 2], [2, 2], [1, 3], [2, 3], [3, 3], [1, 4], [2, 4], [3, 4], [4, 4]];
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const btn = (text, fn, cls = "") => { const b = el("button", cls, text); b.onclick = fn; return b; };
+let toastT = 0;
+function toast(text, bad = false) {
+  clearTimeout(toastT); const d = document.querySelector("dialog[open] .b"); (d || document.body).append($("toast"));   // (a dialog covers the page: the message goes into it)
+  $("toast").hidden = !text; $("toast").className = bad ? "bad" : ""; $("toast").textContent = text; if (text) toastT = setTimeout(() => { $("toast").hidden = true; }, bad ? 8000 : 3500);
+}
+const oops = (e) => { console.error(e); const m = e?.message || String(e); toast(m === "FULL" ? t("full") : m === "SECTIONS" ? t("maxSec") : m, true); };
+
+// ---------------------------------------------------------------------------------------------- the firmware ---
+// two of them: `fw` answers (sounds, patterns), here; the other plays, in the worklet
+let wasm = null, fw = null, I = null;
+const fwSong = (n) => decodeSong(new Uint8Array(fw.memory.buffer, fw.seq_rec(), n).slice());
+function fwPut(song) { const b = encodeSong(seal(song)); new Uint8Array(fw.memory.buffer, fw.seq_rec(), b.length).set(b); return fw.seq_put(b.length, 1); }
+async function boot() {
+  const r = await fetch(`seq.wasm?v=${VER}`); if (!r.ok) throw new Error(t("wasmBad"));
+  wasm = await r.arrayBuffer(); fw = (await WebAssembly.instantiate(wasm, {})).instance.exports;
+  fw._initialize(); fw.web_nor_erase(); fw.web_boot(); for (let i = 0; i < 400; i++) fw.web_render(128);
+  const n = fw.seq_info(); I = JSON.parse(new TextDecoder().decode(new Uint8Array(fw.memory.buffer, fw.lab_text(), n)));
+}
+let ctx = null, node = null, ready = null;
+function audio() {
+  return ready ||= (async () => {
+    ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    await ctx.audioWorklet.addModule(`worklet.js?v=${VER}`);
+    node = new AudioWorkletNode(ctx, "seq", { numberOfInputs: 0, outputChannelCount: [2] }); node.connect(ctx.destination);
+    await ctx.resume();
+    await new Promise((ok, no) => { node.port.onmessage = (e) => { if (e.data.type === "ready") ok(); else no(new Error(e.data.message)); }; node.port.postMessage({ type: "load", wasm }); });
+    node.port.onmessage = (e) => { if (e.data.type === "at") moved(e.data.at); else if (e.data.type === "error") console.error(e.data.message); };
+    if (song) { tell(true); mix(); }
+  })().catch((e) => { ready = null; console.error(e); toast(t("noAudio"), true); throw e; });
+}
+const post = (m) => node?.port.postMessage(m);
+
+// ------------------------------------------------------------------------------------------------- the song ---
+let song = null, tr = 0, sec = 0, row = -1, sel = [], what = "sec", at = null, playing = false, asked = false, off = 0, follow = true;
+let mute = 0, solo = 0, stash = [{}, {}, {}, {}], hist = [], now = -1, slot = 0, zoom = 1, lastLen = 2;
+const STORE = "hl-song-" + OWN.mark;
+const T = () => song.tracks[tr], isDrum = (x) => x.engine === I.drum;
+const curSec = () => { const L = secs(song); return L.length ? L.find((s) => s.i === sec) || L[0] : { i: -1, start: 0, len: songLen(song), name: 0 }; };
+const secName = (s) => (s.i < 0 ? t("loopName") : I.secs[s.name]), rowsOf = (i) => (song.arr ? song.arr.row.slice(0, song.arr.nrow).filter((x) => x.sec === i).length : 0);
+// what is chosen is always a block of the song (row), or a section no block plays (row -1)
+function settle() {
+  const n = song.arr?.nrow || 0; if (row >= n) row = n - 1; if (row >= 0) sec = song.arr.row[row].sec;
+  else { const c = curSec(); sec = Math.max(0, c.i); if (n && rowsOf(c.i)) row = song.arr.row.findIndex((x) => x.sec === c.i); }
+  if (!n) what = "sec";
+}
+const soundAt = (x) => I.sounds.findIndex((s) => s[2] === x.engine && s[3] === x.preset);
+const ownSound = (k) => !!song.users && song.users[1 + 3 * k] > 0;
+const catOf = (x) => { const n = soundAt(x); return n < 0 ? null : I.cats[I.sounds[n][0]]; };
+const color = (k) => { const c = catOf(song.tracks[k]); return COL[c ? c[1] : 2]; };
+const tint = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
+
+// the player hears the song as it is
+function tell(fresh = false) {
+  if (!node) return;
+  const p = forPlay(song, what === "song" ? { row: off } : { sec: curSec().i }); post({ type: "put", rec: encodeSong(p.song), fresh });
+}
+const mix = () => post({ type: "mix", mute, solo });
+const b64of = (b) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+// a change is done: kept for Undo, kept in this browser, heard, shown. same: the same control still moving is one step back
+let lastSame = "", lastAt = 0;
+function done(same = "") {
+  let rec; try { rec = encodeSong(seal(song)); } catch (e) { restore(now); toast(t("big"), true); return; }
+  settle(); const h = { rec, stash: structuredClone(stash), tr, sec, row, slot };
+  if (same && same === lastSame && Date.now() - lastAt < 1200 && now > 0) hist[now] = h;
+  else { hist = hist.slice(Math.max(0, now - 199), now + 1); hist.push(h); now = hist.length - 1; }
+  lastSame = same; lastAt = Date.now();
+  try { localStorage.setItem(STORE, JSON.stringify({ rec: b64of(rec), slot })); } catch { /* private window */ }
+  tell(); draw();
+}
+function restore(n) {
+  if (!hist[n]) return;
+  const was = song?.name, w = hist[n < now ? now : n]; now = n; const h = hist[n]; song = decodeSong(h.rec); stash = structuredClone(h.stash); tr = w.tr; sec = w.sec; row = w.row; settle();   // (where the change was)
+  slot = h.slot; sel = []; lastSame = "";
+  try { localStorage.setItem(STORE, JSON.stringify({ rec: b64of(h.rec), slot })); } catch { /* */ }
+  tell(was !== song.name && !playing); draw();
+}
+const edit = (f, same) => { try { if (f() !== false) done(same); } catch (e) { restore(now); oops(e); } };
+function opened(s, from = 0) {
+  if (playing) stop();
+  song = s; slot = from; stash = [{}, {}, {}, {}]; sel = []; row = -1; mute = solo = 0; off = 0; zoom = 1;
+  sec = secs(song)[0]?.i ?? 0; row = song.arr?.nrow ? 0 : -1; what = song.arr?.nrow ? "song" : "sec"; tr = song.tracks.findIndex((x) => x.steps.some(sounds)); if (tr < 0) tr = 0;
+  if (!song.name.trim()) song.name = "NEW SONG";
+  done(); tell(true); mix(); scrollToNotes(); for (const d of document.querySelectorAll("dialog[open]")) d.close();
+}
+
+// ------------------------------------------------------------------------------------------------ transport ---
+async function play(fromRow = -1) {
+  asked = true;
+  try { await audio(); await ctx.resume(); } catch { return; }
+  if (what === "song" && !song.arr?.nrow) what = "sec";
+  off = what === "song" ? Math.max(0, fromRow) : 0; follow = true;
+  const p = forPlay(song, what === "song" ? { row: off } : { sec: curSec().i });
+  off = p.off; post({ type: "go", rec: encodeSong(p.song), sec: p.sec }); playing = true; drawTop();
+}
+function stop() { asked = false; post({ type: "halt" }); playing = false; at = null; drawTop(); drawRoll(); marks(); }
+$("play").onclick = () => (playing ? stop() : play());
+const rowNow = () => (at && playing && what === "song" && song.arr?.nrow ? (at[1] + off) % song.arr.nrow : -1);
+function moved(a) {
+  const was = playing; at = a;
+  if (a[0]) { asked = false; if (!playing) { playing = true; drawTop(); } } else if (playing && !asked) { playing = false; at = null; }
+  if (was !== playing) drawTop();
+  const r = rowNow(); if (r >= 0 && follow) { const s = song.arr.row[r].sec; if (r !== row) { const same = s === curSec().i; row = r; sec = s; if (!same) sel = []; drawSong(); drawTracks(); if (!same) { drawEdit(); drawInsp(); layout(); } } }
+  frame();
+}
+let due = 0; const frame = () => { due ||= requestAnimationFrame(() => { due = 0; drawRoll(); marks(); }); };
+function marks() {                                          // the song row that plays, the tracks' playheads
+  const r = rowNow(), B = $("rows").querySelectorAll(".rw:not(.out)"), n = song.arr?.nrow || 0;
+  B.forEach((b, i) => { const w = song.arr?.row[i], len = n ? song.arr.sec[w.sec].len : curSec().len, on = playing && at && (!n || (what === "song" ? i === r : i === row)); b.lastElementChild.style.display = on ? "block" : "none";
+    if (on) b.lastElementChild.style.left = `${100 * (what === "song" && n ? (at[2] * len + at[3] + at[5] / 16) / (len * w.rep) : (at[3] + at[5] / 16) / len)}%`; });
+  const x = headX(); document.querySelectorAll(".tr canvas").forEach((c, k) => drawMini(c, k, x));
+}
+function headX() { const s = curSec(); if (!at || !playing || at[4] < s.start || at[4] >= s.start + s.len) return -1; return (at[4] - s.start) * BAR + at[5 + tr]; }
+const preview = (k, notes, ms = 220) => { if (!playing) audio().then(() => post({ type: "note", k, notes, ms, vel: 100 })).catch(() => {}); };
+
+// ------------------------------------------------------------------------------------------------ the top ---
+function drawTop() {
+  $("play").textContent = t(playing ? "stop" : "play"); $("play").classList.toggle("on", playing); $("play").setAttribute("aria-pressed", playing);
+  const put = (e, v) => { if (document.activeElement !== e) e.value = v; };
+  put($("name"), song.name.trim()); put($("bpm"), song.g[K.G_BPM]); put($("swing"), song.g[K.G_SWING]);
+  const n = song.arr?.nrow || 0, bars = n ? playedBars(song) : songLen(song), q = Math.round(bars * 240 / song.g[K.G_BPM]); $("len").hidden = !!n; put($("len"), bars);
+  $("lent").textContent = n ? `${t("bars")(bars)}, ${Math.floor(q / 60)}:${String(q % 60).padStart(2, "0")}` : t("barsU")(bars);
+  const m = song.tracks.find((x) => !isDrum(x)), sc = m ? m.values[I.ids.scale] : 0; $("keyc").hidden = !m; $("root").value = sc ? m.values[I.ids.root] : -1; $("scale").value = sc || 2; $("scale").hidden = !sc;
+  $("undo").disabled = now <= 0; $("redo").disabled = now >= hist.length - 1;
+}
+$("what").onclick = (e) => { const w = e.target.dataset.w; if (!w || w === what) return; what = w; if (playing) play(w === "song" ? Math.max(0, row) : -1); else off = 0; drawSong(); };
+$("name").onchange = () => edit(() => { song.name = $("name").value.toUpperCase().replace(/[^ -~]/g, "").trim() || "NEW SONG"; });
+$("name").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
+const num = (id, g, lo, hi) => { $(id).onchange = () => edit(() => { const v = Math.round(+$(id).value); song.g[g] = Math.max(lo, Math.min(hi, Number.isFinite(v) && $(id).value !== "" ? v : song.g[g])); $(id).value = song.g[g]; }, id); };
+num("bpm", K.G_BPM, 40, 240); num("swing", K.G_SWING, 0, 100);
+const setKey = (root, sc) => edit(() => { for (const x of song.tracks) if (!isDrum(x)) { if (root >= 0) x.values[I.ids.root] = root; x.values[I.ids.scale] = root < 0 ? 0 : sc; } });
+$("root").onchange = () => setKey(+$("root").value, +$("scale").value || 2); $("scale").onchange = () => setKey(+$("root").value, +$("scale").value);
+// the length, while the song is one loop: more bars go round again, fewer are cut off
+$("len").onchange = () => edit(() => { const was = songLen(song), v = Math.max(1, Math.min(MAXBARS, Math.round(+$("len").value) || was)); $("len").value = v; if (v === was) return false; sel = [];
+  for (const x of song.tracks) { if (v > was && x.len === was * BAR) unroll(x, v * BAR); else if (x.len > v * BAR) setLen(x, v * BAR); } if (songLen(song) < v) unroll(song.tracks[tr], v * BAR); });
+$("undo").onclick = () => restore(now - 1); $("redo").onclick = () => restore(now + 1);
+
+// --------------------------------------------------------------------------------------- sections and the song ---
+const step = (label, v, lo, hi, fn, unit = "") => { const l = el("label", "f"), i = el("input"); i.type = "number"; i.min = lo; i.max = hi; i.value = v; i.onchange = () => fn(Math.max(lo, Math.min(hi, Math.round(+i.value) || v))); l.append(el("span", "", label), i); if (unit) l.append(el("span", "", unit)); return l; };
+// a block is chosen: it is what the tracks and the grid below show; while the song plays, it goes there
+function choose(r, i = -1) {
+  const was = curSec().i; row = r; sec = r >= 0 ? song.arr.row[r].sec : i; const same = sec === was; if (!same) sel = [];
+  if (playing && what === "song" && r >= 0) { off = 0; tell(); post({ type: "row", row: r }); follow = true; } else if (r < 0 && what === "song") { what = "sec"; if (playing) play(); } else if (playing && !same) { tell(); post({ type: "sec", sec }); }
+  draw(); if (!same) scrollToNotes();
+}
+// a section as a block: its name, how long, and a line for each track (bright: it has notes here; dotted: left out)
+function block(s, r, i) {
+  const b = el("button", "rw" + (i === -2 ? " out" : "")), bars = s.len * (r ? r.rep : 1), n = el("b"); b.style.setProperty("--h", SCOL[Math.max(0, s.i)]);
+  if (s.i >= 0) n.append(el("em", "", LETTER[s.i])); n.append(secName(s)); b.append(n, el("small", "", t("bars")(s.len) + (r?.rep > 1 ? ` ×${r.rep}` : ""))); const L = el("span", "ln");
+  song.tracks.forEach((x, k) => { const u = el("u", r && r.mute >> k & 1 ? "off" : ""); if (!u.className) for (let j = 0; j < s.len * BAR; j++) if (sounds(x.steps[(s.start * BAR + j) % x.len])) { u.className = "on"; break; } u.style.setProperty("--k", color(k)); L.append(u); });
+  b.append(L, el("i")); b.dataset.bars = bars; return b;
+}
+function drawSong() {
+  const L = secs(song), cur = curSec(), a = song.arr, n = a?.nrow || 0, R = $("rows"), keepX = R.scrollLeft, hadFocus = R.contains(document.activeElement); R.replaceChildren();
+  $("sechead").hidden = !L.length; $("hint").hidden = L.length > 0; $("rowopt").hidden = !L.length;
+  if (!L.length) { const b = block(cur, null, -1); b.setAttribute("aria-pressed", "true"); R.append(b); }
+  for (let i = 0; i < n; i++) { const b = block({ ...a.sec[a.row[i].sec], i: a.row[i].sec }, a.row[i], i); b.setAttribute("aria-pressed", i === row); b.title = t("blockT"); b.onclick = () => { if (!moved4) choose(i); }; b.ondblclick = () => { what = "song"; row = i; play(i); drawSong(); }; dragBlock(b, i); R.append(b); }
+  const spare = L.filter((s) => !rowsOf(s.i)); if (spare.length) R.append(Object.assign(el("small", "mut", t("notIn")), { style: "align-self:center;padding:0 6px;white-space:nowrap" }));
+  for (const s of spare) { const b = block(s, null, -2); b.setAttribute("aria-pressed", row < 0 && s.i === cur.i); b.onclick = () => choose(-1, s.i); R.append(b); }
+  widths(); R.scrollLeft = keepX; if (hadFocus) R.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true });
+  if (!L.length) return;
+  for (const b of $("what").children) { b.setAttribute("aria-pressed", b.dataset.w === what); b.disabled = b.dataset.w === "song" && !n; } $("loopb").textContent = t("loopSec")(secName(cur));
+  $("end").replaceChildren(...t("ends").map((x, i) => new Option(x, i))); $("end").value = a.end;
+  const O = $("rowopt"), r = row >= 0 ? a.row[row] : null, hue = el("span", "hue"), nm = el("select"); hue.style.setProperty("--h", SCOL[cur.i]);
+  nm.setAttribute("aria-label", t("name")); I.secs.forEach((x, i) => nm.append(new Option(x, i))); nm.value = cur.name; nm.style.fontWeight = 800; nm.onchange = () => edit(() => { a.sec[cur.i].name = +nm.value; });
+  O.replaceChildren(hue, nm, step(t("length"), cur.len, 1, MAXBARS, (v) => edit(() => { sel = []; setSectionLen(song, cur.i, v); }), t("barsU")(cur.len)));
+  if (!r) { O.append(btn(t("addBack"), () => edit(() => { if (!addRow(song, cur.i)) { toast(t("maxRow"), true); return false; } row = a.nrow - 1; }), "pri"), btn(t("delSec"), () => edit(() => { deleteSection(song, cur.i); sec = secs(song)[0]?.i ?? 0; sel = []; row = song.arr?.nrow ? 0 : -1; }))); return; }
+  const g = el("span", "seg trk"); g.setAttribute("role", "group"); g.setAttribute("aria-label", t("plays2"));
+  for (let k = 0; k < 4; k++) { const on = !(r.mute >> k & 1), b = btn(String(k + 1), () => edit(() => { r.mute ^= 1 << k; })); b.setAttribute("aria-pressed", on); b.style.setProperty("--k", color(k)); b.title = t(on ? "inHere" : "outHere")(soundName(k)); b.setAttribute("aria-label", b.title); g.append(b); }
+  O.append(step(t("times"), r.rep, 1, 16, (v) => edit(() => { r.rep = v; }), t("timesU")(r.rep)), el("span", "f mut", t("plays2")), g);
+  if (r.flags & 1 || song.tracks.some(isDrum)) { const f = btn(t("fill"), () => edit(() => { r.flags ^= 1; }), "tgl"); f.setAttribute("aria-pressed", !!(r.flags & 1)); f.title = t("fillT"); O.append(f); }
+  O.append(el("span", "sp"));
+  if (n > 1) for (const d of [-1, 1]) { const b = btn(d < 0 ? "←" : "→", () => edit(() => { row = moveRow(song, row, row + d); }), "ico"); b.title = t(d < 0 ? "left" : "right"); b.setAttribute("aria-label", b.title); b.disabled = row + d < 0 || row + d >= n; O.append(b); }
+  O.append(btn(t("remove"), () => { const nme = secName(cur); let ok = false; edit(() => { row = removeBlock(song, row); sel = []; ok = true; }); if (ok) toast(t("removed")(nme)); }));
+  const k = rowsOf(cur.i); if (k > 1) { const m = el("span", "note"); m.append(t("places")(secName(cur), k) + " ", btn(t("split"), () => edit(() => { sec = splitBlock(song, row); }), "lnk")); O.append(m); }
+}
+// as wide as they are long, all in view when they fit
+function widths() { const B = [...$("rows").querySelectorAll(".rw")], total = B.reduce((n, b) => n + +b.dataset.bars, 0), room = $("secs").clientWidth - 190 - B.length * 5, px = Math.max(8, Math.min(24, room / total)); for (const b of B) { b.style.minWidth = "max-content"; b.style.width = Math.max(92, Math.round(b.dataset.bars * px)) + "px"; } }
+// drag a block along the song (a mouse or a pen: a finger scrolls, the arrows move it)
+let moved4 = false;
+function dragBlock(b, i) {
+  b.onpointerdown = (e) => {
+    if (e.button || e.pointerType === "touch") return; const x0 = e.clientX, B = [...$("rows").querySelectorAll(".rw:not(.out)")]; let to = i; moved4 = false;
+    const clear = () => B.forEach((q) => q.classList.remove("bef", "aft"));
+    const mv = (v) => { if (!moved4 && Math.abs(v.clientX - x0) < 6) return; if (!moved4) { moved4 = true; b.setPointerCapture(e.pointerId); b.classList.add("drag"); } b.style.transform = `translateX(${v.clientX - x0}px)`; clear();
+      to = B.filter((q, j) => { if (j === i) return false; const w = q.getBoundingClientRect(); return v.clientX > w.left + w.width / 2; }).length; if (to !== i) (to < i ? B[to] : B[to]).classList.add(to < i ? "bef" : "aft"); };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); clear(); b.style.transform = ""; b.classList.remove("drag"); if (moved4) { setTimeout(() => { moved4 = false; }, 0); if (to !== i) edit(() => { row = moveRow(song, i, to); }); } };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  };
+}
+$("end").onchange = () => edit(() => { song.arr.end = +$("end").value; });
+// + Add section: something new, or one that is there once more
+$("addm").onbeforetoggle = (e) => { if (e.newState !== "open") return; const M = $("addm"), cur = curSec(), L = secs(song), nm = cur.i < 0 ? t("thisLoop") : secName(cur); M.replaceChildren(el("h3", "", t("addH")));
+  const big = (h, p, f) => { const b = btn("", () => { M.hidePopover(); edit(f); $("rows").scrollLeft = 1e5; scrollToNotes(); }, "big"); b.append(el("span", "", h), el("small", "", p)); M.append(b); };
+  const add = (blank) => () => { const n = song.arr?.nrow || 0; if (n >= NROW) { toast(t("maxRow"), true); return false; } sec = addSection(song, Math.max(0, cur.i), blank); row = song.arr.nrow - 1; sel = []; follow = false; if (playing) { what = "sec"; setTimeout(() => post({ type: "sec", sec }), 0); } };
+  big(t("copyOf")(nm), t("copyP")(nm), add(false)); big(t("empty2"), t("emptyP2")(t("bars")(cur.len)), add(true));
+  if (L.length) { M.append(el("h3", "", t("againH")), el("p", "", t("againP2"))); const q = el("span", "row"); for (const s of L) { const b = btn("", () => { M.hidePopover(); edit(() => { if (!addRow(song, s.i)) { toast(t("maxRow"), true); return false; } row = song.arr.nrow - 1; sec = s.i; sel = []; }); $("rows").scrollLeft = 1e5; }, "chip"); b.style.setProperty("--h", SCOL[s.i]); b.append(el("b", "", LETTER[s.i]), secName(s)); q.append(b); } M.append(q); }
+};
+$("addm").ontoggle = (e) => { if (e.newState !== "open") return; const M = $("addm"), b = $("add").getBoundingClientRect(); M.style.left = Math.max(12, Math.min(b.left, innerWidth - M.offsetWidth - 12)) + "px"; M.style.top = Math.max(12, Math.min(b.bottom + 6, innerHeight - M.offsetHeight - 12)) + "px"; M.querySelector("button")?.focus(); };
+for (const id of ["edit", "rowopt"]) $(id).addEventListener("pointerdown", () => { if (playing) follow = false; });   // (the view stays with what is being changed)
+
+// -------------------------------------------------------------------------------------------------- tracks ---
+const soundName = (k) => { const n = soundAt(song.tracks[k]); return ownSound(k) || n < 0 ? t("yours") : I.sounds[n][1]; };
+function pickTrack(k) { if (tr === k) return; tr = k; sel = []; draw(); scrollToNotes(); }
+function drawTracks() {
+  $("tracks").style.setProperty("--s", song.arr?.nrow ? SCOL[Math.max(0, curSec().i)] : "transparent"); const box = $("tracks"), foc = document.activeElement?.dataset?.f; box.replaceChildren();
+  song.tracks.forEach((x, k) => {
+    const d = el("div", "tr" + (k === tr ? " cur" : "")); d.style.setProperty("--c", color(k));
+    const n = btn(String(k + 1), () => pickTrack(k), "n"); n.setAttribute("aria-label", t("track")(k + 1)); n.setAttribute("aria-pressed", k === tr);
+    const s = btn("", () => { pickTrack(k); openSounds(); }, "snd"); s.title = t("change"); const c = catOf(x); s.append(el("b", "", soundName(k)), el("small", "", ownSound(k) || !c ? " " : c[0]));
+    const m = btn("M", () => { mute ^= 1 << k; mix(); drawTracks(); }, "ms m"), o = btn("S", () => { solo ^= 1 << k; mix(); drawTracks(); }, "ms");
+    m.setAttribute("aria-label", t("mute")); m.setAttribute("aria-pressed", !!(mute >> k & 1)); o.setAttribute("aria-label", t("solo")); o.setAttribute("aria-pressed", !!(solo >> k & 1)); m.dataset.f = "m" + k; o.dataset.f = "o" + k; n.dataset.f = "n" + k;
+    const slide = (cls, id, lo, hi, show) => { const l = el("label", cls), h = el("span"), v = el("b", "", show(x.values[id])), r = el("input"); r.type = "range"; r.min = lo; r.max = hi; r.value = x.values[id]; r.setAttribute("aria-label", `${t(cls === "vol" ? "volume" : "pan")} ${k + 1}`);
+      r.oninput = () => { x.values[id] = +r.value; v.textContent = show(+r.value); tell(); }; r.onchange = () => done(cls + k); r.ondblclick = () => edit(() => { x.values[id] = cls === "vol" ? 104 : 0; }); h.append(el("span", "", t(cls === "vol" ? "volume" : "pan")), v); l.append(h, r); return l; };
+    const cv = el("canvas"); cv.onclick = () => pickTrack(k);
+    d.append(n, s, m, o, slide("vol", I.ids.level, 0, 127, (v) => v), slide("pan", I.ids.pan, -64, 63, (v) => (v ? (v < 0 ? "L" : "R") + Math.abs(v) : "C")), cv); box.append(d); drawMini(cv, k, headX());
+  });
+  if (foc) box.querySelector(`[data-f=${foc}]`)?.focus();
+}
+function fit(cv, w, h) { const d = devicePixelRatio || 1; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.width = w + "px"; cv.style.height = h + "px"; } const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return g; }
+function drawMini(cv, k, head) {
+  const w = cv.parentElement ? Math.floor(cv.clientWidth) : 0, h = 40; if (!w) return;
+  const d = devicePixelRatio || 1; if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = h * d; } const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0);
+  g.clearRect(0, 0, w, h); const s = curSec(), x = song.tracks[k], n = s.len * BAR, cw = w / n, drum = isDrum(x), r = song.arr?.row[playing ? rowNow() : row], quiet = (solo ? !(solo >> k & 1) : mute >> k & 1) || (r && r.sec === s.i && r.mute >> k & 1);   // (a song block can leave a track out)
+  g.fillStyle = "#1a1c29"; for (let b = 1; b < s.len; b++) g.fillRect(Math.round(b * BAR * cw), 0, 1, h);
+  let lo = 127, hi = 0; if (!drum) for (const y of x.steps) for (let j = 0; j < y.n; j++) { lo = Math.min(lo, y.note[j]); hi = Math.max(hi, y.note[j]); } const range = Math.max(11, hi - lo);
+  g.fillStyle = quiet ? "#4a4d63" : color(k);
+  for (let i = 0; i < n; i++) {
+    const q = (s.start * BAR + i) % x.len, y = x.steps[q]; if (!sounds(y)) continue; g.globalAlpha = s.start * BAR + i >= x.len ? .5 : 1;
+    if (drum) for (const L of lanesOf(y, I.lanes, I.laneof)) g.fillRect(i * cw, 3 + (L % 24) * (h - 6) / 24, Math.max(2, cw - 1), 2.5);
+    else for (let j = 0; j < y.n; j++) g.fillRect(i * cw, 4 + (hi - y.note[j]) * (h - 11) / range, Math.max(2, Math.min(spanOf(x, q), n - i) * cw - 1), 3);
+  }
+  g.globalAlpha = 1; if (head >= 0) { g.fillStyle = "#fff"; g.fillRect((head + .5) * cw, 0, 1.5, h); }
+}
+
+// ------------------------------------------------------------------------------------ the piano roll / drum grid ---
+const RH = 24, VH = 62, LO = 12, HI = 115;
+const G = () => { const drum = isDrum(T()), s = curSec(), box = $("roll"), gw = drum ? 128 : 54, rh = drum ? 24 : 16, w = box.clientWidth, h = box.clientHeight, n = s.len * BAR, cw = Math.max(11, (w - gw) / n) * zoom, rows = drum ? 24 : HI - LO + 1;
+  return { drum, s, gw, rh, w, h, n, cw, rows, from: s.start * BAR, sx: box.scrollLeft, sy: box.scrollTop, bot: h - VH }; };
+function layout() { const g = G(), W = Math.ceil(g.gw + g.cw * g.n), H = RH + g.rows * g.rh + VH; $("space").style.cssText = `width:${W}px;height:${Math.max(1, H - g.h)}px`; }
+const yOf = (g, p) => RH - g.sy + (g.drum ? p : HI - p) * g.rh, xOf = (g, i) => g.gw - g.sx + (i - g.from) * g.cw;
+const real = (i) => i % T().len;                           // the step that plays at i (a shorter track goes round)
+function scrollToNotes() {
+  layout(); const g = G(), b = $("roll"); b.scrollLeft = 0; if (g.drum) { b.scrollTop = 0; drawRoll(); return; }
+  const a = []; for (let i = 0; i < g.n; i++) { const s = T().steps[real(g.from + i)]; if (sounds(s)) a.push(...s.note.slice(0, s.n)); }
+  const m = a.length ? a.reduce((x, y) => x + y, 0) / a.length : 54; b.scrollTop = Math.max(0, (HI - m + .5) * g.rh - (g.bot - RH) / 2); drawRoll();
+}
+let marquee = null, hover = null;
+const isSel = (i, p) => sel.some((x) => x.i === i && x.p === p);
+function drawRoll() {
+  if (!song) return; const g = G(), c = fit($("cv"), g.w, g.h), x = T(), col = color(tr), kit = g.drum ? I.kits[x.preset] || Object.values(I.kits)[0] : null;
+  const root = x.values[I.ids.root], sc = x.values[I.ids.scale], mask = I.scales[sc] ?? 0xFFF, inKey = (p) => mask >> (p - root + 120) % 12 & 1;
+  c.fillStyle = "#0a0b12"; c.fillRect(0, 0, g.w, g.h); c.font = '600 12px "Inter Tight",Inter,system-ui,sans-serif'; c.textBaseline = "middle";
+  c.save(); c.beginPath(); c.rect(g.gw, RH, g.w - g.gw, g.bot - RH); c.clip();
+  const r0 = Math.max(0, Math.floor(g.sy / g.rh)), r1 = Math.min(g.rows, r0 + Math.ceil((g.bot - RH) / g.rh) + 1);
+  for (let r = r0; r < r1; r++) { const p = g.drum ? r : HI - r, y = yOf(g, p);
+    c.fillStyle = g.drum ? (Math.floor(r / 4) % 2 ? "#0d0f18" : "#11131e") : sc ? (inKey(p) ? ((p - root + 120) % 12 ? "#141724" : tint(col, .16)) : "#090a10") : [1, 3, 6, 8, 10].includes(p % 12) ? "#0c0d15" : "#12141f";
+    c.fillRect(g.gw, y, g.w, g.rh - 1); }
+  const i0 = g.from + Math.max(0, Math.floor(g.sx / g.cw)), i1 = Math.min(g.from + g.n, i0 + Math.ceil(g.w / g.cw) + 2);
+  for (let i = i0; i < i1; i++) { const q = i % BAR; c.fillStyle = q === 0 ? "#4b4f6d" : q % 4 === 0 ? "#2b2e44" : "#191b29"; c.fillRect(Math.round(xOf(g, i)), RH, q === 0 ? 2 : 1, g.bot); }
+  for (let i = g.from; i < i1; i++) {
+    const s = x.steps[real(i)]; if (!sounds(s)) continue; const X = xOf(g, i), ghost = i >= x.len, v = s.flags & ACCENT ? 127 : velOf(s), rep = repeatsOf(s), ch = chanceOf(s);
+    const cell = (y, w, acc, on) => {
+      c.globalAlpha = (ghost ? .4 : 1) * (.5 + .5 * v / 127); c.fillStyle = acc ? "#fff" : col; const W = Math.max(3, w - 2), h = g.rh - 3; c.beginPath(); c.roundRect(X + 1.5, y + 1, W, h, 3); c.fill();
+      if (acc) { c.fillStyle = col; c.fillRect(X + 3, y + h - 3, W - 3, 3); }
+      c.globalAlpha = 1; if (rep > 1) { c.fillStyle = "#0a0b12"; const cwid = Math.min(W, g.cw - 2); for (let k = 1; k < rep; k++) c.fillRect(X + 1.5 + cwid * k / rep - .5, y + 1, 1.5, h); }
+      if (ch !== 100) { c.strokeStyle = "#0a0b12"; c.lineWidth = 2; c.setLineDash([3, 3]); c.strokeRect(X + 3.5, y + 3, W - 4, h - 4); c.setLineDash([]); }
+      if (!g.drum && s.flags & SLIDE) { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.moveTo(X + W, y + h / 2); c.lineTo(X + W + 6, y + h / 2 + 6); c.stroke(); }
+      if (on) { c.strokeStyle = acc ? col : "#fff"; c.lineWidth = 2; c.beginPath(); c.roundRect(X + 1.5, y + 1, W, h, 3); c.stroke(); }
+    };
+    if (g.drum) for (const L of lanesOf(s, I.lanes, I.laneof)) cell(yOf(g, L), g.cw, laneAccent(s, L, I.lanes), sel.some((z) => z.i === i));
+    else { const w = Math.min(spanOf(x, real(i)), g.from + g.n - i) * g.cw; for (let j = 0; j < s.n; j++) cell(yOf(g, s.note[j]), w, s.flags & ACCENT, isSel(i, s.note[j])); }
+  }
+  const H = headX(); if (H >= 0) { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(xOf(g, g.from + H), RH, g.cw, g.bot); }
+  if (marquee) { c.strokeStyle = "#fff"; c.lineWidth = 1; c.setLineDash([4, 3]); c.strokeRect(Math.min(marquee.x0, marquee.x), Math.min(marquee.y0, marquee.y), Math.abs(marquee.x - marquee.x0), Math.abs(marquee.y - marquee.y0)); c.setLineDash([]); }
+  c.restore();
+  // the keys, or the drums' names
+  c.fillStyle = "#0e0f18"; c.fillRect(0, RH, g.gw, g.bot - RH); c.save(); c.beginPath(); c.rect(0, RH, g.gw, g.bot - RH); c.clip();
+  for (let r = r0; r < r1; r++) { const p = g.drum ? r : HI - r, y = yOf(g, p);
+    if (g.drum) { c.fillStyle = hover?.p === p ? "#fff" : "#c9ccdc"; c.fillText(kit[r], 10, y + g.rh / 2, g.gw - 14); }
+    else { const up = [1, 3, 6, 8, 10].includes(p % 12); c.fillStyle = up ? "#1c1e2c" : "#d9dbe6"; c.fillRect(0, y, up ? g.gw * .62 : g.gw - 2, g.rh - 1); if (p % 12 === 0 || hover?.p === p) { c.fillStyle = up ? "#fff" : "#1a1c29"; c.fillText(pname(p), up ? 4 : g.gw - 28, y + g.rh / 2); } } }
+  c.restore();
+  // the bars' numbers; how hard each step plays
+  c.fillStyle = "#11121b"; c.fillRect(0, 0, g.w, RH); c.fillRect(0, g.bot, g.w, VH); c.fillStyle = "#2b2e44"; c.fillRect(0, g.bot, g.w, 1);
+  c.save(); c.beginPath(); c.rect(g.gw, 0, g.w, g.h); c.clip();
+  for (let b = 0; b < g.s.len; b++) { const X = xOf(g, g.from + b * BAR); c.fillStyle = "#c9ccdc"; c.fillText(String(b + 1), X + 6, RH / 2); if (g.cw * 4 > 40) { c.fillStyle = "#5d6180"; for (let q = 1; q < 4; q++) c.fillText(`${b + 1}.${q + 1}`, X + q * 4 * g.cw + 4, RH / 2); } }
+  for (let i = i0; i < i1; i++) { const s = x.steps[real(i)]; if (!sounds(s)) continue; const v = s.flags & ACCENT ? 127 : velOf(s), h = Math.max(3, (VH - 10) * v / 127), on = sel.some((z) => z.i === i); c.globalAlpha = i >= x.len ? .4 : 1; c.fillStyle = on ? "#fff" : col; c.fillRect(xOf(g, i) + 2, g.h - 4 - h, Math.max(3, Math.min(14, g.cw - 4)), h); c.globalAlpha = 1; }
+  c.restore(); c.fillStyle = "#9a9eb6"; c.fillText(t("vel"), 8, g.bot + VH / 2, g.gw - 10);
+}
+
+// ---- the mouse
+const cv = $("cv"); let drag = null;
+const spot = (e) => { const r = cv.getBoundingClientRect(), g = G(), x = e.clientX - r.left, y = e.clientY - r.top, i = Math.floor((x - g.gw + g.sx) / g.cw) + g.from, z = Math.floor((y - RH + g.sy) / g.rh);
+  return { g, x, y, i, ok: i >= g.from && i < g.from + g.n, p: g.drum ? Math.max(0, Math.min(23, z)) : Math.max(LO, Math.min(HI, HI - z)), zone: y >= g.bot ? "vel" : y < RH ? "top" : x < g.gw ? "keys" : "grid" }; };
+// the note under (i, p): its first step (a held one's), -1 none
+const noteAt = (i, p) => { const x = T(), q = real(i), h = headOf(x, q); return h >= 0 && x.steps[h].note.slice(0, x.steps[h].n).includes(p) ? i - (q - h) : -1; };
+// a step past the track's own end is written out before it changes
+function own(i) { if (i >= T().len) unroll(T(), (curSec().start + curSec().len) * BAR); }
+const snap = () => ({ steps: structuredClone(T().steps), len: T().len });
+const back = (b) => { T().steps = structuredClone(b.steps); T().len = b.len; };
+cv.onpointerdown = (e) => {
+  if (e.button > 0 && e.button !== 2) return; const s = spot(e), x = T(); cv.focus({ preventScroll: true });
+  if (s.zone === "keys") { preview(tr, [s.g.drum ? I.lanes[s.p][0] : s.p], 400); return; }
+  if (!s.ok || s.zone === "top") { return; }
+  cv.setPointerCapture(e.pointerId);
+  if (s.zone === "vel") { drag = { how: "vel", last: s.i }; setVel(s); return; }
+  if (s.g.drum) {
+    const on = lanesOf(x.steps[real(s.i)], I.lanes, I.laneof).has(s.p); own(s.i); sel = [];
+    if (e.shiftKey) { if (!on) setLane(x, s.i, s.p, true, I.lanes, I.laneof); const y = x.steps[s.i]; setLaneAccent(y, s.p, !laneAccent(y, s.p, I.lanes), I.lanes); done(); return; }
+    const to = e.button === 2 ? false : !on; drag = { how: "paint", on: to, p: s.p, changed: true };
+    if (!setLane(x, s.i, s.p, to, I.lanes, I.laneof)) { drag = null; toast(t("fourD"), true); return; }
+    if (to) preview(tr, [I.lanes[s.p][0]]); tell(); drawRoll(); return;
+  }
+  if (e.shiftKey && noteAt(s.i, s.p) < 0) { drag = { how: "box" }; marquee = { x0: s.x, y0: s.y, x: s.x, y: s.y, keep: [...sel] }; return; }
+  let h = noteAt(s.i, s.p);
+  if (e.button === 2) { if (h >= 0) edit(() => { own(h); takeNote(x, h, s.p); sel = []; }); return; }
+  if (h < 0) {                                            // a new note: the drag makes it longer
+    own(s.i); const b = snap();
+    if (!putNote(x, s.i, s.p, { len: lastLen })) { toast(t("four"), true); return; }
+    sel = [{ i: s.i, p: s.p }]; drag = { how: "len", i: s.i, b, from: x.steps[s.i].n > 1 ? spanOf(x, s.i) : lastLen, x: s.i, changed: true }; preview(tr, [s.p]);
+  } else {
+    own(h); const right = xOf(s.g, h) + spanOf(x, h) * s.g.cw, edge = right - s.x < Math.min(8, s.g.cw / 3);
+    if (e.shiftKey) sel = isSel(h, s.p) ? sel.filter((z) => z.i !== h || z.p !== s.p) : [...sel, { i: h, p: s.p }];
+    else if (!isSel(h, s.p)) sel = [{ i: h, p: s.p }];
+    drag = edge ? { how: "len", i: h, b: snap(), from: spanOf(x, h), x: h + spanOf(x, h) - 1 } : { how: "move", b: snap(), sel: [...sel], i: s.i, p: s.p, di: 0, dp: 0 };
+    preview(tr, x.steps[h].note.slice(0, x.steps[h].n));
+  }
+  drawInsp(); drawRoll();
+};
+function setVel(s) { const x = T(), q = real(s.i); if (!sounds(x.steps[q])) return; own(s.i); const v = Math.max(1, Math.min(127, Math.round(127 * (s.g.h - 4 - s.y) / (VH - 10)))); x.steps[s.i].vel = v; x.steps[s.i].flags &= ~ACCENT; sel = s.g.drum ? [{ i: s.i, p: 0 }] : x.steps[s.i].note.slice(0, x.steps[s.i].n).map((p) => ({ i: s.i, p })); drag.changed = true; drawRoll(); drawInsp(); }
+cv.onpointermove = (e) => {
+  const s = spot(e), x = T(); if (!drag) { const h = s.zone === "grid" || s.zone === "keys" ? s : null; if (h?.p !== hover?.p) { hover = h; drawRoll(); }
+    let k = "default"; if (s.zone === "grid" && s.ok) { k = "pointer"; if (!s.g.drum) { const n = noteAt(s.i, s.p); k = n < 0 ? "crosshair" : xOf(s.g, n) + spanOf(x, real(n)) * s.g.cw - s.x < Math.min(8, s.g.cw / 3) ? "ew-resize" : "grab"; } } else if (s.zone === "vel") k = "ns-resize"; cv.style.cursor = k; return; }
+  const i = Math.max(s.g.from, Math.min(s.g.from + s.g.n - 1, s.i));
+  if (drag.how === "vel") { if (s.ok) setVel(s); return; }
+  if (drag.how === "paint") { if (s.ok) { own(i); if (lanesOf(x.steps[i], I.lanes, I.laneof).has(drag.p) !== drag.on && setLane(x, i, drag.p, drag.on, I.lanes, I.laneof)) { tell(); drawRoll(); } } return; }
+  if (drag.how === "box") { marquee.x = s.x; marquee.y = s.y; const g = s.g, a = [...marquee.keep], X0 = Math.min(marquee.x0, s.x), X1 = Math.max(marquee.x0, s.x), Y0 = Math.min(marquee.y0, s.y), Y1 = Math.max(marquee.y0, s.y);
+    for (let j = g.from; j < g.from + g.n && j < x.len; j++) { const y = x.steps[j]; if (!sounds(y)) continue; for (const p of y.note.slice(0, y.n)) { const nx = xOf(g, j), ny = yOf(g, p); if (nx < X1 && nx + spanOf(x, j) * g.cw > X0 && ny < Y1 && ny + g.rh > Y0 && !a.some((z) => z.i === j && z.p === p)) a.push({ i: j, p }); } } sel = a; drawRoll(); return; }
+  if (drag.how === "len") { if (i === drag.x && !drag.moved) return; drag.moved = true; const n = Math.max(1, i - drag.i + 1); if (n === spanOf(x, drag.i)) return; back(drag.b); if (drag.changed) putNote(T(), drag.i, sel[0].p); lastLen = setSpan(T(), drag.i, n); drag.changed = true; tell(); drawRoll(); drawInsp(); return; }
+  if (drag.how === "move") { const di = Math.max(s.g.from - Math.min(...drag.sel.map((z) => z.i)), Math.min(s.g.from + s.g.n - 1 - Math.max(...drag.sel.map((z) => z.i)), s.i - drag.i)), dp = s.p - drag.p; if (di === drag.di && dp === drag.dp) return;
+    const was = snap(), ws = sel; back(drag.b); const to = moveNotes(T(), drag.sel, di, dp); if (!to) { back(was); sel = ws; return; } if (dp !== drag.dp) preview(tr, [...new Set(to.map((z) => z.p))].slice(0, 4)); sel = to; drag.di = di; drag.dp = dp; drag.changed = !!(di || dp); tell(); drawRoll(); drawInsp(); }
+};
+cv.onpointerup = cv.onpointercancel = () => { const d = drag; drag = null; if (!d) return; marquee = null; if (d.how === "len" && sel[0]) lastLen = spanOf(T(), sel[0].i); if (d.changed) done(); else { drawRoll(); drawInsp(); } };
+cv.onpointerleave = () => { if (hover && !drag) { hover = null; drawRoll(); } };
+cv.oncontextmenu = (e) => e.preventDefault();
+cv.ondblclick = (e) => { const s = spot(e); if (s.g.drum || s.zone !== "grid") return; const h = noteAt(s.i, s.p); if (h >= 0) edit(() => { own(h); takeNote(T(), h, s.p); sel = []; }); };
+$("roll").onscroll = () => drawRoll();
+const zoomTo = (z) => { const b = $("roll"), g = G(), mid = (b.scrollLeft + (g.w - g.gw) / 2) / g.cw; zoom = Math.max(1, Math.min(6, z)); layout(); b.scrollLeft = mid * G().cw - (g.w - g.gw) / 2; $("zo").disabled = zoom <= 1; $("zi").disabled = zoom >= 6; drawRoll(); };
+$("zi").onclick = () => zoomTo(zoom * 1.5); $("zo").onclick = () => zoomTo(zoom / 1.5);
+
+// ---- what is selected
+function drawInsp() {
+  const box = $("insp"), x = T(), drum = isDrum(x), at0 = [...new Set(sel.map((z) => z.i))].filter((i) => i < x.len && sounds(x.steps[i])); box.replaceChildren();
+  if (!at0.length) { const sc = x.values[I.ids.scale]; box.append(el("span", "mut", t(drum ? "noneD" : "none") + (!drum && sc ? " " + t("keyHint")(`${PITCH[x.values[I.ids.root] % 12]} ${lang === "en" && sc !== 2 && sc !== 1 ? t("scales")[sc] : t("scales")[sc].toLowerCase()}`) : ""))); return; }
+  const s = x.steps[at0[0]], each = (f, same) => edit(() => { for (const i of at0) f(x.steps[i], i); }, same), i0 = at0[0] - curSec().start * BAR;
+  box.append(el("b", "", at0.length > 1 ? t("many")(sel.length) : `${t("at")(Math.floor(i0 / BAR) + 1, i0 % BAR + 1)}${drum ? "" : "  " + s.note.slice(0, s.n).map(pname).join(" ")}`));
+  if (!drum) box.append(step(t("len"), spanOf(x, at0[0]), 1, 1024, (v) => { each((_, i) => { lastLen = setSpan(x, i, v); }); }));
+  const l = el("label", "f"), r = el("input"), v = el("span", "v", velOf(s)); r.type = "range"; r.min = 1; r.max = 127; r.value = velOf(s); r.oninput = () => { v.textContent = r.value; for (const i of at0) x.steps[i].vel = +r.value; tell(); drawRoll(); }; r.onchange = () => done("vel"); l.append(el("span", "", t("vel")), r, v); box.append(l);
+  const tg = (k, f) => { const on = at0.every((i) => x.steps[i].flags & f), b = btn(t(k), () => each((_, i) => setFlag(x, i, f, !on)), "tgl"); b.setAttribute("aria-pressed", on); return b; };
+  box.append(tg("accent", ACCENT)); if (!drum) box.append(tg("slide", SLIDE));
+  const c = el("select"), cl = el("label", "f"), cur = chanceOf(s); for (const q of [...new Set([100, 90, 75, 66, 50, 33, 25, 10, 0, ...(cur <= 100 ? [cur] : [])])].sort((a, b) => b - a)) c.append(new Option(q === 100 ? t("always") : q + "%", q)); CONDS.forEach(([a, b], k) => c.append(new Option(t("cond")(a, b), 102 + k))); c.append(new Option(t("fillOn"), 111), new Option(t("fillOff"), 112));
+  c.value = cur; c.onchange = () => each((y) => setChance(y, +c.value)); cl.append(el("span", "", t("chance")), c); box.append(cl);
+  const g = el("span", "seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", t("repeats")); for (let n = 1; n < 5; n++) { const b = btn("×" + n, () => each((y) => setRepeats(y, n))); b.setAttribute("aria-pressed", repeatsOf(s) === n); g.append(b); } box.append(el("span", "f mut", t("repeats")), g);
+  box.append(btn(t("del"), wipe));
+}
+function wipe() { if (!sel.length) return; edit(() => { const x = T(); if (isDrum(x)) for (const { i } of sel) x.steps[i] = emptyStep(); else for (const { i, p } of sel) takeNote(x, i, p); sel = []; }); }
+
+// ---- the track being edited
+function drawEdit() {
+  const x = T(), drum = isDrum(x), s = $("tlen"), n = trackBars(x), most = Math.max(n, songLen(song)); $("edit").style.setProperty("--c", color(tr));
+  const cs = curSec(); $("ed-t").replaceChildren(...(cs.i < 0 ? [] : [Object.assign(el("span", "", secName(cs)), { style: `color:${SCOL[cs.i]}` }), el("span", "mut", " › ")]), Object.assign(el("span", "", `${tr + 1} ${soundName(tr)}`), { style: `color:${color(tr)}` }));
+  for (const b of $("kind").children) b.setAttribute("aria-pressed", (b.dataset.k === "drums") === drum);
+  $("everyl").hidden = !!song.arr; s.replaceChildren(); for (let i = 1; i <= most; i++) if (i === n || [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].includes(i) || i === most) s.append(new Option(t("bars")(i), i)); s.value = n;
+  const q = curSec(), g = x.len < (q.start + q.len) * BAR && x.steps.some(sounds);
+  $("ed-n").textContent = [x.values[K.P_SDIV] === 2 ? "" : t("div")(I.divs[x.values[K.P_SDIV]] || ""), g ? t("ghost") : ""].join(" ").trim(); $("help").textContent = t(drum ? "helpD" : "helpN"); cv.setAttribute("aria-label", `${t("track")(tr + 1)}: ${t(drum ? "drums" : "notes")}. ${$("help").textContent}`);
+}
+$("tlen").onchange = () => edit(() => { sel = []; setLen(T(), +$("tlen").value * BAR); });
+// a track made drums or notes: its other part is kept while the page is open
+function toKind(drum, n = -1) {
+  const x = T(); if (isDrum(x) === drum) return; stash[tr][drum ? "notes" : "drums"] = { steps: x.steps, len: x.len, sound: soundAt(x) };
+  const k = stash[tr][drum ? "drums" : "notes"]; if (n < 0) n = k?.sound >= 0 && k ? k.sound : I.sounds.findIndex((s) => (s[2] === I.drum) === drum);
+  x.steps = k ? structuredClone(k.steps) : Array.from({ length: x.len }, emptyStep); x.len = k ? k.len : x.len; sel = []; setSound(tr, n);
+}
+$("kind").onclick = (e) => { const k = e.target.dataset.k; if (k) edit(() => { if (isDrum(T()) === (k === "drums")) return false; toKind(k === "drums"); scrollSoon = true; }); };
+let scrollSoon = false;
+
+// -------------------------------------------------------------------------------------------------- sounds ---
+// the firmware puts the sound on the track; the page takes that track's settings from it
+function setSound(k, n) {
+  if (fwPut(song)) throw new Error("The firmware refused the song"); const g = fwSong(fw.seq_sound(k, n)), a = g.tracks[k], x = song.tracks[k];
+  x.engine = a.engine; x.preset = a.preset; x.values = [...a.values]; x.fm6 = a.fm6; x.fm = a.fm; song.drums = g.drums; song.drumfx = g.drumfx;
+  if (song.users) { song.users = song.users.slice(); song.users.fill(0, 1 + 3 * k, 4 + 3 * k); if (![0, 1, 2, 3].some((j) => song.users[1 + 3 * j])) song.users = null; }
+}
+let before = null;
+function openSounds() { before = { n: now, stash: structuredClone(stash) }; $("snd-h").textContent = t("sndH")(tr + 1); $("find").value = ""; $("find").placeholder = t("find"); drawSounds(); $("snd").showModal(); $("snd-l").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "center" }); }
+function drawSounds() {
+  const L = $("snd-l"), q = $("find").value.trim().toUpperCase(), cur = ownSound(tr) ? -1 : soundAt(T()); L.replaceChildren(); let cat = -1;
+  I.sounds.forEach(([c, name], n) => { if (q && !name.includes(q) && !I.cats[c][0].includes(q)) return; const h = COL[I.cats[c][1]];
+    if (c !== cat) { cat = c; const e = el("h3", "", I.cats[c][0]); e.style.setProperty("--h", h); L.append(e); }
+    const b = btn("", () => tryOn(n), "it"); b.style.setProperty("--h", h); b.setAttribute("aria-pressed", n === cur); b.dataset.n = n; b.append(el("i"), el("span", "", name)); L.append(b); });
+}
+function tryOn(n) {
+  edit(() => { const drum = I.sounds[n][2] === I.drum; if (drum !== isDrum(T())) { toKind(drum, n); scrollSoon = true; } else setSound(tr, n); }, "snd" + tr); lastAt = Date.now() + 6e5;   // (however long the listening takes: one step back)
+  for (const b of $("snd-l").querySelectorAll(".it")) b.setAttribute("aria-pressed", +b.dataset.n === n);
+  const x = T(), first = x.steps.find((s) => sounds(s) && s.n); preview(tr, isDrum(x) ? [36, 42] : first ? first.note.slice(0, first.n) : [I.cats[I.sounds[n][0]][1] === 0 ? 36 : 60], 700);
+}
+$("find").oninput = drawSounds;
+$("snd-l").onkeydown = (e) => { if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return; const a = [...$("snd-l").querySelectorAll(".it")], b = a[a.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1)]; if (b) { e.preventDefault(); b.focus(); b.click(); } };
+$("snd-ok").onclick = () => $("snd").close(); $("snd-no").onclick = () => { if (now > before.n) { restore(before.n); hist.length = now + 1; drawTop(); } $("snd").close(); };
+$("snd").onclose = () => { lastSame = ""; };
+
+// ------------------------------------------------------------------------------------------------ the FM-1 ---
+let access = null, link = null, list = null;
+const req = (r, o) => link.request(r, o), slotName = (n) => "U" + String(n).padStart(2, "0");
+async function connect(say) {
+  if (link && !link.lost) return true; link?.close(); link = null; list = null;
+  if (!navigator.requestMIDIAccess) { say(t("nomidi")); return false; } say(t("looking"));
+  if (!access) try { access = await navigator.requestMIDIAccess({ sysex: true }); } catch { say(t("denied")); return false; }
+  const f = await findFm1(access); if (!f) { say(t("notfound")); return false; }
+  if (!f.info.mine) { f.link.close(); say(t("notMine")(I.name)); return false; }
+  link = f.link; link.onOther = async () => confirm(t("otherClear")); return true;
+}
+async function readList(say) { if (!await connect(say)) return false; say(t("reading")); list = await listSongs(req); say(""); return true; }
+let busy = false;
+async function job(say, f) { if (busy) return; busy = true; const d = document.querySelector("dialog[open]"); if (d) d.inert = true; try { await f(); } catch (e) { console.error(e); say(link?.lost ? t("lost") : e.message); } finally { busy = false; if (d) d.inert = false; } }
+const say = (id) => (x) => { $(id).textContent = x; $(id).hidden = !x; };
+
+// ---- open
+const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } };
+function openDlg(first) {
+  const s = first && saved(); let name = ""; if (s) try { name = decodeSong(Uint8Array.from(atob(s.rec), (c) => c.charCodeAt(0))).name.trim(); } catch { name = ""; }
+  $("o-h").textContent = t(first ? "first" : "again"); $("o-p").textContent = first ? t("firstP")(I.name) : t("againP"); $("o-go").hidden = !name; $("o-go").textContent = t("goOn")(name); $("o-x").hidden = first;
+  $("o-go").onclick = () => { audio().catch(() => {}); opened(decodeSong(Uint8Array.from(atob(s.rec), (c) => c.charCodeAt(0))), s.slot || 0); };
+  const P = $("o-pats"); P.replaceChildren(); [[t("empty"), t("emptyP")], ...I.beats.map(([n, b]) => [n, b + " BPM"])].forEach(([n, sub], i) => { const b = btn("", () => { audio().catch(() => {}); const x = fwSong(fw.seq_start_with(i)); if (!i) x.name = "NEW SONG"; opened(x); }); b.append(el("span", "", n), el("small", "", sub)); P.append(b); });
+  $("o-list").hidden = true; say("o-msg")(""); if (!$("d-open").open) $("d-open").showModal(); $("d-open").oncancel = (e) => { if (first && !song) e.preventDefault(); };
+}
+$("open").onclick = () => openDlg(false);
+$("o-fm1").onclick = () => job(say("o-msg"), async () => {
+  if (!await readList(say("o-msg"))) return; const L = $("o-list"), a = list.filter((s) => s.size); L.replaceChildren(); L.hidden = !a.length; if (!a.length) say("o-msg")(t("noSongs"));
+  for (const s of a) { const b = btn("", () => job(say("o-msg"), async () => { say("o-msg")(t("reading")); const r = await getSong(req, s); mine.set(s.slot, s.crc); say("o-msg")(""); $("d-open").inert = false; opened(decodeSong(r), s.slot); })); b.append(el("small", "", slotName(s.slot)), el("span", "", s.name)); L.append(b); }
+});
+$("o-file").onclick = () => $("file").click();
+$("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (f) take(f); };
+async function take(f) {
+  audio().catch(() => {});
+  try { const b = new Uint8Array(await f.arrayBuffer()); if (String.fromCharCode(...b.subarray(0, 4)) === "MThd") midiDlg(parseMidi(b), f.name.replace(/\.midi?$/i, "")); else opened(decodeSong(readSongFile(new TextDecoder().decode(b)))); }
+  catch (e) { oops(e instanceof SyntaxError ? new Error("Not a Hyperlands song file") : e); }
+}
+addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && I) take(f); });
+function midiDlg(m, name) {
+  if (!m.tracks.length) { toast(t("noNotes"), true); return; }
+  const base = song || fwSong(fw.seq_start_with(0)), map = autoMap(m, base), M = $("m-map"); M.replaceChildren();
+  base.tracks.forEach((x, k) => { const l = el("label", "", ""), s = el("select"); s.append(new Option(t("nothing"), -1)); m.tracks.forEach((p, i) => s.append(new Option(`${p.name || (p.channel === 9 ? t("drums") : "CH " + (p.channel + 1))} (${t("part")(p.notes.length)})`, i))); s.value = map[k]; s.onchange = () => { map[k] = +s.value; }; const n = soundAt(x); l.append(el("span", "", `${t("track")(k + 1)}: ${n < 0 ? t("yours") : I.sounds[n][1]}`), s); M.append(l); });
+  $("m-go").onclick = () => { try { const s = importMidi(m, base, map, name.toUpperCase().replace(/[^ -~]/g, "").slice(0, 12)); map.forEach((p, k) => { if (p < 0) { s.tracks[k].steps = Array.from({ length: BAR }, emptyStep); s.tracks[k].len = BAR; } }); s.motion = [0, 0];
+    const long = m.tracks.some((p, i) => map.includes(i) && p.notes.some((n) => n.t / (m.ppq / 4) >= K.TSTEP)); opened(s); if (long) toast(t("cut")); } catch (e) { oops(e); } };
+  $("d-midi").showModal();
+}
+
+// ---- save
+const fileName = (x) => (song.name.trim().replace(/[^A-Za-z0-9 _-]/g, "").trim() || "song") + x;
+function drawSlots() {
+  const S = $("s-slot"), on = !!list && !!link; $("s-conn").hidden = on; S.hidden = $("s-go").hidden = $("s-ol").hidden = !on; if (!on) return;
+  if (!S.options.length || S.options.length !== list.length) S.replaceChildren(...list.map((s) => new Option("", s.slot))); list.forEach((s, i) => { S.options[i].textContent = `${slotName(s.slot)}  ${s.size ? s.name : t("emptySlot")}`; });
+  if (!S.dataset.set) { S.value = slot && list[slot - 1] ? slot : (list.find((s) => !s.size) || list[0]).slot; S.dataset.set = "1"; } label();
+}
+// what this page last wrote to or read from a slot: saving over that again loses nothing, so it isn't asked about
+const mine = new Map(), isMine = (s) => s.size > 0 && slot === s.slot && mine.get(s.slot) === s.crc;
+const label = () => { const s = list[+$("s-slot").value - 1]; $("s-go").textContent = isMine(s) ? t("again2") : s.size ? t("replace")(s.name || slotName(s.slot)) : t("saveHere"); };
+$("s-slot").onchange = label;
+$("save").onclick = () => { $("s-slot").dataset.set = ""; say("s-msg")(link && !link.lost ? "" : t("connP")); if (link?.lost) { link = null; list = null; } drawSlots(); $("d-save").showModal(); if (link) job(say("s-msg"), async () => { await readList(say("s-msg")); drawSlots(); }); };
+$("s-conn").onclick = () => job(say("s-msg"), async () => { await readList(say("s-msg")); drawSlots(); });
+$("s-go").onclick = () => job(say("s-msg"), async () => {
+  const n = +$("s-slot").value, id = slotName(n), rec = encodeSong(seal(song)); list = await listSongs(req); drawSlots(); const there = list[n - 1];
+  if (there.size && !isMine(there) && !confirm(t("sure")(id, there.name || id))) return;
+  say("s-msg")(t("saving")); await putSong(req, n, rec); slot = n; mine.set(n, bkCrc(rec)); if (hist[now]) hist[now].slot = n; try { localStorage.setItem(STORE, JSON.stringify({ rec: b64of(rec), slot })); } catch { /* */ }
+  let r = "no"; if ($("s-open").checked) { r = await openSong(req, n); if (r === "changed") r = confirm(t("dirty")(id)) ? await openSong(req, n, true) : "no"; }
+  list = await listSongs(req); drawSlots(); say("s-msg")(r === "open" ? t("savedOpen")(id) : r === "no" ? t("saved")(id) : t("savedNot")(id));
+});
+$("s-file").onclick = () => saveFile(songFile(encodeSong(seal(song)), song.name), fileName(".hlsong"));
+$("s-midi").onclick = () => saveFile(exportMidi(seal(song)), fileName(".mid"), "audio/midi");
+document.querySelectorAll("[data-x]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
+
+// ------------------------------------------------------------------------------------------------ keyboard ---
+let clip = null;
+addEventListener("keydown", (e) => {
+  if (!song || document.querySelector("dialog[open]")) return; const a = document.activeElement, typing = a && (a.tagName === "SELECT" || a.tagName === "INPUT" && a.type !== "range" && a.type !== "checkbox"), cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
+  if (typing) return;
+  if (cmd && key === "z") { e.preventDefault(); restore(now + (e.shiftKey ? 1 : -1)); return; }
+  if (cmd && key === "y") { e.preventDefault(); restore(now + 1); return; }
+  if (cmd && key === "s") { e.preventDefault(); $("save").click(); return; }
+  if (e.key === " " && !(a && a.tagName === "BUTTON" && a !== $("play") && a.matches(":focus-visible"))) { e.preventDefault(); $("play").click(); return; }
+  const x = T(), drum = isDrum(x), s = curSec();
+  if ((e.key === "Delete" || e.key === "Backspace") && sel.length) { e.preventDefault(); wipe(); return; }
+  if (e.key === "Escape" && sel.length) { sel = []; drawInsp(); drawRoll(); return; }
+  if (drum) return;
+  if (cmd && key === "a") { e.preventDefault(); own((s.start + s.len) * BAR - 1); sel = []; for (let i = s.start * BAR; i < (s.start + s.len) * BAR; i++) if (sounds(x.steps[i])) for (const p of x.steps[i].note.slice(0, x.steps[i].n)) sel.push({ i, p }); drawInsp(); drawRoll(); return; }
+  if (cmd && (key === "c" || key === "x") && sel.length) { e.preventDefault(); clip = liftNotes(x, sel); if (key === "x") wipe(); return; }
+  if (cmd && key === "v" && clip?.length) {               // after what is selected, on the next bar line; nothing selected: at the section's start
+    e.preventDefault(); const first = clip[0].i, last = Math.max(...clip.map((g) => g.i + g.len)), base = Math.floor(first / BAR) * BAR, n = Math.ceil((last - base) / BAR) * BAR, to = sel.length ? Math.floor(Math.min(...sel.map((z) => z.i)) / BAR) * BAR + n : s.start * BAR;
+    edit(() => { const end = (s.start + s.len) * BAR; own(end - 1); const fits = clip.filter((g) => g.i + to - base < end); if (!fits.length) return false; const r = dropNotes(x, fits, to - base, 0); if (!r) throw new Error(t("four")); sel = r; }); return;
+  }
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (mv && sel.length && (a === cv || a === document.body)) { e.preventDefault(); const di = mv[0] * (e.shiftKey ? 4 : 1), dp = mv[1] * (e.shiftKey ? 12 : 1), lo = s.start * BAR, hi = (s.start + s.len) * BAR; if (sel.some((z) => z.i + di < lo || z.i + di >= hi || z.p + dp < LO || z.p + dp > HI)) return; edit(() => { const r = moveNotes(x, sel, di, dp); if (!r) return false; sel = r; if (dp) preview(tr, [...new Set(r.map((z) => z.p))].slice(0, 4)); }, "nudge"); }
+});
+addEventListener("resize", () => { if (song) { widths(); layout(); drawRoll(); marks(); } });
+
+function draw() { drawTop(); drawSong(); drawTracks(); drawEdit(); drawInsp(); layout(); if (scrollSoon) { scrollSoon = false; scrollToNotes(); } drawRoll(); }
+function words() {
+  document.documentElement.lang = lang; document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); }); document.querySelectorAll("[data-al]").forEach((e) => { e.setAttribute("aria-label", t(e.dataset.al)); if (e.tagName === "BUTTON") e.title = t(e.dataset.al); }); $("keyc").title = t("keyT"); $("lang").textContent = t("other");
+  $("root").replaceChildren(new Option(t("noKey"), -1), ...PITCH.map((p, i) => new Option(p, i))); $("scale").replaceChildren(...t("scales").map((s, i) => new Option(s, i)).slice(1));
+}
+$("lang").onclick = () => { lang = lang === "en" ? "ja" : "en"; words(); draw(); };
+words(); $("main").style.visibility = "hidden"; toast(t("loading"));
+boot().then(() => { toast(""); song = fwSong(fw.seq_start_with(0)); draw(); song = null; $("main").style.visibility = ""; openDlg(true); document.fonts?.ready.then(() => { if (song) drawRoll(); }); }).catch((e) => { console.error(e); toast(t("wasmBad"), true); });
+</script>
+</body>
+</html>

@@ -9,6 +9,8 @@
   webapp/installer/index.html index_pkg.html, self-contained (fm1pkg.js, fm1ota.js, metadata inlined)
   webapp/editor/index.html    editor/index.html, self-contained (the same code, and the firmware's own list of settings:
                               web/editor/sim.c, compiled here with cc; needs build/gen)
+  webapp/sequencer/           sequencer/index.html, the same way, with its player (worklet.js) and the firmware it plays
+                              (seq.wasm: web/sequencer/build.sh; without that file the page is left out)
   src/                        not touched
 
   web/make_site.py build/felucca-X.Y.fwsc X.Y OUT_DIR
@@ -17,6 +19,7 @@ The package must be one made by tools/fm1pkg_make.py (Felucca's own loader, no v
 Its identity (FM-1_9xx) is read from the package; the device must report it after
 the install.
 """
+import hashlib
 import json
 import re
 import shutil
@@ -106,6 +109,15 @@ def main(pkg, version, out):
         if (out / "webapp" / "emu").exists():
             shutil.rmtree(out / "webapp" / "emu")
         shutil.copytree(emu, out / "webapp" / "emu")
+    seq = HERE.parent / "build" / "sequencer" / "seq.wasm"   # (Dec 27: the song page)
+    if seq.exists():
+        sq = out / "webapp" / "sequencer"
+        sq.mkdir(parents=True, exist_ok=True)
+        tag = hashlib.sha256(seq.read_bytes() + (HERE / "sequencer" / "worklet.js").read_bytes()).hexdigest()[:10]
+        (sq / "index.html").write_text(fill((HERE / "sequencer" / "index.html").read_text(encoding="utf-8"),
+            {"/*LIB*/": lib("fm1backup.js", "hlsong.js", "hlseq.js", "hllink.js"), "/*VER*/": tag}, "sequencer/index.html"), encoding="utf-8")
+        shutil.copy(HERE / "sequencer" / "worklet.js", sq / "worklet.js")
+        shutil.copy(seq, sq / "seq.wasm")
     land, media = HERE / "landing.html", HERE.parent / "docs" / "hyperlands"
     if land.exists() and media.exists():          # (Hyperlands, Dec 18: the home page and its pictures, tools/make_media.py)
         shutil.copy(land, out / "index.html")

@@ -624,6 +624,8 @@ else
     run "editor page: the stand-in FM-1s (web/editor/build_sims.sh)" sh web/editor/build_sims.sh
     run "editor page (Hyperlands): sounds, songs, backups against the firmware's code" node web/test_editor.mjs
     run "switching firmwares: each page keeps to its own firmware's music, and brings it back" node web/test_own.mjs
+    run "song page: the firmware it plays (web/sequencer/build.sh)" sh web/sequencer/build.sh
+    run "song page (Hyperlands): editing, playing and saving a song against the firmware's code" node web/test_seq.mjs
     cc -O2 -ffp-contract=off -w $HALI -Ibuild/gen -Ifirmware/src -o "$OUT/emu_native" web/emu/native_check.c -lm
     run "browser emulator: the same song from the native build" "$OUT/emu_native" "$OUT/emu_native.f32"
     run "browser emulator: boot, keys, MIDI, screen, LEDs, PLAY, a save kept across instances, = native, cost" \

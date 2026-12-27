@@ -2728,7 +2728,7 @@ int main(void)
         turn(EN_K2, 1); ok2 &= (uint32_t)TSEL->p[P_LRATE] == a + 1u;
         frames(400);
         if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_lfo2");
-        press(B_LFO); ok2 &= op.pg == OP_NOTES;
+        press(B_LFO); ok2 &= op.pg == OP_NOTES && ow_pg_btn() == B_LFO;   /* (its light: LFO's, not FX's) */
         press(B_LFO); ok2 &= op.pg == OP_LFO;
         turn(EN_K2, 1); ok2 &= TSEL->p[P_LSYNC] != 0;      /* RATE: back on the tempo */
         bad += check("LFO tapped again: START KEY / FLOW, SPEED off the tempo, RATE back on it (Dec 26)", ok2);

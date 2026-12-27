@@ -6665,7 +6665,7 @@ static void ow_home_open(void) { ow_pg_open(OP_HOME); }
 static int ow_head_own(void) { return op.pg != OP_NONE && !ow_seq_on(); }   /* (our pages: the prototype's top bar) */   /* (ui_draw.c: nothing else open) */
 static uint32_t ow_pg_btn(void)                            /* the page's button (its LED) */
 {
-    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT, B_LFO, B_FX};
+    static const uint8_t B[OP_N] = {B_HOME, B_HOME, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_ARP, B_EDIT, B_EDIT, B_LFO, B_FX, B_LFO};
     return B[op.pg % OP_N];
 }
 

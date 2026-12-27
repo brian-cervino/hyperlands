@@ -11,6 +11,7 @@
                               web/editor/sim.c, compiled here with cc; needs build/gen)
   webapp/sequencer/           sequencer/index.html, the same way, with its player (worklet.js) and the firmware it plays
                               (seq.wasm: web/sequencer/build.sh; without that file the page is left out)
+  releases/index.html         every version's notes (releases.html, from RELEASE_NOTES.md)
   src/                        not touched
 
   web/make_site.py build/felucca-X.Y.fwsc X.Y OUT_DIR
@@ -20,6 +21,7 @@ Its identity (FM-1_9xx) is read from the package; the device must report it afte
 the install.
 """
 import hashlib
+import html as htmllib
 import json
 import re
 import shutil
@@ -57,6 +59,32 @@ def editor_data(root):
     out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout
     json.loads(out)
     return out.strip().replace("<", "\\u003c")
+
+
+def notes_html(text):
+    """RELEASE_NOTES.md's own few forms: ## headings, lists, paragraphs, **bold** and links."""
+    def line(x):
+        x = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", htmllib.escape(x.strip()))
+        parts = re.split(r"(\[[^\]]+\]\([^)]+\))", x)
+        for i, q in enumerate(parts):
+            m = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", q)
+            if m:
+                url = m[2] if m[2].startswith("https://") else "https://github.com/brian-cervino/hyperlands/blob/main/" + m[2]
+                parts[i] = f'<a href="{url}">{m[1]}</a>'
+            else:
+                parts[i] = re.sub(r"brian-cervino\.github\.io/hyperlands/[\w/]*", r'<a href="https://\g<0>">\g<0></a>', q)
+        return "".join(parts)
+    out = []
+    for block in re.split(r"\n\s*\n", text.strip()):
+        rows = [r for r in block.split("\n") if r.strip()]
+        while rows and rows[0].startswith("#"):
+            out.append(f"<h3>{line(rows.pop(0).lstrip('#'))}</h3>")
+        if rows and rows[0].startswith("- "):
+            items = re.split(r"^- ", "\n".join(rows), flags=re.M)[1:]
+            out.append("<ul>" + "".join(f"<li>{line(' '.join(x.split()))}</li>" for x in items) + "</ul>")
+        elif rows:
+            out.append(f"<p>{line(' '.join(rows))}</p>")
+    return "".join(out)
 
 
 def fill(html, marks, name):
@@ -118,6 +146,17 @@ def main(pkg, version, out):
             {"/*LIB*/": lib("fm1backup.js", "hlsong.js", "hlseq.js", "hllink.js"), "/*VER*/": tag}, "sequencer/index.html"), encoding="utf-8")
         shutil.copy(HERE / "sequencer" / "worklet.js", sq / "worklet.js")
         shutil.copy(seq, sq / "seq.wasm")
+    notes = HERE.parent / "RELEASE_NOTES.md"      # (Dec 27: every version's notes on one page, #1.1 one version)
+    rel = [b.split("\n", 1) for b in re.split(r"^# Hyperlands ", notes.read_text(encoding="utf-8"), flags=re.M)[1:]]
+    bar = re.search(r"<!--HLBAR-->.*?<!--/HLBAR-->", (HERE / "index_pkg.html").read_text(encoding="utf-8"), re.S)[0]
+    page = (HERE / "releases.html").read_text(encoding="utf-8")
+    page = page.replace("<!--HLBAR-->", bar.replace("../../", "../").replace(' aria-current="page"', ""))
+    page = page.replace("<!--VERSIONS-->", "".join(f'<a href="#{v}">{v}</a>' for v in (r[0].strip() for r in rel)))
+    page = page.replace("<!--NOTES-->", "\n".join(
+        f'<section id="{v.strip()}"><h2>Hyperlands {v.strip()}{"<small>Latest</small>" if i == 0 else ""}</h2>{notes_html(b)}</section>'
+        for i, (v, b) in enumerate(rel)))
+    (out / "releases").mkdir(parents=True, exist_ok=True)
+    (out / "releases" / "index.html").write_text(page, encoding="utf-8")
     land, media = HERE / "landing.html", HERE.parent / "docs" / "hyperlands"
     if land.exists() and media.exists():          # (Hyperlands, Dec 18: the home page and its pictures, tools/make_media.py)
         shutil.copy(land, out / "index.html")

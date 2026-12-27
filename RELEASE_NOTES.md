@@ -1,3 +1,14 @@
+# Hyperlands 1.1
+
+- Write a whole song on a big screen. The new sequencer is a web page with all four tracks, a piano roll, a drum grid and your song laid out section by section. It plays Hyperlands' own sounds in your browser, so you can write without your FM-1 connected and save the song to it later. Open it at brian-cervino.github.io/hyperlands/webapp/sequencer/. Saving straight to the FM-1 needs Chrome or Edge.
+- Start a song there from scratch, from a built-in pattern, from a song on your FM-1, or from a MIDI file. Save it to a song slot, a song file or MIDI.
+- LFOs reach further. DEST now goes past PITCH, FILTER and VOLUME to PAN, DRIVE, CHORUS, DELAY, REVERB and the sound's own knobs, such as PWM on JUNO or SPREAD on SUPERSAW. You only see what works on the sound you're playing.
+- Let your notes move the sound. Tap LFO until NOTES shows: louder notes can open the filter, higher keys can get more delay, or every note can land somewhere else in the stereo field. It works on drums too.
+- DEPTH now does its job on every PROPHET sound. On 57 of them it did almost nothing until you moved the mod wheel.
+- The LFO picture moves at the speed you set with RATE.
+- In the web editor, the Songs tab can open a song on your FM-1. The new LFO and NOTES controls are there too.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.0.9
 
 - Give each drum its own effects. On a drum track, tap FX twice and play a drum's key: that drum gets its own chorus, delay, reverb and share of the track's effect. Distort the snare and keep the hats clean.

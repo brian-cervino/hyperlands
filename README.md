@@ -64,6 +64,8 @@ The home screen is a world that moves with every track. Each song picks one of f
 
 The same page backs up your songs and sounds.
 
+**Writing songs on your computer.** The [Hyperlands sequencer](https://brian-cervino.github.io/hyperlands/webapp/sequencer/) lays out a whole song on a big screen and plays it with the firmware's own sounds, with or without an FM-1 connected. Save the song to your FM-1, a song file or MIDI.
+
 **Editing on your computer.** The [Hyperlands editor](https://brian-cervino.github.io/hyperlands/webapp/editor/) shows every setting of a sound at once and changes it on the FM-1 as you listen. It also keeps your 128 sounds and your setlist in order, and exports or imports songs as MIDI.
 
 **Going back.** **Go back to the official firmware** on the installer page saves a backup of your music, then installs M-VAVE's own firmware from the file you download from M-VAVE (V15 or V16).

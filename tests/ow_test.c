@@ -2672,6 +2672,37 @@ int main(void)
         ok &= !rescue_boot(1);
         bad += check("a crash while playing: the song comes back at the next start, once (Dec 26)", ok);
     }
+    {   /* (Dec 27) CLEAR SONG and its undo: a song of any size comes back as it was, all 64 bars, its sounds and its arrangement */
+        static uint8_t was_[OW_SCLR_MAX], now_[OW_SCLR_MAX];
+        uint32_t k, z, n0, n1; int okc = 1, big = 0;
+        for (z = 0; z < 7u; z++) {                         /* (3..5: chords in more and more of 64 bars; 6: too big to keep, as before) */
+            static const uint16_t LEN[7] = {16, 256, 640, 1024, 1024, 1024, 1024}, CHO[7] = {0, 0, 0, 96, 160, 224, 1024};
+            ui_power_on();
+            ow_load_rhythm(z % 4u + 3u);
+            for (k = 0; k < NTRK; k++) {
+                if (drum_track(&trk[k])) continue;
+                trk[k].p[P_SLEN] = (int16_t)LEN[z];
+                for (i = 0; i < LEN[z]; i++) {
+                    step_t *s = &trk[k].step[i]; uint32_t q, v = (i * 7u + k * 13u + z) * 2654435761u;
+                    s->time = ST_NOTE; s->n = i < CHO[z] ? 4 : 1; for (q = 0; q < s->n; q++) s->note[q] = (uint8_t)(36u + ((v >> (q * 5u)) & 31u) + q * 8u); s->vel = (uint8_t)(1u + (v >> 20) % 127u);
+                }
+            }
+            n0 = ows_capture(was_, sizeof was_);
+            if (n0) okc &= !ows_restore(was_, n0), n0 = ows_capture(was_, sizeof was_);     /* (as a load leaves it) */
+            big |= n0 > sizeof proj_slot;
+            ow_song_clear_tap(); ow_song_clear_tap();
+            for (n1 = 0, k = 0; k < NTRK; k++) for (i = 0; i < TSTEP; i++) n1 += trk[k].step[i].n;
+            okc &= !n1 && (n0 ? ow_sclr_len == n0 : !ow_sclr_len);
+            frames(8); aframes(8);                         /* (the screen is drawn over the buffer) */
+            ow_song_undo();
+            if (n0) okc &= str_eq(ui.msg, "SONG PUT BACK");
+            n1 = ows_capture(now_, sizeof now_);
+            if (n0) okc &= n1 == n0 && !memcmp(was_, now_, n0) && !ow_sclr_len;
+            printf("  (a song of %u bytes: %s)\n", (unsigned)n0, n0 ? n1 == n0 && !memcmp(was_, now_, n0) ? "back as it was" : "DIFFERENT" : "too big for an undo, as before");
+        }
+        bad += check("CLEAR SONG, then OCT-: the song is back, byte for byte, small or large (Dec 27)", okc);
+        bad += check("  (one of them larger than the four old slots)", big);
+    }
     {   /* (Dec 26, the user: "knobs sometimes don't scroll screens") PRESETS: the sound's name with the first click, on every
          * page, and again while it turns; ALGORITHM: its name in the top bar on the song view's pages and CHORD too */
         static const uint32_t PB[5] = {B_HOME, B_ENV, B_FX, B_LFO, B_ARP};

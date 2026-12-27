@@ -500,6 +500,34 @@ static void ows2_done(void) { ui.force = 1; }
 static uint8_t *ows2_buf(void) { return ows2_tbuf; }
 static void ows2_done(void) {}
 #endif
+
+#if FM1SK_UI
+/* (Dec 27) the copy: a song record (a dense 64-bar song: 17 KB) in the four old project slots, which our song store
+ * leaves unused and a crash's rescue (rescue.c) may take, and what does not fit there in ow_sclr_end; made and put back
+ * through the save buffer (the canvas) */
+#define OW_SCLR_MAX 17408u
+static uint8_t ow_sclr_end[OW_SCLR_MAX - sizeof proj_slot];
+static uint32_t ow_sclr_keep(void)
+{
+    uint8_t *b = ows2_buf();
+    uint32_t n = ows_capture(b, OW_SCLR_MAX), a = n < sizeof proj_slot ? n : (uint32_t)sizeof proj_slot;
+    memcpy(proj_slot, b, a);
+    memcpy(ow_sclr_end, b + a, n - a);
+    ows2_done();
+    return n;
+}
+static int ow_sclr_back(uint32_t n)
+{
+    uint8_t *b = ows2_buf();
+    uint32_t a = n < sizeof proj_slot ? n : (uint32_t)sizeof proj_slot;
+    int rc;
+    memcpy(b, proj_slot, a);
+    memcpy(b + a, ow_sclr_end, n - a);
+    rc = ows_restore(b, n);
+    ows2_done();
+    return rc;
+}
+#endif
 #if FELUCCA_FLASH
 static int ows2_read(uint32_t off, void *d, uint32_t n) { return st_read(ows2_base + off, d, n); }
 static int ows2_prog(uint32_t off, const void *src, uint32_t n) { return flash_ok && !own_held(OWN_MUSIC) ? st_prog(ows2_base + off, src, n) : -1; }

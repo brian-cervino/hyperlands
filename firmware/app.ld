@@ -19,10 +19,10 @@ MEMORY
                                                            * POOL, the retired 8-line reverb's lines: the per-part render
                                                            * path, .ram_audio, core.h OW_RA. crt0's start-up words at
                                                            * 0x01C07F20 are written before the copy, read by nothing) */
-    RAM    (rwx) : ORIGIN = 0x01C12000, LENGTH = 60K      /* (Hyperlands, Dec 16: RAMTEXT + 28 KiB for the rest of the sound's
+    RAM    (rwx) : ORIGIN = 0x01C12000, LENGTH = 52K      /* (Hyperlands, Dec 16: RAMTEXT + 28 KiB for the rest of the sound's
                                                            * code, the CPU audit's two cores: 12 KiB of .bss's spare (55 KB used)
                                                            * and 16 KiB of the pool's (331 KB used)) */
-    POOL   (rw)  : ORIGIN = 0x01C21000, LENGTH = 0x53000
+    POOL   (rw)  : ORIGIN = 0x01C1F000, LENGTH = 0x55000   /* (Dec 27: + 8 KiB of .bss, the song-clear copy moved out) */
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
 }
 SECTIONS

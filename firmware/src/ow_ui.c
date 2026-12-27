@@ -943,7 +943,8 @@ static void ow_new_seq(void)
 /* (Dec 7, Notes 5) the song view: REC twice in 3 s clears every track's steps (REC is labelled; the keys are all one
  * colour and nameless on the FM-1); OCT- puts the song back: a packed copy (OWS1, ow_song.c: any song a slot holds fits)
  * taken before the clear */
-static uint8_t ow_sclr_buf[17408u];  /* (a song record: Dec 16, 64-bar songs: 17 KB, a dense one; in .bss) */
+static uint32_t ow_sclr_keep(void);             /* (Dec 27: ow_song.c, the copy) */
+static int ow_sclr_back(uint32_t n);
 static uint16_t ow_sclr_len;
 static void ow_song_clear_tap(void)
 {
@@ -951,7 +952,7 @@ static void ow_song_clear_tap(void)
     if (chain_busy()) {
         ui_message("STOP TO EDIT");
     } else if (ow.song_clr_ms && fm1_ms < ow.song_clr_ms) {
-        ow_sclr_len = (uint16_t)ows_capture(ow_sclr_buf, sizeof ow_sclr_buf);
+        ow_sclr_len = (uint16_t)ow_sclr_keep();
         for (i = 0; i < NTRK; i++) {
             step_undo_take(&trk[i], 0);
             track_defaults_steps(&trk[i]);
@@ -976,8 +977,7 @@ static void ow_song_undo(void)
         ui_message("STOP TO EDIT");
         return;
     }
-    if (ows_restore(ow_sclr_buf, ow_sclr_len))
-        ui_message("SONG PUT BACK");
+    ui_message(ow_sclr_back(ow_sclr_len) ? "NOTHING TO PUT BACK" : "SONG PUT BACK");   /* (Dec 27: 0 = done; it said so only when it failed) */
     ow_sclr_len = 0;
     ow.sel = -1;
 }

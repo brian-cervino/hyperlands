@@ -1,3 +1,12 @@
+# Hyperlands 1.1.2
+
+- Clear one bar without losing the rest. Long-press REC and turn KNOB 4 to BAR or TRACK. What would go turns red, OCT+ clears it, and OCT- brings it back.
+- Undo there now brings back the whole track. Before, OCT- only brought back the first 4 bars of a track you had cleared.
+- The REC page stays open while you play. Its keys play notes now, so no key can clear a track by accident. REC again closes it.
+- Turning a knob no longer changes a hidden setting of your sound. Before, turning DELAY could now and then change the tone too. If a sound in a saved song seems off, pick it again in PRESETS.
+- 8 KB more room in flash.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.1.1
 
 - Hyperlands now has its own firmware number, FM-1_4857, so installers and The Firmware Hub can tell it apart from other firmwares. The FM-1 reports this number from now on, whatever the version.

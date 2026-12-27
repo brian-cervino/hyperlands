@@ -14,5 +14,6 @@
   "video": "https://brian-cervino.github.io/hyperlands/media/overview.mp4",
   "image": "docs/card.webp",
   "color": "#2EE67F",
-  "sounds": "CC0: Versilian Studios VSCO 2 Community Edition and VCSL (flute, piano and sax recordings in the source, not built into the firmware). The 200 presets are synth settings, many reworked from the factory programs of the open-source engines credited in THIRD_PARTY.md."
+  "sounds": "CC0: Versilian Studios VSCO 2 Community Edition and VCSL (flute, piano and sax recordings in the source, not built into the firmware). The 200 presets are synth settings, many reworked from the factory programs of the open-source engines credited in THIRD_PARTY.md.",
+  "verify": "hub-f646aceb"
 }

@@ -178,7 +178,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.1.1</span><span>Updated 27 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.1.2</span><span>Updated 27 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -269,7 +269,7 @@ a { color: var(--accent) }
   <p class="lede">These rules apply on every screen. Learn them once and the rest of the FM-1 makes sense.</p>
   <div class="rules">
     <div class="rule"><b>Four tracks, any mix</b><p>A song has four tracks. Each plays a synth sound or a drum kit, in any combination. <span class="k">SELECT</span> chooses the track you're playing and editing, from any track page.</p></div>
-    <div class="rule"><b>Tap, tap again, long press</b><p>Tap a button to open its page. Tap it again for its next page; dots by the page's name show where you are. Long-press a button (half a second) to open its second view: HOME → PERFORM, SEQ → the song, FX → effect setup, ARP → chords, SAVE → the save menu, REC → clear and click.</p></div>
+    <div class="rule"><b>Tap, tap again, long press</b><p>Tap a button to open its page. Tap it again for its next page; dots by the page's name show where you are. Long-press a button (half a second) to open its second view: HOME → PERFORM, SEQ → the song, FX → effect setup, ARP → chords, SAVE → the save menu, REC → clicks and clearing.</p></div>
     <div class="rule"><b>The knob bar tells you</b><p>The four labels along the bottom of the screen show what KNOB 1–4 do right now, and their current values.</p></div>
     <div class="rule"><b>Each page has one job</b><p>GLO is the whole device. The song view (long-press SEQ) is the whole song. Every other page edits the selected track. In GLO and the song view, SELECT turns the pages instead of choosing a track.</p></div>
     <div class="rule"><b>Colours name the family</b><p>Every sound belongs to a family with its own colour, used on every page and in the worlds: <span style="color:#e0a050">■</span> BASS amber, <span style="color:#3fb8e8">■</span> LEAD ice blue, <span style="color:#2fc4a0">■</span> PAD teal, <span style="color:#e8609e">■</span> KEYS rose, <span style="color:#9470e8">■</span> TEXTURE violet, <span style="color:#b8ab8a">■</span> DRUMS cream.</p></div>
@@ -356,7 +356,7 @@ a { color: var(--accent) }
     <div class="flow"><h3>Record live</h3><ol>
       <li>Press <span class="k">PLAY</span>, then <span class="k">REC</span>.</li>
       <li>Play along. Notes land on the nearest step and each pass adds to the last.</li>
-      <li><span class="k">REC</span> again stops recording. Long-press <span class="k">REC</span> to set the click and count-in.</li></ol></div>
+      <li><span class="k">REC</span> again stops recording. Long-press <span class="k">REC</span> to set the click and count-in, or to clear a bar.</li></ol></div>
     <div class="flow"><h3>Add detail to steps</h3><ol>
       <li>In a synth track's SEQ, hold <span class="k">SEL</span>. The upper keys become step tools.</li>
       <li><b>×2 ×3 ×4</b> ratchet the step, <b>SLIDE</b> glides into the next note, <b>ACC</b> accents it, <b>%</b> gives it a chance to play.</li>
@@ -367,7 +367,7 @@ a { color: var(--accent) }
       <li>Tap <span class="k">SEL</span> again to let go. With CHORD on, one key holds a whole chord.</li></ol></div>
     <div class="flow"><h3>Undo a mistake</h3><ol>
       <li>One step: in SEQ, hold <span class="k">SEL</span> and press CLR.</li>
-      <li>One track: long-press <span class="k">REC</span>, then press lower key 1 (CLEAR). <span class="k">OCT−</span> brings it back.</li>
+      <li>One bar or one track: long-press <span class="k">REC</span>, turn KNOB 4 to BAR or TRACK, and check what turns red. <span class="k">OCT+</span> clears it, and <span class="k">OCT−</span> brings it back.</li>
       <li>The whole song: long-press <span class="k">SEQ</span>, then tap <span class="k">REC</span> twice within 3 seconds. <span class="k">OCT−</span> brings it back.</li>
       <li>A load you didn't mean: long-press <span class="k">SAVE</span>, KNOB 1 to UNDO.</li></ol></div>
   </div>
@@ -440,7 +440,7 @@ a { color: var(--accent) }
       <tr><td>HOME</td><td>The world, and the track's VOLUME, PAN, CIRCUIT, WIDTH</td><td>PERFORM</td></tr>
       <tr><td>SEQ</td><td>Step-edit the selected track</td><td>The song view: load a pattern or a song, tempo, length, world. Tap SEQ in it for SECTIONS and ARRANGE. With PLAY: SONG or SEQ</td></tr>
       <tr><td>PLAY</td><td>Start and stop</td><td class="dim">—</td></tr>
-      <tr><td>REC</td><td>While playing: record live. Again: stop recording</td><td>CLEAR, CLICK, COUNT-IN and LEVEL on lower keys 1–4</td></tr>
+      <tr><td>REC</td><td>While playing: record live. Again: stop recording</td><td>The recording page: CLICK, COUNT-IN, LEVEL and CLEAR on the knobs</td></tr>
       <tr><td>SAVE</td><td>Save the song in its slot (a new song: the save menu)</td><td>The save menu: song, sound or undo; slot; name</td></tr>
       <tr><td>SEL</td><td>Synth: HOLD. Drums while playing: a fill. In synth SEQ: WRITE or PLAY</td><td>Drums while playing: a two-bar fill. In synth SEQ: step tools on the upper keys</td></tr>
       <tr><td>FX</td><td>Chorus, delay and reverb amounts, and the track's own effect. Again on a drum track: DRUM FX</td><td>Effect setup: types, settings and EQ</td></tr>
@@ -554,8 +554,10 @@ a { color: var(--accent) }
 
     <div class="page">
       <h3>REC</h3><span class="how">long-press REC</span>
-      <ul><li>Lower key 1: CLEAR the selected track (OCT− undoes).</li>
-      <li>KNOB 1–3 and lower keys 2–4: CLICK, COUNT-IN and the click's LEVEL.</li></ul>
+      <div class="knobs" style="--c:#3ca8ff"><span>CLICK</span><span>COUNT</span><span>LEVEL</span><span>CLEAR</span></div>
+      <ul><li>The page stays open, and the keys play notes as usual. REC again closes it without recording.</li>
+      <li>CLEAR: OFF, BAR or TRACK. The picture shows the track bar by bar, and what would go turns red. Nothing is cleared until you press OCT+. OCT− brings all of it back.</li>
+      <li>BAR is the bar you have open in SEQ. From another page, it is the bar that is playing, or bar 1 when stopped.</li></ul>
     </div>
 
     <div class="page">
@@ -733,7 +735,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.1.1. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+  <p>This guide covers Hyperlands 1.1.2. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
 </footer>
 
 <script>

@@ -1,3 +1,11 @@
+# Hyperlands 1.1.1
+
+- Hyperlands now has its own firmware number, FM-1_4857, so installers and The Firmware Hub can tell it apart from other firmwares. The FM-1 reports this number from now on, whatever the version.
+- The install page tells you clearly what happened. After a backup you see the file's name, and before a restore you see which songs are in the file. If another firmware is on your FM-1, the page asks before it installs over it.
+- 17 KB more room in flash for what comes next.
+- SONG PUT BACK now shows only when an undone song really came back.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.1
 
 - Write a whole song on a big screen. The new sequencer is a web page with all four tracks, a piano roll, a drum grid and your song laid out section by section. It plays Hyperlands' own sounds in your browser, so you can write without your FM-1 connected and save the song to it later. Open it at brian-cervino.github.io/hyperlands/webapp/sequencer/. Saving straight to the FM-1 needs Chrome or Edge.

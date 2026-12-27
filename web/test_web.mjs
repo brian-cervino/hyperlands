@@ -1636,7 +1636,7 @@ async function packages() {
   const logical = py(`import sys; raw = open(sys.argv[1], "rb").read()
 sys.stdout.buffer.write(b"".join(raw[i * 48:i * 48 + 47] for i in range(20)) + raw[960:])`, pkg);
   ok(eq(logicalImage(raw), logical), "fm1pkg.js logicalImage");
-  ok(/^FM-1_9\d\d$/.test(productOf(raw)), "fm1pkg.js productOf");
+  ok(/^FM-1_(9\d\d|4857)$/.test(productOf(raw)), "fm1pkg.js productOf");
 }
 
 /* ------------------------------------------------- update protocol (fm1ota.js) --- */
@@ -1647,6 +1647,7 @@ const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
 class FakeFM1 {
   constructor(image, { unplugAfter = Infinity } = {}) {
     this.image = image; this.unplugAfter = unplugAfter; this.served = 0; this.bad = 0;
+    this.product ??= "FM-1_900";
     this.access = { inputs: new Map(), outputs: new Map() };
     this.boot("FM-1_015", "FM-1");
   }
@@ -1682,8 +1683,8 @@ class FakeFM1 {
       this.waiting = null;
       this.served++;
       if (this.served >= this.unplugAfter) { this.input.state = this.output.state = "disconnected"; return; }
-      if (addr === 0xE0000000) setTimeout(() => this.boot("ota-FM-1_900", "Felucca Update"), 300);
-      else if (addr === 0xF0000000) setTimeout(() => this.boot("FM-1_900", "Felucca"), 300);
+      if (addr === 0xE0000000) setTimeout(() => this.boot("ota-" + this.product, "Felucca Update"), 300);
+      else if (addr === 0xF0000000) setTimeout(() => this.boot(this.product, "Felucca"), 300);
       else this.next();
     }
   }
@@ -1713,6 +1714,19 @@ async function updater() {
   const t0 = Date.now();
   const done = await new Updater(dev2.access).resume(image);
   ok(done === false && Date.now() - t0 < 6000, "fm1ota.js: unplugged during the write -> stops at once");
+
+  // a release's own four-digit number (Dec 27): installed over 1.1 (FM-1_911), stopped in the write, resumed
+  const dev4 = new FakeFM1(image);
+  dev4.product = "FM-1_4857";
+  dev4.boot("FM-1_911", "Hyperlands FM-1");
+  ok(await new Updater(dev4.access).install(image, "FM-1_4857") === "FM-1_4857" && dev4.bad === 0, "fm1ota.js: FM-1_911 -> FM-1_4857");
+  dev4.boot("ota-FM-1_4857", "Felucca Update");
+  dev4.unplugAfter = dev4.served + 3;
+  const half = await new Updater(dev4.access).resume(image, null, "FM-1_4857");
+  dev4.unplugAfter = Infinity;
+  dev4.boot("ota-FM-1_4857", "Felucca Update");
+  ok(half === false && await new Updater(dev4.access).resume(image, null, "FM-1_4857") === true && dev4.identity === "FM-1_4857",
+    "fm1ota.js: an interrupted FM-1_4857 install resumes");
 
   const dev3 = new FakeFM1(image, { unplugAfter: 2 });
   const e = await new Updater(dev3.access).install(image, "FM-1_900").then(() => null, (x) => x);

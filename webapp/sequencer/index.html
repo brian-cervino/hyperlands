@@ -963,6 +963,23 @@ function setLen(t, n) {
   t.len = Math.max(1, Math.min(K.TSTEP, n)); t.steps.length = t.len;
 }
 
+// n bars of a track as they play, for the clipboard: a note held over from the bar before is not theirs (Dec 28)
+function liftBars(t, at, n) {
+  const out = Array.from({ length: n * BAR }, (_, i) => copy(t.steps[(at * BAR + i) % t.len]));
+  for (let i = 0; i < out.length && out[i].time === TIE; i++) out[i] = emptyStep();
+  return out;
+}
+// .. and put over the bars from `at` on. What is held into them ends there, and so does what was held out of them. A track
+// that repeats is written out over the song's `total` bars first, unless it plays just that already
+function putBars(t, at, steps, total) {
+  const a = at * BAR, m = steps.length, held = t.steps[(a + m) % t.len].time === TIE;
+  if (!held && steps.every((s, i) => JSON.stringify(s) === JSON.stringify(t.steps[(a + i) % t.len]))) return false;
+  unroll(t, Math.max(total * BAR, a + m));
+  steps.forEach((s, i) => { t.steps[a + i] = copy(s); });
+  for (let i = a + m; i < t.len && t.steps[i].time === TIE; i++) t.steps[i] = emptyStep();
+  return true;
+}
+
 // ---------------------------------------------------------------------------------------------------- drums ---
 // lanes: the firmware's 27 [note, hit or -1]; laneOf: the lane each note shows on (ow_ui.c ow_lset, ow_lacc)
 function lanesOf(s, lanes, laneOf) {
@@ -1422,7 +1439,8 @@ const TEXT = {
     volume: "Volume", pan: "Pan", mute: "Mute", solo: "Solo", change: "Change sound", yours: "Your own sound", notes: "Notes", drums: "Drums", every: "Loops every", track: (n) => `Track ${n}`, div: (d) => `Each step is ${d} on this track.`, ghost: "Faded notes repeat from earlier bars. Change anything here and this part becomes its own.", zoomIn: "Zoom in", zoomOut: "Zoom out",
     helpN: "Drag a note to move it, its right edge to change its length. Double-click deletes. Shift-drag selects several. The bars along the bottom are how hard each step plays.",
     helpD: "Shift-click makes a drum an accent. Click a drum's name to choose it: the bars along the bottom are how hard it plays each time, and clicking one changes that hit alone.",
-    none: "Click the grid to add a note, and drag to make it longer. Click a note to change how it plays.", noneD: "Click a square to add or remove a drum. To change a hit, click the drum's name, then its bar along the bottom.", at: (b, s) => `Bar ${b}, step ${s}`, many: (n) => `${n} notes`, len: "Length", vel: "Velocity", accent: "Accent", slide: "Slide", chance: "Chance", always: "Always", repeats: "Repeats", del: "Delete", cond: (a, b) => `Round ${a} of ${b}`, fillOn: "Only in fills", fillOff: "Never in fills",
+    none: "Click the grid to add a note, and drag to make it longer. Click a note to change how it plays, or a bar number to copy the whole bar.", noneD: "Click a square to add or remove a drum. To change a hit, click the drum's name, then its bar along the bottom. Click a bar number to copy the whole bar.",
+    barN: (a, b) => (a === b ? `Bar ${a}` : `Bars ${a}–${b}`), thisTr: "This track", allTr: "All tracks", copyB: "Copy", pasteB: (a, b, all) => `Paste ${all ? "all tracks " : ""}on ${a === b ? `bar ${a}` : `bars ${a}–${b}`}`, pasteNo: "Paste", clearB: "Clear", pickBar: "Click a bar number to choose where to paste.", lastBar: "There are no bars after this one. Click another bar to paste there, or make this part longer.", isNotes: "You copied notes. Choose a track with notes to paste them.", isDrums: "You copied drums. Choose a drum track to paste them.", at: (b, s) => `Bar ${b}, step ${s}`, many: (n) => `${n} notes`, len: "Length", vel: "Velocity", accent: "Accent", slide: "Slide", chance: "Chance", always: "Always", repeats: "Repeats", del: "Delete", cond: (a, b) => `Round ${a} of ${b}`, fillOn: "Only in fills", fillOff: "Never in fills",
     four: "A step holds four notes at most.", fourD: "A step holds four of these drums at most.", full: "A song holds 64 bars at most.", maxSec: "A song holds eight sections at most.", maxRow: "A song holds 32 rows at most.", big: "This song is too full for the FM-1. The last change was taken back.",
     first: "Write a song for your FM-1", firstP: (n) => `Lay out every part on a big screen and hear it with ${n}' own sounds. Save it to your FM-1 when it's ready. You can write without one connected.`, again: "Open another song", againP: "Undo brings back the song you have open.", goOn: (n) => `Continue ${n}`, fresh: "Start fresh", empty: "Empty song", emptyP: "Four sounds, no notes", openH: "Open a song", fromFm1: "From my FM-1", fromFile: "Song or MIDI file…", cancel: "Cancel", close: "Close",
     saveH: "Save your song", toFm1: "To your FM-1", connect: "Connect", connP: "Connect the FM-1 with a USB cable. Stop playback on it first.", slot: "Slot", saveHere: "Save here", replace: (n) => `Replace ${n}`, again2: "Save again", emptySlot: "empty", openThere: "Open it on the FM-1 too", toFile: "To this computer", toFileP: "The song file opens here again with everything in it. MIDI is for your DAW.", saveFile: "Song file", saveMidi: "MIDI file",
@@ -1442,7 +1460,9 @@ const TEXT = {
     volume: "音量", pan: "パン", mute: "ミュート", solo: "ソロ", change: "音色を変える", yours: "自分の音色", notes: "ノート", drums: "ドラム", every: "ループの長さ", track: (n) => `トラック ${n}`, div: (d) => `このトラックの 1 ステップは ${d} です。`, ghost: "薄いノートは前の小節のくり返しです。ここで変えると、この部分だけの内容になります。", zoomIn: "拡大", zoomOut: "縮小",
     helpN: "ノートをドラッグで移動、右端で長さを変更。ダブルクリックで削除。Shift + ドラッグで複数選択。下のバーは各ステップの強さです。",
     helpD: "Shift + クリックでアクセント。ドラムの名前をクリックして選ぶと、下のバーがその強さになります。バーをクリックすると、その音だけを変えられます。",
-    none: "クリックでノートを追加、そのままドラッグで長くします。ノートをクリックすると鳴り方を変えられます。", noneD: "マスをクリックしてドラムを追加・削除。1 つの音を変えるには、ドラムの名前をクリックしてから、下のバーをクリックします。", at: (b, s) => `${b} 小節目 ${s} ステップ`, many: (n) => `${n} ノート`, len: "長さ", vel: "強さ", accent: "アクセント", slide: "スライド", chance: "確率", always: "必ず", repeats: "連打", del: "削除", cond: (a, b) => `${b} 回中 ${a} 回目`, fillOn: "フィルのときだけ", fillOff: "フィル以外",
+    none: "クリックでノートを追加、そのままドラッグで長くします。ノートをクリックすると鳴り方を変えられます。小節番号をクリックすると、小節ごとコピーできます。",
+    barN: (a, b) => (a === b ? `${a} 小節目` : `${a}–${b} 小節目`), thisTr: "このトラック", allTr: "全トラック", copyB: "コピー", pasteB: (a, b, all) => `${a === b ? a : `${a}–${b}`} 小節目に${all ? "全トラックを" : ""}貼り付け`, pasteNo: "貼り付け", clearB: "消去", pickBar: "貼り付け先の小節番号をクリックしてください。", lastBar: "この後に小節がありません。別の小節をクリックするか、長さを増やしてください。", isNotes: "コピーしたのはノートです。ノートのトラックを選んでください。", isDrums: "コピーしたのはドラムです。ドラムのトラックを選んでください。",
+    noneD: "マスをクリックしてドラムを追加・削除。1 つの音を変えるには、ドラムの名前をクリックしてから、下のバーをクリックします。", at: (b, s) => `${b} 小節目 ${s} ステップ`, many: (n) => `${n} ノート`, len: "長さ", vel: "強さ", accent: "アクセント", slide: "スライド", chance: "確率", always: "必ず", repeats: "連打", del: "削除", cond: (a, b) => `${b} 回中 ${a} 回目`, fillOn: "フィルのときだけ", fillOff: "フィル以外",
     four: "1 ステップは 4 音までです。", fourD: "このドラムは 1 ステップに 4 つまでです。", full: "曲は 64 小節までです。", maxSec: "セクションは 8 つまでです。", maxRow: "曲の行は 32 までです。", big: "FM-1 に入りきらないため、最後の変更を取り消しました。",
     first: "FM-1 の曲をここで作る", firstP: (n) => `すべてのパートを大きな画面で並べ、${n} の音で聴けます。できあがったら FM-1 に保存。FM-1 をつながなくても作れます。`, again: "別の曲を開く", againP: "今の曲には「元に戻す」で戻れます。", goOn: (n) => `${n} を続ける`, fresh: "新しく始める", empty: "空の曲", emptyP: "4 つの音色、ノートなし", openH: "曲を開く", fromFm1: "FM-1 から", fromFile: "曲ファイル / MIDI…", cancel: "キャンセル", close: "閉じる",
     saveH: "曲を保存", toFm1: "FM-1 へ", connect: "接続", connP: "FM-1 を USB でつなぎ、FM-1 の再生を止めてください。", slot: "スロット", saveHere: "ここに保存", replace: (n) => `${n} と置き換える`, again2: "もう一度保存", emptySlot: "空", openThere: "FM-1 でも開く", toFile: "このパソコンへ", toFileP: "曲ファイルはこのページでそのまま開けます。MIDI は DAW 用です。", saveFile: "曲ファイル", saveMidi: "MIDI ファイル",
@@ -1540,7 +1560,7 @@ function restore(n) {
 const edit = (f, same) => { try { if (f() !== false) done(same); } catch (e) { restore(now); oops(e); } };
 function opened(s, from = 0) {
   if (playing) stop();
-  song = s; slot = from; stash = [{}, {}, {}, {}]; sel = []; row = -1; mute = solo = 0; off = 0; zoom = 1;
+  song = s; slot = from; stash = [{}, {}, {}, {}]; sel = []; bars = lastBars = null; row = -1; mute = solo = 0; off = 0; zoom = 1;
   sec = secs(song)[0]?.i ?? 0; row = song.arr?.nrow ? 0 : -1; what = song.arr?.nrow ? "song" : "sec"; tr = song.tracks.findIndex((x) => x.steps.some(sounds)); if (tr < 0) tr = 0;
   if (!song.name.trim()) song.name = "NEW SONG";
   done(); tell(true); mix(); scrollToNotes(); for (const d of document.querySelectorAll("dialog[open]")) d.close();
@@ -1685,6 +1705,7 @@ function drawMini(cv, k, head) {
   const d = devicePixelRatio || 1; if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = h * d; } const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0);
   g.clearRect(0, 0, w, h); const s = curSec(), x = song.tracks[k], n = s.len * BAR, cw = w / n, drum = isDrum(x), r = song.arr?.row[playing ? rowNow() : row], quiet = (solo ? !(solo >> k & 1) : mute >> k & 1) || (r && r.sec === s.i && r.mute >> k & 1);   // (a song block can leave a track out)
   g.fillStyle = "#1a1c29"; for (let b = 1; b < s.len; b++) g.fillRect(Math.round(b * BAR * cw), 0, 1, h);
+  const B = barSel(); if (B && (barAll || k === tr)) { g.fillStyle = "rgba(255,255,255,.16)"; g.fillRect((B.a - s.start) * BAR * cw, 0, (B.b - B.a) * BAR * cw, h); }
   let lo = 127, hi = 0; if (!drum) for (const y of x.steps) for (let j = 0; j < y.n; j++) { lo = Math.min(lo, y.note[j]); hi = Math.max(hi, y.note[j]); } const range = Math.max(11, hi - lo);
   g.fillStyle = quiet ? "#4a4d63" : color(k);
   for (let i = 0; i < n; i++) {
@@ -1707,7 +1728,10 @@ function scrollToNotes() {
   const a = []; for (let i = 0; i < g.n; i++) { const s = T().steps[real(g.from + i)]; if (sounds(s)) a.push(...s.note.slice(0, s.n)); }
   const m = a.length ? a.reduce((x, y) => x + y, 0) / a.length : 54; b.scrollTop = Math.max(0, (HI - m + .5) * g.rh - (g.bot - RH) / 2); drawRoll();
 }
-let marquee = null, hover = null;
+let marquee = null, hover = null, hoverBar = -1;
+// whole bars chosen by their numbers: bars a up to b (not b) of the song, null none; barAll: on all four tracks; lastBars: where the last copy or paste is
+let bars = null, barAll = false, lastBars = null;
+const barSel = () => { const s = curSec(); return bars && bars.a >= s.start && bars.b <= s.start + s.len ? bars : null; };
 const isSel = (i, p) => sel.some((x) => x.i === i && x.p === p);
 function drawRoll() {
   if (!song) return; const g = G(), c = fit($("cv"), g.w, g.h), x = T(), col = color(tr), kit = g.drum ? I.kits[x.preset] || Object.values(I.kits)[0] : null;
@@ -1733,6 +1757,7 @@ function drawRoll() {
     if (g.drum) for (const L of lanesOf(s, I.lanes, I.laneof)) { const h = laneGet(s, L, I.laneof); cell(yOf(g, L), g.cw, h.acc, isSel(i, L), h.acc ? 127 : h.vel, h.roll, laneChance(h)); }
     else { const w = Math.min(spanOf(x, real(i)), g.from + g.n - i) * g.cw; for (let j = 0; j < s.n; j++) cell(yOf(g, s.note[j]), w, s.flags & ACCENT, isSel(i, s.note[j])); }
   }
+  const B = barSel(); if (B) { c.fillStyle = tint(col, .13); c.fillRect(xOf(g, B.a * BAR), RH, (B.b - B.a) * BAR * g.cw, g.bot); }
   const H = headX(); if (H >= 0) { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(xOf(g, g.from + H), RH, g.cw, g.bot); }
   if (marquee) { c.strokeStyle = "#fff"; c.lineWidth = 1; c.setLineDash([4, 3]); c.strokeRect(Math.min(marquee.x0, marquee.x), Math.min(marquee.y0, marquee.y), Math.abs(marquee.x - marquee.x0), Math.abs(marquee.y - marquee.y0)); c.setLineDash([]); }
   c.restore();
@@ -1745,7 +1770,7 @@ function drawRoll() {
   // the bars' numbers; how hard each step plays
   c.fillStyle = "#11121b"; c.fillRect(0, 0, g.w, RH); c.fillRect(0, g.bot, g.w, VH); c.fillStyle = "#2b2e44"; c.fillRect(0, g.bot, g.w, 1);
   c.save(); c.beginPath(); c.rect(g.gw, 0, g.w, g.h); c.clip();
-  for (let b = 0; b < g.s.len; b++) { const X = xOf(g, g.from + b * BAR); c.fillStyle = "#c9ccdc"; c.fillText(String(b + 1), X + 6, RH / 2); if (g.cw * 4 > 40) { c.fillStyle = "#5d6180"; for (let q = 1; q < 4; q++) c.fillText(`${b + 1}.${q + 1}`, X + q * 4 * g.cw + 4, RH / 2); } }
+  for (let b = 0; b < g.s.len; b++) { const X = xOf(g, g.from + b * BAR), n = g.s.start + b, on = B && n >= B.a && n < B.b; c.fillStyle = on ? col : n === hoverBar ? "#33374f" : "#1e2030"; c.beginPath(); c.roundRect(X + 2, 2, BAR * g.cw - 3, RH - 4, 5); c.fill(); c.fillStyle = on ? "#0a0b12" : "#fff"; c.fillText(String(b + 1), X + 9, RH / 2); if (g.cw * 4 > 40) { c.fillStyle = on ? "#0a0b12" : "#8d92ad"; for (let q = 1; q < 4; q++) c.fillText(`${b + 1}.${q + 1}`, X + q * 4 * g.cw + 4, RH / 2); } }
   for (let i = i0; i < i1; i++) { const s = x.steps[real(i)]; if (!sounds(s)) continue; const q = g.drum ? laneGet(s, dl, I.laneof) : null; if (g.drum && !q) continue; const v = q ? (q.acc ? 127 : q.vel) : s.flags & ACCENT ? 127 : velOf(s), h = Math.max(3, (VH - 10) * v / 127), on = g.drum ? isSel(i, dl) : sel.some((z) => z.i === i); c.globalAlpha = i >= x.len ? .4 : 1; c.fillStyle = on ? "#fff" : col; c.fillRect(xOf(g, i) + 2, g.h - 4 - h, Math.max(3, Math.min(14, g.cw - 4)), h); c.globalAlpha = 1; }
   c.restore(); c.fillStyle = "#9a9eb6"; c.fillText(t("vel"), 8, g.bot + VH / 2 - (g.drum ? 9 : 0), g.gw - 10); if (g.drum) { c.fillStyle = "#fff"; c.fillText(kit[dl], 8, g.bot + VH / 2 + 9, g.gw - 10); }
 }
@@ -1763,8 +1788,10 @@ const back = (b) => { T().steps = structuredClone(b.steps); T().len = b.len; };
 cv.onpointerdown = (e) => {
   if (e.button > 0 && e.button !== 2) return; const s = spot(e), x = T(); cv.focus({ preventScroll: true });
   if (s.zone === "keys") { if (s.g.drum) { dl = s.p; sel = []; drawInsp(); drawRoll(); } preview(tr, [s.g.drum ? I.lanes[s.p][0] : s.p], 400); return; }
-  if (!s.ok || s.zone === "top") { return; }
+  if (!s.ok) return;
   cv.setPointerCapture(e.pointerId);
+  if (s.zone === "top") { const n = Math.floor(s.i / BAR), B = barSel(); drag = { how: "bars", n: e.shiftKey && B ? (n < B.a ? B.b - 1 : B.a) : n }; pickBars(drag.n, n); return; }
+  bars = null;
   if (s.zone === "vel") { drag = { how: "vel", last: s.i }; setVel(s); return; }
   if (s.g.drum) {
     const on = lanesOf(x.steps[real(s.i)], I.lanes, I.laneof).has(s.p); own(s.i); dl = s.p; sel = [];
@@ -1791,9 +1818,11 @@ cv.onpointerdown = (e) => {
 };
 function setVel(s) { const x = T(), q = real(s.i); if (!sounds(x.steps[q]) || s.g.drum && !laneGet(x.steps[q], dl, I.laneof)) return; own(s.i); const v = Math.max(1, Math.min(127, Math.round(127 * (s.g.h - 4 - s.y) / (VH - 10)))); if (s.g.drum) laneSet(x.steps[s.i], dl, I.laneof, { vel: v, acc: false }); else { x.steps[s.i].vel = v; x.steps[s.i].flags &= ~ACCENT; } sel = s.g.drum ? [{ i: s.i, p: dl }] : x.steps[s.i].note.slice(0, x.steps[s.i].n).map((p) => ({ i: s.i, p })); drag.changed = true; drawRoll(); drawInsp(); }
 cv.onpointermove = (e) => {
-  const s = spot(e), x = T(); if (!drag) { const h = s.zone === "grid" || s.zone === "keys" ? s : null; if (h?.p !== hover?.p) { hover = h; drawRoll(); }
-    let k = "default"; if (s.zone === "grid" && s.ok) { k = "pointer"; if (!s.g.drum) { const n = noteAt(s.i, s.p); k = n < 0 ? "crosshair" : xOf(s.g, n) + spanOf(x, real(n)) * s.g.cw - s.x < Math.min(8, s.g.cw / 3) ? "ew-resize" : "grab"; } } else if (s.zone === "vel") k = "ns-resize"; cv.style.cursor = k; return; }
+  if (drag && !e.buttons) cv.onpointerup();                // (let go over the scroll bar: the canvas is not told)
+  const s = spot(e), x = T(), hb = !drag && s.zone === "top" && s.ok ? Math.floor(s.i / BAR) : -1; if (hb !== hoverBar) { hoverBar = hb; drawRoll(); } if (!drag) { const h = s.zone === "grid" || s.zone === "keys" ? s : null; if (h?.p !== hover?.p) { hover = h; drawRoll(); }
+    let k = "default"; if (s.zone === "grid" && s.ok) { k = "pointer"; if (!s.g.drum) { const n = noteAt(s.i, s.p); k = n < 0 ? "crosshair" : xOf(s.g, n) + spanOf(x, real(n)) * s.g.cw - s.x < Math.min(8, s.g.cw / 3) ? "ew-resize" : "grab"; } } else if (s.zone === "vel") k = "ns-resize"; else if (hb >= 0) k = "pointer"; cv.style.cursor = k; return; }
   const i = Math.max(s.g.from, Math.min(s.g.from + s.g.n - 1, s.i));
+  if (drag.how === "bars") { pickBars(drag.n, Math.floor(i / BAR)); return; }
   if (drag.how === "vel") { if (s.ok) setVel(s); return; }
   if (drag.how === "paint") { if (s.ok) { own(i); if (lanesOf(x.steps[i], I.lanes, I.laneof).has(drag.p) !== drag.on && setLane(x, i, drag.p, drag.on, I.lanes, I.laneof)) { tell(); drawRoll(); } } return; }
   if (drag.how === "box") { marquee.x = s.x; marquee.y = s.y; const g = s.g, a = [...marquee.keep], X0 = Math.min(marquee.x0, s.x), X1 = Math.max(marquee.x0, s.x), Y0 = Math.min(marquee.y0, s.y), Y1 = Math.max(marquee.y0, s.y);
@@ -1803,16 +1832,42 @@ cv.onpointermove = (e) => {
     const was = snap(), ws = sel; back(drag.b); const to = moveNotes(T(), drag.sel, di, dp); if (!to) { back(was); sel = ws; return; } if (dp !== drag.dp) preview(tr, [...new Set(to.map((z) => z.p))].slice(0, 4)); sel = to; drag.di = di; drag.dp = dp; drag.changed = !!(di || dp); tell(); drawRoll(); drawInsp(); }
 };
 cv.onpointerup = cv.onpointercancel = () => { const d = drag; drag = null; if (!d) return; marquee = null; if (d.how === "len" && sel[0]) lastLen = spanOf(T(), sel[0].i); if (d.changed) done(); else { drawRoll(); drawInsp(); } };
-cv.onpointerleave = () => { if (hover && !drag) { hover = null; drawRoll(); } };
+cv.onpointerleave = () => { if ((hover || hoverBar >= 0) && !drag) { hover = null; hoverBar = -1; drawRoll(); } };
 cv.oncontextmenu = (e) => e.preventDefault();
 cv.ondblclick = (e) => { const s = spot(e); if (s.g.drum || s.zone !== "grid") return; const h = noteAt(s.i, s.p); if (h >= 0) edit(() => { own(h); takeNote(T(), h, s.p); sel = []; }); };
 $("roll").onscroll = () => drawRoll();
 const zoomTo = (z) => { const b = $("roll"), g = G(), mid = (b.scrollLeft + (g.w - g.gw) / 2) / g.cw; zoom = Math.max(1, Math.min(6, z)); layout(); b.scrollLeft = mid * G().cw - (g.w - g.gw) / 2; $("zo").disabled = zoom <= 1; $("zi").disabled = zoom >= 6; drawRoll(); };
 $("zi").onclick = () => zoomTo(zoom * 1.5); $("zo").onclick = () => zoomTo(zoom / 1.5);
 
+// ---- whole bars: chosen by their numbers, copied, pasted, cleared
+function pickBars(a, b) { const B = { a: Math.min(a, b), b: Math.max(a, b) + 1 }; if (bars && bars.a === B.a && bars.b === B.b && !sel.length) return; bars = B; sel = []; toast(""); showBars(); }
+function showBars() { drawInsp(); drawRoll(); const H = headX(); document.querySelectorAll("#tracks canvas").forEach((c, k) => drawMini(c, k, H)); }
+function copyBars() { const B = barSel(); if (!B) return; const ks = barAll ? [0, 1, 2, 3] : [tr]; clip = { bars: B.b - B.a, all: barAll, parts: ks.map((k) => ({ k, drum: isDrum(song.tracks[k]), steps: liftBars(song.tracks[k], B.a, B.b - B.a) })) }; lastBars = { ...B, tr }; drawInsp(); }
+// where a paste goes: over the bars chosen (all of them, the copy repeated), or on from the last copy or paste while that is what is chosen;
+// no bar chosen: on the bar of the note that is
+function pasteAt() {
+  if (!clip?.bars) return null; const s = curSec(), B = barSel(), next = B && lastBars && B.a === lastBars.a && B.b === lastBars.b && (clip.all || lastBars.tr === tr);
+  if (!B && !sel.length) return null;                     // (no bar chosen, no note: never over bar 1 unseen)
+  const a = !B ? Math.floor(Math.min(...sel.map((z) => z.i)) / BAR) : next ? B.b : B.a, b = Math.min(s.start + s.len, a + (B && !next ? Math.max(clip.bars, B.b - B.a) : clip.bars)); return b > a ? { a, b } : null;
+}
+function overBars(parts, B) { const total = songLen(song), n = (B.b - B.a) * BAR; for (const q of parts) putBars(song.tracks[q.k], B.a, Array.from({ length: n }, (_, i) => q.steps[i % q.steps.length]), total); }
+function pasteBars() {
+  const to = pasteAt(); if (!to) { toast(t(barSel() ? "lastBar" : "pickBar"), true); return; }
+  const one = clip.parts[0], parts = clip.all ? clip.parts.filter((q) => isDrum(song.tracks[q.k]) === q.drum) : isDrum(T()) === one.drum ? [{ ...one, k: tr }] : [];
+  if (!parts.length) { toast(t(one.drum ? "isDrums" : "isNotes"), true); return; }
+  toast(""); edit(() => { overBars(parts, to); sel = []; bars = to; lastBars = { ...to, tr }; });
+}
+function clearBars() { const B = barSel(); if (B) edit(() => { overBars((barAll ? [0, 1, 2, 3] : [tr]).map((k) => ({ k, steps: [emptyStep()] })), B); }); }
+function barTools(box, B) {
+  const s = curSec(), nr = (x) => [x.a - s.start + 1, x.b - s.start], to = pasteAt(), g = el("span", "seg"); box.append(el("b", "", t("barN")(...nr(B)))); g.setAttribute("role", "group");
+  for (const all of [false, true]) { const b = btn(t(all ? "allTr" : "thisTr"), () => { barAll = all; showBars(); }); b.setAttribute("aria-pressed", barAll === all); g.append(b); }
+  const p = btn(to ? t("pasteB")(...nr(to), clip.all) : t("pasteNo"), pasteBars); p.disabled = !clip?.bars; const c = btn(t("copyB"), copyBars); c.title = "⌘C"; p.title = "⌘V"; box.append(g, c, p, btn(t("clearB"), clearBars));
+}
+
 // ---- what is selected
 function drawInsp() {
   const box = $("insp"), x = T(), drum = isDrum(x), at0 = [...new Set(sel.map((z) => z.i))].filter((i) => i < x.len && sounds(x.steps[i]) && (!drum || laneGet(x.steps[i], sel[0].p, I.laneof))); box.replaceChildren();
+  if (!at0.length && barSel()) { barTools(box, barSel()); return; }
   if (!at0.length) { const sc = x.values[I.ids.scale]; box.append(el("span", "mut", t(drum ? "noneD" : "none") + (!drum && sc ? " " + t("keyHint")(`${PITCH[x.values[I.ids.root] % 12]} ${lang === "en" && sc !== 2 && sc !== 1 ? t("scales")[sc] : t("scales")[sc].toLowerCase()}`) : ""))); return; }
   const L = drum ? sel[0].p : 0, s = x.steps[at0[0]], h0 = drum ? laneGet(s, L, I.laneof) : null, vel0 = drum ? h0.vel : velOf(s), rep0 = drum ? h0.roll : repeatsOf(s), each = (f, same) => edit(() => { for (const i of at0) f(x.steps[i], i); }, same), i0 = at0[0] - curSec().start * BAR;
   box.append(el("b", "", at0.length > 1 ? t("many")(sel.length) : `${t("at")(Math.floor(i0 / BAR) + 1, i0 % BAR + 1)}${"  " + (drum ? (I.kits[x.preset] || Object.values(I.kits)[0])[L] : s.note.slice(0, s.n).map(pname).join(" "))}`));
@@ -1953,20 +2008,26 @@ addEventListener("keydown", (e) => {
   if (e.key === " " && !(a && a.tagName === "BUTTON" && a !== $("play") && a.matches(":focus-visible"))) { e.preventDefault(); $("play").click(); return; }
   const x = T(), drum = isDrum(x), s = curSec();
   if ((e.key === "Delete" || e.key === "Backspace") && sel.length) { e.preventDefault(); wipe(); return; }
-  if (e.key === "Escape" && sel.length) { sel = []; drawInsp(); drawRoll(); return; }
+  if ((e.key === "Delete" || e.key === "Backspace") && barSel()) { e.preventDefault(); clearBars(); return; }
+  if (e.key === "Escape" && (sel.length || bars)) { sel = []; bars = null; showBars(); return; }
+  if (cmd && (key === "c" || key === "x") && !sel.length && barSel()) { e.preventDefault(); copyBars(); if (key === "x") clearBars(); return; }
+  if (cmd && key === "v" && clip?.bars) { e.preventDefault(); pasteBars(); return; }
+  if (!cmd && !sel.length && (e.key === "ArrowLeft" || e.key === "ArrowRight") && (a === cv || barSel() && a === document.body)) {   // (Shift: more bars)
+    e.preventDefault(); const B = barSel(), d = e.key === "ArrowLeft" ? -1 : 1, in_ = (v) => Math.max(s.start, Math.min(s.start + s.len - 1, v)); if (!B) pickBars(s.start, s.start); else if (e.shiftKey) pickBars(B.a, Math.max(B.a, in_(B.b - 1 + d))); else { const n = in_(d < 0 ? B.a - 1 : B.b); pickBars(n, n); } return;
+  }
   if (drum) return;
-  if (cmd && key === "a") { e.preventDefault(); own((s.start + s.len) * BAR - 1); sel = []; for (let i = s.start * BAR; i < (s.start + s.len) * BAR; i++) if (sounds(x.steps[i])) for (const p of x.steps[i].note.slice(0, x.steps[i].n)) sel.push({ i, p }); drawInsp(); drawRoll(); return; }
+  if (cmd && key === "a") { e.preventDefault(); bars = null; own((s.start + s.len) * BAR - 1); sel = []; for (let i = s.start * BAR; i < (s.start + s.len) * BAR; i++) if (sounds(x.steps[i])) for (const p of x.steps[i].note.slice(0, x.steps[i].n)) sel.push({ i, p }); drawInsp(); drawRoll(); return; }
   if (cmd && (key === "c" || key === "x") && sel.length) { e.preventDefault(); clip = liftNotes(x, sel); if (key === "x") wipe(); return; }
   if (cmd && key === "v" && clip?.length) {               // after what is selected, on the next bar line; nothing selected: at the section's start
-    e.preventDefault(); const first = clip[0].i, last = Math.max(...clip.map((g) => g.i + g.len)), base = Math.floor(first / BAR) * BAR, n = Math.ceil((last - base) / BAR) * BAR, to = sel.length ? Math.floor(Math.min(...sel.map((z) => z.i)) / BAR) * BAR + n : s.start * BAR;
-    edit(() => { const end = (s.start + s.len) * BAR; own(end - 1); const fits = clip.filter((g) => g.i + to - base < end); if (!fits.length) return false; const r = dropNotes(x, fits, to - base, 0); if (!r) throw new Error(t("four")); sel = r; }); return;
+    e.preventDefault(); const first = clip[0].i, last = Math.max(...clip.map((g) => g.i + g.len)), base = Math.floor(first / BAR) * BAR, n = Math.ceil((last - base) / BAR) * BAR, to = sel.length ? Math.floor(Math.min(...sel.map((z) => z.i)) / BAR) * BAR + n : (barSel()?.a ?? s.start) * BAR;
+    edit(() => { const end = (s.start + s.len) * BAR; own(end - 1); const fits = clip.filter((g) => g.i + to - base < end); if (!fits.length) return false; const r = dropNotes(x, fits, to - base, 0); if (!r) throw new Error(t("four")); sel = r; bars = null; }); return;
   }
   const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
   if (mv && sel.length && (a === cv || a === document.body)) { e.preventDefault(); const di = mv[0] * (e.shiftKey ? 4 : 1), dp = mv[1] * (e.shiftKey ? 12 : 1), lo = s.start * BAR, hi = (s.start + s.len) * BAR; if (sel.some((z) => z.i + di < lo || z.i + di >= hi || z.p + dp < LO || z.p + dp > HI)) return; edit(() => { const r = moveNotes(x, sel, di, dp); if (!r) return false; sel = r; if (dp) preview(tr, [...new Set(r.map((z) => z.p))].slice(0, 4)); }, "nudge"); }
 });
 addEventListener("resize", () => { if (song) { widths(); layout(); drawRoll(); marks(); } });
 
-function draw() { drawTop(); drawSong(); drawTracks(); drawEdit(); drawInsp(); layout(); if (scrollSoon) { scrollSoon = false; scrollToNotes(); } drawRoll(); }
+function draw() { bars = barSel(); drawTop(); drawSong(); drawTracks(); drawEdit(); drawInsp(); layout(); if (scrollSoon) { scrollSoon = false; scrollToNotes(); } drawRoll(); }
 function words() {
   document.documentElement.lang = lang; document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); }); document.querySelectorAll("[data-al]").forEach((e) => { e.setAttribute("aria-label", t(e.dataset.al)); if (e.tagName === "BUTTON") e.title = t(e.dataset.al); }); $("keyc").title = t("keyT"); $("lang").textContent = t("other");
   $("root").replaceChildren(new Option(t("noKey"), -1), ...PITCH.map((p, i) => new Option(p, i))); $("scale").replaceChildren(...t("scales").map((s, i) => new Option(s, i)).slice(1));

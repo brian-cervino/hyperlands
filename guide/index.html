@@ -190,7 +190,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.1.3</span><span>Updated 28 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.1.4</span><span>Updated 28 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -359,7 +359,8 @@ a { color: var(--accent) }
       <li>Select a synth track and tap <span class="k">SEQ</span>. You see a piano roll of the bar.</li>
       <li>Play a key to put its note in the cursor step; hold several keys for a chord (up to 4 notes). When you let go, the cursor moves on.</li>
       <li>KNOB 3 and 4 set the step's length and velocity. KNOB 2 moves the cursor, KNOB 1 changes the bar.</li>
-      <li>Tap <span class="k">SEL</span> to switch from WRITE to PLAY and try ideas without adding them to the steps.</li></ol></div>
+      <li>Tap <span class="k">SEL</span> to switch from WRITE to PLAY and try ideas without adding them to the steps.</li>
+      <li>Or press <span class="k">PLAY</span> while in WRITE and play along: your notes go in where you play them.</li></ol></div>
     <div class="flow"><h3>Program drums</h3><ol>
       <li>Select a drum track and tap <span class="k">SEQ</span>.</li>
       <li>An upper key picks a drum (and plays it); the 16 lower keys are its steps. Tap to place a hit, tap again to remove it.</li>
@@ -367,7 +368,7 @@ a { color: var(--accent) }
       <li>Long-press a hit to select it, then add a roll, an accent or a chance with upper keys 9–11, or turn KNOB 4 for its velocity. Only that drum changes; the others on the step stay as they are.</li></ol></div>
     <div class="flow"><h3>Record live</h3><ol>
       <li>Press <span class="k">PLAY</span>, then <span class="k">REC</span>.</li>
-      <li>Play along. Notes land on the nearest step and each pass adds to the last.</li>
+      <li>Play along. Notes land on the nearest step and each pass adds to the last. Choose another track and recording moves to it.</li>
       <li><span class="k">REC</span> again stops recording. Long-press <span class="k">REC</span> to set the click and count-in, or to clear a bar.</li></ol></div>
     <div class="flow"><h3>Add detail to steps</h3><ol>
       <li>In a synth track's SEQ, hold <span class="k">SEL</span>. The upper keys become step tools.</li>
@@ -452,9 +453,9 @@ a { color: var(--accent) }
       <tr><td>HOME</td><td>The world, and the track's VOLUME, PAN, CIRCUIT, WIDTH</td><td>PERFORM</td></tr>
       <tr><td>SEQ</td><td>Step-edit the selected track</td><td>The song view: load a pattern or a song, tempo, length, world. Tap SEQ in it for SECTIONS and ARRANGE. With PLAY: SONG or SEQ</td></tr>
       <tr><td>PLAY</td><td>Start and stop</td><td class="dim">—</td></tr>
-      <tr><td>REC</td><td>While playing: record live. Again: stop recording</td><td>The recording page: CLICK, COUNT-IN, LEVEL and CLEAR on the knobs</td></tr>
+      <tr><td>REC</td><td>While playing: record live. Again: stop recording. It follows the track you choose</td><td>The recording page: CLICK, COUNT-IN, LEVEL and CLEAR on the knobs</td></tr>
       <tr><td>SAVE</td><td>Save the song in its slot (a new song: the save menu)</td><td>The save menu: song, sound or undo; slot; name</td></tr>
-      <tr><td>SEL</td><td>Synth: HOLD. Drums while playing: a fill. In synth SEQ: WRITE or PLAY</td><td>Drums while playing: a two-bar fill. In synth SEQ: step tools on the upper keys</td></tr>
+      <tr><td>SEL</td><td>Synth: HOLD. Drums while playing: a fill. In SEQ: WRITE or PLAY</td><td>Drums while playing: a two-bar fill. In synth SEQ: step tools on the upper keys</td></tr>
       <tr><td>FX</td><td>Chorus, delay and reverb amounts, and the track's own effect. Again on a drum track: DRUM FX</td><td>Effect setup: types, settings and EQ</td></tr>
       <tr><td>ENV</td><td>The sound's volume: ATTACK, DECAY, SUSTAIN, RELEASE. On a drum track: one drum</td><td class="dim">—</td></tr>
       <tr><td>EDIT</td><td>OSC, the sound's source. Again: FILTER, FILTER ENV, VOICE</td><td>Straight to FILTER ENV</td></tr>
@@ -484,7 +485,8 @@ a { color: var(--accent) }
       <div class="knobs" style="--c:#2ee67f"><span>BAR</span><span>STEP</span><span>LENGTH</span><span>VELOCITY</span></div>
       <ul><li>A piano roll of one bar; the red column is the cursor step.</li>
       <li>The second line shows SONG or SEQ (what PLAY plays), WRITE or PLAY, and the notes in the step. On the right: the section you're in.</li>
-      <li>WRITE: a key puts its note in the step, and again takes it out. PLAY: keys only play.</li>
+      <li>WRITE, stopped: a key puts its note in the step, and again takes it out. While the song plays: your notes are recorded where you play them. PLAY: keys only play.</li>
+      <li>REC in red on the second line means REC is recording this track.</li>
       <li>The keys light the notes in the cursor step; while the song plays, the notes as they play.</li>
       <li>While the song plays, the page follows the playing bar until you touch something.</li></ul>
     </div>
@@ -493,6 +495,7 @@ a { color: var(--accent) }
       <h3>SEQ · drum track</h3><span class="how">tap SEQ on a kit</span>
       <div class="knobs" style="--c:#ff962e"><span>BAR</span><span>BANK</span><span>LEVEL</span><span>VELOCITY</span></div>
       <ul><li>Upper keys 1–8 pick a drum in the bank; the lower keys are its 16 steps.</li>
+      <li>Tap SEL for PLAY and every key plays its own drum, without changing the steps. Tap SEL again for WRITE.</li>
       <li>BANK: keys 1–8 (core kit), 9–16 (toms and cymbals), 17–24 (signature sounds and CLAVE) or 25–27 (RIM, COWBELL, CHINA) of the drum keyboard.</li>
       <li>LEVEL: the chosen drum's volume. Long-press a hit to select it; upper keys 9–11 add ROLL, ACC or %, KNOB 4 sets its VELOCITY, each for that drum alone.</li></ul>
     </div>
@@ -752,7 +755,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). The screen's drawing code is from h1 by Jake Handy. Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.1.3. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>. Found a problem or have an idea? <a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Tell us on GitHub</a>.</p>
+  <p>This guide covers Hyperlands 1.1.4. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>. Found a problem or have an idea? <a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Tell us on GitHub</a>.</p>
 </footer>
 
 <script>

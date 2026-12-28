@@ -1843,12 +1843,11 @@ $("zi").onclick = () => zoomTo(zoom * 1.5); $("zo").onclick = () => zoomTo(zoom 
 function pickBars(a, b) { const B = { a: Math.min(a, b), b: Math.max(a, b) + 1 }; if (bars && bars.a === B.a && bars.b === B.b && !sel.length) return; bars = B; sel = []; toast(""); showBars(); }
 function showBars() { drawInsp(); drawRoll(); const H = headX(); document.querySelectorAll("#tracks canvas").forEach((c, k) => drawMini(c, k, H)); }
 function copyBars() { const B = barSel(); if (!B) return; const ks = barAll ? [0, 1, 2, 3] : [tr]; clip = { bars: B.b - B.a, all: barAll, parts: ks.map((k) => ({ k, drum: isDrum(song.tracks[k]), steps: liftBars(song.tracks[k], B.a, B.b - B.a) })) }; lastBars = { ...B, tr }; drawInsp(); }
-// where a paste goes: over the bars chosen (all of them, the copy repeated), or on from the last copy or paste while that is what is chosen;
-// no bar chosen: on the bar of the note that is
+// where a paste goes: over the bars chosen (all of them, the copy repeated), or on from the last copy or paste while that is what is chosen.
+// No bar chosen: nowhere, so a paste never replaces a bar that nothing on the page points at
 function pasteAt() {
-  if (!clip?.bars) return null; const s = curSec(), B = barSel(), next = B && lastBars && B.a === lastBars.a && B.b === lastBars.b && (clip.all || lastBars.tr === tr);
-  if (!B && !sel.length) return null;                     // (no bar chosen, no note: never over bar 1 unseen)
-  const a = !B ? Math.floor(Math.min(...sel.map((z) => z.i)) / BAR) : next ? B.b : B.a, b = Math.min(s.start + s.len, a + (B && !next ? Math.max(clip.bars, B.b - B.a) : clip.bars)); return b > a ? { a, b } : null;
+  const s = curSec(), B = barSel(); if (!clip?.bars || !B) return null; const next = lastBars && B.a === lastBars.a && B.b === lastBars.b && (clip.all || lastBars.tr === tr);
+  const a = next ? B.b : B.a, b = Math.min(s.start + s.len, a + (!next ? Math.max(clip.bars, B.b - B.a) : clip.bars)); return b > a ? { a, b } : null;
 }
 function overBars(parts, B) { const total = songLen(song), n = (B.b - B.a) * BAR; for (const q of parts) putBars(song.tracks[q.k], B.a, Array.from({ length: n }, (_, i) => q.steps[i % q.steps.length]), total); }
 function pasteBars() {

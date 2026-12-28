@@ -178,7 +178,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.1.2</span><span>Updated 27 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.1.3</span><span>Updated 28 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -351,8 +351,8 @@ a { color: var(--accent) }
     <div class="flow"><h3>Program drums</h3><ol>
       <li>Select a drum track and tap <span class="k">SEQ</span>.</li>
       <li>An upper key picks a drum (and plays it); the 16 lower keys are its steps. Tap to place a hit, tap again to remove it.</li>
-      <li>KNOB 2 switches between three banks of eight drums: the core kit, toms and cymbals, and the kit's signature sounds.</li>
-      <li>Long-press a hit to select it, then add a roll, an accent or a chance with upper keys 9–11.</li></ol></div>
+      <li>KNOB 2 switches between four banks of drums: the core kit, toms and cymbals, the kit's signature sounds, and RIM, COWBELL and CHINA.</li>
+      <li>Long-press a hit to select it, then add a roll, an accent or a chance with upper keys 9–11, or turn KNOB 4 for its velocity. Only that drum changes; the others on the step stay as they are.</li></ol></div>
     <div class="flow"><h3>Record live</h3><ol>
       <li>Press <span class="k">PLAY</span>, then <span class="k">REC</span>.</li>
       <li>Play along. Notes land on the nearest step and each pass adds to the last.</li>
@@ -481,8 +481,8 @@ a { color: var(--accent) }
       <h3>SEQ · drum track</h3><span class="how">tap SEQ on a kit</span>
       <div class="knobs" style="--c:#ff962e"><span>BAR</span><span>BANK</span><span>LEVEL</span><span>VELOCITY</span></div>
       <ul><li>Upper keys 1–8 pick a drum in the bank; the lower keys are its 16 steps.</li>
-      <li>BANK: keys 1–8 (core kit), 9–16 (toms and cymbals) or 17–24 (signature sounds) of the drum keyboard.</li>
-      <li>LEVEL: the chosen drum's volume. Long-press a hit to select it; upper keys 9–11 add ROLL, ACC or %.</li></ul>
+      <li>BANK: keys 1–8 (core kit), 9–16 (toms and cymbals), 17–24 (signature sounds and CLAVE) or 25–27 (RIM, COWBELL, CHINA) of the drum keyboard.</li>
+      <li>LEVEL: the chosen drum's volume. Long-press a hit to select it; upper keys 9–11 add ROLL, ACC or %, KNOB 4 sets its VELOCITY, each for that drum alone.</li></ul>
     </div>
 
     <div class="page">
@@ -574,14 +574,14 @@ a { color: var(--accent) }
 <section id="drums">
   <span class="eyebrow">10 · Drum tracks</span>
   <h2>The drum keyboard</h2>
-  <p class="lede">On a drum track every key plays a different drum, so you can play the whole kit from the keyboard. Each kit has its own hats and cymbals, plus six signature sounds that belong to that kit alone.</p>
-  <p>The kick sits on the lowest F, and OCT doesn't move the map. In SEQ, KNOB 2 chooses which bank of eight is on the upper keys.</p>
+  <p class="lede">On a drum track every key plays a different drum, so you can play the whole kit from the keyboard. Each kit has its own hats and cymbals, plus six signature sounds that belong to that kit alone. Every kit also has a clave, a rim and a cowbell.</p>
+  <p>The kick sits on the lowest F, and OCT doesn't move the map. In SEQ, KNOB 2 chooses which bank of drums is on the upper keys.</p>
   <div class="keep">
   <div class="legend">
     <span><i style="background:var(--l1)"></i>Bank 1 · core kit</span>
     <span><i style="background:var(--l2)"></i>Bank 2 · toms and cymbals</span>
     <span><i style="background:var(--l3)"></i>Bank 3 · signature sounds (SIG 1–6)</span>
-    <span><i style="background:var(--muted)"></i>Play only</span>
+    <span><i style="background:var(--l4)"></i>Bank 4 · rim, cowbell, china</span>
   </div>
   <div class="kbd">
     <svg class="wide" id="dk" viewBox="0 0 960 250" role="img" aria-label="Drum keyboard map"></svg>
@@ -591,6 +591,11 @@ a { color: var(--accent) }
   <div class="keep">
     <h3>Played like a real kit</h3>
     <p>PEDAL HAT, CRASH, RIDE, SNARE 2, RIDE BELL and SPLASH are made for each kit in its own style. A pedal hat cuts off an open hat, a crash rings on under the ride, and toms ring over each other in a fill.</p>
+  </div>
+  <div class="keep">
+    <h3>Clave, rim and cowbell</h3>
+    <p>Keys 24, 25 and 26 are the clave, rim and cowbell in every kit, tuned and shaped to match it. If a kit already had one, this key plays a second one at another pitch, so ANALOG 80 has a high and a low cowbell for two-note riffs. HIT 7 and HIT 8 change from kit to kit; the screen shows their names.</p>
+    <p>To tune them, press <span class="k">ENV</span>, play the key and turn TUNE. The three share their tuning with HIT 7.</p>
   </div>
   <div class="keep">
     <h3>Signature sounds</h3>
@@ -690,7 +695,7 @@ a { color: var(--accent) }
       <li>Start from an empty song, a built-in pattern, a song on your FM-1, a song file or a MIDI file.</li>
       <li>Click a track to edit it. Click its name to choose another sound or kit, and use <b>Notes</b> and <b>Drums</b> to switch what it plays.</li>
       <li>Click in the grid to add a note and drag to make it longer. Drag a note to move it; double-click deletes it. On a drum track, click a square on or off; hold Shift for an accent.</li>
-      <li>Select a note to set its length, velocity, accent, slide, chance and repeats. The bars along the bottom are how hard each step plays.</li>
+      <li>Select a note to set its length, velocity, accent, slide, chance and repeats. The bars along the bottom are how hard each step plays. On drums, click a drum's name to choose it: the bars show that drum, and clicking one changes that hit alone.</li>
       <li>Faded notes repeat from earlier bars. Change anything there and that part becomes its own.</li></ol></div>
     <div class="flow"><h3>Arrange it and save it</h3><ol>
       <li>You start with one loop. When it sounds good, press <b>+ Add section</b>: copy what you have and change it, start an empty section, or play one you already have again.</li>
@@ -735,7 +740,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.1.2. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
+  <p>This guide covers Hyperlands 1.1.3. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>.</p>
 </footer>
 
 <script>
@@ -756,8 +761,8 @@ a { color: var(--accent) }
     el("rect", { x: x0 + (k.pos + 0.5) * kw - 14, y: y0, width: 26, height: 46, rx: 3, fill: "var(--key-up)", stroke: "var(--muted)" }, kb); });
 
   /* drum keyboard */
-  var D = ["KICK","CLOSED HAT","SNARE","PEDAL HAT","CLAP","OPEN HAT","RIM","LOW TOM","CRASH","MID TOM","RIDE","HIGH TOM","SNARE 2","RIDE BELL","FLOOR TOM","SPLASH","COWBELL","SIG 1","SIG 2","SIG 3","SIG 4","SIG 5","SIG 6","CLAVE","LOW CONGA","CHINA","LOW BONGO"];
-  var C = ["var(--l1)","var(--l2)","var(--l3)","var(--muted)"];
+  var D = ["KICK","CLOSED HAT","SNARE","PEDAL HAT","CLAP","OPEN HAT","HIT 7","LOW TOM","CRASH","MID TOM","RIDE","HIGH TOM","SNARE 2","RIDE BELL","FLOOR TOM","SPLASH","HIT 8","SIG 1","SIG 2","SIG 3","SIG 4","SIG 5","SIG 6","CLAVE","RIM","COWBELL","CHINA"];
+  var C = ["var(--l1)","var(--l2)","var(--l3)","var(--l4)"];
   var dk = document.getElementById("dk"), w = 60, X = 0, YL = 120, YU = 10;
   keys.forEach(function (k) {
     var b = Math.min(3, Math.floor(k.i / 8)), c = C[b];

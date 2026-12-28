@@ -32,6 +32,22 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SHIP_EDITOR = False   # Felucca's own editor (web/editor.html) stays out: it describes Felucca's engines. Hyperlands' is web/editor/
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
+SITE = "https://brian-cervino.github.io/hyperlands/"      # the site's address: a shared link's picture needs it in full
+SOCIAL = {                                               # what a shared link shows (Reddit, Discord, messages)
+    "": ("Hyperlands: free firmware for the M-VAVE FM-1",
+         "A four-track groovebox for industrial, EBM, darkwave and synthpop: 200 sounds, 13 drum kits, 15 circuit bends, full songs and live sets. Free and open source."),
+    "webapp/installer/": ("Install Hyperlands on your FM-1",
+         "Install or update from Chrome or Edge over USB, and back up your songs and sounds. You can go back to the official firmware any time."),
+    "webapp/sequencer/": ("Hyperlands sequencer: write songs in your browser",
+         "A whole song on one screen, played with the firmware's own sounds. Try it without an FM-1, then save to your FM-1, a file or MIDI."),
+    "webapp/editor/": ("Hyperlands sound editor for the FM-1",
+         "Every setting of a sound on one screen, changing on your FM-1 as you listen. Keeps your sounds and setlist in order too."),
+    "webapp/emu/": ("Play Hyperlands in your browser",
+         "The same firmware the FM-1 runs, with its sounds, sequencer, songs and worlds. No FM-1 needed."),
+    "guide/": ("Hyperlands Field Guide",
+         "How to use Hyperlands on the M-VAVE FM-1, from a three-step quick start to every page and control."),
+    "releases/": ("What's new in Hyperlands", "Every version's release notes."),
+}
 
 
 def strip_module(src):
@@ -93,6 +109,27 @@ def fill(html, marks, name):
             raise SystemExit(f"{name} must contain {mark} once; update make_site.py")
         html = html.replace(mark, text)
     return html
+
+
+def social(out):
+    """each page's title, description and picture for shared links (docs/hyperlands/social.png: tools/make_social.py)"""
+    esc = lambda x: htmllib.escape(x, quote=True)
+    for path, (title, text) in SOCIAL.items():
+        f = out / path / "index.html"
+        if not f.exists():
+            continue
+        s = f.read_text(encoding="utf-8")
+        tags = [("property", "og:type", "website"), ("property", "og:site_name", "Hyperlands"), ("property", "og:url", SITE + path),
+                ("property", "og:title", title), ("property", "og:description", text), ("property", "og:image", SITE + "media/social.png"),
+                ("property", "og:image:type", "image/png"), ("property", "og:image:width", "1200"), ("property", "og:image:height", "630"),
+                ("property", "og:image:alt", "Hyperlands, free firmware for the M-VAVE FM-1, beside its home screen"),
+                ("name", "twitter:card", "summary_large_image")]
+        if '<meta name="description"' not in s:
+            tags.insert(0, ("name", "description", text))
+        if s.count("</title>") < 1 or "og:title" in s:
+            raise SystemExit(f"{f}: one title, and no og: tags of its own; update make_site.py")
+        s = s.replace("</title>", "</title>\n" + "\n".join(f'<meta {k}="{n}" content="{esc(v)}">' for k, n, v in tags), 1)
+        f.write_text(s, encoding="utf-8")
 
 
 def main(pkg, version, out):
@@ -168,6 +205,7 @@ def main(pkg, version, out):
         '<!doctype html><meta charset="utf-8"><title>Hyperlands</title>'
         '<meta http-equiv="refresh" content="0; url=webapp/installer/">'
         '<a href="webapp/installer/">Hyperlands installer</a>\n', encoding="utf-8")
+    social(out)
     print(f"site: {out}: webapp/installer ({len(html)} B), webapp/editor ({len(editor)} B), firmware/{name} ({len(raw)} B, {product})")
 
 

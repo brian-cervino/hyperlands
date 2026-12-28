@@ -56,7 +56,13 @@ typedef struct {
     uint32_t data_len, crc, rsv2[2];
     smp_zone_t zone[16];
 } smp_user_hdr_t;                                   /* 32 + 16 x 28 = 480 B, data at +512 */
+#if OW_LEAN                                         /* (Hyperlands, Dec 28: no user samples: no place for their zones) */
+static smp_zone_t usr_zone[1][1];
+#define UZ(k, i) usr_zone[0][0]
+#else
 static smp_zone_t usr_zone[SMP_USER_SLOTS][16];     /* RAM copy, off rebased onto SMP_DATA */
+#define UZ(k, i) usr_zone[k][i]
+#endif
 static uint8_t usr_nz[SMP_USER_SLOTS];
 static const char *const SMP_ALL_NAMES[SMP_NALL] = {SMP_SET_NAMES_INIT, "USR1", "USR2", "USR3"};
 
@@ -97,8 +103,8 @@ static void smp_user_scan(uint32_t k)
         }
     }
     for (i = 0; i < 16u; i++)
-        usr_zone[k][i] = i < nz ? zt[i] : (smp_zone_t){0};
-    if (!nz)
+        UZ(k, i) = i < nz ? zt[i] : (smp_zone_t){0};
+    if (OW_LEAN || !nz)
         return;
     usr_nz[k] = (uint8_t)nz;
     slc_user_scan(k, 1);
@@ -131,7 +137,7 @@ static int smp_set_missing(uint32_t si)
 /* zone index in a voice: < 0x8000 built-in, else 0x8000 | slot << 5 | zone */
 static inline const smp_zone_t *smp_zone(uint32_t zi)
 {
-    return zi < 0x8000u ? &SMP_ZONES[zi] : &usr_zone[(zi >> 5) & 3u][zi & 31u];
+    return zi < 0x8000u ? &SMP_ZONES[zi] : &UZ((zi >> 5) & 3u, zi & 31u);
 }
 
 /* voice: ph[0] position (samples), ph[1] fraction Q16, s[0] predictor, s[1] step
@@ -173,7 +179,7 @@ static void sample_note_on(track_t *t, voice_t *v)
     } else {                                        /* user slot: silent if empty; the narrowest zone plays */
         uint32_t k = si - SMP_NSETS;
         for (i = 0; i < usr_nz[k]; i++) {
-            const smp_zone_t *z = &usr_zone[k][i];
+            const smp_zone_t *z = &UZ(k, i);
             if (v->note >= z->lo && v->note <= z->hi && z->hi - z->lo <= width) {
                 zi = 0x8000u | k << 5 | i;
                 width = z->hi - z->lo;

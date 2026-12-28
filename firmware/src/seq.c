@@ -15,6 +15,7 @@
  * chord when the track's CHRD is on (chord.c): its notes go through the same input as so many keys. */
 #if FM1SK_UI
 #include "ow_arr.c"                                      /* (Dec 16) song mode: the arrangement and its player */
+#include "ow_dset.c"                                     /* (Dec 28) each drum of a step its own accent, roll, chance, velocity */
 #endif
 static const uint16_t SCALE_MASK[] = {
     0xFFF,                                   /* CHR */
@@ -108,7 +109,8 @@ static volatile uint8_t ow_grid_bank;            /* FM-1 SK (Dec 7): the drum SE
 static __attribute__((noinline)) uint8_t grid_key_note(uint32_t k)
 {
 #if FM1SK_UI
-    return key_black(k) && key_place(k) < NLANE ? OW_DKEY[(ow_grid_bank % 3u) * 8u + key_place(k)] : KB_SILENT;
+    uint32_t L = (ow_grid_bank & 3u) * 8u + key_place(k);
+    return key_black(k) && key_place(k) < NLANE && L < OW_NDL ? OW_DKEY[L] : KB_SILENT;
 #else
     return key_black(k) && key_place(k) < NLANE ? DRUM_LANE_NOTE[key_place(k)] : KB_SILENT;
 #endif
@@ -570,6 +572,40 @@ static __attribute__((noinline)) int32_t rec_nudge(int32_t off, uint32_t period)
     return (off * NUDGE_DIV + (off < 0 ? -(int32_t)period / 2 : (int32_t)period / 2)) / (int32_t)(period ? period : 1u);
 }
 
+#if FM1SK_UI
+/* (Dec 28) a drum recorded into step s: its own velocity and accent, no roll or chance; the step's other drums as they
+ * are (a velocity close to the step's: the step's). 1: written; 0: no room for a step whose drums differ (as before) */
+static __attribute__((noinline)) int rec_drum(step_t *s, uint32_t note, uint32_t vel)
+{
+    ds_step_t d;
+    uint32_t i, k, n = 0, v = s->vel ? s->vel : 96u;
+    if (!s->n && !s->hit)
+        s->vel = (uint8_t)(v = vel);
+    ds_open(s, &d);
+    for (k = 0; k < d.n && d.h[k].note != note; k++)
+        n += !ds_is_hit(d.h[k].note);
+    if (k == d.n) {
+        if (n >= 4u && !ds_is_hit(note)) {               /* (a fifth of these sounds: in the last one's place) */
+            for (k = d.n; k-- && ds_is_hit(d.h[k].note);)
+                ;
+        } else {
+            d.n++;
+        }
+        d.h[k] = (ds_hit_t){(uint8_t)note, 0, 0, 1, (uint8_t)((vel > v ? vel - v : v - vel) <= 8u ? v : vel)};
+    } else if (vel > d.h[k].vel + 8u) {
+        d.h[k].vel = (uint8_t)vel;
+    }
+    if (vel > 110)
+        d.h[k].acc = 1;
+    if (ds_close(s, &d, DS_HEAP / 3u))
+        return 1;
+    for (i = 0; i < d.n; i++)                            /* (little room left: one velocity, the loudest) */
+        v = d.h[i].vel > v ? d.h[i].vel : v;
+    for (i = 0; i < d.n; i++)
+        d.h[i].vel = (uint8_t)v;
+    return ds_close(s, &d, DS_HEAP / 3u);
+}
+#endif
 /* live recording: the note goes into the nearest step, as swung (the one playing, or
  * the next one when it is past the middle of the playing one). Overdub: a step that
  * holds notes gets this one added (a chord of up to 4; when full, the last note is
@@ -601,7 +637,13 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
             step_set_nudge(s, off);
         }
         s->time = ST_NOTE;
-        if (note == DRUM_LANE_NOTE[l]) {            /* a lane's note: its hit */
+        uint32_t own = 0;                           /* (Dec 28) 1: its own velocity and accent, written */
+#if FM1SK_UI
+        own = (uint32_t)rec_drum(s, note, vel);
+#endif
+        if (own)
+            ;
+        else if (note == DRUM_LANE_NOTE[l]) {            /* a lane's note: its hit */
             s->hit |= (uint8_t)(1u << l);
             if (vel > 110)
                 s->acc |= (uint8_t)(1u << l);
@@ -616,14 +658,14 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
             if (vel > 110)
                 s->flags |= SF_ACCENT;
         }
-        if (vel > s->vel)
+        if (!own && vel > s->vel)
             s->vel = (uint8_t)vel;
         t->seq_active = 1;
         rec_dnote[trk_index(t) % NTRK] = (uint8_t)(note + 1u);
         if (sounds) {
             if (t->rskip_idx != idx)
                 t->rskip_n = 0;
-            t->rskip_idx = (uint8_t)idx;
+            t->rskip_idx = (uint16_t)idx;
             if (t->rskip_n < NLANE)
                 t->rskip[t->rskip_n++] = (uint8_t)note;
         }
@@ -651,13 +693,13 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
     if (sounds) {                                   /* it sounds now: the step must not trigger it again */
         if (t->rskip_idx != idx)
             t->rskip_n = 0;
-        t->rskip_idx = (uint8_t)idx;
+        t->rskip_idx = (uint16_t)idx;
         if (t->rskip_n < 4u)
             t->rskip[t->rskip_n++] = (uint8_t)note;
     }
     if (!t->rh_n || t->rh_start != idx) {           /* a new hold (one in another step ends) */
         t->rh_n = 0;
-        t->rh_start = (uint8_t)idx;
+        t->rh_start = (uint16_t)idx;
         t->rh_ties = 0;
     }
     for (k = 0; k < t->rh_n && t->rh_note[k] != note; k++)
@@ -681,7 +723,7 @@ static void rec_hold(track_t *t, uint32_t idx, uint32_t len)
         return;                                     /* (recorded ahead into the step now starting) */
     s = &t->step[idx];
     t->rh_bak = *s;
-    t->rh_last = (uint8_t)idx;
+    t->rh_last = (uint16_t)idx;
     t->rh_ties++;
     for (k = 0; k < 4u; k++)
         s->note[k] = 0;
@@ -1021,6 +1063,9 @@ static void seq_start(void)
 /* FM-1 SK: GLO NOTES OUT ON: the sequencer's notes out too, each track on its channel */
 static void seq_on_out(track_t *t, uint32_t note, uint32_t vel)
 {
+#ifdef SEQ_ON_LOG                               /* (host tests: tests/dset_test.c) */
+    SEQ_ON_LOG(t, note, vel);
+#endif
 #if FM1SK_UI
     if (t->p[P_AMODE] && !drum_track(t))           /* (Dec 15) ARP on: the step's notes are the ARP's */
         arp_seq_on(t, note);
@@ -1116,6 +1161,63 @@ static int seq_miss(const track_t *t, const step_t *s, uint32_t idx)
 #define SEQ_REP (1u << 16)
 #define SEQ_ROLLED (1u << 17)   /* seq_tick rolled the chance already (before the step's parameter locks): it passed */
 #define SEQ_MISS (1u << 18)     /* .. it failed: nothing plays */
+#define SEQ_AUD (1u << 19)      /* seq_audition: the step whole, whatever its chances */
+#if FM1SK_UI
+/* (Dec 28) a drum track's step whose drums differ (ow_dset.c): each its own chance, rolled once as the step starts
+ * (ds_miss, a bit a drum), velocity and roll. The rolls' parts fall on 12ths of the step: x2 on 6, x3 on 4 8, x4 on
+ * 3 6 9; rat_left counts the 12ths left (seq_ratchet). q: the 12th; skip: seq_step's */
+static uint16_t ds_miss[NTRK];
+static int ds_plays(const track_t *t, const step_t *s) { return ds_on(s) && s->time == ST_NOTE && drum_track(t); }
+static int ds_rolls(const track_t *t, const step_t *s)
+{
+    ds_step_t d;
+    uint32_t i;
+    if (!ds_plays(t, s))
+        return 0;
+    ds_open(s, &d);
+    for (i = 0; i < d.n && d.h[i].roll < 2u; i++)
+        ;
+    return i < d.n;
+}
+static __attribute__((noinline)) void seq_ds(track_t *t, const step_t *s, uint32_t idx, uint32_t q, uint32_t gate, uint32_t skip)
+{
+    uint32_t i, j, k = trk_index(t) % NTRK, roll = 1, on = 0, held = 0;
+    ds_step_t d;
+    ds_open(s, &d);
+    if (!q) {
+        step_t c = {{0}};
+        ds_miss[k] = 0;
+        for (i = 0; i < d.n; i++) {
+            c.probability = d.h[i].chance;
+            if (!(skip & SEQ_AUD) && seq_miss(t, &c, idx))
+                ds_miss[k] |= (uint16_t)(1u << i);
+            else if (d.h[i].roll > roll)
+                roll = d.h[i].roll;
+            for (j = 0; j < 4u + NLANE; j++)             /* (just played live: it sounds already) */
+                if (((skip >> (j < 4u ? j : j + 4u)) & 1u) && (j < 4u ? j < s->n && (s->note[j] & 127u) == d.h[i].note
+                                                                      : DRUM_LANE_NOTE[j - 4u] == d.h[i].note))
+                    held |= 1u << i;
+        }
+        t->rat_left = roll > 1u ? 11u : 0u;
+    }
+    for (i = 0; i < d.n; i++)
+        if (!((ds_miss[k] >> i) & 1u) && q * d.h[i].roll % 12u == 0u)
+            on |= 1u << i;
+    if (!on && q)
+        return;
+    seq_release(t);
+    on &= ~held;
+    for (i = 0, j = 0; i < d.n; i++)
+        if ((on >> i) & 1u) {
+            seq_on_out(t, d.h[i].note, d.h[i].acc ? 127u : d.h[i].vel);
+            t->seq_notes[j++] = d.h[i].note;
+        }
+    t->seq_n = (uint8_t)j;
+    t->seq_off = gate;
+    t->seq_hold = 0;
+    t->slide_glide = 0;
+}
+#endif
 static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint32_t idx, uint32_t period, uint32_t skip)
 {
     uint32_t i, j, gate = period * (uint32_t)t->p[P_SGATE] / 128u;
@@ -1150,6 +1252,12 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
         seq_release(t);
         return;
     }
+#if FM1SK_UI
+    if (ds_plays(t, s)) {
+        seq_ds(t, s, idx, 0, gate, skip);
+        return;
+    }
+#endif
     if (hits > 1u) {                                /* RATCH: the gate of a part, no slide or tie out */
         gate = step_samples(t, period, idx) / hits * (uint32_t)t->p[P_SGATE] / 128u;
         if (!(skip & SEQ_REP))
@@ -1202,7 +1310,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
  * through the track's sound: its notes or hits, accent, QNT SEQ (not its chance, ratchet repeats or locks), for a 1/16
  * at the track's GATE (seq_tick lets it go, stopped too). A SLIDE or TIE after it does not hold it. Nothing is recorded:
  * the step is only read */
-static volatile uint16_t aud_req;
+static volatile uint32_t aud_req;
 static __attribute__((noinline)) void seq_audition(void)
 {
     uint32_t r = aud_req, i = (r & 0xFFu) - 1u, idx = r >> 8;
@@ -1214,7 +1322,7 @@ static __attribute__((noinline)) void seq_audition(void)
     t = &trk[i];
     at = t->seq_idx;
     t->seq_idx = (uint16_t)idx;
-    seq_step(t, &t->step[idx], idx, div_samples(2), SEQ_ROLLED);
+    seq_step(t, &t->step[idx], idx, div_samples(2), SEQ_ROLLED | SEQ_AUD);
     t->seq_idx = at;
     t->seq_hold = 0;
     t->rat_left = 0;
@@ -1222,10 +1330,21 @@ static __attribute__((noinline)) void seq_audition(void)
 
 /* RATCH: the next part of the playing step once the sequencer is that far into it (seq_step played the first).
  * The step is read again: an edit to fewer parts (or another source in a song) ends the repeats */
+static inline uint32_t shuf_idx(const track_t *t, uint32_t idx);
 static __attribute__((noinline)) void seq_ratchet(track_t *t, uint32_t period)
 {
-    const step_t *s = &seq_steps(t)[t->seq_idx];
+    const step_t *s = &seq_steps(t)[shuf_idx(t, t->seq_idx)];   /* (Dec 28: with SHUFFLE, the step it plays) */
     uint32_t hits = step_ratchet(s);
+#if FM1SK_UI
+    if (ds_plays(t, s)) {
+        uint32_t q = 12u - t->rat_left, len = step_samples(t, period, t->seq_idx);
+        if (t->rat_left > 11u || t->seq_pos < q * len / 12u)
+            return;
+        t->rat_left--;
+        seq_ds(t, s, t->seq_idx, q, len / 4u * (uint32_t)t->p[P_SGATE] / 128u, SEQ_REP);
+        return;
+    }
+#endif
     if (t->rat_left >= hits) {
         t->rat_left = 0;
         return;
@@ -1242,6 +1361,10 @@ static int32_t seq_nudge(const track_t *t, const step_t *s)
 {
     if (t->p[P_SQNT] || s->time != ST_NOTE || (!s->n && !s->hit) || step_ratchet(s) != 1u)
         return 0;
+#if FM1SK_UI
+    if (ds_rolls(t, s))
+        return 0;
+#endif
     return step_nudge(s);
 }
 
@@ -1254,6 +1377,10 @@ static __attribute__((noinline)) uint32_t seq_time(track_t *t, uint32_t idx, uin
     uint32_t vel = (s->flags & SF_ACCENT) ? 127u : (s->vel ? s->vel : 96u);
     if (s->time != ST_NOTE || (!s->n && !s->hit) || step_ratchet(s) != 1u)
         return 0;
+#if FM1SK_UI
+    if (ds_rolls(t, s))
+        return 0;
+#endif
     return mod_time(t, s->n ? s->note[0] : DRUM_LANE_NOTE[__builtin_ctz(s->hit) & (NLANE - 1u)], vel, period);
 }
 
@@ -1351,7 +1478,7 @@ static __attribute__((noinline)) void seq_nd_due(track_t *t, uint32_t period, ui
     if (t->nd_early != ND_NONE && t->seq_pos >= t->nd_early - 1u && t->seq_pos != 0x7FFFFFFFu + n) {
         uint32_t nx = (t->seq_idx + 1u) % len;
         t->nd_early = ND_NONE;
-        t->nd_fired = (uint8_t)(nx + 1u);
+        t->nd_fired = (uint16_t)(nx + 1u);
         seq_play(t, nx, period);
     }
 }

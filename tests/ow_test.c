@@ -121,8 +121,8 @@ int main(void)
         set_engine_of(tk, ENGI_DRUM); apply_preset_to(tk, 9); tk->engine = tk->eng_req;   /* (COLD MACHINE) */
         press(B_SEQ); frame();
         ow.wr = 1;
-        for (b = 0; b < 3u; b++)
-            for (k = 0; k < 8u; k++) {
+        for (b = 0; b < 4u; b++)
+            for (k = 0; k < 8u && b * 8u + k < OW_NDL; k++) {
                 ow.bank = (uint8_t)b; ow.lane = (uint8_t)k; frame();
                 for (st = 0; st < 16u; st++)
                     if ((ow_lanes(&tk->step[st]) >> ow_glane()) & 1u) { key_down(white(st)); frame(); key_up(white(st)); frame(); frame(); }
@@ -756,7 +756,7 @@ int main(void)
         press(B_SEQ);
     }
     bad += check("REC while recording stops it all (another track selected; the song view)", ok);
-    {   /* (Dec 7, Notes 11) 24 drum lanes: the drum keyboard's first 24 keys (eng_drum.c OW_DKEY) in 3 banks (KNOB 2), the
+    {   /* (Dec 7, Notes 11; Dec 27) 27 drum lanes: the drum keyboard's keys (eng_drum.c OW_DKEY) in 4 banks (KNOB 2), the
          * upper keys the drum in the bank; the kit's own 8 as hits, the others as the step's notes (4 a step) */
         track_t *d = &trk[3];
         uint32_t i, lv;
@@ -785,9 +785,20 @@ int main(void)
         for (i = 0; i < 5u; i++) { tap(blk(i)); tap(white(2)); }
         frames(32);
         ok &= d->step[2].n == 4u;
+        turn(EN_K2, 5); frames(32);                       /* (Dec 27) bank 4: keys 25-27, RIM COWBELL CHINA; its other keys silent */
+        ok &= ow.bank == 3u && grid_key_note(blk(0)) == 76u && grid_key_note(blk(1)) == 67u && grid_key_note(blk(2)) == 52u &&
+              grid_key_note(blk(3)) == KB_SILENT;
+        tap(blk(1)); tap(white(4)); frames(32);
+        ok &= d->step[4].n == 1u && d->step[4].note[0] == 67u && !d->step[4].hit;
+        tap(blk(5)); frames(32);                          /* (no drum there: the chosen one stays) */
+        ok &= ow.lane == 1u;
+        turn(EN_K2, -1); frames(32); tap(blk(7)); frames(32); turn(EN_K2, 1); frames(32);
+        ok &= ow.bank == 3u && ow.lane == 2u && ow_glane() == 26u;   /* (from a full bank's last drum: this one's last) */
+        turn(EN_K2, -3); frames(32);
+        tap(blk(0));
         press(B_HOME);
     }
-    bad += check("drums: the drum keyboard from F (KICK); 24 lanes, KNOB 2 the bank, upper keys the drum; the kit's 8 as hits, others as notes (4 a step); KNOB 3 LEVEL", ok);
+    bad += check("drums: the drum keyboard from F (KICK); 27 lanes, KNOB 2 the bank, upper keys the drum; the kit's 8 as hits, others as notes (4 a step); KNOB 3 LEVEL", ok);
     {   /* (Dec 21, the user) recorded live and stopped with PLAY (REC still armed): the cursor step's notes light (they
          * stayed dark while armed); a drum track: the chosen drum becomes the last one recorded, so its hits light */
         track_t *d = &trk[3];
@@ -1758,7 +1769,48 @@ int main(void)
         tk.p[P_E0] = DK_IND;
         ok &= str_eq(drum_xname(&tk, 54, 0), "ANVIL") && str_eq(drum_xname(&tk, 59, 1), "AIR") && !drum_xname(&tk, 56, 0);
         ok &= drum_lane(54) == DV_RIM && drum_lane(70) == DV_CLAP && drum_lane(56) == DV_BELL;
-        bad += check("drums: keys 18-23 play the kit's signature hits, named; other kits as before (Dec 15)", ok);
+        ok &= drum_lane(75) == DV_RIM && drum_lane(76) == DV_RIM && drum_lane(67) == DV_RIM;   /* (Dec 27) */
+        {   /* (Dec 27, the user: "rim shots, cowbells, and claves on all the kits") each kit's three, by name, on keys 24-26 */
+            static const uint8_t K[13] = {DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD, DK_GLITCH, DK_MICRO, DK_IND, DK_ACOU, DK_BODY, DK_ITALO,
+                                          DK_WITCH, DK_SK1};
+            for (j = 0; j < 13u; j++) {
+                char a[24], b[24], c[24];
+                tk.p[P_E0] = K[j];
+                ow_lname(&tk, 23, a, sizeof a); ow_lname(&tk, 24, b, sizeof b); ow_lname(&tk, 25, c, sizeof c);
+                if (!strstr(a, "CLAVE") || !(strstr(b, "RIM") || strstr(b, "STICK")) || !strstr(c, "COWBELL")) {
+                    printf("  (kit %u: %s, %s, %s)\n", j, a, b, c);
+                    ok = 0;
+                }
+            }
+        }
+        bad += check("drums: keys 18-23 play the kit's signature hits, keys 24-26 its CLAVE, RIM and COWBELL, named; other kits as before (Dec 15, Dec 27)", ok);
+    }
+    {   /* (Dec 27) the voice budget: whole for a song whose effects stay within its room, less for one with every effect on
+         * every track, never below its floor */
+        int16_t keep[NTRK][P_COUNT];
+        uint8_t kd[sizeof ow_dfx];
+        uint32_t j, light, heavy, i;
+        memcpy(kd, ow_dfx, sizeof kd);
+        memset(ow_dfx, 0, sizeof ow_dfx);
+        for (j = 0; j < NTRK; j++) {
+            memcpy(keep[j], trk[j].p, sizeof keep[j]);
+            trk[j].p[P_ITYPE] = trk[j].p[P_SLCR] = trk[j].p[P_DIST] = trk[j].p[P_SPRD] = 0;
+            trk[j].p[P_EQL] = trk[j].p[P_EQM] = trk[j].p[P_EQH] = 0;
+            trk[j].p[P_CHOR] = trk[j].p[P_DLY] = trk[j].p[P_REV] = 40;
+            if (j < 2u) trk[j].p[P_ITYPE] = 2;
+        }
+        vb_fx_upd(); light = VB_BUDGET();
+        for (j = 0; j < NTRK; j++) {
+            trk[j].p[P_ITYPE] = 1; trk[j].p[P_SLCR] = 5; trk[j].p[P_DIST] = 60; trk[j].p[P_SPRD] = 80; trk[j].p[P_EQL] = 3;
+            for (i = 0; i < 8u; i++) ow_dfx[j][i][DFX_REV] = 60;
+        }
+        vb_fx_upd(); heavy = VB_BUDGET();
+        ok = light == (uint32_t)(VB_CORES() ? VB_TWO : VB_ONE) && heavy < light && heavy >= light - 250u;
+        if (!ok) printf("  (budget %u light, %u heavy)\n", light, heavy);
+        for (j = 0; j < NTRK; j++) memcpy(trk[j].p, keep[j], sizeof keep[j]);
+        memcpy(ow_dfx, kd, sizeof kd);
+        vb_fx_upd();
+        bad += check("the voice budget: whole with ordinary effects, less with every effect on every track (Dec 27)", ok);
     }
     {   /* (Dec 15, Dec 16) WORLD OFF (hold SEQ, KNOB 4 left of ETHER): HOME draws the track rows, not the world */
         int16_t was = song.g[G_WORLD];

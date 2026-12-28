@@ -638,4 +638,14 @@ fi
 
 run "two firmwares on one FM-1: neither opens nor erases the other's songs and sounds unasked" sh tests/own_test.sh
 
+# (Dec 27: last, so the other sections keep their numbers: dock_par.sh's groups)
+$CC -O2 -w $HALI -Ibuild/gen -Ifirmware/src -Itests -pthread -o "$OUT/drum2_test" tests/drum2_test.c -lm
+run "second core: two drum tracks, every kit and any two, every effect: bit for bit one core's" "$OUT/drum2_test"
+
+# (Dec 28)
+$CC -O1 -w $HALI -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/dset_test" tests/dset_test.c -lm
+run "drums: each drum of a step its own accent, roll, chance and velocity: set, played, copied, saved" "$OUT/dset_test"
+$CC -O2 -w $HALI -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/drive_test" tests/drive_test.c -lm
+run "DRIVE: SOFT HARD FOLD FUZZ CRUSH keep the track's level and its highs, at every amount and MIX" "$OUT/drive_test"
+
 [ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }

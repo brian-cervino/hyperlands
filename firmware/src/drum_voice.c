@@ -91,15 +91,13 @@ static const uint8_t DV_SK_DRUM[8] = {0, 1, 6, 2, 3, 5, 7, 4};
  * RIM, the cymbal on BELL) */
 #define DV_KVTYPE(kit, lane) ((uint8_t)(0x90u + 8u * (kit) + (lane)))
 /* Hyperlands (Dec 15): a kit's signature hit j (keys 18-23, eng_drum.c OW_XNOTE): 0xF0 + j, after the kits' lanes; the
- * kit it belongs to is the part's (dv_xkit, drum_render sets it before the run strikes) */
+ * kit it belongs to is the part's (dv_coef_t xkit, drum_render sets it before the run strikes) */
 #define DV_KXTYPE(j) ((uint8_t)(0x90u + 8u * KV_NKIT + (j)))
 #define DV_IS_KV(t) ((uint32_t)(t) - 0x90u < 8u * KV_NKIT + KV_NX)
 #define DV_IS_KX(t) ((uint32_t)(t) - (0x90u + 8u * KV_NKIT) < KV_NX)
 static const uint8_t DV_KV_DRUM[8] = {0, 1, 7, 2, 3, 5, 6, 4};
 #include "kv_voice.c"
 _Static_assert(0x90u + 8u * KV_NKIT + KV_NX <= 256u, "a drum's type is 8 bits: 12 kits at most");
-static int16_t *dv_room;                                 /* the part's room line for kv_run (drum_render sets it) */
-static uint8_t dv_xkit;                                  /* the part's kit for a signature hit (KV_NKIT: SK-ONE) */
 
 typedef struct {
     uint8_t type;                                        /* DVT_*, or a model kit's (DV_KTYPE) */
@@ -120,7 +118,14 @@ typedef struct {                                         /* coefficients (dv_set
                                                           * tooth spacing (samples), teeth */
     uint8_t type, mrow;                                  /* mrow: the metal source's ratios (DV_METAL_R) */
     int16_t metal;                                       /* the metal source's pitch (p16) for this lane */
+    uint16_t xkit;                                       /* the part's kit for a signature hit (KV_NKIT: SK-ONE), and .. */
+    int16_t *room;                                       /* .. its echo line for kv_run: drum_render sets both. (Dec 27: two globals before: two drum tracks, one on each
+                                                          * core, wrote over each other's) */
 } dv_coef_t;
+
+typedef struct {                                         /* the metal source: 6 square waves */
+    uint32_t ph[6], inc[6];
+} dv_metal_t;
 
 typedef struct {
     uint8_t type, trig, choke, live;
@@ -135,12 +140,14 @@ typedef struct {
         };
         sk_voice_t sk;                                   /* FM-1 SK: an SK voice's state (DV_IS_SK) */
         kv_voice_t kv;                                   /* FM-1 SK: a kit voice's (DV_IS_KV) */
+        struct {                                         /* (Dec 27: in the kit voice's room, a voice being one or the */
+            uint32_t own[18];                            /* other: 48 bytes a lane) the metal source, which runs on from */
+            dv_metal_t mb;                               /* hit to hit: past the other voices' states, kept by dv_init */
+        };
     };
 } dv_voice_t;
-
-typedef struct {                                         /* the metal source: 6 square waves */
-    uint32_t ph[6], inc[6];
-} dv_metal_t;
+_Static_assert(sizeof(sk_voice_t) <= 72u && __builtin_offsetof(dv_voice_t, mb) == 76u && __builtin_offsetof(dv_voice_t, rng) + 4u <= 76u &&
+               sizeof(kv_voice_t) >= 72u + sizeof(dv_metal_t), "the metal source past the voices' states");
 
 /* designed sound per type: pitch (p16 = 16 x MIDI note) and its range, the main decay's tau at DECAY 0
  * (0.1 ms) and its span (octaves x 16 over DECAY 0..127), the designed DECAY TONE extra, the output gain
@@ -936,8 +943,8 @@ static OW_RF void dv_metal_mix(const dv_coef_t *c, dv_voice_t *v, const int32_t 
 /* ------------------------------------------------------------------- the API --- */
 static void dv_init(dv_voice_t *v, uint32_t type)
 {
-    uint32_t i;
-    for (i = 0; i < sizeof *v / 4u; i++)
+    uint32_t i, n = DV_IS_KV(type) ? sizeof *v / 4u : __builtin_offsetof(dv_voice_t, mb) / 4u;   /* (the metal source runs on) */
+    for (i = 0; i < n; i++)
         ((uint32_t *)v)[i] = 0;
     v->type = (uint8_t)type;
 }
@@ -957,7 +964,7 @@ static void dv_strike(const dv_coef_t *c, dv_voice_t *v)
     }
     if (DV_IS_KV(c->type)) {
         if (DV_IS_KX(c->type))                           /* (Hyperlands: a signature hit of the part's kit) */
-            kv_strike(&v->kv, dv_xkit, 8u + (c->type - (0x90u + 8u * KV_NKIT)), c->inc[1]);
+            kv_strike(&v->kv, c->xkit, 8u + (c->type - (0x90u + 8u * KV_NKIT)), c->inc[1]);
         else
             kv_strike(&v->kv, (c->type - 0x90u) >> 3, DV_KV_DRUM[c->type & 7u], c->inc[1]);
         return;
@@ -1016,7 +1023,7 @@ static OW_RF void dv_run(const dv_coef_t *c, dv_voice_t *v, const int32_t *metal
         return;
     }
     if (DV_IS_KV(c->type)) {
-        SK_FAR(kv_run)(&v->kv, y, n, c->inc[0], dv_room);     /* (FM-1 SK: in RAM) */
+        SK_FAR(kv_run)(&v->kv, y, n, c->inc[0], c->room);     /* (FM-1 SK: in RAM) */
         v->live = v->kv.live;
         dv_out(c, y, n);
         return;

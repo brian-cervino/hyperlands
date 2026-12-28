@@ -155,6 +155,8 @@ enum { OP_NONE, OP_HOME, OP_ENV, OP_FX, OP_EDIT, OP_LFO, OP_ARP, OP_CHORD, OP_AM
 #define OP_DDEC 0xFAu
 #define OP_DTONE 0xF9u
 static uint8_t ow_dk_sel[NTRK];
+static uint8_t ow_dk_key[NTRK];                          /* (Dec 27) the key that picked it: ENV and DRUM FX name the drum
+                                                         * played, not the one whose settings it borrows */
 static const char *ow_ins_name(int32_t ty);
 static const char *ow_ins_family(int32_t ty);
 static void ow_ins_type(track_t *t, int32_t s);          /* each drum track's picked drum (a kit lane, 0..7): the last key played or picked */
@@ -280,7 +282,7 @@ static uint32_t ow_keys_mode(void)
 static void ow_audition(uint32_t i)
 {
     if (!song.playing && !seq_counting())
-        aud_req = (uint16_t)(i << 8 | (song.sel + 1u));
+        aud_req = (i << 8 | (song.sel + 1u));
 }
 /* PITCH turned (Dec 3): the step heard once the knob rests (120 ms), not at every detent (a fast turn started a note,
  * or a chord, each detent: the CPU's peak) */
@@ -414,6 +416,8 @@ static void ow_synth_black(uint32_t p)
 }
 
 static uint32_t ow_lanes(const step_t *s);               /* (the drum lanes: below) */
+static void ow_ledit(track_t *t, uint32_t i, uint32_t L, uint32_t what, int32_t v);
+#define OW_DCHANCE 2                                       /* (ow_ledit's, below) */
 /* CPY and CLR: a tap acts when let go, a hold when it has been held 0.5 s */
 static void ow_black_holds(void)
 {
@@ -451,12 +455,10 @@ static void ow_black_holds(void)
                     if (drum)
                         ow.sel = -1;                       /* (a synth track: the cursor stays) */
                     ui_message("TRACK CLEARED");
-                } else if (p == 10u && drum) {             /* drums: the selected hit's step's chance */
+                } else if (p == 10u && drum) {             /* drums: the selected hit's chance */
                     if (ow.sel >= 0 && ((ow_lanes(&t->step[ow.sel]) >> ow.sel_lane) & 1u)) {
-                        step_t *s = &t->step[ow.sel];
-                        uint32_t c = step_chance(s);
                         ow_edit_begin(t);
-                        step_set_chance(s, c > 75u ? 75u : c > 50u ? 50u : c > 25u ? 25u : 100u);
+                        ow_ledit(t, (uint32_t)ow.sel, ow.sel_lane, OW_DCHANCE, 0);
                         ow_edit_end(t);
                     } else {
                         ui_message("SELECT A HIT");
@@ -480,18 +482,18 @@ static void ow_black_holds(void)
 }
 
 /* (Dec 7, Next Session Notes 11, then the user: "follow the more traditional layout of a drum machine") 24 drum lanes: the
- * drum keyboard's first 24 keys in order (eng_drum.c OW_DKEY: F KICK, F# CLOSED HAT, G SNARE ..), in 3 banks of 8 (KNOB
+ * drum keyboard's first 24 keys in order (eng_drum.c OW_DKEY: F KICK, F# CLOSED HAT, G SNARE ..), in 3 banks of 8 and one of 3 (Dec 27: 27) (KNOB
  * 2), the upper keys 1-8 the drum in the bank, the lower keys its 16 steps. A key whose note is one of the kit's 8 own
  * drums (DRUM_LANE_NOTE: kick, snare, clap, the hats, low tom, rim, cowbell) is that drum's hit; the others are the
  * step's notes (up to 4 a step: as live recording and the songs keep them) */
-static uint8_t ow_ln_tab[24], ow_hk_tab[NLANE];
-static int8_t ow_la_tab[24];
+static uint8_t ow_ln_tab[OW_NDL], ow_hk_tab[NLANE];
+static int8_t ow_la_tab[OW_NDL];
 static void ow_ltab(void)                                  /* (once: each lane's note, its hit lane; each hit's lane) */
 {
     uint32_t L, n, l;
     if (ow_ln_tab[0])
         return;
-    for (L = 0; L < 24u; L++) {
+    for (L = 0; L < OW_NDL; L++) {
         n = OW_DKEY[L];
         l = drum_lane(n);
         ow_la_tab[L] = (int8_t)(n == DRUM_LANE_NOTE[l] ? (int32_t)l : -1);
@@ -500,18 +502,22 @@ static void ow_ltab(void)                                  /* (once: each lane's
         ow_ln_tab[L] = (uint8_t)n;
     }
 }
-static uint32_t ow_lnote(uint32_t L) { ow_ltab(); return ow_ln_tab[L % 24u]; }   /* lane L's note */
-static int32_t ow_lalias(uint32_t L) { ow_ltab(); return ow_la_tab[L % 24u]; }   /* the hit it is, -1 a note */
-static uint32_t ow_glane(void) { return ow.bank * 8u + ow.lane; }   /* the chosen drum's lane, 0..23 */
+static uint32_t ow_lnote(uint32_t L) { ow_ltab(); return ow_ln_tab[L % OW_NDL]; }   /* lane L's note */
+static int32_t ow_lalias(uint32_t L) { ow_ltab(); return ow_la_tab[L % OW_NDL]; }   /* the hit it is, -1 a note */
+static uint32_t ow_glane(void)                            /* the chosen drum's lane, 0..26 (the last bank has 3) */
+{
+    uint32_t L = ow.bank * 8u + ow.lane;
+    return L < OW_NDL ? L : OW_NDL - 1u;
+}
 /* the lane a note shows on: its own key's, else (another map's note, MIDI's, a synth part's left from before the track
  * became drums) its drum's lane */
 static uint32_t ow_note_lane(uint32_t note)
 {
     uint32_t L;
     ow_ltab();
-    for (L = 0; L < 24u && (ow_ln_tab[L] != note || ow_la_tab[L] >= 0); L++)
+    for (L = 0; L < OW_NDL && (ow_ln_tab[L] != note || ow_la_tab[L] >= 0); L++)
         ;
-    return L < 24u ? L : ow_hk_tab[drum_lane(note) % NLANE];
+    return L < OW_NDL ? L : ow_hk_tab[drum_lane(note) % NLANE];
 }
 /* the lanes step s plays (bit L); a note on no lane (another map's, MIDI's) shows on its drum's lane */
 static uint32_t ow_lanes(const step_t *s)
@@ -527,15 +533,107 @@ static uint32_t ow_lanes(const step_t *s)
         m |= 1u << ow_note_lane(s->note[i]);
     return m;
 }
-static uint32_t ow_laccs(const step_t *s)                  /* .. and which are accented (the notes: the step's ACC) */
+/* (Dec 28, the user: "it should just be the selected drum in the selected lane") the drum of lane L at step s, with its
+ * own accent, roll, chance and velocity (ow_dset.c). 1: it plays there */
+static int ow_lget(const step_t *s, uint32_t L, ds_hit_t *h)
 {
-    uint32_t m = ow_lanes(s), a = 0, L;
-    if (s->flags & SF_ACCENT)
-        return m;
-    for (L = 0; L < 24u; L++)
-        if (ow_lalias(L) >= 0 && ((s->acc >> ow_lalias(L)) & 1u))
-            a |= 1u << L;
-    return m & a;
+    ds_step_t d;
+    uint32_t i;
+    *h = (ds_hit_t){0, 0, 0, 1, 96};
+    if (s->time != ST_NOTE)
+        return 0;
+    ds_open(s, &d);
+    for (i = 0; i < d.n && ow_note_lane(d.h[i].note) != L; i++)
+        ;
+    if (i == d.n)
+        return 0;
+    *h = d.h[i];
+    return 1;
+}
+static uint32_t ow_hchance(const ds_hit_t *h)              /* its chance, % */
+{
+    step_t s = {{0}};
+    s.probability = h->chance;
+    return step_chance(&s);
+}
+static uint32_t ow_laccs(const step_t *s)                  /* .. and which are accented */
+{
+    ds_step_t d;
+    uint32_t a = 0, i;
+    if (s->time != ST_NOTE)
+        return 0;
+    ds_open(s, &d);
+    for (i = 0; i < d.n; i++)
+        if (d.h[i].acc)
+            a |= 1u << ow_note_lane(d.h[i].note);
+    return a;
+}
+static void ds_tidy(void);                                 /* (ow_song.c: room for more, from sets nothing uses) */
+static int ow_dclose(step_t *s, const ds_step_t *d)
+{
+    int ok;
+    ds_tidy();
+    fm1_irq_off();                                         /* (the sequencer reads both) */
+    ok = ds_close(s, d, 0);
+    fm1_irq_on();
+    return ok;
+}
+/* the drum of lane L at step i: its accent toggled, the next roll, the next chance, or its velocity v louder */
+enum { OW_DACC, OW_DROLL, OW_DVEL = 3 };                 /* (OW_DCHANCE 2: above) */
+static void ow_ledit(track_t *t, uint32_t i, uint32_t L, uint32_t what, int32_t v)
+{
+    step_t *s = &t->step[i % TSTEP];
+    ds_step_t d;
+    ds_hit_t h;
+    uint32_t j, c;
+    if (!ow_lget(s, L, &h))
+        return;
+    if (what == OW_DACC)
+        h.acc = !h.acc;
+    else if (what == OW_DROLL)
+        h.roll = (uint8_t)(h.roll >= 4u ? 1u : h.roll + 1u);
+    else if (what == OW_DCHANCE) {
+        c = ow_hchance(&h);
+        h.chance = (uint8_t)(c > 75u ? 75u : c > 50u ? 50u : c > 25u ? 25u : 0u);
+    } else
+        h.vel = (uint8_t)clamp(h.vel + v, 1, 127);
+    ds_open(s, &d);
+    for (j = 0; j < d.n; j++)
+        if (ow_note_lane(d.h[j].note) == L) {
+            h.note = d.h[j].note;
+            d.h[j] = h;
+        }
+    if (!ow_dclose(s, &d))
+        ui_message("TOO MANY DIFFERENT HITS");
+}
+/* (Dec 28) drum n put into step s, plain (no accent, x1, 100 %), at the step's velocity; the others as they are. 0: an
+ * empty step, or no room for one more that differs (then as before: it takes the step's roll and chance) */
+static int ow_ladd(step_t *s, uint32_t n)
+{
+    ds_step_t d;
+    uint32_t k;
+    if (!s->n && !s->hit)
+        return 0;
+    ds_open(s, &d);
+    for (k = 0; k < d.n; k++)
+        if (d.h[k].note == n)
+            return 1;
+    if (d.n >= 4u + NLANE)
+        return 0;
+    d.h[d.n++] = (ds_hit_t){(uint8_t)n, 0, 0, 1, (uint8_t)(s->vel ? s->vel : 96u)};
+    return ow_dclose(s, &d);
+}
+/* .. every drum that shows on lane L out of it; 0: the last ones, or no room (then as before) */
+static int ow_ldel(step_t *s, uint32_t L)
+{
+    ds_step_t d;
+    uint32_t k, j = 0;
+    ds_open(s, &d);
+    for (k = 0; k < d.n; k++)
+        if (ow_note_lane(d.h[k].note) != L)
+            d.h[j++] = d.h[k];
+    d.n = (uint8_t)j;
+    return j && ow_dclose(s, &d);
 }
 /* lane L of step i on (1), off (0), toggled (2); the step's other lanes as they are */
 static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
@@ -551,7 +649,11 @@ static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
         step_clear(s);
         s->time = ST_NOTE;
     }
+    if (!on && ow_ldel(s, L))
+        return;
     if (a >= 0) {                                          /* an upper drum: its hit */
+        if (on && ow_ladd(s, n))
+            return;
         if (on)
             s->hit |= (uint8_t)(1u << a);
         else {
@@ -566,6 +668,8 @@ static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
                 ui_message("4 OF THESE SOUNDS A STEP");
                 return;
             }
+            if (ow_ladd(s, n))
+                return;
             s->note[s->n++] = (uint8_t)n;
         } else if (!on && k < s->n) {
             for (; k + 1u < s->n; k++)
@@ -589,30 +693,20 @@ static void ow_lset(track_t *t, uint32_t i, uint32_t L, uint32_t on)
 }
 static void ow_lacc(track_t *t, uint32_t i, uint32_t L)   /* lane L's accent at step i, toggled (on: the hit too) */
 {
-    step_t *s = &t->step[i % TSTEP];
-    int32_t a = ow_lalias(L);
-    if (!((ow_lanes(s) >> L) & 1u))
+    if (!((ow_lanes(&t->step[i % TSTEP]) >> L) & 1u))
         ow_lset(t, i, L, 1);
-    if (a < 0) {                                           /* the white keys' sounds: the step's accent */
-        s->flags ^= SF_ACCENT;
-        return;
-    }
-    if (s->flags & SF_ACCENT) {                            /* a step accent: each hit's own from now on */
-        s->acc |= s->hit;
-        s->flags &= (uint8_t)~SF_ACCENT;
-    }
-    s->acc ^= (uint8_t)(1u << a);
+    ow_ledit(t, i, L, OW_DACC, 0);
 }
 /* lane L's name: the kit's own drum's (a kit names its 8), else the key's (CRASH, MID TOM ..); abbr: the grid's */
 static void ow_lname(const track_t *t, uint32_t L, char *b, uint32_t n)
 {
     const char *x = drum_xname(t, ow_lnote(L), 0);       /* (Hyperlands, Dec 15: the kit's signature hit's) */
-    str_cpy(b, ow_lalias(L) >= 0 ? drum_lane_name(t, (uint32_t)ow_lalias(L)) : x ? x : OW_DKEY_NAME[L % 24u], n);
+    str_cpy(b, ow_lalias(L) >= 0 ? drum_lane_name(t, (uint32_t)ow_lalias(L)) : x ? x : OW_DKEY_NAME[L % OW_NDL], n);
 }
 static const char *ow_labbr(const track_t *t, uint32_t L)
 {
     const char *x = drum_xname(t, ow_lnote(L), 1);
-    return ow_lalias(L) >= 0 ? drum_lane_abbr(t, (uint32_t)ow_lalias(L)) : x ? x : OW_DKEY_ABBR[L % 24u];
+    return ow_lalias(L) >= 0 ? drum_lane_abbr(t, (uint32_t)ow_lalias(L)) : x ? x : OW_DKEY_ABBR[L % OW_NDL];
 }
 static uint32_t ow_llevel_id(uint32_t L) { return P_LN0 + drum_lane(ow_lnote(L)) % NLANE; }   /* its drum's LEVEL */
 
@@ -660,9 +754,11 @@ static void ow_drum_pend(void)
 static void ow_drum_black(uint32_t p)
 {
     track_t *t = TSEL;
-    step_t *s;
     if (p < NLANE) {
+        if (ow.bank * 8u + p >= OW_NDL)                    /* (the last bank's empty keys) */
+            return;
         ow.lane = (uint8_t)p;
+        ow_dk_key[song.sel % NTRK] = (uint8_t)ow_glane();
         ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)ow_lnote(ow_glane())) % DV_NLANE);
         return;
     }
@@ -674,14 +770,11 @@ static void ow_drum_black(uint32_t p)
         ui_message("SELECT A HIT");
         return;
     }
-    s = &t->step[ow.sel];
     ow_edit_begin(t);
-    if (p == 8u) {                                         /* RL: x2 x3 x4 off */
-        uint32_t r = step_ratchet(s);
-        step_set_ratchet(s, r >= 4u ? 1u : r + 1u);
-    } else {
+    if (p == 8u)                                           /* RL: x2 x3 x4 off */
+        ow_ledit(t, (uint32_t)ow.sel, ow.sel_lane, OW_DROLL, 0);
+    else
         ow_lacc(t, (uint32_t)ow.sel, ow.sel_lane);
-    }
     ow_edit_end(t);
 }
 
@@ -1138,7 +1231,9 @@ static void ow_knob(uint32_t k, int32_t s)
         return;
     }
     if (k == 1u) {                                         /* (Dec 7) BANK */
-        ow.bank = (uint8_t)clamp((int32_t)ow.bank + s, 0, 2);
+        ow.bank = (uint8_t)clamp((int32_t)ow.bank + s, 0, (int32_t)(OW_NDL - 1u) / 8);
+        if (ow.bank * 8u + ow.lane >= OW_NDL)              /* (Dec 27: the last bank has 3 drums) */
+            ow.lane = (uint8_t)((OW_NDL - 1u) % 8u);
         return;
     }
     if (k == 2u) {                                         /* (Dec 7) LEVEL: the chosen drum's (P_LN, a white key's: its drum's) */
@@ -1150,9 +1245,9 @@ static void ow_knob(uint32_t k, int32_t s)
         ui_message("STOP TO EDIT");
         return;
     }
-    if (k == 3u && st) {                                   /* the hit's step's velocity */
+    if (k == 3u && st) {                                   /* the hit's velocity */
         ow_edit_begin(t);
-        st->vel = (uint8_t)clamp((st->vel ? st->vel : 96) + 5 * s, 1, 127);
+        ow_ledit(t, (uint32_t)ow.sel, ow.sel_lane, OW_DVEL, 5 * s);
         ow_edit_end(t);
     }
 }
@@ -1260,9 +1355,10 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
                                                             * its steps entered by hand */
         uint32_t L = ow_note_lane(rec_dnote[song.sel % NTRK] - 1u);
         rec_dnote[song.sel % NTRK] = 0;
-        if (L < 24u && L != ow_glane()) {
+        if (L < OW_NDL && L != ow_glane()) {
             ow.bank = (uint8_t)(L / 8u);
             ow.lane = (uint8_t)(L % 8u);
+            ow_dk_key[song.sel % NTRK] = (uint8_t)L;
             ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)ow_lnote(ow_glane())) % DV_NLANE);
             ui.force = 1;
         }
@@ -1679,10 +1775,11 @@ static void ow_info(char *b, uint32_t n)
     b[0] = 0;
     if (drum_track(t)) {
         ow_lname(t, ow_glane(), b, n);
-        if (s && ((ow_lanes(s) >> ow.sel_lane) & 1u)) {
-            if (step_ratchet(s) > 1u) { str_cpy(b + str_len(b), " x", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_ratchet(s)); }
-            if ((ow_laccs(s) >> ow.sel_lane) & 1u) str_cpy(b + str_len(b), " ACC", n - str_len(b));
-            if (step_chance(s) < 100u) { str_cpy(b + str_len(b), " ", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)step_chance(s)); str_cpy(b + str_len(b), "%", n - str_len(b)); }
+        ds_hit_t h;
+        if (s && ow_lget(s, ow.sel_lane, &h)) {
+            if (h.roll > 1u) { str_cpy(b + str_len(b), " x", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)h.roll); }
+            if (h.acc) str_cpy(b + str_len(b), " ACC", n - str_len(b));
+            if (ow_hchance(&h) < 100u) { str_cpy(b + str_len(b), " ", n - str_len(b)); fmt_int(b + str_len(b), (int32_t)ow_hchance(&h)); str_cpy(b + str_len(b), "%", n - str_len(b)); }
         }
         return;
     }
@@ -1821,6 +1918,8 @@ static void ow_draw_grid(int32_t y0, int32_t h)
     for (l = 0; l < NLANE; l++) {
         int32_t y = top + (int32_t)l * rh;
         uint32_t L = ow.bank * 8u + l;                     /* (Dec 7) the bank's lane */
+        if (L >= OW_NDL)
+            break;
         if (l == ow.lane)
             cv_rect(0, y, 240, rh, LY_BG[ow_ly_now()]);
         cv_text(2, y + (rh - 15) / 2, &AF_S, ow_labbr(t, L), l == ow.lane ? ux.accent : HW_DIMT);
@@ -1833,13 +1932,14 @@ static void ow_draw_grid(int32_t y0, int32_t h)
                 break;
             if (song.playing && t->seq_idx == i)
                 cv_rect(x, y, cw, rh, ux_mix(OW_BLACK, ux.theme, 12));
-            if ((ow_lanes(s) >> L) & 1u) {
-                c = (ow_laccs(s) >> L) & 1u ? 0xFFFFu : ow_vel_col(s->vel, l == ow.lane ? ux.accent : ux_mix(OW_BLACK, ux.theme, 70));
-                if (step_chance(s) < 100u)
+            ds_hit_t dh;
+            if (ow_lget(s, L, &dh)) {
+                c = dh.acc ? 0xFFFFu : ow_vel_col(dh.vel, l == ow.lane ? ux.accent : ux_mix(OW_BLACK, ux.theme, 70));
+                if (ow_hchance(&dh) < 100u)
                     c = ux_mix(OW_BLACK, c, 55);
                 cv_rect(x + 1, y + 2, cw - 2, rh - 4, c);
-                if (step_ratchet(s) > 1u) {
-                    uint32_t q, rt = step_ratchet(s);
+                if (dh.roll > 1u) {
+                    uint32_t q, rt = dh.roll;
                     for (q = 1; q < rt; q++)
                         cv_rect(x + 1 + ((cw - 2) * (int32_t)q) / (int32_t)rt, y + 2, 1, rh - 4, OW_BLACK);
                 }
@@ -2333,13 +2433,14 @@ static void ow_knob_values(char v[4][14], const char *lb[4], uint8_t dim[4])
     str_cpy(v[0] + str_len(v[0]), "/", 3);
     fmt_int(v[0] + str_len(v[0]), (int32_t)ow_nbars());
     if (drum_track(t)) {                                   /* (Dec 7) BANK: the grid's 8; LEVEL: the chosen drum's */
-        static const char *const BK[3] = {"KEYS 1-8", "KEYS 9-16", "KEYS 17-24"};   /* (the drum keyboard's keys: eng_drum.c OW_DKEY) */
+        static const char *const BK[4] = {"KEYS 1-8", "KEYS 9-16", "KEYS 17-24", "KEYS 25-27"};   /* (the drum keyboard's keys: eng_drum.c OW_DKEY) */
         lb[1] = "BANK"; lb[2] = "LEVEL";
-        str_cpy(v[1], BK[ow.bank % 3u], 14);
+        str_cpy(v[1], BK[ow.bank & 3u], 14);
         fmt_int(v[2], t->p[ow_llevel_id(ow_glane())] * 100 / 127);
         str_cpy(v[2] + str_len(v[2]), "%", 14 - str_len(v[2]));
-        if (s && ((ow_lanes(s) >> ow.sel_lane) & 1u))
-            fmt_int(v[3], s->vel ? s->vel : 96);
+        ds_hit_t h;
+        if (s && ow_lget(s, ow.sel_lane, &h))
+            fmt_int(v[3], h.vel);
         else {
             str_cpy(v[3], "-", 14);
             dim[3] = 1;
@@ -3635,7 +3736,7 @@ static void ow_pg_input(uint32_t pressed, uint32_t lay)
                 if ((nw >> q) & 1u) {
                     uint32_t n = kb_map(TSEL, q);
                     if (n <= 127u)
-                        ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)n) % DV_NLANE);
+                        ow_dk_key[song.sel % NTRK] = (uint8_t)q, ow_dk_sel[song.sel % NTRK] = (uint8_t)(drum_lane((uint8_t)n) % DV_NLANE);
                     break;
                 }
     }
@@ -6039,14 +6140,14 @@ static void hw_pstrip(void)
     if (ui.msg_t)
         str_cpy(cap, ui.msg, sizeof cap);
     else if (op.pg == OP_ENV && drum_track(t)) {           /* (Dec 8) the drum it edits */
-        str_cpy(cap, drum_lane_name(t, ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE), sizeof cap);
-        str_cpy(cap + str_len(cap), " \xb7 PLAY A KEY TO PICK", sizeof cap - str_len(cap));
+        ow_lname(t, ow_dk_key[trk_index(t) % NTRK], cap, sizeof cap);
+        str_cpy(cap + str_len(cap), str_len(cap) > 9u ? " \xb7 PLAY A KEY" : " \xb7 PLAY A KEY TO PICK", sizeof cap - str_len(cap));
     } else if (op.pg == OP_ENV) {
         str_cpy(cap, ow_cat_name(ow_trk_cat(t)), sizeof cap);
         str_cpy(cap + str_len(cap), " \xb7 ", 4);
         str_cpy(cap + str_len(cap), e->name, sizeof cap - str_len(cap));
     } else if (op.pg == OP_DFX) {
-        str_cpy(cap, drum_lane_name(t, ow_dk_sel[trk_index(t) % NTRK] % DV_NLANE), sizeof cap);
+        ow_lname(t, ow_dk_key[trk_index(t) % NTRK], cap, sizeof cap);
         str_cpy(cap + str_len(cap), " \xb7 PLAY A KEY", sizeof cap - str_len(cap));
     } else if (op.pg == OP_LFO2)
         str_cpy(cap, t->p[P_LTRIG] ? "NEVER RESTARTS" : "NOTES RESTART IT", sizeof cap);

@@ -20,6 +20,35 @@ const DIV_TICKS = [96, 48, 24, 12, 32, 16, 192, 384, 768, 1536];
 export const emptyStep = () => ({ note: [0, 0, 0, 0], n: 0, time: 0, flags: 0, vel: 0, hit: 0, acc: 0, prob: 0 });
 const stepBytes = (s) => [s.note[0], s.note[1], s.note[2], s.note[3], s.n, s.time, s.flags, s.vel, s.hit, s.acc, s.prob];
 const stepOf = (b) => ({ note: [b[0], b[1], b[2], b[3]], n: b[4], time: b[5], flags: b[6], vel: b[7], hit: b[8], acc: b[9], prob: b[10] });
+// (Dec 28) each drum of a step with its own accent, chance, repeats and velocity (firmware/src/ow_dset.c): where they
+// differ, s.ds holds 3 bytes for each drum that is not plain, as the song record's 'S' block does; it is replaced, never
+// changed in place (copies of a step share it). s.prob is 0 then.
+export const DS_SETS = 143, DS_BYTES = 1024;
+export function drumsOf(s) {   // ds_open: [{ note, acc, chance (as s.prob), roll, vel }], its notes, then its hits
+  const out = [], all = !!(s.flags & SF_ACCENT), ds = s.ds;
+  const add = (note, acc) => {
+    if (out.some((h) => h.note === note)) return;
+    const h = { note, acc: all || acc, chance: ds ? 0 : s.prob, roll: ds ? 1 : (s.flags >> SF_RATCH_SH & 3) + 1, vel: s.vel || 96 };
+    if (ds) for (let j = 0; j < ds.length; j += 3) if ((ds[j] & 127) === note) { h.acc = ds[j] > 127; h.chance = ds[j + 1] & 127; h.roll = 1 + (ds[j + 1] >> 7) + 2 * (ds[j + 2] >> 7); h.vel = ds[j + 2] & 127; }
+    out.push(h);
+  };
+  for (let i = 0; i < s.n && i < 4; i++) add(s.note[i] & 127, false);
+  for (let l = 0; l < K.NLANE; l++) if (s.hit >> l & 1) add(K.DRUM_LANE_NOTE[l], !!(s.acc >> l & 1));
+  return out;
+}
+export function setDrums(s, d) {   // ds_close: the step plays the drums d, written the plainest way
+  const hit = (h) => K.DRUM_LANE_NOTE.indexOf(h.note), notes = d.filter((h) => hit(h) < 0).slice(0, 4);
+  let vel = d[0].vel, best = 0;
+  for (const h of d) { const c = d.filter((x) => x.vel === h.vel).length; if (c > best) { best = c; vel = h.vel; } }
+  const alike = d.every((h) => h.roll === d[0].roll && h.chance === d[0].chance && h.vel === d[0].vel), nacc = notes.some((h) => h.acc), all = d.every((h) => h.acc);
+  const own = !alike || (nacc && !all);
+  s.note = [0, 1, 2, 3].map((k) => notes[k]?.note || 0); s.n = notes.length; s.hit = s.acc = 0;
+  for (const h of d) if (hit(h) >= 0) { s.hit |= 1 << hit(h); if (h.acc) s.acc |= 1 << hit(h); }
+  s.vel = vel; s.flags = s.flags & ~(SF_ACCENT | 3 << SF_RATCH_SH) | (own ? 0 : (nacc ? SF_ACCENT : 0) | d[0].roll - 1 << SF_RATCH_SH); s.prob = own ? 0 : d[0].chance;
+  delete s.ds;
+  if (own) s.ds = d.filter((h) => h.roll > 1 || h.chance || h.vel !== vel || (h.acc && hit(h) < 0))
+    .flatMap((h) => [h.note | (h.acc ? 128 : 0), h.chance | (h.roll - 1 & 1) << 7, h.vel | (h.roll - 1 & 2) << 6]);
+}
 const canon = (s) => (s.n ? s : { ...s, note: [0, 0, 0, 0] });
 function kind(s) {   // 1 empty, 2 rest, 3 tie (all else 0), 0 anything else (ow_song.c ows_kind)
   const b = stepBytes(canon(s));
@@ -111,7 +140,17 @@ export function decodeSong(bytes) {
   if (o + 2 <= b.length && b[o] === 0x46) {
     const m = b[o + 1]; let e = o + 2;
     for (let k = 0; k < K.NTRK; k++) if (m >> k & 1) e += m & 0x80 ? 32 : 24;
-    if (e <= b.length) drumfx = b.slice(o, e);
+    if (e <= b.length) { drumfx = b.slice(o, e); o = e; }
+  }
+  // 'S': the sets of drums with settings of their own, then the steps that have one (ow_song.c ds_song_put)
+  if (o + 2 <= b.length && b[o] === 0x53) {
+    const sets = []; let e = o + 2, bad = false;
+    for (let i = 0; i < b[o + 1] && !bad; i++) { const n = b[e] * 3; bad = !n || n > 36 || e + 1 + n > b.length; if (!bad) sets.push(Array.from(b.subarray(e + 1, e + 1 + n))); e += 1 + n; }
+    if (!bad && e + 2 <= b.length)
+      for (let n = rd16(e), q = e + 2; n-- && q + 3 <= b.length; q += 3) {
+        const at = rd16(q), s = tracks[at >> 10 & 3].steps[at % K.TSTEP];
+        if (s && sets[b[q + 2]] && s.time === ST_NOTE && (s.n || s.hit) && !s.prob) s.ds = sets[b[q + 2]];
+      }
   }
   return { name, sel: b[7], g, mch, tracks, motion, drums, arr, users, drumfx, np, ng };
 }
@@ -141,6 +180,17 @@ export function encodeSong(song) {
   if (song.arr) out.push(0x41, ...song.arr.raw);
   if (song.users) out.push(...song.users);
   if (song.drumfx) out.push(...song.drumfx);
+  const num = new Map(), refs = [];
+  song.tracks.forEach((t, k) => t.steps.slice(0, Math.min(K.TSTEP, t.len)).forEach((s, i) => {
+    if (!s.ds?.length || s.prob || s.time !== ST_NOTE || !(s.n || s.hit)) return;
+    const key = s.ds.join(); if (!num.has(key)) num.set(key, { i: num.size, ds: s.ds });
+    refs.push((k << 10 | i) & 255, (k << 10 | i) >> 8, num.get(key).i);
+  }));
+  if (num.size) {
+    const sets = [...num.values()].flatMap(({ ds }) => [ds.length / 3, ...ds]), n = refs.length / 3;
+    if (num.size > DS_SETS || sets.length > DS_BYTES) throw new Error("More different drum hits than the FM-1 can hold");
+    out.push(0x53, num.size, ...sets, n & 255, n >> 8, ...refs);
+  }
   if (out.length > K.OWS_MAX) throw new Error("The song is too big for the FM-1 (64 bars of busy steps at most)");
   return Uint8Array.from(out);
 }
@@ -195,16 +245,15 @@ export function exportMidi(song, opt = {}) {
         // the chain: ties after it (on the track, wrapping), a slide holds into the next step
         let span = 1;
         while (span < t.len && t.steps[(idx + span) % t.len]?.time === ST_TIE) span++;
-        const hold = !!(s.flags & SF_SLIDE), hits = (s.flags >> SF_RATCH_SH & 3) + 1;
+        const hold = !!(s.flags & SF_SLIDE);
         const t0 = startOf(pos), last = pos + span - 1;
-        const notes = [];
-        for (let i = 0; i < s.n && i < 4; i++) notes.push([s.note[i], s.flags & SF_ACCENT ? 127 : s.vel || 100]);
-        for (let l = 0; l < K.NLANE; l++) if (s.hit >> l & 1) notes.push([K.DRUM_LANE_NOTE[l], s.acc >> l & 1 ? 127 : s.vel || 100]);
-        for (let h = 0; h < hits; h++) {
+        const notes = drumsOf(s).filter((h) => h.chance !== 101).map((h) => [h.note, h.acc ? 127 : s.vel || s.ds ? h.vel : 100, h.roll]);
+        for (const hits of [...new Set(notes.map((x) => x[2]))]) for (let h = 0; h < hits; h++) {
           const part = Math.floor(lenOf(pos) / hits), a = t0 + h * part;
           const end = hits > 1 ? a + Math.max(1, Math.floor(part * gate / 128))
             : hold ? startOf(last + 1) + 1 : startOf(last) + Math.max(1, Math.floor(lenOf(last) * gate / 128));
-          for (const [n, v] of notes) {
+          for (const [n, v, r] of notes) {
+            if (r !== hits) continue;
             ev.push({ t: a, o: 1, d: [0x90 | ch, n & 127, Math.max(1, Math.min(127, v))] });
             ev.push({ t: end, o: 0, d: [0x80 | ch, n & 127, 0] });
           }

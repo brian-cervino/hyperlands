@@ -2,7 +2,7 @@
 // Hyperlands (Dec 27): a song (web/hlsong.js decodeSong) edited on the song page (web/sequencer/): notes with a length
 // (a step and the ties after it), drums by lane, bars put in and taken out, sections and the song's rows, and the record
 // the page's player gets. Only what the FM-1 itself can hold and play. tests: web/test_seq.mjs, against the firmware.
-import { K, emptyStep } from "./hlsong.js";
+import { K, emptyStep, drumsOf, setDrums } from "./hlsong.js";
 
 export const BAR = 16, MAXBARS = K.TSTEP / BAR, NSEC = 8, NROW = 32, NOTE = 0, TIE = 1;
 export const ACCENT = 1, SLIDE = 2, RATCH = 3 << 3;
@@ -88,7 +88,7 @@ export const repeatsOf = (s) => (s.flags >> 3 & 3) + 1;
 export function setRepeats(s, n) { s.flags = s.flags & ~RATCH | Math.max(0, Math.min(3, n - 1)) << 3; }
 // chance: 0..100, or 102..112 a condition; stored 0 for always and 101 for never
 export const chanceOf = (s) => (s.prob === 0 ? 100 : s.prob === 101 ? 0 : s.prob);
-export function setChance(s, v) { s.prob = v >= 102 ? v : v >= 100 ? 0 : v <= 0 ? 101 : v; }
+export function setChance(s, v) { s.prob = toChance(v); }
 export const velOf = (s) => s.vel || 96;                // (a step that says nothing plays at 96: seq.c)
 
 // the track's steps written out to n steps, its loop repeated as it plays
@@ -103,7 +103,7 @@ export function setLen(t, n) {
 }
 
 // ---------------------------------------------------------------------------------------------------- drums ---
-// lanes: the firmware's 24 [note, hit or -1]; laneOf: the lane each note shows on (ow_ui.c ow_lset, ow_lacc)
+// lanes: the firmware's 27 [note, hit or -1]; laneOf: the lane each note shows on (ow_ui.c ow_lset, ow_lacc)
 export function lanesOf(s, lanes, laneOf) {
   const on = new Set();
   if (s.time !== NOTE) return on;
@@ -111,29 +111,36 @@ export function lanesOf(s, lanes, laneOf) {
   for (let k = 0; k < s.n; k++) on.add(laneOf[s.note[k]]);
   return on;
 }
+// what the drum of lane L plays on step s: { note, acc, chance, roll, vel }, null when it does not; and one of its values
+// set, the step's other drums as they are (Dec 28)
+export const laneGet = (s, L, laneOf) => (s.time === NOTE ? drumsOf(s).find((h) => laneOf[h.note] === L) || null : null);
+export function laneSet(s, L, laneOf, v) {
+  const d = drumsOf(s), mine = d.filter((h) => laneOf[h.note] === L);
+  if (mine.length) { mine.forEach((h) => Object.assign(h, v)); setDrums(s, d); }
+}
+export const laneChance = (h) => (h.chance === 0 ? 100 : h.chance === 101 ? 0 : h.chance);
+export const toChance = (v) => (v >= 102 ? v : v >= 100 ? 0 : v <= 0 ? 101 : v);
 export function setLane(t, i, L, on, lanes, laneOf, vel = 0) {
   const [n, h] = lanes[L]; let s = t.steps[i];
   if (s.time !== NOTE) { if (!on) return true; open(t, i); s = t.steps[i]; }
   const fresh = !sounds(s);
+  if (!fresh) {                                         // (a drum put on is plain, the others stay as they are)
+    const d = drumsOf(s), has = d.some((h) => laneOf[h.note] === L);
+    if (on === has) return true;
+    if (on && h < 0 && s.n >= 4) return false;
+    const left = on ? [...d, { note: n, acc: false, chance: 0, roll: 1, vel: s.vel || 96 }] : d.filter((h) => laneOf[h.note] !== L);
+    if (left.length) setDrums(s, left); else t.steps[i] = emptyStep();
+    return true;
+  }
   if (on) {
     if (h >= 0) s.hit |= 1 << h;
-    else if (!s.note.slice(0, s.n).includes(n)) { if (s.n >= 4) return false; s.note[s.n++] = n; }
-    if (fresh) s.vel = vel;
-  } else {
-    if (h >= 0) { s.hit &= ~(1 << h); s.acc &= ~(1 << h); }
-    const a = s.note.slice(0, s.n).filter((x) => laneOf[x] !== L);
-    s.n = a.length; s.note = [0, 1, 2, 3].map((k) => a[k] || 0);
-    if (!s.n && !s.hit) t.steps[i] = emptyStep();
+    else { s.note[0] = n; s.n = 1; }
+    s.vel = vel;
   }
   return true;
 }
-export function laneAccent(s, L, lanes) { const h = lanes[L][1]; return !!(s.flags & ACCENT) || (h >= 0 && !!(s.acc >> h & 1)); }
-export function setLaneAccent(s, L, on, lanes) {
-  const h = lanes[L][1];
-  if (h < 0) { s.flags = on ? s.flags | ACCENT : s.flags & ~ACCENT; return; }   // (these drums share the step's accent)
-  if (s.flags & ACCENT) { s.acc |= s.hit; s.flags &= ~ACCENT; }
-  s.acc = on ? s.acc | 1 << h : s.acc & ~(1 << h);
-}
+export const laneAccent = (s, L, laneOf) => !!laneGet(s, L, laneOf)?.acc;
+export const setLaneAccent = (s, L, on, laneOf) => laneSet(s, L, laneOf, { acc: !!on });
 
 // ------------------------------------------------------------------------------------- bars and the arrangement ---
 export const trackBars = (t) => Math.ceil(t.len / BAR);

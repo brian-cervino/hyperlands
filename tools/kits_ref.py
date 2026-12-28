@@ -707,6 +707,103 @@ PIECES = {
 }
 for _k in PIECES:
     EXTRA_DEFS[_k] = EXTRA_DEFS[_k] + PIECES[_k]
+# (Dec 27, the user: "are we missing rim shots, cowbells, and claves on all the kits?") every kit's CLAVE, RIM and COWBELL:
+# keys 24, 25, 26 (the notes 75, 76, 67). A kit that has one already (a signature hit, one of its 8) gets its partner at
+# another pitch, named so. No rooms or stutters (those need the track's echo line); each in its kit's character
+PERC = {
+    "ANALOG 80": [   # the 808's: its clave and cowbell are signature hits, so their low partners
+        ("LOW CLAVE", "LCLV", .6, ("partials", dict(lst=[[1840, 1, 24], [4880, .14, 55]], length=.17, noise=.2, nbp=2300, nq=1.5,
+                                                    ndec=300))),
+        ("RIMSHOT", "RIM", .62, ("drive", ("partials", dict(lst=[[1667, .9, 75], [455, .8, 60], [3330, .15, 95]], length=.09,
+                                                            noise=.3, nbp=2800, nq=1, ndec=160)), 2.2)),
+        ("LOW COWBELL", "LCOW", .55, ("drive", ("partials", dict(lst=[[405, 1, 6.5], [600, .85, 7], [1215, .32, 10], [1800, .25, 10.5],
+                                                                      [2025, .1, 13]], length=.65, noise=.15, nbp=2000, nq=1.2,
+                                                                 ndec=90)), 1.6))],
+    "RHYTHM 78": [
+        ("LOW CLAVE", "LCLV", .55, ("partials", dict(lst=[[1750, 1, 32], [3520, .12, 60]], length=.13))),
+        ("RIMSHOT", "RIM", .55, ("partials", dict(lst=[[1900, 1, 85], [760, .55, 70], [3150, .2, 110]], length=.07, noise=.35,
+                                                  nbp=3600, nq=1.4, ndec=200))),
+        ("LOW COWBELL", "LCOW", .5, ("drive", ("partials", dict(lst=[[560, 1, 11], [770, .85, 11], [1680, .3, 15], [2310, .18, 16]],
+                                                                length=.36)), 1.5))],
+    "ELECTRO 09": [   # RIMSHOT is a signature hit
+        ("CLAVE", "CLAV", .58, ("partials", dict(lst=[[2600, 1, 34], [5230, .2, 60]], length=.12, noise=.25, nbp=5000, nq=1.2,
+                                                 ndec=320))),
+        ("CROSS STICK", "XSTK", .6, ("partials", dict(lst=[[410, 1, 52], [980, .7, 60], [2150, .4, 80]], length=.11, noise=.5,
+                                                      nbp=1900, nq=1, ndec=120))),
+        ("COWBELL", "COWB", .55, ("drive", ("partials", dict(lst=[[587, 1, 12], [845, .9, 12], [1761, .35, 17], [2535, .25, 18]],
+                                                             length=.34, noise=.2, nbp=3400, nq=1.2, ndec=130)), 1.9))],
+    "NEON 84": [   # a LinnDrum / Simmons shine
+        ("CLAVE", "CLAV", .58, ("partials", dict(lst=[[2280, 1, 26], [4570, .22, 42], [1140, .1, 40]], length=.16, noise=.25, nbp=4200,
+                                                 nq=1.2, ndec=240))),
+        ("RIMSHOT", "RIM", .7, ("drive", ("partials", dict(lst=[[345, .9, 26], [1020, .8, 45], [1780, .6, 60], [2890, .3, 80]],
+                                                           length=.17, noise=.6, nbp=2700, nq=.8, ndec=70)), 2)),
+        ("COWBELL", "COWB", .55, ("drive", ("partials", dict(lst=[[652, 1, 8], [979, .9, 8.5], [1956, .4, 12], [2937, .3, 13],
+                                                                  [3912, .15, 16]], length=.5, noise=.3, nbp=3600, nq=1.1, ndec=100)),
+                                  1.8))],
+    "COLD MACHINE": [   # DRIVEN RIM is a signature hit
+        ("CLAVE", "CLAV", .55, ("drive", ("partials", dict(lst=[[1980, 1, 40], [2093, .7, 42], [5270, .25, 70]], length=.11)), 2.6)),
+        ("TIGHT RIM", "TRIM", .55, ("drive", ("partials", dict(lst=[[1310, 1, 110], [2470, .7, 130], [530, .5, 90]], length=.055,
+                                                               noise=.6, nbp=3800, nq=.9, ndec=220)), 2.8)),
+        ("COWBELL", "COWB", .55, ("drive", ("partials", dict(lst=[[468, 1, 10], [713, .9, 10.5], [1404, .45, 14], [2191, .35, 16],
+                                                                  [3307, .2, 20]], length=.4, noise=.25, nbp=2500, nq=1, ndec=90)),
+                                  3.2))],
+    "GLITCH POP": [
+        ("CLAVE", "CLAV", .5, ("crush", ("partials", dict(lst=[[2960, 1, 42], [5930, .25, 70]], length=.09)), 6, 16000)),
+        ("RIM", "RIM", .5, ("mix", ("click", dict(hp=2600, length=.02, dec=260, noise=.4)),
+                            ("partials", dict(lst=[[890, 1, 90], [1720, .6, 110]], length=.07)), .9)),
+        ("COWBELL", "COWB", .5, ("crush", ("partials", dict(lst=[[740, 1, 15], [1110, .85, 16], [2220, .35, 22]], length=.24)), 5,
+                                 11000))],
+    "MICRO CUTS": [
+        ("CLAVE", "CLAV", .45, ("partials", dict(lst=[[3300, 1, 75], [4950, .3, 100]], length=.055))),
+        ("RIM", "RIM", .5, ("partials", dict(lst=[[1480, 1, 170], [620, .7, 130]], length=.04, noise=.7, nbp=5200, nq=1, ndec=420))),
+        ("COWBELL", "COWB", .48, ("crush", ("partials", dict(lst=[[880, 1, 26], [1318, .85, 28], [2640, .3, 40]], length=.13)), 6,
+                                  14000))],
+    "INDUSTRIAL": [
+        ("CLAVE", "CLAV", .6, ("drive", ("partials", dict(lst=[[1420, 1, 26], [2310, .7, 32], [3790, .4, 45]], length=.16, noise=.4,
+                                                          nbp=3000, nq=.9, ndec=160)), 3)),
+        ("RIMSHOT", "RIM", .75, ("mix", ("drive", ("partials", dict(lst=[[395, 1, 34], [1130, .8, 48], [1870, .6, 60]], length=.15,
+                                                                    noise=.7, nbp=2100, nq=.7, ndec=80)), 4),
+                                 ("click", dict(hp=1500, length=.02, dec=250, noise=.6)), .5)),
+        ("COWBELL", "COWB", .65, ("drive", ("partials", dict(lst=[[331, 1, 6], [507, .9, 6.5], [1013, .55, 9], [1689, .4, 11],
+                                                                  [2740, .25, 14]], length=.6, noise=.5, nbp=1800, nq=.8, ndec=60)),
+                                  4))],
+    "ACOUSTIC": [   # wood and steel; the cross stick is one of its 8, the cowbell a signature hit
+        ("CLAVE", "CLAV", .58, ("partials", dict(lst=[[2520, 1, 30], [2536, .3, 26], [6900, .12, 75]], length=.16, noise=.3, nbp=3400,
+                                                 nq=1.2, ndec=380))),
+        ("RIMSHOT", "RIM", .78, ("drive", ("partials", dict(lst=[[212, .9, 20], [436, .7, 26], [905, .7, 34], [1640, .55, 44],
+                                                                 [2780, .3, 60]], length=.24, noise=.8, nbp=3300, nq=.6, ndec=34)),
+                                 1.6)),
+        ("LOW COWBELL", "LCOW", .5, ("partials", dict(lst=[[388, 1, 8], [586, .8, 9], [1170, .3, 14], [1760, .18, 18]], length=.55,
+                                                      noise=.35, nbp=1500, nq=1.4, ndec=100)))],
+    "BODY": [
+        ("CLAVE", "CLAV", .58, ("drive", ("partials", dict(lst=[[2120, 1, 34], [3180, .4, 46]], length=.12, noise=.3, nbp=4000, nq=1,
+                                                           ndec=260)), 2)),
+        ("RIMSHOT", "RIM", .72, ("drive", ("partials", dict(lst=[[520, 1, 48], [1240, .8, 60], [2360, .5, 80]], length=.12, noise=.6,
+                                                            nbp=2600, nq=.8, ndec=110)), 3)),
+        ("COWBELL", "COWB", .6, ("drive", ("partials", dict(lst=[[523, 1, 13], [784, .9, 13.5], [1568, .45, 18], [2352, .3, 20]],
+                                                            length=.3, noise=.3, nbp=2700, nq=1, ndec=110)), 2.8))],
+    "ITALO": [   # its COWBELL (587) is a signature hit: this one a fourth up, for the two-note riffs
+        ("CLAVE", "CLAV", .56, ("partials", dict(lst=[[2490, 1, 28], [4980, .18, 48]], length=.15, noise=.2, nbp=4500, nq=1.2,
+                                                 ndec=300))),
+        ("RIMSHOT", "RIM", .65, ("drive", ("partials", dict(lst=[[620, .9, 52], [1690, .8, 68], [2980, .3, 90]], length=.11,
+                                                            noise=.4, nbp=3300, nq=1, ndec=130)), 1.8)),
+        ("HI COWBELL", "HCOW", .52, ("drive", ("partials", dict(lst=[[783, 1, 9.5], [1174, .9, 10], [2348, .35, 14], [3521, .22, 16]],
+                                                                length=.42, noise=.2, nbp=3900, nq=1.2, ndec=110)), 1.5))],
+    "WITCH": [   # slowed down; LOW COWBELL is a signature hit
+        ("CLAVE", "CLAV", .55, ("crush", ("partials", dict(lst=[[1190, 1, 14], [2390, .25, 24]], length=.28)), 7, 11000)),
+        ("RIMSHOT", "RIM", .7, ("drive", ("partials", dict(lst=[[262, 1, 22], [830, .7, 34], [1390, .45, 46]], length=.2, noise=.5,
+                                                           nbp=1700, nq=.8, ndec=60)), 2.6)),
+        ("COWBELL", "COWB", .55, ("crush", ("drive", ("partials", dict(lst=[[545, 1, 6], [808, .85, 6.5], [1616, .35, 9]], length=.7,
+                                                                       noise=.15, nbp=2400, nq=1.2, ndec=80)), 2), 7, 12000))],
+    "SK-ONE": [   # the SK-1's 8 bits at ~9 kHz; its CLAVE is one of its 8
+        ("LOW CLAVE", "LCLV", .55, ("crush", ("partials", dict(lst=[[1500, 1, 26], [3000, .2, 45]], length=.16)), 7, 9000)),
+        ("RIM", "RIM", .55, ("crush", ("partials", dict(lst=[[480, 1, 60], [1650, .7, 80]], length=.1, noise=.5, nbp=2500, nq=1,
+                                                        ndec=150)), 6, 9000)),
+        ("COWBELL", "COWB", .55, ("crush", ("partials", dict(lst=[[560, 1, 10], [835, .85, 11], [1680, .3, 15]], length=.4)), 6, 9000))],
+}
+for _k in PERC:
+    assert len(PERC[_k]) == 3
+    EXTRA_DEFS[_k] = EXTRA_DEFS[_k] + PERC[_k]
 EXTRA_KITS = ["ANALOG 80", "RHYTHM 78", "ELECTRO 09", "NEON 84", "COLD MACHINE", "GLITCH POP", "MICRO CUTS", "INDUSTRIAL",
               "ACOUSTIC", "BODY", "ITALO", "WITCH", "SK-ONE"]   # (gen_kv_tables.py's kit order, SK-ONE last)
 

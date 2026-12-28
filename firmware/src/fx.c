@@ -1022,13 +1022,40 @@ static inline __attribute__((always_inline)) int32_t ins_shape(uint32_t ty, int3
 }
 static inline __attribute__((always_inline)) uint32_t ins_bits_sh(int32_t a) { return 15u - (uint32_t)(clamp(a, 0, 127) >> 3); }   /* BITS 1..16 */
 
+#if FM1SK_UI
+/* (Hyperlands, Dec 28, the user: "our drive effects really bring the volume down ... very muffled") TONE and LEVEL are on
+ * no page of ours, so every song has their defaults (96): two low-passes at 3.5 kHz and -8.5 dB. Now one low-pass,
+ * INS_OPEN steps higher (96: ~11 kHz, only the fizz goes; FOLD, bright by itself, a third of
+ * that), and LEVEL's place is taken by a gain for the TYPE and DRIVE that keeps the track as loud as it was without the effect (measured on drums, basses, pads and leads: tests/drive_test.c);
+ * a LEVEL other than 96 still counts, from there. Songs saved before play as loud and as open as new ones */
+#define INS_OPEN 24
+static const uint16_t INS_MK[4][9] = {                   /* Q12, at DRIVE 0, 16 .. 128: SOFT HARD FOLD FUZZ */
+    {5010, 4358, 3239, 2508, 2084, 1851, 1735, 1665, 1615},
+    {4771, 4102, 3054, 2552, 2277, 2128, 2064, 2035, 2008},
+    {3643, 3333, 2928, 2682, 2450, 2390, 2351, 2401, 2440},
+    {6636, 5644, 4348, 3607, 3172, 2969, 2860, 2777, 2755},
+};
+static inline __attribute__((always_inline)) int32_t ins_level(uint32_t ty, int32_t a, int32_t lv)   /* Q12 */
+{
+    const uint16_t *m = INS_MK[(ty - IT_SOFT) & 3u];
+    uint32_t i = (uint32_t)clamp(a, 0, 127), j = i >> 4;
+    int32_t g = m[j] + (((m[j + 1u] - m[j]) * (int32_t)(i & 15u)) >> 4);
+    return lv == 96 ? g : (int32_t)((uint32_t)g * LEVEL_Q12[lv & 127] / LEVEL_Q12[96]);
+}
+#endif
 /* SOFT .. FUZZ: low cut -> DRIVE -> shape -> TONE -> LEVEL -> DC blocker; CRUSH: held sample -> bits -> LPF */
 OW_RA static __attribute__((noinline)) void ins_drive(ins_t *s, const track_t *t, int32_t *b, uint32_t n, int32_t tw)
 {
     uint32_t i, ty = s->type, crush = ty == IT_CRUSH, sh = ins_bits_sh(t->p[P_IA]);
     uint32_t hold = INS_HOLD[clamp(t->p[P_IB], 0, 127) >> 3];
     int32_t a = t->p[P_IA], g = 4096 + a * a * 3;       /* DRIVE, Q12: 1x .. 12.8x, gentle at first */
+#if FM1SK_UI
+    int32_t k = ins_lpk((crush ? t->p[P_IC] : t->p[P_IB]) + (ty == IT_FOLD ? INS_OPEN / 3 : INS_OPEN)), lvl = crush ? 4096 : ins_level(ty, a, t->p[P_IC]);
+    if (ty == IT_FOLD)                                  /* (folded, it no longer adds up with the dry: more of it as MIX goes down) */
+        lvl += (lvl * ((32768 - s->w) >> 8) * 3) >> 8;
+#else
     int32_t k = ins_lpk(crush ? t->p[P_IC] : t->p[P_IB]), lvl = crush ? 4096 : LEVEL_Q12[t->p[P_IC] & 127];
+#endif
     for (i = 0; i < n; i++) {
         int32_t x = b[i], y, v;
         s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
@@ -1048,9 +1075,11 @@ OW_RA static __attribute__((noinline)) void ins_drive(ins_t *s, const track_t *t
         v = mulq16(y - s->lp1, (uint32_t)k);             /* TONE / LPF: two one-pole low-passes */
         y = v + s->lp1;
         s->lp1 = y + v;
+#if !FM1SK_UI                                           /* (Hyperlands, Dec 28: one: INS_OPEN) */
         v = mulq16(y - s->lp2, (uint32_t)k);
         y = v + s->lp2;
         s->lp2 = y + v;
+#endif
         y = (y + 8) >> 4;
         if (!crush) {
             y = (y * lvl) >> 12;                        /* LEVEL */
@@ -1183,7 +1212,8 @@ OW_RA static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, 
  * 1 kHz) and HIGH, which sum back to the sound exactly; each band's gain -12..+12 dB (P_EQL P_EQM P_EQH, core.h). All 0:
  * nothing runs. Two floats a track */
 static float eq_s[NTRK][2];
-static uint8_t eq_was;                                  /* (the tracks it ran for last block: a start takes the sound's level) */
+static uint8_t eq_was[NTRK];                            /* (it ran for the track last block; a byte each, Dec 27: the two
+                                                         * cores wrote one shared byte: a start takes the sound's level) */
 static const float EQ_G[25] = {0.2512f, 0.2818f, 0.3162f, 0.3548f, 0.3981f, 0.4467f, 0.5012f, 0.5623f, 0.6310f, 0.7079f,
                                0.7943f, 0.8913f, 1.0f, 1.1220f, 1.2589f, 1.4125f, 1.5849f, 1.7783f, 1.9953f, 2.2387f,
                                2.5119f, 2.8184f, 3.1623f, 3.5481f, 3.9811f};   /* 10^(dB/20), -12..+12 */
@@ -1192,9 +1222,9 @@ OW_RA static __attribute__((noinline)) void track_eq(track_t *t, int32_t *b, uin
     uint32_t k = (uint32_t)(t - trk) % NTRK, i;
     float *s = eq_s[k], gl = EQ_G[clamp(t->p[P_EQL], -12, 12) + 12], gm = EQ_G[clamp(t->p[P_EQM], -12, 12) + 12],
           gh = EQ_G[clamp(t->p[P_EQH], -12, 12) + 12];
-    if (!((eq_was >> k) & 1u))
+    if (!eq_was[k])
         s[0] = s[1] = (float)b[0];                      /* (no step from a stale state) */
-    eq_was |= (uint8_t)(1u << k);
+    eq_was[k] = 1;
     for (i = 0; i < n; i++) {
         float x = (float)b[i], lo, lp, y;
         s[0] += (x - s[0]) * 0.02114f;                  /* ~150 Hz */
@@ -1489,7 +1519,8 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
 #if FM1SK_UI
     /* Hyperlands (Dec 21): the costs measured on the FM-1 (voice.c vb_cost, drums by kit) in ENG_VCOST's unit: a tenth of a
      * percent is ~4 host instructions a sample (PROPHET 92: 357, SUPERSAW 57: 226, JUNO 100: 381) */
-    part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * 4u * SK_FAR(vb_cost)(t) + (nr || t->tail ? 60u : 0u));
+    part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * 4u * SK_FAR(vb_cost)(t) +
+                                                          (nr || t->tail ? 60u + 4u * SK_FAR(vb_part_fx)(t) : 0u));   /* (Dec 27: and its effects) */
 #else
     part_cost[(uint32_t)(t - trk) % NTRK] = (uint16_t)(nr * ENG_VCOST[t->engine % NENGINES] + (nr || t->tail ? 60u : 0u));
 #endif
@@ -1553,7 +1584,7 @@ OW_RA static void mix_part(track_t *t, uint32_t n SM_DECL)
         if (t->p[P_EQL] | t->p[P_EQM] | t->p[P_EQH])
             track_eq(t, b, n);                          /* (Dec 9) the track's EQ */
         else
-            eq_was &= (uint8_t)~(1u << ((uint32_t)(t - trk) % NTRK));
+            eq_was[(uint32_t)(t - trk) % NTRK] = 0;
 #endif
 #if FM1SK_RT && FM1SK_UI
         prof_acc[18] += PROF_T() - tq;

@@ -89,7 +89,7 @@ static int ed_smp_erase(uint32_t k, uint32_t all)  /* header sector, or the whol
     int rc = 0;
     usr_nz[k] = 0;
     for (i = 0; i < 16u; i++)
-        usr_zone[k][i].n = 0;                     /* a sounding voice ends instead of reading 0xFF */
+        UZ(k, i).n = 0;                           /* a sounding voice ends instead of reading 0xFF */
     for (i = 0; i < (all ? SMP_USER_SIZE / 0x1000u : 1u) && !rc; i++) {
         audio_silence();
         rc = fl_erase4k(ed_smp_slot(k) + i * 0x1000u, &took);

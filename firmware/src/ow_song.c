@@ -50,11 +50,18 @@ static uint32_t ows_kind(const step_t *s)
 /* n steps from s -> b (at most max bytes); returns the bytes, 0 = no room. A byte b < 0x80: a run of (b & 31) + 1
  * steps of kind b >> 5 (1..3); else a literal: b's low 7 bits and the next byte's 8 the mask of its non-zero bytes,
  * then those bytes */
-static uint32_t ows_steps_put(uint8_t *b, uint32_t max, const step_t *s, uint32_t n)
+static uint32_t ows_steps_to(uint8_t *b, uint32_t max, const step_t *s, uint32_t n, uint32_t song)
 {
     uint32_t i = 0, o = 0;
     while (i < n) {
         step_t c = ows_canon(&s[i]);
+#if FM1SK_UI
+        if (song && ds_on(&c))                          /* (Dec 28) in a song, which set is in its 'S' block: a firmware
+                                                         * without them plays the step's drums plain */
+            c.probability = 0;
+#else
+        (void)song;
+#endif
         uint32_t k = ows_kind(&c);
         if (k) {
             uint32_t r = 1;
@@ -82,6 +89,7 @@ static uint32_t ows_steps_put(uint8_t *b, uint32_t max, const step_t *s, uint32_
     }
     return o;
 }
+static uint32_t ows_steps_put(uint8_t *b, uint32_t max, const step_t *s, uint32_t n) { return ows_steps_to(b, max, s, n, 0); }
 /* n steps from b (len bytes); those from `from` to before `to` -> s[i - from] (s 0: only measured). Returns the bytes
  * used, 0 = damaged */
 static uint32_t ows_steps_get(const uint8_t *b, uint32_t len, step_t *s, uint32_t n, uint32_t from, uint32_t to)
@@ -126,6 +134,85 @@ static uint32_t ows_steps_get(const uint8_t *b, uint32_t len, step_t *s, uint32_
 }
 
 /* ----------------------------------------------------------------- songs --- */
+#if FM1SK_UI
+/* (Dec 28) the drums with settings of their own (ow_dset.c) in a song: 'S', the number of sets, each (its entries, 3 bytes
+ * an entry), then how many steps have one (2 bytes) and each: track << 10 | step (2), its set. Numbered in the order the
+ * song uses them: the same song, the same bytes. 1.1.2 ends before it. -> its length, 0xFFFFFFFF: too big */
+static uint32_t ds_song_put(uint8_t *b, uint32_t max, const project_t *p, const step_t *const steps[NTRK])
+{
+    uint8_t num[DS_N], order[DS_N];
+    uint32_t k, i, n = 0, refs = 0, o = 0;
+    memset(num, 0, sizeof num);
+    for (k = 0; k < NTRK; k++)
+        for (i = 0; i < (uint32_t)clamp(p->t[k].p[P_SLEN], 1, TSTEP); i++)
+            if (ds_on(&steps[k][i])) {
+                uint32_t q = steps[k][i].probability - DS_FIRST;
+                if (!ds_find(q))
+                    continue;
+                refs++;
+                if (!num[q]) {
+                    order[n] = (uint8_t)q;
+                    num[q] = (uint8_t)++n;
+                }
+            }
+    if (!n)
+        return 0;
+    if (2u + ds_used + 2u + 3u * refs > max)
+        return 0xFFFFFFFFu;
+    b[o++] = 'S';
+    b[o++] = (uint8_t)n;
+    for (i = 0; i < n; i++) {
+        const uint8_t *q = ds_find(order[i]);
+        memcpy(b + o, q, 1u + 3u * q[0]);
+        o += 1u + 3u * q[0];
+    }
+    ows_wr16(b + o, refs);
+    o += 2u;
+    for (k = 0; k < NTRK; k++)
+        for (i = 0; i < (uint32_t)clamp(p->t[k].p[P_SLEN], 1, TSTEP); i++)
+            if (ds_on(&steps[k][i]) && ds_find(steps[k][i].probability - DS_FIRST)) {
+                ows_wr16(b + o, k << 10 | i);
+                b[o + 2u] = (uint8_t)(num[steps[k][i].probability - DS_FIRST] - 1u);
+                o += 3u;
+            }
+    return o;
+}
+static void ds_gc(void);
+static void ds_song_get(const uint8_t *b, uint32_t len)  /* .. into the tracks' steps, just loaded (interrupts off) */
+{
+    uint8_t set[DS_N];
+    uint32_t i, j, n, refs, o = 2;
+    for (i = 0; i < NTRK; i++)
+        for (j = 0; j < TSTEP; j++)
+            if (ds_on(&trk[i].step[j]))                 /* (a number of another song's) */
+                trk[i].step[j].probability = 0;
+    ds_gc();
+    if (len < 2u || b[0] != 'S' || b[1] > DS_N)
+        return;
+    n = b[1];
+    for (i = 0; i < n; i++) {
+        uint32_t e = o < len ? b[o] : 0u, bad = !e || e > 4u + NLANE || o + 1u + 3u * e > len;
+        int32_t q;
+        if (bad)
+            return;
+        for (j = 0; j < e; j++)
+            bad |= (b[o + 2u + 3u * j] & 127u) >= COND_FIRST + NCOND || !(b[o + 3u + 3u * j] & 127u);
+        q = bad ? -1 : ds_put(b + o + 1u, e, 0);
+        set[i] = (uint8_t)(q < 0 ? 0u : DS_FIRST + (uint32_t)q);
+        o += 1u + 3u * e;
+    }
+    if (o + 2u > len)
+        return;
+    refs = ows_rd16(b + o);
+    for (o += 2u; refs-- && o + 3u <= len; o += 3u) {
+        uint32_t at = ows_rd16(b + o);
+        step_t *s = &trk[(at >> 10) % NTRK].step[at % TSTEP];
+        if (b[o + 2u] < n && s->time == ST_NOTE && (s->n || s->hit) && !s->probability)
+            s->probability = set[b[o + 2u]];
+    }
+}
+#endif
+
 /* the song p (and its steps: steps[k] each track's, its LEN of them) -> b (max bytes); returns its length, 0 = too
  * big or a value the record cannot hold. Layout: magic, version, np, ng, sel, name (12), song values (ng x 2), MIDI IN
  * channels (NTRK), per track: engine, preset, flags (1: an FM6 patch follows), LEN (2), np bits (a value not 0), those
@@ -177,7 +264,7 @@ static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const s
             memcpy(b + o, p->fm6[k], FM6_PACKED);
             o += FM6_PACKED;
         }
-        n = ows_steps_put(b + o, max - o, steps[k], len);
+        n = ows_steps_to(b + o, max - o, steps[k], len, 1);
         if (!n)
             return 0;
         o += n;
@@ -257,6 +344,9 @@ static uint32_t ows_encode(uint8_t *b, uint32_t max, const project_t *p, const s
                 }
         }
     }
+    if ((i = ds_song_put(b + o, max - o, p, steps)) == 0xFFFFFFFFu)
+        return 0;
+    o += i;
 #endif
     return o;
 }
@@ -404,6 +494,7 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
                     o += DV_NLANE * w;
                 }
         }
+        ds_song_get(b + o, len > o ? len - o : 0u);
     }
 #endif
     return 1;
@@ -551,6 +642,83 @@ static int ow_sclr_tail_back(track_t *t, uint32_t n)
     fm1_irq_on();
     ows2_done();
     return got == 0u;
+}
+#endif
+#if FM1SK_UI
+/* (Dec 28) the sets nothing uses any more (ow_dset.c) let go: used by the tracks' steps, and by the copies that may come
+ * back: the undo's, the copied step or bar, a drum fill's, a held note's, REC's page's. Interrupts off, or stopped */
+static uint32_t ds_mk[(DS_N + 31u) / 32u];
+static void ds_mark(const step_t *s, uint32_t n)
+{
+    for (; n--; s++)
+        if (ds_on(s))
+            ds_mk[(s->probability - DS_FIRST) / 32u] |= 1u << ((s->probability - DS_FIRST) % 32u);
+}
+/* .. the steps kept compact (ows_steps_put): n bytes in a (na of them), then in c */
+static void ds_mark_tail(const uint8_t *a, uint32_t na, const uint8_t *c, uint32_t n)
+{
+#define DSB(i) ((i) < na ? a[i] : c[(i) - na])
+    uint32_t o = 0, at = (uint32_t)__builtin_offsetof(step_t, probability);
+    while (o + 1u < n) {
+        uint32_t m, x;
+        if (DSB(o) < 0x80u) {
+            o++;
+            continue;
+        }
+        m = (DSB(o) & 0x7Fu) | (uint32_t)DSB(o + 1u) << 7;
+        o += 2u;
+        x = o + (uint32_t)__builtin_popcount(m & ((1u << at) - 1u));
+        if (((m >> at) & 1u) && x < n && DSB(x) >= DS_FIRST)
+            ds_mk[(DSB(x) - DS_FIRST) / 32u] |= 1u << ((DSB(x) - DS_FIRST) % 32u);
+        o += (uint32_t)__builtin_popcount(m);
+    }
+#undef DSB
+}
+static void ds_gc(void)
+{
+    uint32_t i, o = 0, w = 0, last = 0, lastw = 0;
+    memset(ds_mk, 0, sizeof ds_mk);
+    for (i = 0; i < NTRK; i++) {
+        ds_mark(trk[i].step, TSTEP);
+        ds_mark(&trk[i].rh_bak, 1);
+    }
+    if (undo.trk) {
+        ds_mark(undo.step, NSTEP);
+        if (undo.tail_n != 0xFFFFu)
+            ds_mark_tail(undo.tail, sizeof undo.tail, 0, undo.tail_n);
+#ifndef DS_NO_PAGES
+        if (rk.tail)
+            ds_mark_tail((const uint8_t *)(const void *)proj_slot, sizeof proj_slot, ow_sclr_end, rk.tail);
+#endif
+    }
+#ifndef DS_NO_PAGES                                     /* (tests/backup_test.c: the storage without our pages) */
+    ds_mark(ow.clip, 16);
+    if (fl.st)
+        ds_mark(fl.bak, fl.n + 1u);
+#endif
+    for (i = 0; i < ds_n; i++) {                        /* (their numbers stay: a set let go leaves its place, empty) */
+        uint32_t c = 1u + 3u * ds_heap[o];
+        if ((ds_mk[i / 32u] >> (i % 32u)) & 1u) {
+            uint32_t j;
+            for (j = 0; j < c; j++)                       /* (down: w <= o) */
+                ds_heap[w++] = ds_heap[o + j];
+            last = i + 1u;
+            lastw = w;
+        } else {
+            ds_heap[w++] = 0;
+        }
+        o += c;
+    }
+    ds_n = (uint8_t)last;
+    ds_used = (uint16_t)lastw;
+}
+static void ds_tidy(void)                               /* (main loop, before an edit) */
+{
+    if (ds_used < DS_HEAP * 5u / 8u && ds_n < DS_N * 5u / 8u)
+        return;
+    fm1_irq_off();
+    ds_gc();
+    fm1_irq_on();
 }
 #endif
 #if FELUCCA_FLASH

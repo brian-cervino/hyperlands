@@ -16,8 +16,8 @@
 #define OW_LEAN_MEM FM1SK_UI
 #endif
 #if OW_LEAN_MEM
-#define ENG_MEM_PART 9216u     /* (Hyperlands, Dec 16: the lean build's engines; MONO the largest (~8.8 KB), DRUM's room
-                                * line shared by the parts: eng_drum.c kv_room_line) */
+#define ENG_MEM_PART 10368u    /* (Hyperlands, Dec 16: the lean build's engines; DRUM the largest since Dec 27 (12 lanes),
+                                * MONO ~8.8 KB; DRUM's room lines apart: eng_drum.c kv_room_line) */
 #elif FELUCCA_ADPCM
 #define ENG_MEM_PART 13344u    /* ADPCM: its 192 ms echo line, 8 voices and the DSP (13288 B; the host's pointers 13320) */
 #else

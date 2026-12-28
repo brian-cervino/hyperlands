@@ -165,7 +165,7 @@ EXPORT uint32_t seq_info(void)
     lab_s("],\"drum\":");
     lab_i(ENGI_DRUM);
     lab_s(",\"lanes\":[");
-    for (L = 0; L < 24u; L++) {
+    for (L = 0; L < OW_NDL; L++) {
         lab_s(L ? ",[" : "[");
         lab_i((int32_t)ow_lnote(L));
         lab_s(",");
@@ -184,7 +184,7 @@ EXPORT uint32_t seq_info(void)
         lab_s(n ? ",\"" : "\"");
         lab_i((int32_t)k);
         lab_s("\":[");
-        for (L = 0; L < 24u; L++) {
+        for (L = 0; L < OW_NDL; L++) {
             ow_lname(TSEL, L, b, sizeof b);
             if (L) lab_s(",");
             lab_q(b);

@@ -59,7 +59,6 @@ typedef struct {
     dv_param_t key;              /* the parameters the coefficients were set up with */
     dv_coef_t c;
     dv_voice_t v;
-    dv_metal_t mb;
     uint8_t owner;               /* the voice playing the lane: index + 1, 0 = none */
     uint8_t role;                /* the drum struck (DVT_*) */
     int8_t st;                   /* its semitones from the designed pitch (the GM map) */
@@ -71,17 +70,20 @@ typedef struct {
  * CHINA, SPLASH, CRASH 2: the ride rings on under them) and a second tom (the low ones: a fill rings). The two borrow
  * their partner's LEVEL, mute and per-drum TUNE / DECAY / TONE (DK_PAR), so songs and the grid are as they were */
 #if FM1SK_UI
-#define DK_NL 10u
+#define DK_NL 12u
 #define DV_CYM2 8u
 #define DV_TOM2 9u
+#define DV_RIM2 10u     /* (Dec 27) RIM and CLAVE (keys 25, 24), and COWBELL (26), on the kits that have their own: they ring */
+#define DV_COW 11u      /* beside the hi tom and the cymbal. All three borrow RIM's (the hi tom's) LEVEL, mute and TUNE */
 #else
 #define DK_NL DV_NLANE
 #endif
-static uint32_t dk_par(uint32_t l) { return l == 8u ? DV_BELL : l == 9u ? DV_TOM : l % DV_NLANE; }
+static uint32_t dk_par(uint32_t l) { return l == 8u ? DV_BELL : l == 9u ? DV_TOM : l >= 10u ? DV_RIM : l % DV_NLANE; }
 #if OW_LEAN_MEM
-/* (Hyperlands, Dec 16) one room line for every part (a few kit drums use it: two drum tracks ringing one at once share
- * its echo), so a part's engine memory is not sized for it */
-static int16_t kv_room_line[KV_ROOMN] __attribute__((section(".pool")));
+/* (Hyperlands, Dec 16) the room lines apart, so a part's engine memory is not sized for one. (Dec 27: a line a part. One
+ * for all until 1.1.2: two drum tracks whose snares, claps or stutters use it wrote into each other's echo, and on two
+ * cores at the same moment) */
+static int16_t kv_room_line[NPART][KV_ROOMN] __attribute__((section(".pool")));
 ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DK_NL);
 #else
 ENG_MEM_FITS("DRUM", sizeof(drum_lane_t) * DK_NL + KV_ROOMN * sizeof(int16_t));
@@ -117,10 +119,11 @@ static const int8_t DRUM_GM[47][2] = {
 /* Hyperlands (Dec 15, the user: "more unique drum sounds in slots 9-24 that match our genres"): on SK-ONE and the
  * prototype's kits, keys 18-23 (TAMBOURINE SHAKER CONGA CRASH 2 BONGO RIDE 2's notes) play the kit's six signature hits
  * (kv_voice.c KV_XDRUM, tools/kits_ref.py EXTRA_DEFS), each at its own pitch (TUNE moves it) */
-static const uint8_t OW_XNOTE[KV_NX] = {54, 70, 63, 57, 60, 59, 44, 49, 51, 53, 55, 40};   /* (Dec 17: and the kit's own
+static const uint8_t OW_XNOTE[KV_NX] = {54, 70, 63, 57, 60, 59, 44, 49, 51, 53, 55, 40, 75, 76, 67};   /* (Dec 17: and the kit's own
                                                           * PEDAL HAT, CRASH, RIDE, RIDE BELL, SPLASH, SNARE 2: designed
-                                                          * for the kit, not its hat, cymbal or snare at another pitch) */
-typedef char ow_xnote_n[KV_NX == 12 ? 1 : -1];
+                                                          * for the kit, not its hat, cymbal or snare at another pitch;
+                                                          * Dec 27: CLAVE, RIM, COWBELL) */
+typedef char ow_xnote_n[KV_NX == 15 ? 1 : -1];
 /* the signature hit a note plays on the kit, or -1 (another kit, another note) */
 static int32_t drum_xhit(uint32_t kit, uint32_t note)
 {
@@ -181,6 +184,8 @@ static uint32_t drum_lane(uint32_t note)
         return DV_RIM;
     if (note == 70u)
         return DV_CLAP;
+    if (note == 67u)                                     /* (Dec 27) COWBELL: with RIM and CLAVE (76, 75), not the cymbal */
+        return DV_RIM;
 #endif
     return DV_TYPE_LANE[DRUM_GM[n - 35u][0]];
 }
@@ -194,6 +199,10 @@ static uint32_t drum_vlane(uint32_t note)
         return DV_CYM2;
     if (n == 41u || n == 43u || n == 45u)
         return DV_TOM2;
+    if (note == 75u || note == 76u)                      /* (Dec 27) */
+        return DV_RIM2;
+    if (note == 67u)
+        return DV_COW;
 #endif
     return drum_lane(note);
 }
@@ -493,19 +502,23 @@ static OW_RF void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, 
         ((const uint32_t *)&k)[1] != ((const uint32_t *)&L->key)[1]) {
         SK_FAR(dv_setup)(&L->c, &k);                             /* (a parameter moved) */
         L->key = k;
-        if (dv_uses_metal(L->c.type))
-            dv_metal_tune(&L->mb, &L->c);
+        if (dv_uses_metal(L->c.type)) {
+            if (DV_IS_KV(L->v.type))                     /* (its room held a kit's voice) */
+                for (i = 0; i < 6u; i++)
+                    L->v.mb.ph[i] = 0;
+            dv_metal_tune(&L->v.mb, &L->c);
+        }
     }
     if (dv_uses_metal(L->c.type) && (L->v.live || L->v.trig))
-        dv_metal_run(&L->mb, mb, n);
+        dv_metal_run(&L->v.mb, mb, n);
 #if OW_LEAN_MEM
-    dv_room = kv_room_line;                              /* (Dec 16: shared by the parts) */
+    L->c.room = kv_room_line[(uint32_t)(t - trk) % NPART];
 #else
-    dv_room = (int16_t *)(drum_kit_of(t) + DK_NL);    /* FM-1 SK: the part's room line (kv_voice.c) */
+    L->c.room = (int16_t *)(drum_kit_of(t) + DK_NL);  /* FM-1 SK: the part's room line (kv_voice.c) */
 #endif
 #if FM1SK_UI
     if (DV_IS_KX(L->c.type))                             /* (Hyperlands: a signature hit strikes the part's kit's) */
-        dv_xkit = (uint8_t)drum_xkit(drum_kit_plays(p[P_E0]));
+        L->c.xkit = (uint16_t)drum_xkit(drum_kit_plays(p[P_E0]));
 #endif
     dv_run(&L->c, &L->v, mb, y, n);
     if ((drum_mute[(uint32_t)(t - trk) % NPART] >> dk_par((uint32_t)v->s[0])) & 1u)
@@ -544,20 +557,23 @@ static const uint8_t KV_BLACK_NOTE[8] = {36, 38, 42, 46, 56, 45, 37, 39};   /* (
 /* FM-1 SK (Dec 7, the user: "follow the more traditional layout of a drum machine ... the kick on the F"): Off World's drum
  * keyboard, one sound per key from the lowest F, OCT does not move it: the GM map's idea (the hats on the three upper
  * keys of one group) with the core kit in the first 8 keys and the metals on the upper keys. Each a GM note: the kit
- * plays its own drum on the note's lane at the note's pitch (drum_gm). SEQ's banks are its keys 1-8, 9-16, 17-24
- * (ow_ui.c ow_lnote); keys 25-27 play only.
+ * plays its own drum on the note's lane at the note's pitch (drum_gm). SEQ's banks are its keys 1-8, 9-16,
+ * 17-24, 25-27 (ow_ui.c ow_lnote).
  *   F KICK, F# CLOSED HAT, G SNARE, G# PEDAL HAT, A CLAP, A# OPEN HAT, B RIM, C LOW TOM;
  *   C# CRASH, D MID TOM, D# RIDE, E HIGH TOM, F SNARE 2, F# RIDE BELL, G FLOOR TOM, G# SPLASH;
- *   A COWBELL, A# TAMBOURINE, B SHAKER, C CONGA, C# CRASH 2, D BONGO, D# RIDE 2, E CLAVE; F LOW CONGA, F# CHINA, G LOW BONGO */
+ *   A COWBELL, A# TAMBOURINE, B SHAKER, C CONGA, C# CRASH 2, D BONGO, D# RIDE 2, E CLAVE; F RIM, F# COWBELL, G CHINA
+ * (Dec 27: the last three were LOW CONGA CHINA LOW BONGO, on no bank; now SEQ's fourth bank. Felucca's own kits have their
+ * rim and cowbell on keys 7 and 17: there they are a wood block and an agogo) */
 static const uint8_t OW_DKEY[27] = {36, 42, 38, 44, 39, 46, 37, 45, 49, 47, 51, 50, 40, 53, 43, 55,
-                                    56, 54, 70, 63, 57, 60, 59, 75, 64, 52, 61};
+                                    56, 54, 70, 63, 57, 60, 59, 75, 76, 67, 52};
 static const char *const OW_DKEY_ABBR[27] = {"KICK", "CH", "SNR", "PH", "CLAP", "OH", "RIM", "LTOM", "CRSH", "MTOM", "RIDE",
                                              "HTOM", "SNR2", "BELL", "FTOM", "SPLS", "COWB", "TAMB", "SHKR", "CONG",
-                                             "CRS2", "BONG", "RID2", "CLAV", "LCNG", "CHNA", "LBNG"};
+                                             "CRS2", "BONG", "RID2", "CLAV", "WOOD", "AGOG", "CHNA"};
 static const char *const OW_DKEY_NAME[27] = {"KICK", "CLOSED HAT", "SNARE", "PEDAL HAT", "CLAP", "OPEN HAT", "RIM", "LOW TOM",
                                              "CRASH", "MID TOM", "RIDE", "HIGH TOM", "SNARE 2", "RIDE BELL", "FLOOR TOM",
                                              "SPLASH", "COWBELL", "TAMBOURINE", "SHAKER", "CONGA", "CRASH 2", "BONGO",
-                                             "RIDE 2", "CLAVE", "LOW CONGA", "CHINA", "LOW BONGO"};
+                                             "RIDE 2", "CLAVE", "WOOD BLOCK", "AGOGO", "CHINA"};
+#define OW_NDL 27u                                      /* the drum keyboard's keys = SEQ's drum lanes (4 banks) */
 #endif
 static int32_t drum_keys(const track_t *t, uint32_t k)
 {

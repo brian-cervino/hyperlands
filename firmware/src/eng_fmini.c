@@ -67,7 +67,8 @@ static int32_t fmini_nst[NTRK] = {0x2F6E2B1, 0x1A2B3C5, 0x3C4D5E7, 0x0F1E2D3};  
 static int32_t fmini_pk[NTRK][3];                 /* its pink filter */
 static int32_t fmini_nbuf[NTRK][CTL];             /* the part's noise for this block, +-32768: one source, all its voices */
 static int32_t fmini_sm[NTRK][3];                 /* the smoothed CUTOFF, EMPH, CNTR knobs (Q16): the encoder's steps become ramps */
-static uint8_t fmini_sm_ok;                       /* bit tr: fmini_sm[tr] follows the knobs (clear = snap to them) */
+static uint8_t fmini_sm_ok[NTRK];                 /* fmini_sm[tr] follows the knobs (0 = snap to them). A byte each (Dec 27:
+                                                   * the two cores wrote one shared byte) */
 static int32_t fmini_mn[NTRK];                    /* the modulation noise of this block, +-16384 */
 
 /* once a block and part, before its voices: the ISR's copy of the patch, the noise (one source for all the part's
@@ -98,7 +99,7 @@ static OW_RF void fmini_block(track_t *t)
         uint32_t j;
         for (j = 0; j < 3; j++) {
             int32_t want = (int32_t)clamp(t->p[KN[j]], 0, 127) << 16, d = want - fmini_sm[tr][j], st;
-            if (i == NVOICE || !(fmini_sm_ok & (1u << tr))) {
+            if (i == NVOICE || !fmini_sm_ok[tr]) {
                 fmini_sm[tr][j] = want;
                 continue;
             }
@@ -108,9 +109,9 @@ static OW_RF void fmini_block(track_t *t)
             fmini_sm[tr][j] += st;
         }
         if (i == NVOICE)
-            fmini_sm_ok &= (uint8_t)~(1u << tr);
+            fmini_sm_ok[tr] = 0;
         else
-            fmini_sm_ok |= (uint8_t)(1u << tr);
+            fmini_sm_ok[tr] = 1;
     }
     if (i == NVOICE)
         return;                                              /* nothing sounds: no noise to make */

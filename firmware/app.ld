@@ -14,15 +14,18 @@
 MEMORY
 {
     XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
-    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x12000   /* (Hyperlands, Dec 9: + the 8 KiB kept for RAM-run debug: PROPHET's
+    RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x11C00   /* (Hyperlands, Dec 9: + the 8 KiB kept for RAM-run debug: PROPHET's
                                                            * render runs from RAM, eng_p600.c; Dec 10: + 12 KiB from the
                                                            * POOL, the retired 8-line reverb's lines: the per-part render
                                                            * path, .ram_audio, core.h OW_RA. crt0's start-up words at
                                                            * 0x01C07F20 are written before the copy, read by nothing) */
-    RAM    (rwx) : ORIGIN = 0x01C12000, LENGTH = 52K      /* (Hyperlands, Dec 16: RAMTEXT + 28 KiB for the rest of the sound's
+    RAM    (rwx) : ORIGIN = 0x01C11C00, LENGTH = 0xAE00      /* (Hyperlands, Dec 16: RAMTEXT + 28 KiB for the rest of the sound's
                                                            * code, the CPU audit's two cores: 12 KiB of .bss's spare (55 KB used)
                                                            * and 16 KiB of the pool's (331 KB used)) */
-    POOL   (rw)  : ORIGIN = 0x01C1F000, LENGTH = 0x55000   /* (Dec 27: + 8 KiB of .bss, the song-clear copy moved out) */
+    POOL   (rw)  : ORIGIN = 0x01C1CA00, LENGTH = 0x57600   /* (Dec 27: + 8 KiB of .bss, the song-clear copy moved out; then + 7.5 KiB
+                                                           * more of .bss's spare and 1 KiB of RAMTEXT's: an echo line a
+                                                           * drum track, 12 drum voices; Dec 28: + the unused sample
+                                                           * table's 1 KiB, each drum's own step settings) */
     NOINIT (rw)  : ORIGIN = 0x01C7C000, LENGTH = 0x3D50
 }
 SECTIONS

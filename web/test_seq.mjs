@@ -17,7 +17,7 @@ const got = (n) => decodeSong(new Uint8Array(ex.memory.buffer, ex.seq_rec(), n).
 const put = (song, fresh) => { const b = encodeSong(Q.seal(song)); new Uint8Array(ex.memory.buffer, ex.seq_rec(), b.length).set(b); return ex.seq_put(b.length, fresh ? 1 : 0); };
 const where = () => Array.from(new Int32Array(ex.memory.buffer, ex.seq_where(), 18));
 
-ck("the firmware says what it has: 157 sounds or more, 13 kits, 14 patterns, 24 drums, 16 scales", I.sounds.length >= 157 && Object.keys(I.kits).length === 13 && I.beats.length === 14 && lanes.length === 24 && I.scales.length === 16, `${I.sounds.length} ${I.beats.length}`);
+ck("the firmware says what it has: 157 sounds or more, 13 kits, 14 patterns, 27 drums, 16 scales", I.sounds.length >= 157 && Object.keys(I.kits).length === 13 && I.beats.length === 14 && lanes.length === 27 && I.scales.length === 16, `${I.sounds.length} ${I.beats.length}`);
 ck("names: Hyperlands, KICK first, EBM first", I.name === "Hyperlands" && Object.values(I.kits).every((k) => k[0].length > 1) && I.beats[0][0] === "EBM", JSON.stringify([I.name, I.beats[0]]));
 ck("a drum's lane is its note's lane", lanes.every(([n], L) => laneOf[n] === L));
 
@@ -42,9 +42,28 @@ Q.takeNote(t, 6, 60); ck("a note taken out takes its length along", t.steps.slic
 Q.setChance(t.steps[0], 0); let c0 = t.steps[0].prob; Q.setChance(t.steps[0], 100); ck("chance: never, always, half", c0 === 101 && t.steps[0].prob === 0 && (Q.setChance(t.steps[0], 50), Q.chanceOf(t.steps[0]) === 50));
 Q.setRepeats(t.steps[0], 3); ck("repeats", Q.repeatsOf(t.steps[0]) === 3 && (Q.setRepeats(t.steps[0], 1), t.steps[0].flags === 0));
 t = T(16); let okl = true;
-for (let L = 0; L < 24; L++) { Q.setLane(t, L % 16, L, true, lanes, laneOf); okl &&= Q.lanesOf(t.steps[L % 16], lanes, laneOf).has(L); }
-for (let L = 0; L < 24; L++) { Q.setLaneAccent(t.steps[L % 16], L, true, lanes); okl &&= Q.laneAccent(t.steps[L % 16], L, lanes); Q.setLane(t, L % 16, L, false, lanes, laneOf); okl &&= !Q.lanesOf(t.steps[L % 16], lanes, laneOf).has(L); }
+for (let L = 0; L < lanes.length; L++) { Q.setLane(t, L % 16, L, true, lanes, laneOf); okl &&= Q.lanesOf(t.steps[L % 16], lanes, laneOf).has(L); }
+for (let L = 0; L < lanes.length; L++) { Q.setLaneAccent(t.steps[L % 16], L, true, laneOf); okl &&= Q.laneAccent(t.steps[L % 16], L, laneOf); Q.setLane(t, L % 16, L, false, lanes, laneOf); okl &&= !Q.lanesOf(t.steps[L % 16], lanes, laneOf).has(L); }
 ck("every drum on, accented and off again", okl && !t.steps.some(Q.sounds));
+
+// (Dec 28) each drum of a step its own accent, repeats, chance and velocity; kept through the firmware and back
+{ const x = structuredClone(empty), u = x.tracks[3], D = [0, 1, 2, 11, 23, 25]; Q.setLen(u, 32);
+  const plain = (h, vel = 96) => h && !h.acc && !h.chance && h.roll === 1 && h.vel === vel, g = (i, L) => Q.laneGet(u.steps[i], L, laneOf);
+  ck("a kit's own drum shows on its lane", lanes.every(([, h], L) => h < 0 || laneOf[K.DRUM_LANE_NOTE[h]] === L));
+  for (const L of D) Q.setLane(u, 0, L, true, lanes, laneOf);
+  Q.laneSet(u.steps[0], 1, laneOf, { roll: 3 }); Q.setLaneAccent(u.steps[0], 11, true, laneOf); Q.laneSet(u.steps[0], 23, laneOf, { chance: 50 }); Q.laneSet(u.steps[0], 2, laneOf, { vel: 40 });
+  ck("one drum's accent, repeats, chance, velocity: the others of the step stay plain", plain(g(0, 0)) && plain(g(0, 25)) && g(0, 1).roll === 3 && plain({ ...g(0, 1), roll: 1 }) && g(0, 11).acc && g(0, 23).chance === 50 && g(0, 2).vel === 40);
+  Q.setLane(u, 0, 1, false, lanes, laneOf); Q.setLane(u, 0, 1, true, lanes, laneOf);
+  ck("a drum taken off and put back is plain", plain(g(0, 1)) && g(0, 11).acc && g(0, 2).vel === 40);
+  Q.laneSet(u.steps[0], 1, laneOf, { roll: 4 }); u.steps[16] = structuredClone(u.steps[0]); Q.setLane(u, 5, 0, true, lanes, laneOf); Q.setLane(u, 5, 2, true, lanes, laneOf); Q.laneSet(u.steps[5], 2, laneOf, { roll: 2, chance: 104 });
+  const a = encodeSong(Q.seal(x)); ck("through the firmware and back: the same", same(decodeSong(a).tracks[3].steps, u.steps));
+  put(x, true); const n = ex.seq_get ? ex.seq_get() : 0;
+  if (n) ck(".. and the firmware writes the same bytes", same(Array.from(new Uint8Array(ex.memory.buffer, ex.seq_rec(), n)).slice(-60), Array.from(a).slice(-60)));
+  for (const [L, v] of [[1, { roll: 1 }], [11, { acc: false }], [23, { chance: 0 }], [2, { vel: 96 }]]) Q.laneSet(u.steps[0], L, laneOf, v);
+  ck("set back to plain: nothing of it left", !u.steps[0].ds && !u.steps[0].flags && !u.steps[0].prob && !u.steps[0].acc);
+  const mid = parseMidi(exportMidi(x)).tracks.flatMap((q) => q.notes); ck("MIDI export: each drum its own repeats", mid.filter((q) => q.note === lanes[1][0]).length === 5 && mid.filter((q) => q.note === lanes[0][0]).length === 3, JSON.stringify(mid.map((q) => q.note)));
+  let big = false; Q.setLen(u, 256); for (let i = 0; i < 256; i++) { Q.setLane(u, i, 0, true, lanes, laneOf); Q.laneSet(u.steps[i], 0, laneOf, { vel: 1 + i % 120, roll: 1 + (i >> 7) }); Q.setLane(u, i, 1, true, lanes, laneOf); Q.laneSet(u.steps[i], 1, laneOf, { vel: 1 + (i * 7) % 120 }); }
+  try { encodeSong(Q.seal(x)); } catch { big = true; } ck("more different hits than the FM-1 holds: said, not lost", big); }
 
 // ------------------------------------------------------------------------------------- bars and sections
 let s = structuredClone(ebm);

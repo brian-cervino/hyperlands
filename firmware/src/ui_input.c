@@ -734,7 +734,7 @@ static void cursor_move(int32_t c)
     follow_hold();                                      /* (1.6, #242: the roll stays where the cursor is) */
     if ((ui_prefs2 & (PREF_PREVIEW >> 16)) && !song.playing && !seq_counting() && transport_req != 1u && !chain_busy() &&
         !UI_HOME && UI_SEQMODE && cur_page()->graph == GR_ROLL)
-        aud_req = (uint16_t)((uint32_t)ui.cursor << 8 | (song.sel + 1u));
+        aud_req = ((uint32_t)ui.cursor << 8 | (song.sel + 1u));
 }
 
 /* the grid's page down (-1) / up (+1): the cursor to the same place on it (at most the last step) */

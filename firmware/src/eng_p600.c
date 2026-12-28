@@ -151,6 +151,7 @@ static inline uint32_t p6_pw(int32_t v, int32_t shape)
 
 static void p600_note_on(track_t *t, voice_t *v)
 {
+    p6_tables();                                      /* (Dec 27: here, before either core plays it; the first render made it) */
     (void)t;
     v->ph[1] = v->ph[0] + 0x40000000u;
     if (!v->s[2])
@@ -259,7 +260,6 @@ static SK_HOT void p600_render(track_t *t, voice_t *v, int32_t *out, uint32_t n,
     p6x_t *x = p6x_of(t, v);
     int32_t hg = p[P6_HPF] ? p6_g(p[P6_HPF] * 96 / 127 << 8) : 0;   /* (Q15; 0: no high-pass, nothing computed) */
     int32_t sub = (127 - clamp(p[P6_SUB], 0, 127)) * 129, nzl = p[P6_NOIS] * 129;   /* 0..16383 */
-    p6_tables();
     if (dst & 1u)
         pa += (((pmenv * 960) >> 15) * wf) >> 8;      /* PM ENV -> FRQ A: up to 5 octaves */
     if (dst & 2u)

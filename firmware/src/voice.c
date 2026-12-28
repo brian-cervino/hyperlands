@@ -156,13 +156,56 @@ static uint32_t voices_busy(void)                       /* sounding voices of al
 #define VB_TWO 900u
 #define VB_ONE 400u
 #if FM1SK_RT && FELUCCA_CPU2
-#define VB_BUDGET() (C1_ON() ? VB_TWO : VB_ONE)
+#define VB_CORES() C1_ON()
 #elif FM1SK_RT
-#define VB_BUDGET() VB_ONE
+#define VB_CORES() 0
 #else
 static uint8_t vb_one;                                  /* (the host's tests: as on one core; the emulator: as two) */
-#define VB_BUDGET() (vb_one ? VB_ONE : VB_TWO)
+#define VB_CORES() (!vb_one)
 #endif
+/* (Dec 27, reports of two heavy drum tracks with their effects up) those budgets leave ~45 % for everything that is not a
+ * voice (a busy song's, measured on the FM-1 on Dec 10). Effects past that come off the budget (vb_fx), so a song with
+ * every effect on every track gives up its oldest tails in order, not by CUT. A song within the 45 % plays as before */
+#define VB_ROOM 450
+static uint16_t vb_fx;                                  /* what the effects take past VB_ROOM (vb_fx_upd: at each note) */
+#define VB_BUDGET() ((VB_CORES() ? VB_TWO : VB_ONE) - vb_fx)
+/* a track's own effects, tenths of a percent (the Mac's count of each, scaled as the voices') */
+static uint32_t vb_part_fx(const track_t *t)
+{
+    const int16_t *p = t->p;
+    uint32_t c = 0;
+    if (p[P_ITYPE] > 0)
+        c += p[P_ITYPE] == 1 ? 50u : p[P_ITYPE] < 9 ? 21u : 10u;   /* (fx.c IT_*: SOFT; .. CHORUS; RING ..) */
+    if (p[P_SLCR] > 0)
+        c += 20u;                                       /* the circuit: 1 .. 33 by type */
+    if (p[P_DIST] > 0)
+        c += 12u;
+    if (p[P_EQL] | p[P_EQM] | p[P_EQH])
+        c += 10u;
+    if (p[P_SPRD] > 0)
+        c += 16u;                                       /* WIDTH */
+    if (t->engine == ENGI_DRUM && (ow_dfx_any((uint32_t)(t - trk) % NPART) & DFX_SENDS))
+        c += 31u;                                       /* DRUM FX's own sends */
+    return c;
+}
+static void vb_fx_upd(void)
+{
+    int32_t c = 140, k, s = 0, r = 0, most = VB_CORES() ? 250 : 150;   /* (the sequencer, the mix, the master) */
+    for (k = 0; k < (int32_t)NPART; k++) {
+        const track_t *t = &trk[k];
+        uint32_t i;
+        c += (int32_t)vb_part_fx(t);
+        s |= t->p[P_CHOR] | t->p[P_DLY];
+        r |= t->p[P_REV];
+        if (t->engine == ENGI_DRUM)
+            for (i = 0; i < DV_NLANE; i++) {
+                s |= ow_dfx[k][i][DFX_CHO] | ow_dfx[k][i][DFX_DLY];
+                r |= ow_dfx[k][i][DFX_REV];
+            }
+    }
+    c += (s ? 40 : 0) + (r ? 140 : 0);                  /* the shared effects */
+    vb_fx = (uint16_t)clamp(c - VB_ROOM, 0, most);
+}
 static uint32_t vb_kit_cost(uint32_t kit)               /* a hit of a kit (drum_kit_plays' kits) */
 {
     switch (kit) {
@@ -325,6 +368,7 @@ static voice_t *voice_alloc(track_t *t, uint32_t note)
     uint32_t i, np = trk_nvoice(t), best = np, low = np, nfree = 0;
     int32_t bd = 0x7FFFFFFF;
 #if FM1SK_UI
+    vb_fx_upd();
     vb_trim(t);
 #endif
     if (t->engine == ENGI_DRUM) {

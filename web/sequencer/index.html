@@ -54,7 +54,7 @@ label.f{display:flex;gap:8px;align-items:center;color:var(--mut);font-weight:600
 .tr canvas{width:100%;height:40px;border-radius:6px;border-left:3px solid var(--s,transparent);background:#0a0b12;cursor:pointer;display:block}
 #roll{position:relative;overflow:auto;height:clamp(340px,calc(100vh - 300px),680px);border:1px solid var(--line);border-radius:10px;background:#0a0b12;overscroll-behavior:contain}
 #roll canvas{position:sticky;left:0;top:0;display:block;outline-offset:-3px}
-#insp{min-height:42px}#insp .v{font-variant-numeric:tabular-nums;font-weight:700;min-width:30px;color:var(--tx)}#insp input[type=range]{width:130px;accent-color:var(--c)}
+#insp{min-height:42px;align-content:flex-start}@media(max-width:1240px){#insp{min-height:94px}}#insp .v{font-variant-numeric:tabular-nums;font-weight:700;min-width:30px;color:var(--tx)}#insp input[type=range]{width:130px;accent-color:var(--c)}
 dialog{background:var(--card);color:var(--tx);border:1px solid var(--line2);border-radius:18px;padding:26px;width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 48px)}dialog::backdrop{background:rgba(3,4,8,.72)}
 dialog .b{display:grid;gap:16px}.pats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.pats button{display:grid;justify-items:start;line-height:1.25;min-height:52px}.pats small,.sl small{color:var(--mut);font-weight:600;font-size:13px}
 .sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:260px;overflow:auto;padding:3px}.sl button{display:flex;gap:10px;align-items:baseline;text-align:left;overflow:hidden}
@@ -152,8 +152,8 @@ const TEXT = {
     noKey: "Off", keyT: "Pick a key to see which notes belong to it. It never changes the notes you've written.", keyHint: (k) => `Bright rows are in ${k}.`,
     volume: "Volume", pan: "Pan", mute: "Mute", solo: "Solo", change: "Change sound", yours: "Your own sound", notes: "Notes", drums: "Drums", every: "Loops every", track: (n) => `Track ${n}`, div: (d) => `Each step is ${d} on this track.`, ghost: "Faded notes repeat from earlier bars. Change anything here and this part becomes its own.", zoomIn: "Zoom in", zoomOut: "Zoom out",
     helpN: "Drag a note to move it, its right edge to change its length. Double-click deletes. Shift-drag selects several. The bars along the bottom are how hard each step plays.",
-    helpD: "Shift-click makes a drum an accent. The bars along the bottom are how hard each step plays: click one to give that step a chance or repeats.",
-    none: "Click the grid to add a note, and drag to make it longer. Click a note to change how it plays.", noneD: "Click a square to add or remove a drum. Click a bar along the bottom to change how that step plays.", at: (b, s) => `Bar ${b}, step ${s}`, many: (n) => `${n} notes`, len: "Length", vel: "Velocity", accent: "Accent", slide: "Slide", chance: "Chance", always: "Always", repeats: "Repeats", del: "Delete", cond: (a, b) => `Round ${a} of ${b}`, fillOn: "Only in fills", fillOff: "Never in fills",
+    helpD: "Shift-click makes a drum an accent. Click a drum's name to choose it: the bars along the bottom are how hard it plays each time, and clicking one changes that hit alone.",
+    none: "Click the grid to add a note, and drag to make it longer. Click a note to change how it plays.", noneD: "Click a square to add or remove a drum. To change a hit, click the drum's name, then its bar along the bottom.", at: (b, s) => `Bar ${b}, step ${s}`, many: (n) => `${n} notes`, len: "Length", vel: "Velocity", accent: "Accent", slide: "Slide", chance: "Chance", always: "Always", repeats: "Repeats", del: "Delete", cond: (a, b) => `Round ${a} of ${b}`, fillOn: "Only in fills", fillOff: "Never in fills",
     four: "A step holds four notes at most.", fourD: "A step holds four of these drums at most.", full: "A song holds 64 bars at most.", maxSec: "A song holds eight sections at most.", maxRow: "A song holds 32 rows at most.", big: "This song is too full for the FM-1. The last change was taken back.",
     first: "Write a song for your FM-1", firstP: (n) => `Lay out every part on a big screen and hear it with ${n}' own sounds. Save it to your FM-1 when it's ready. You can write without one connected.`, again: "Open another song", againP: "Undo brings back the song you have open.", goOn: (n) => `Continue ${n}`, fresh: "Start fresh", empty: "Empty song", emptyP: "Four sounds, no notes", openH: "Open a song", fromFm1: "From my FM-1", fromFile: "Song or MIDI file…", cancel: "Cancel", close: "Close",
     saveH: "Save your song", toFm1: "To your FM-1", connect: "Connect", connP: "Connect the FM-1 with a USB cable. Stop playback on it first.", slot: "Slot", saveHere: "Save here", replace: (n) => `Replace ${n}`, again2: "Save again", emptySlot: "empty", openThere: "Open it on the FM-1 too", toFile: "To this computer", toFileP: "The song file opens here again with everything in it. MIDI is for your DAW.", saveFile: "Song file", saveMidi: "MIDI file",
@@ -172,8 +172,8 @@ const TEXT = {
     noKey: "オフ", keyT: "キーを選ぶと、そのキーの音がわかります。書いたノートは変わりません。", keyHint: (k) => `明るい行が ${k} の音です。`,
     volume: "音量", pan: "パン", mute: "ミュート", solo: "ソロ", change: "音色を変える", yours: "自分の音色", notes: "ノート", drums: "ドラム", every: "ループの長さ", track: (n) => `トラック ${n}`, div: (d) => `このトラックの 1 ステップは ${d} です。`, ghost: "薄いノートは前の小節のくり返しです。ここで変えると、この部分だけの内容になります。", zoomIn: "拡大", zoomOut: "縮小",
     helpN: "ノートをドラッグで移動、右端で長さを変更。ダブルクリックで削除。Shift + ドラッグで複数選択。下のバーは各ステップの強さです。",
-    helpD: "Shift + クリックでアクセント。下のバーは各ステップの強さです。クリックすると、確率やくり返しを設定できます。",
-    none: "クリックでノートを追加、そのままドラッグで長くします。ノートをクリックすると鳴り方を変えられます。", noneD: "マスをクリックしてドラムを追加・削除。下のバーをクリックすると、そのステップの鳴り方を変えられます。", at: (b, s) => `${b} 小節目 ${s} ステップ`, many: (n) => `${n} ノート`, len: "長さ", vel: "強さ", accent: "アクセント", slide: "スライド", chance: "確率", always: "必ず", repeats: "連打", del: "削除", cond: (a, b) => `${b} 回中 ${a} 回目`, fillOn: "フィルのときだけ", fillOff: "フィル以外",
+    helpD: "Shift + クリックでアクセント。ドラムの名前をクリックして選ぶと、下のバーがその強さになります。バーをクリックすると、その音だけを変えられます。",
+    none: "クリックでノートを追加、そのままドラッグで長くします。ノートをクリックすると鳴り方を変えられます。", noneD: "マスをクリックしてドラムを追加・削除。1 つの音を変えるには、ドラムの名前をクリックしてから、下のバーをクリックします。", at: (b, s) => `${b} 小節目 ${s} ステップ`, many: (n) => `${n} ノート`, len: "長さ", vel: "強さ", accent: "アクセント", slide: "スライド", chance: "確率", always: "必ず", repeats: "連打", del: "削除", cond: (a, b) => `${b} 回中 ${a} 回目`, fillOn: "フィルのときだけ", fillOff: "フィル以外",
     four: "1 ステップは 4 音までです。", fourD: "このドラムは 1 ステップに 4 つまでです。", full: "曲は 64 小節までです。", maxSec: "セクションは 8 つまでです。", maxRow: "曲の行は 32 までです。", big: "FM-1 に入りきらないため、最後の変更を取り消しました。",
     first: "FM-1 の曲をここで作る", firstP: (n) => `すべてのパートを大きな画面で並べ、${n} の音で聴けます。できあがったら FM-1 に保存。FM-1 をつながなくても作れます。`, again: "別の曲を開く", againP: "今の曲には「元に戻す」で戻れます。", goOn: (n) => `${n} を続ける`, fresh: "新しく始める", empty: "空の曲", emptyP: "4 つの音色、ノートなし", openH: "曲を開く", fromFm1: "FM-1 から", fromFile: "曲ファイル / MIDI…", cancel: "キャンセル", close: "閉じる",
     saveH: "曲を保存", toFm1: "FM-1 へ", connect: "接続", connP: "FM-1 を USB でつなぎ、FM-1 の再生を止めてください。", slot: "スロット", saveHere: "ここに保存", replace: (n) => `${n} と置き換える`, again2: "もう一度保存", emptySlot: "空", openThere: "FM-1 でも開く", toFile: "このパソコンへ", toFileP: "曲ファイルはこのページでそのまま開けます。MIDI は DAW 用です。", saveFile: "曲ファイル", saveMidi: "MIDI ファイル",
@@ -225,7 +225,7 @@ function audio() {
 const post = (m) => node?.port.postMessage(m);
 
 // ------------------------------------------------------------------------------------------------- the song ---
-let song = null, tr = 0, sec = 0, row = -1, sel = [], what = "sec", at = null, playing = false, asked = false, off = 0, follow = true;
+let song = null, tr = 0, sec = 0, row = -1, sel = [], dl = 0, what = "sec", at = null, playing = false, asked = false, off = 0, follow = true;
 let mute = 0, solo = 0, stash = [{}, {}, {}, {}], hist = [], now = -1, slot = 0, zoom = 1, lastLen = 2;
 const STORE = "hl-song-" + OWN.mark;
 const T = () => song.tracks[tr], isDrum = (x) => x.engine === I.drum;
@@ -246,7 +246,7 @@ const tint = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3
 // the player hears the song as it is
 function tell(fresh = false) {
   if (!node) return;
-  const p = forPlay(song, what === "song" ? { row: off } : { sec: curSec().i }); post({ type: "put", rec: encodeSong(p.song), fresh });
+  const p = forPlay(song, what === "song" ? { row: off } : { sec: curSec().i }); let rec; try { rec = encodeSong(p.song); } catch { return; } post({ type: "put", rec, fresh });   // (too big: done() says so)
 }
 const mix = () => post({ type: "mix", mute, solo });
 const b64of = (b) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
@@ -420,7 +420,7 @@ function drawMini(cv, k, head) {
   g.fillStyle = quiet ? "#4a4d63" : color(k);
   for (let i = 0; i < n; i++) {
     const q = (s.start * BAR + i) % x.len, y = x.steps[q]; if (!sounds(y)) continue; g.globalAlpha = s.start * BAR + i >= x.len ? .5 : 1;
-    if (drum) for (const L of lanesOf(y, I.lanes, I.laneof)) g.fillRect(i * cw, 3 + (L % 24) * (h - 6) / 24, Math.max(2, cw - 1), 2.5);
+    if (drum) for (const L of lanesOf(y, I.lanes, I.laneof)) g.fillRect(i * cw, 3 + L * (h - 6) / I.lanes.length, Math.max(2, cw - 1), 2.5);
     else for (let j = 0; j < y.n; j++) g.fillRect(i * cw, 4 + (hi - y.note[j]) * (h - 11) / range, Math.max(2, Math.min(spanOf(x, q), n - i) * cw - 1), 3);
   }
   g.globalAlpha = 1; if (head >= 0) { g.fillStyle = "#fff"; g.fillRect((head + .5) * cw, 0, 1.5, h); }
@@ -428,7 +428,7 @@ function drawMini(cv, k, head) {
 
 // ------------------------------------------------------------------------------------ the piano roll / drum grid ---
 const RH = 24, VH = 62, LO = 12, HI = 115;
-const G = () => { const drum = isDrum(T()), s = curSec(), box = $("roll"), gw = drum ? 128 : 54, rh = drum ? 24 : 16, w = box.clientWidth, h = box.clientHeight, n = s.len * BAR, cw = Math.max(11, (w - gw) / n) * zoom, rows = drum ? 24 : HI - LO + 1;
+const G = () => { const drum = isDrum(T()), s = curSec(), box = $("roll"), gw = drum ? 128 : 54, rh = drum ? 24 : 16, w = box.clientWidth, h = box.clientHeight, n = s.len * BAR, cw = Math.max(11, (w - gw) / n) * zoom, rows = drum ? I.lanes.length : HI - LO + 1;
   return { drum, s, gw, rh, w, h, n, cw, rows, from: s.start * BAR, sx: box.scrollLeft, sy: box.scrollTop, bot: h - VH }; };
 function layout() { const g = G(), W = Math.ceil(g.gw + g.cw * g.n), H = RH + g.rows * g.rh + VH; $("space").style.cssText = `width:${W}px;height:${Math.max(1, H - g.h)}px`; }
 const yOf = (g, p) => RH - g.sy + (g.drum ? p : HI - p) * g.rh, xOf = (g, i) => g.gw - g.sx + (i - g.from) * g.cw;
@@ -452,8 +452,8 @@ function drawRoll() {
   const i0 = g.from + Math.max(0, Math.floor(g.sx / g.cw)), i1 = Math.min(g.from + g.n, i0 + Math.ceil(g.w / g.cw) + 2);
   for (let i = i0; i < i1; i++) { const q = i % BAR; c.fillStyle = q === 0 ? "#4b4f6d" : q % 4 === 0 ? "#2b2e44" : "#191b29"; c.fillRect(Math.round(xOf(g, i)), RH, q === 0 ? 2 : 1, g.bot); }
   for (let i = g.from; i < i1; i++) {
-    const s = x.steps[real(i)]; if (!sounds(s)) continue; const X = xOf(g, i), ghost = i >= x.len, v = s.flags & ACCENT ? 127 : velOf(s), rep = repeatsOf(s), ch = chanceOf(s);
-    const cell = (y, w, acc, on) => {
+    const s = x.steps[real(i)]; if (!sounds(s)) continue; const X = xOf(g, i), ghost = i >= x.len;
+    const cell = (y, w, acc, on, v = acc ? 127 : velOf(s), rep = repeatsOf(s), ch = chanceOf(s)) => {
       c.globalAlpha = (ghost ? .4 : 1) * (.5 + .5 * v / 127); c.fillStyle = acc ? "#fff" : col; const W = Math.max(3, w - 2), h = g.rh - 3; c.beginPath(); c.roundRect(X + 1.5, y + 1, W, h, 3); c.fill();
       if (acc) { c.fillStyle = col; c.fillRect(X + 3, y + h - 3, W - 3, 3); }
       c.globalAlpha = 1; if (rep > 1) { c.fillStyle = "#0a0b12"; const cwid = Math.min(W, g.cw - 2); for (let k = 1; k < rep; k++) c.fillRect(X + 1.5 + cwid * k / rep - .5, y + 1, 1.5, h); }
@@ -461,7 +461,7 @@ function drawRoll() {
       if (!g.drum && s.flags & SLIDE) { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.moveTo(X + W, y + h / 2); c.lineTo(X + W + 6, y + h / 2 + 6); c.stroke(); }
       if (on) { c.strokeStyle = acc ? col : "#fff"; c.lineWidth = 2; c.beginPath(); c.roundRect(X + 1.5, y + 1, W, h, 3); c.stroke(); }
     };
-    if (g.drum) for (const L of lanesOf(s, I.lanes, I.laneof)) cell(yOf(g, L), g.cw, laneAccent(s, L, I.lanes), sel.some((z) => z.i === i));
+    if (g.drum) for (const L of lanesOf(s, I.lanes, I.laneof)) { const h = laneGet(s, L, I.laneof); cell(yOf(g, L), g.cw, h.acc, isSel(i, L), h.acc ? 127 : h.vel, h.roll, laneChance(h)); }
     else { const w = Math.min(spanOf(x, real(i)), g.from + g.n - i) * g.cw; for (let j = 0; j < s.n; j++) cell(yOf(g, s.note[j]), w, s.flags & ACCENT, isSel(i, s.note[j])); }
   }
   const H = headX(); if (H >= 0) { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(xOf(g, g.from + H), RH, g.cw, g.bot); }
@@ -470,21 +470,21 @@ function drawRoll() {
   // the keys, or the drums' names
   c.fillStyle = "#0e0f18"; c.fillRect(0, RH, g.gw, g.bot - RH); c.save(); c.beginPath(); c.rect(0, RH, g.gw, g.bot - RH); c.clip();
   for (let r = r0; r < r1; r++) { const p = g.drum ? r : HI - r, y = yOf(g, p);
-    if (g.drum) { c.fillStyle = hover?.p === p ? "#fff" : "#c9ccdc"; c.fillText(kit[r], 10, y + g.rh / 2, g.gw - 14); }
+    if (g.drum) { if (r === dl) { c.fillStyle = tint(col, .22); c.fillRect(0, y, g.gw, g.rh - 1); c.fillStyle = col; c.fillRect(0, y, 3, g.rh - 1); } c.fillStyle = hover?.p === p || r === dl ? "#fff" : "#c9ccdc"; c.fillText(kit[r], 10, y + g.rh / 2, g.gw - 14); }
     else { const up = [1, 3, 6, 8, 10].includes(p % 12); c.fillStyle = up ? "#1c1e2c" : "#d9dbe6"; c.fillRect(0, y, up ? g.gw * .62 : g.gw - 2, g.rh - 1); if (p % 12 === 0 || hover?.p === p) { c.fillStyle = up ? "#fff" : "#1a1c29"; c.fillText(pname(p), up ? 4 : g.gw - 28, y + g.rh / 2); } } }
   c.restore();
   // the bars' numbers; how hard each step plays
   c.fillStyle = "#11121b"; c.fillRect(0, 0, g.w, RH); c.fillRect(0, g.bot, g.w, VH); c.fillStyle = "#2b2e44"; c.fillRect(0, g.bot, g.w, 1);
   c.save(); c.beginPath(); c.rect(g.gw, 0, g.w, g.h); c.clip();
   for (let b = 0; b < g.s.len; b++) { const X = xOf(g, g.from + b * BAR); c.fillStyle = "#c9ccdc"; c.fillText(String(b + 1), X + 6, RH / 2); if (g.cw * 4 > 40) { c.fillStyle = "#5d6180"; for (let q = 1; q < 4; q++) c.fillText(`${b + 1}.${q + 1}`, X + q * 4 * g.cw + 4, RH / 2); } }
-  for (let i = i0; i < i1; i++) { const s = x.steps[real(i)]; if (!sounds(s)) continue; const v = s.flags & ACCENT ? 127 : velOf(s), h = Math.max(3, (VH - 10) * v / 127), on = sel.some((z) => z.i === i); c.globalAlpha = i >= x.len ? .4 : 1; c.fillStyle = on ? "#fff" : col; c.fillRect(xOf(g, i) + 2, g.h - 4 - h, Math.max(3, Math.min(14, g.cw - 4)), h); c.globalAlpha = 1; }
-  c.restore(); c.fillStyle = "#9a9eb6"; c.fillText(t("vel"), 8, g.bot + VH / 2, g.gw - 10);
+  for (let i = i0; i < i1; i++) { const s = x.steps[real(i)]; if (!sounds(s)) continue; const q = g.drum ? laneGet(s, dl, I.laneof) : null; if (g.drum && !q) continue; const v = q ? (q.acc ? 127 : q.vel) : s.flags & ACCENT ? 127 : velOf(s), h = Math.max(3, (VH - 10) * v / 127), on = g.drum ? isSel(i, dl) : sel.some((z) => z.i === i); c.globalAlpha = i >= x.len ? .4 : 1; c.fillStyle = on ? "#fff" : col; c.fillRect(xOf(g, i) + 2, g.h - 4 - h, Math.max(3, Math.min(14, g.cw - 4)), h); c.globalAlpha = 1; }
+  c.restore(); c.fillStyle = "#9a9eb6"; c.fillText(t("vel"), 8, g.bot + VH / 2 - (g.drum ? 9 : 0), g.gw - 10); if (g.drum) { c.fillStyle = "#fff"; c.fillText(kit[dl], 8, g.bot + VH / 2 + 9, g.gw - 10); }
 }
 
 // ---- the mouse
 const cv = $("cv"); let drag = null;
 const spot = (e) => { const r = cv.getBoundingClientRect(), g = G(), x = e.clientX - r.left, y = e.clientY - r.top, i = Math.floor((x - g.gw + g.sx) / g.cw) + g.from, z = Math.floor((y - RH + g.sy) / g.rh);
-  return { g, x, y, i, ok: i >= g.from && i < g.from + g.n, p: g.drum ? Math.max(0, Math.min(23, z)) : Math.max(LO, Math.min(HI, HI - z)), zone: y >= g.bot ? "vel" : y < RH ? "top" : x < g.gw ? "keys" : "grid" }; };
+  return { g, x, y, i, ok: i >= g.from && i < g.from + g.n, p: g.drum ? Math.max(0, Math.min(I.lanes.length - 1, z)) : Math.max(LO, Math.min(HI, HI - z)), zone: y >= g.bot ? "vel" : y < RH ? "top" : x < g.gw ? "keys" : "grid" }; };
 // the note under (i, p): its first step (a held one's), -1 none
 const noteAt = (i, p) => { const x = T(), q = real(i), h = headOf(x, q); return h >= 0 && x.steps[h].note.slice(0, x.steps[h].n).includes(p) ? i - (q - h) : -1; };
 // a step past the track's own end is written out before it changes
@@ -493,16 +493,16 @@ const snap = () => ({ steps: structuredClone(T().steps), len: T().len });
 const back = (b) => { T().steps = structuredClone(b.steps); T().len = b.len; };
 cv.onpointerdown = (e) => {
   if (e.button > 0 && e.button !== 2) return; const s = spot(e), x = T(); cv.focus({ preventScroll: true });
-  if (s.zone === "keys") { preview(tr, [s.g.drum ? I.lanes[s.p][0] : s.p], 400); return; }
+  if (s.zone === "keys") { if (s.g.drum) { dl = s.p; sel = []; drawInsp(); drawRoll(); } preview(tr, [s.g.drum ? I.lanes[s.p][0] : s.p], 400); return; }
   if (!s.ok || s.zone === "top") { return; }
   cv.setPointerCapture(e.pointerId);
   if (s.zone === "vel") { drag = { how: "vel", last: s.i }; setVel(s); return; }
   if (s.g.drum) {
-    const on = lanesOf(x.steps[real(s.i)], I.lanes, I.laneof).has(s.p); own(s.i); sel = [];
-    if (e.shiftKey) { if (!on) setLane(x, s.i, s.p, true, I.lanes, I.laneof); const y = x.steps[s.i]; setLaneAccent(y, s.p, !laneAccent(y, s.p, I.lanes), I.lanes); done(); return; }
+    const on = lanesOf(x.steps[real(s.i)], I.lanes, I.laneof).has(s.p); own(s.i); dl = s.p; sel = [];
+    if (e.shiftKey) { if (!on) setLane(x, s.i, s.p, true, I.lanes, I.laneof); const y = x.steps[s.i]; setLaneAccent(y, s.p, !laneAccent(y, s.p, I.laneof), I.laneof); done(); return; }
     const to = e.button === 2 ? false : !on; drag = { how: "paint", on: to, p: s.p, changed: true };
     if (!setLane(x, s.i, s.p, to, I.lanes, I.laneof)) { drag = null; toast(t("fourD"), true); return; }
-    if (to) preview(tr, [I.lanes[s.p][0]]); tell(); drawRoll(); return;
+    if (to) preview(tr, [I.lanes[s.p][0]]); tell(); drawInsp(); drawRoll(); return;
   }
   if (e.shiftKey && noteAt(s.i, s.p) < 0) { drag = { how: "box" }; marquee = { x0: s.x, y0: s.y, x: s.x, y: s.y, keep: [...sel] }; return; }
   let h = noteAt(s.i, s.p);
@@ -520,7 +520,7 @@ cv.onpointerdown = (e) => {
   }
   drawInsp(); drawRoll();
 };
-function setVel(s) { const x = T(), q = real(s.i); if (!sounds(x.steps[q])) return; own(s.i); const v = Math.max(1, Math.min(127, Math.round(127 * (s.g.h - 4 - s.y) / (VH - 10)))); x.steps[s.i].vel = v; x.steps[s.i].flags &= ~ACCENT; sel = s.g.drum ? [{ i: s.i, p: 0 }] : x.steps[s.i].note.slice(0, x.steps[s.i].n).map((p) => ({ i: s.i, p })); drag.changed = true; drawRoll(); drawInsp(); }
+function setVel(s) { const x = T(), q = real(s.i); if (!sounds(x.steps[q]) || s.g.drum && !laneGet(x.steps[q], dl, I.laneof)) return; own(s.i); const v = Math.max(1, Math.min(127, Math.round(127 * (s.g.h - 4 - s.y) / (VH - 10)))); if (s.g.drum) laneSet(x.steps[s.i], dl, I.laneof, { vel: v, acc: false }); else { x.steps[s.i].vel = v; x.steps[s.i].flags &= ~ACCENT; } sel = s.g.drum ? [{ i: s.i, p: dl }] : x.steps[s.i].note.slice(0, x.steps[s.i].n).map((p) => ({ i: s.i, p })); drag.changed = true; drawRoll(); drawInsp(); }
 cv.onpointermove = (e) => {
   const s = spot(e), x = T(); if (!drag) { const h = s.zone === "grid" || s.zone === "keys" ? s : null; if (h?.p !== hover?.p) { hover = h; drawRoll(); }
     let k = "default"; if (s.zone === "grid" && s.ok) { k = "pointer"; if (!s.g.drum) { const n = noteAt(s.i, s.p); k = n < 0 ? "crosshair" : xOf(s.g, n) + spanOf(x, real(n)) * s.g.cw - s.x < Math.min(8, s.g.cw / 3) ? "ew-resize" : "grab"; } } else if (s.zone === "vel") k = "ns-resize"; cv.style.cursor = k; return; }
@@ -543,20 +543,20 @@ $("zi").onclick = () => zoomTo(zoom * 1.5); $("zo").onclick = () => zoomTo(zoom 
 
 // ---- what is selected
 function drawInsp() {
-  const box = $("insp"), x = T(), drum = isDrum(x), at0 = [...new Set(sel.map((z) => z.i))].filter((i) => i < x.len && sounds(x.steps[i])); box.replaceChildren();
+  const box = $("insp"), x = T(), drum = isDrum(x), at0 = [...new Set(sel.map((z) => z.i))].filter((i) => i < x.len && sounds(x.steps[i]) && (!drum || laneGet(x.steps[i], sel[0].p, I.laneof))); box.replaceChildren();
   if (!at0.length) { const sc = x.values[I.ids.scale]; box.append(el("span", "mut", t(drum ? "noneD" : "none") + (!drum && sc ? " " + t("keyHint")(`${PITCH[x.values[I.ids.root] % 12]} ${lang === "en" && sc !== 2 && sc !== 1 ? t("scales")[sc] : t("scales")[sc].toLowerCase()}`) : ""))); return; }
-  const s = x.steps[at0[0]], each = (f, same) => edit(() => { for (const i of at0) f(x.steps[i], i); }, same), i0 = at0[0] - curSec().start * BAR;
-  box.append(el("b", "", at0.length > 1 ? t("many")(sel.length) : `${t("at")(Math.floor(i0 / BAR) + 1, i0 % BAR + 1)}${drum ? "" : "  " + s.note.slice(0, s.n).map(pname).join(" ")}`));
+  const L = drum ? sel[0].p : 0, s = x.steps[at0[0]], h0 = drum ? laneGet(s, L, I.laneof) : null, vel0 = drum ? h0.vel : velOf(s), rep0 = drum ? h0.roll : repeatsOf(s), each = (f, same) => edit(() => { for (const i of at0) f(x.steps[i], i); }, same), i0 = at0[0] - curSec().start * BAR;
+  box.append(el("b", "", at0.length > 1 ? t("many")(sel.length) : `${t("at")(Math.floor(i0 / BAR) + 1, i0 % BAR + 1)}${"  " + (drum ? (I.kits[x.preset] || Object.values(I.kits)[0])[L] : s.note.slice(0, s.n).map(pname).join(" "))}`));
   if (!drum) box.append(step(t("len"), spanOf(x, at0[0]), 1, 1024, (v) => { each((_, i) => { lastLen = setSpan(x, i, v); }); }));
-  const l = el("label", "f"), r = el("input"), v = el("span", "v", velOf(s)); r.type = "range"; r.min = 1; r.max = 127; r.value = velOf(s); r.oninput = () => { v.textContent = r.value; for (const i of at0) x.steps[i].vel = +r.value; tell(); drawRoll(); }; r.onchange = () => done("vel"); l.append(el("span", "", t("vel")), r, v); box.append(l);
-  const tg = (k, f) => { const on = at0.every((i) => x.steps[i].flags & f), b = btn(t(k), () => each((_, i) => setFlag(x, i, f, !on)), "tgl"); b.setAttribute("aria-pressed", on); return b; };
+  const l = el("label", "f"), r = el("input"), v = el("span", "v", vel0); r.type = "range"; r.min = 1; r.max = 127; r.value = vel0; r.oninput = () => { v.textContent = r.value; for (const i of at0) if (drum) laneSet(x.steps[i], L, I.laneof, { vel: +r.value }); else x.steps[i].vel = +r.value; tell(); drawRoll(); }; r.onchange = () => done("vel"); l.append(el("span", "", t("vel")), r, v); box.append(l);
+  const tg = (k, f) => { const on = at0.every((i) => (drum ? laneAccent(x.steps[i], L, I.laneof) : x.steps[i].flags & f)), b = btn(t(k), () => each((y, i) => (drum ? setLaneAccent(y, L, !on, I.laneof) : setFlag(x, i, f, !on))), "tgl"); b.setAttribute("aria-pressed", on); return b; };
   box.append(tg("accent", ACCENT)); if (!drum) box.append(tg("slide", SLIDE));
-  const c = el("select"), cl = el("label", "f"), cur = chanceOf(s); for (const q of [...new Set([100, 90, 75, 66, 50, 33, 25, 10, 0, ...(cur <= 100 ? [cur] : [])])].sort((a, b) => b - a)) c.append(new Option(q === 100 ? t("always") : q + "%", q)); CONDS.forEach(([a, b], k) => c.append(new Option(t("cond")(a, b), 102 + k))); c.append(new Option(t("fillOn"), 111), new Option(t("fillOff"), 112));
-  c.value = cur; c.onchange = () => each((y) => setChance(y, +c.value)); cl.append(el("span", "", t("chance")), c); box.append(cl);
-  const g = el("span", "seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", t("repeats")); for (let n = 1; n < 5; n++) { const b = btn("×" + n, () => each((y) => setRepeats(y, n))); b.setAttribute("aria-pressed", repeatsOf(s) === n); g.append(b); } box.append(el("span", "f mut", t("repeats")), g);
+  const c = el("select"), cl = el("label", "f"), cur = drum ? laneChance(h0) : chanceOf(s); for (const q of [...new Set([100, 90, 75, 66, 50, 33, 25, 10, 0, ...(cur <= 100 ? [cur] : [])])].sort((a, b) => b - a)) c.append(new Option(q === 100 ? t("always") : q + "%", q)); CONDS.forEach(([a, b], k) => c.append(new Option(t("cond")(a, b), 102 + k))); c.append(new Option(t("fillOn"), 111), new Option(t("fillOff"), 112));
+  c.value = cur; c.onchange = () => each((y) => (drum ? laneSet(y, L, I.laneof, { chance: toChance(+c.value) }) : setChance(y, +c.value))); cl.append(el("span", "", t("chance")), c); box.append(cl);
+  const g = el("span", "seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", t("repeats")); for (let n = 1; n < 5; n++) { const b = btn("×" + n, () => each((y) => (drum ? laneSet(y, L, I.laneof, { roll: n }) : setRepeats(y, n)))); b.setAttribute("aria-pressed", rep0 === n); g.append(b); } box.append(el("span", "f mut", t("repeats")), g);
   box.append(btn(t("del"), wipe));
 }
-function wipe() { if (!sel.length) return; edit(() => { const x = T(); if (isDrum(x)) for (const { i } of sel) x.steps[i] = emptyStep(); else for (const { i, p } of sel) takeNote(x, i, p); sel = []; }); }
+function wipe() { if (!sel.length) return; edit(() => { const x = T(); if (isDrum(x)) for (const { i, p } of sel) setLane(x, i, p, false, I.lanes, I.laneof); else for (const { i, p } of sel) takeNote(x, i, p); sel = []; }); }
 
 // ---- the track being edited
 function drawEdit() {

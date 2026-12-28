@@ -59,6 +59,7 @@ static uint8_t *ows_scratch(void);
 static int ow_seq_on(void);
 static void ow_open(void);
 static uint32_t ow_keys_mode(void);
+static uint8_t ow_live_now(void);
 static uint32_t ow_key_leds(uint32_t *br);
 static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint32_t *lytap, uint32_t lay);
 static void ow_seq_draw(void);
@@ -1991,6 +1992,11 @@ static void track_select(uint32_t i)
 {
     if (i >= NTRK || i == song.sel)
         return;
+#if FM1SK_UI
+    if (song.rec & ~step_record_mask)            /* (Dec 28) recording: it goes on with the track chosen (it stayed on the one
+                                                  * before: nothing recorded here, and a tap on REC only said REC OFF) */
+        song.rec = (uint8_t)(1u << i);
+#endif
     song.sel = (uint8_t)i;
     ui.entry_open = 0;
     ui.hot_t = 0;

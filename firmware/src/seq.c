@@ -276,6 +276,15 @@ static volatile uint8_t rec_dnote[NTRK];        /* Hyperlands (Dec 21): the drum
                                                  * (0: none); ow_ui.c makes it the chosen drum, so its hits light */
 static void rec_release(track_t *t, uint32_t note);
 static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !CHAIN_RUN; }
+/* the notes of track t go into the song where they are played: REC armed, or (Dec 28, the user: "I can't live record notes that
+ * i am playing in SEQ mode when the sequence is playing") our SEQ page in WRITE while it plays: ow_live, the track's bit
+ * (ow_ui.c ow_live_now). WRITE takes the FM-1's own keys only (not MIDI IN, not an ARP left latched), and no knob moves */
+#if FM1SK_UI
+static volatile uint8_t ow_live;
+static int rec_notes(const track_t *t) { return rec_on(t) || (((ow_live >> trk_index(t)) & 1u) && song.playing && !CHAIN_RUN && (fm1_in.notes & ~kb_layer)); }
+#else
+#define rec_notes rec_on
+#endif
 
 #include "motion.c"
 
@@ -350,7 +359,7 @@ static __attribute__((noinline)) void arp_chord(track_t *t, const uint32_t *list
             t->arp_note = (uint8_t)nt;
         else
             t->arp_ch[i - 1u] = (uint8_t)nt;
-        if (rec_on(t))
+        if (rec_notes(t))
             rec_note(t, nt, 100);
         trk_note_on(t, nt, 100);
     }
@@ -367,9 +376,9 @@ static void arp_silence(track_t *t)              /* the sounding arp note(s) end
 static void arp_off(track_t *t)                  /* the sounding arp note(s) end (a recorded one too) */
 {
     if (t->arp_ch[0] | t->arp_ch[1] | t->arp_ch[2])
-        arp_chord_off(t, rec_on(t));
+        arp_chord_off(t, rec_on(t) || t->rh_n);
     trk_note_off(t, t->arp_note);
-    if (rec_on(t))
+    if (rec_on(t) || t->rh_n)
         rec_release(t, t->arp_note);
     t->arp_note = 0;
 }
@@ -505,7 +514,7 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
             return;
         }
         t->arp_note = (uint8_t)list[j];
-        if (rec_on(t))
+        if (rec_notes(t))
             rec_note(t, t->arp_note, 100);           /* recording: what the arp plays */
         trk_note_on(t, t->arp_note, 100);
     }
@@ -715,7 +724,11 @@ static void rec_hold(track_t *t, uint32_t idx, uint32_t len)
     uint32_t k;
     if (!t->rh_n)
         return;
+#if FM1SK_UI
+    if (!(((song.rec & ~step_record_mask) | ow_live) >> trk_index(t) & 1u) || t->rh_ties + 1u >= len) {
+#else
     if (!(((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) || t->rh_ties + 1u >= len) {
+#endif
         t->rh_n = 0;                                /* disarmed, or the whole pattern is this note */
         return;
     }
@@ -771,7 +784,12 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel)
     last_note = (uint8_t)note;
     if (cin_left)
         cin_keep(t, note, vel);
-    if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
+#if FM1SK_UI
+    if ((rec_on(t) || (in_key && rec_notes(t))) && !t->p[P_AMODE])
+#else
+    if (rec_on(t) && !t->p[P_AMODE])
+#endif
+                                                   /* (ARP on: arp_tick records its notes) */
         rec_note(t, note, vel);
     if (t->p[P_AMODE])
         arp_add(t, note);

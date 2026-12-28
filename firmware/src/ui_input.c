@@ -1764,6 +1764,9 @@ static void ui_input(void)
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
         }
+#if FM1SK_UI
+    ow_live = ow_live_now();                          /* (SEQ in WRITE, playing: the keys record; seq.c rec_notes) */
+#endif
     song.grid = (uint8_t)keys_mode();                 /* (the menu, a dialog: the keys play again; NAME: silent) */
     if (home == BT_TAP && UI_MENU) {                    /* HOME (pressed, or held) closes the menu, from ABOUT too; */
         menu_close();                                   /* the release of the hold that opened it is no tap */
@@ -1967,6 +1970,9 @@ static void ui_input(void)
     if (ui.ml.on && oct) {                          /* MIDI LEARN: OCT- clears the picked CC, OCT+ done */
         ml_oct(oct);
     }
+#if FM1SK_UI
+    ow_live = ow_live_now();                          /* (SEQ in WRITE, playing: the keys record; seq.c rec_notes) */
+#endif
     song.grid = (uint8_t)keys_mode();                 /* (seq.c: the keys are the grid's) */
 #if FELUCCA_SLICE
     if (notes && slice_page_on())                       /* SLICES: a key picks the slice it plays */

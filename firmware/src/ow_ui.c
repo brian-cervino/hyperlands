@@ -273,11 +273,26 @@ static uint32_t ow_keys_mode(void)
 {
     if (ow.srec || ((song.rec >> song.sel) & 1u) || ow.seq_view)   /* (Dec 26: the song view: they play, drums too) */
         return 0;
-    if (drum_track(TSEL))
-        return 1u;
+    if (drum_track(TSEL))                                  /* (Dec 28) PLAY: every key its drum (the lower ones were silent and
+                                                            * put steps in: Felucca's grid had them) */
+        return ow.wr ? 1u : 0u;
     return (ui_btn >> panel.btn[B_SCL]) & 1u ? 2u : 0u;
 }
 
+
+/* (Dec 28, the user: "if I am in record mode and hit play on the sequencer ... it should record what i am playing live") a synth
+ * track in WRITE: while the song plays its keys go in where they are played, as with REC; stopped, into the cursor step. (Drums
+ * in WRITE: the keys are the steps, playing or not; REC plays and records them.) seq.c rec_notes */
+static uint8_t ow_live_now(void)
+{
+    return ow_seq_on() && !ow.seq_view && ow.wr && !drum_track(TSEL) && !UI_LAYER && !ow_mute_on() ? (uint8_t)(1u << song.sel) : 0u;
+}
+/* notes go into the selected track now, as they are played */
+static int ow_rec_live(void)
+{
+    return song.playing && ((((song.rec & ~step_record_mask) >> song.sel) & 1u) || ow_live_now());
+}
+static uint32_t ow_kn_ms;                                  /* KNOB 1..4 turned last on SEQ */
 
 static void ow_audition(uint32_t i)
 {
@@ -1363,7 +1378,8 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             ui.force = 1;
         }
     }
-    if (song.playing && !ow.seq_view && fm1_ms - scrn.idle >= OW_FOLLOW_MS) {   /* (Dec 15, the user: "the screen should
+    if (song.playing && !ow.seq_view && (fm1_ms - scrn.idle >= OW_FOLLOW_MS || (ow_rec_live() && fm1_ms - ow_kn_ms >= OW_FOLLOW_MS))) {   /* (Dec 28:
+                                                            * recording, at once: the notes went into a bar not shown) (Dec 15, the user: "the screen should
                                                             * follow each bar") untouched a moment: the playing bar shown,
                                                             * a synth's cursor on the same column of it */
         uint32_t pb = TSEL->seq_idx / 16u;
@@ -1468,6 +1484,7 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
                 }
                 ow_song_knob(k, s);
             } else {
+                ow_kn_ms = fm1_ms;
                 ow_knob(k, s);
             }
             ui.hot_col = (uint8_t)k;
@@ -1486,7 +1503,9 @@ static void ow_seq_input(uint32_t pressed, uint32_t *notes, uint32_t lkeys, uint
             ow_black_holds();
             return;
         }
-        if (ow.wr && !chain_busy())                        /* WRITE: into the cursor step (and they sound) */
+        if (ow.wr && song.playing)                         /* playing: where they are played (seq.c) */
+            ow.added = 0;
+        else if (ow.wr && !chain_busy())                   /* WRITE: into the cursor step (and they sound) */
             ow_write_keys(*notes);
         else if (ow.wr && *notes)
             ui_message("STOP TO EDIT");
@@ -1546,6 +1565,8 @@ static uint32_t ow_key_leds(uint32_t *br)
             *br = b;
         return (fm1_in.notes & ~kb_layer) | play_leds();   /* (Dec 21, the user: as HOME, the notes as they play) */
     }
+    if (drum && !ow.wr)                                    /* (Dec 28) drums, PLAY: the drums as they play */
+        return (fm1_in.notes & ~kb_layer) | play_leds();
     if (!drum && ow.sel >= 0) {                            /* (Dec 3) a synth: the cursor step's notes on their keys;
                                                             * SEL held: the step tools' states on the black keys */
         const step_t *s = &t->step[ow.sel];
@@ -1853,9 +1874,9 @@ static void ow_draw_roll(int32_t y0, int32_t h)
     for (i = 0; i <= 16u; i++)                             /* step lines, the beats brighter */
         cv_rect(x0 + (int32_t)i * cw - (i == 16u), top, 1, rh * (int32_t)rows, i % 4u ? OW_ROW_S : OW_ROW_C);
     if (ow.sel >= 0 && (uint32_t)ow.sel / 16u == ow.bar) {   /* (Dec 3) the cursor column: red WRITE, dim PLAY */
-        int32_t cx = x0 + (ow.sel % 16) * cw;
-        cv_rect(cx + 1, top, cw - 1, rh * (int32_t)rows, ux_mix(OW_BLACK, ow.wr ? T_REC : HW_DIMT, 18));
-        cv_frame(cx, top, cw + 1, rh * (int32_t)rows, ow.wr ? T_REC : HW_DIMT);
+        int32_t cx = x0 + (ow.sel % 16) * cw, cw_on = ow.wr && !song.playing;   /* (Dec 28: playing, the keys do not go there) */
+        cv_rect(cx + 1, top, cw - 1, rh * (int32_t)rows, ux_mix(OW_BLACK, cw_on ? T_REC : HW_DIMT, 18));
+        cv_frame(cx, top, cw + 1, rh * (int32_t)rows, cw_on ? T_REC : HW_DIMT);
     }
     for (i = 0; i < len; i++) {                            /* the notes that sound in this bar */
         const step_t *s = &t->step[i];
@@ -1903,7 +1924,7 @@ static void ow_draw_roll(int32_t y0, int32_t h)
     if (i == len && !ow.srec) {                            /* empty: the prototype's box */
         cv_rect(x0 + 8, y0 + h / 2 - 28, cw * 16 - 16, 54, OW_RGB(0x05, 0x07, 0x0a));
         ow_text_c(x0, cw * 16, y0 + h / 2 - 24, &AF_M, "No notes yet", HW_WHITE);
-        ow_text_c(x0, cw * 16, y0 + h / 2 - 4, &AF_S, ow.wr ? "Play keys: notes go in here" : "PLAY: the keys just play", HW_DIMT);
+        ow_text_c(x0, cw * 16, y0 + h / 2 - 4, &AF_S, ow_rec_live() ? "Play keys: it records you" : ow.wr ? "Play keys: notes go in here" : "PLAY: the keys just play", HW_DIMT);
         ow_text_c(x0, cw * 16, y0 + h / 2 + 10, &AF_S, "KNOB 2 moves, SEL: WRITE / PLAY", HW_DIMT);
     }
 }
@@ -2536,12 +2557,12 @@ static void ow_seq_draw(void)
                     ow_draw_song(0, ch);
             } else {
                 int mode = 1;                              /* (Dec 3) WRITE / PLAY first (Dec 20: drum tracks too) */
-                int32_t xi;
+                int32_t xi, on = song.playing && (((song.rec & ~step_record_mask) >> song.sel) & 1u);   /* (Dec 28) on: REC */
                 /* (Dec 18, the user: "some sort of visual cue that you are either in song or seq mode") what PLAY plays
                  * first: SONG (the arrangement's rows, lit) or SEQ (all the bars round); hold SEQ + PLAY switches it */
                 xi = cv_text(4, 1, &AF_S, arr_song() ? "SONG" : "SEQ", arr_song() ? HW_WHITE : HW_DIMT) + 8;
                 if (mode)
-                    xi = cv_text(xi, 1, &AF_S, ow.wr ? "WRITE" : "PLAY", ow.wr ? T_REC : HW_DIMT) + 8;
+                    xi = cv_text(xi, 1, &AF_S, on ? "REC" : ow.wr ? "WRITE" : "PLAY", ow.wr || on ? T_REC : HW_DIMT) + 8;
                 cv_text(xi, 1, &AF_S, info, ux.accent);
                 {                                          /* (Dec 16, round 2) the bar shown: its section, in its colour */
                     int32_t sc = arr_sec_of(ow.bar);
@@ -6993,7 +7014,7 @@ static const char *const OW_GUIDE[] = {
     "LONG PRESS|PERFORM: mutes, solos, effects",
     "PERFORM\nLOW 1-4|mute tracks 1-4\nLOW 5-8|solo tracks 1-4\nLOW 9-16|jump to section A-H\n"
     "UP 1-3|held: LP HP SWEEP\nUP 4-11|PREV AGAIN NEXT LOOP REPEAT FILL CIRCUIT END\nCIRCUIT|tap: all off or on. Held: this track's on all\nK1-4|the track's mix",
-    "SEQ\nK1-4|BAR STEP LENGTH VELOCITY\nKEYS|notes into the step, up to 4\nSEL|WRITE or PLAY (no writing)\n"
+    "SEQ\nK1-4|BAR STEP LENGTH VELOCITY\nKEYS|into the step; playing: recorded\nSEL|WRITE or PLAY (no writing)\n"
     "SEL+UP|x2 x3 x4 OCT- OCT+ SLIDE ACC % CPY PST CLR\nCPY|held: copy the bar",
     "SEQ DRUMS\nK1-4|BAR BANK LEVEL VELOCITY\nBANK|which 8 drums are on the upper keys\nUP 1-8|pick a drum\n"
     "LOW|its steps: tap a hit on or off\nLONG PRESS|a hit: select it\nUP 9-11|ROLL ACC %",
@@ -8109,7 +8130,7 @@ static void ow_sel_btn(uint32_t pressed)
                                                             * fills stay on SEL on HOME and in PERFORM) */
                 ow.wr = !ow.wr;
                 ow.added = 0;
-                ui_message(ow.wr ? "WRITE: KEYS ADD NOTES" : "PLAY: KEYS JUST PLAY");
+                ui_message(!ow.wr ? "PLAY: KEYS JUST PLAY" : song.playing && !drum_track(TSEL) ? "WRITE: KEYS RECORD" : "WRITE: KEYS ADD NOTES");
             } else {
                 (void)ow_sel_tap();
             }

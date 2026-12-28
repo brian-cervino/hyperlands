@@ -1,3 +1,12 @@
+# Hyperlands 1.1.4
+
+- Record a part by playing it. In SEQ on a synth track, press PLAY while it says WRITE and play along: your notes now go in where you play them, and held notes stay held. Before, they all went into the red cursor step. With the song stopped, WRITE works as before.
+- See what you're recording. The screen follows the song while you play, so you no longer record into a bar you can't see. SEQ shows REC in red while REC is on.
+- REC goes with you. Choose another track while recording and it records there. Before, it stayed on the track you started on.
+- Try drums over a beat without changing it. On a drum track in SEQ, tap SEL for PLAY: every key plays its drum and no steps change. Before, the lower keys were silent and added steps.
+- If the FM-1 ever crashes, the red screen now says HYPERLANDS CRASH. A photo of its numbers helps us fix it.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.1.3
 
 - Accent one drum and leave the rest alone. On a drum track, ACC, RL, % and VELOCITY now change only the drum you picked. The others on that step stay as they are, so a hat can roll over a plain kick. Live recording keeps each drum's own velocity too.

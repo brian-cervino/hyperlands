@@ -838,6 +838,60 @@ int main(void)
         press(B_REC); frames(32); press(B_HOME);
     }
     bad += check("live recording, stopped with PLAY (REC armed): the recorded notes light on the cursor step; drums: the chosen drum follows the last one recorded", ok);
+    {   /* (Dec 28, the user: "I can't live record notes that i am playing in SEQ mode when the sequence is playing") a synth track in
+         * WRITE: playing, the notes go in where they are played; stopped, into the cursor step; PLAY: neither; MIDI IN: no */
+        uint32_t s, k, at[3], m = 0, want = 0;
+        ui_power_on(); song.sel = 0; press(B_HOME); press(B_SEQ); frames(64);
+        for (s = 0; s < TSTEP; s++) step_clear(&trk[0].step[s]);
+        trk[0].p[P_SLEN] = 64; trk[0].seq_active = 0; ow.wr = 1; ow.sel = 0; frames(32);
+        press(B_PLAY); aframes(2300);                     /* (into the second bar) */
+        ok = song.playing && !song.rec && trk[0].seq_idx >= 16u;
+        for (k = 0; k < 3u; k++) {
+            at[k] = trk[0].seq_idx;
+            key_down(white(k)); aframes(100); key_up(white(k)); aframes(300);
+            ok &= ow.bar == trk[0].seq_idx / 16u;         /* the screen goes along while you play */
+        }
+        for (s = 0; s < 64u; s++) if (trk[0].step[s].time == ST_NOTE && trk[0].step[s].n) m++;
+        for (k = 0; k < 3u; k++)
+            for (s = at[k]; s < at[k] + 2u; s++)
+                if (trk[0].step[s].n == 1u && trk[0].step[s].note[0] == kb_map(&trk[0], white(k))) { want++; break; }
+        ok &= m == 3u && want == 3u;
+        midi_note_event(0, 50, 100); aframes(100); midi_note_event(0, 50, 0); aframes(50);
+        for (s = 0, k = 0; s < 64u; s++) k += trk[0].step[s].time == ST_NOTE && trk[0].step[s].n;
+        ok &= k == 3u;
+        press(B_SCL); frames(32); ok &= !ow.wr;           /* PLAY */
+        key_down(white(5)); aframes(100); key_up(white(5)); aframes(100);
+        for (s = 0, k = 0; s < 64u; s++) k += trk[0].step[s].time == ST_NOTE && trk[0].step[s].n;
+        ok &= k == 3u;
+        press(B_SCL); press(B_PLAY); aframes(100);        /* WRITE again, stopped: the cursor step */
+        ow.bar = 3; ow.sel = 60; tap(white(4));
+        ok &= !song.playing && trk[0].step[60].n == 1u && trk[0].step[60].note[0] == kb_map(&trk[0], white(4));
+        if (!ok) printf("  (playing %d rec %d notes %u right %u now %u bar %u at %u sel %d)\n", song.playing, song.rec, m, want, k, ow.bar, trk[0].seq_idx, ow.sel);
+        bad += check("SEQ, WRITE, playing: the notes go in where they are played, the screen follows; PLAY and MIDI IN: nothing (Dec 28)", ok);
+
+        /* REC on, another track chosen: it records there (it stayed on the first, and REC only said REC OFF) */
+        for (s = 0; s < TSTEP; s++) step_clear(&trk[1].step[s]);
+        trk[1].p[P_SLEN] = 64; song.sel = 0;
+        press(B_REC); aframes(200); ok = song.rec == 1u && song.playing;
+        track_select(1); aframes(100);
+        key_down(white(2)); aframes(100); key_up(white(2)); aframes(200);
+        for (s = 0, k = 0; s < 64u; s++) k += trk[1].step[s].time == ST_NOTE && trk[1].step[s].n;
+        ok &= song.rec == 2u && k == 1u;
+        press(B_REC); aframes(100); ok &= !song.rec; press(B_PLAY); aframes(100);
+        bad += check("REC on: it goes along to the track you choose (Dec 28)", ok);
+
+        /* drums, PLAY: every key its drum, no step written (the lower keys were silent and put steps in) */
+        ui_power_on(); song.sel = 3; press(B_HOME); press(B_SEQ); frames(64);
+        for (s = 0; s < TSTEP; s++) step_clear(&trk[3].step[s]);
+        trk[3].p[P_SLEN] = 16; ow.wr = 0; frames(32); ok = 1;
+        for (k = 0; k < 27u; k++) {
+            key_down(k); frame(); ok &= kb_note[k] == kb_map(&trk[3], k) && kb_note[k] != KB_SILENT && ((lit_keys() >> k) & 1u); key_up(k); frame();
+        }
+        for (s = 0; s < TSTEP; s++) ok &= !trk[3].step[s].n && !trk[3].step[s].hit;
+        ow.wr = 1; frames(32); tap(white(2)); ok &= trk[3].step[2].hit || trk[3].step[2].n;   /* WRITE: the steps */
+        press(B_HOME);
+        bad += check("drums, PLAY: every key its drum, nothing written; WRITE: the keys are the steps (Dec 28)", ok);
+    }
     {   /* (Dec 21, the user's video) SEQ on a synth track while playing: the keys light the notes as they play, as HOME;
          * stopped: the cursor step's notes */
         uint32_t s, ka = 99, kb = 99, lit, sawb = 0, sawa = 0;
@@ -2539,6 +2593,7 @@ int main(void)
         was_len = (uint32_t)TSEL->p[P_SLEN];
         TSEL->p[P_SLEN] = 32;
         ow.bar = 0;
+        ow.wr = 0;                                        /* (Dec 28: PLAY; in WRITE a key records, and the view goes along) */
         song.playing = 1;
         TSEL->seq_idx = 20;                               /* (the playhead in bar 2) */
         frames(1200);
@@ -2553,6 +2608,7 @@ int main(void)
         song.playing = 0;
         TSEL->seq_idx = 0;
         TSEL->p[P_SLEN] = (int16_t)was_len;
+        ow.wr = 1;
         if (!ok) printf("  (follow: bar %u)\n", ow.bar);
         bad += check("SEQ follows the playing bar when the panel rests; a held key keeps the view (Dec 15)", ok);
     }

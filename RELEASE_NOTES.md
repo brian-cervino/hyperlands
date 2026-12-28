@@ -1,3 +1,14 @@
+# Hyperlands 1.1.3
+
+- Accent one drum and leave the rest alone. On a drum track, ACC, RL, % and VELOCITY now change only the drum you picked. The others on that step stay as they are, so a hat can roll over a plain kick. Live recording keeps each drum's own velocity too.
+- The drives stay loud and bright. SOFT, HARD, FOLD and FUZZ used to pull a track's volume down and dull it. They now keep its level and its highs, and CRUSH is brighter. Saved songs that use a drive will sound louder and brighter, so you may want to rebalance them.
+- Every kit has its own CLAVE, RIM and COWBELL. They're on the top keys of the drum keyboard. In SEQ, turn BANK to KEYS 25-27 for RIM and COWBELL. CLAVE is the last drum of the bank before.
+- Two drum tracks no longer get in each other's way. Each has its own room and echo, so both sound right when they play together.
+- Heavy effects count towards the FM-1's limit now, so a busy song with several effects up is less likely to crackle.
+- Fixed live recording past bar 16, where a note could play twice or land on the wrong step.
+- The web sequencer shows all 27 drums. Click a drum's name to see how hard it plays each time, then click a bar to change that hit alone.
+- Your saved songs and sounds work as before. The install page backs them up first. If you open a song with the new drum settings on an older version, those drums play plain.
+
 # Hyperlands 1.1.2
 
 - Clear one bar without losing the rest. Long-press REC and turn KNOB 4 to BAR or TRACK. What would go turns red, OCT+ clears it, and OCT- brings it back.

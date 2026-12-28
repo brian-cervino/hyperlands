@@ -204,7 +204,11 @@ const TEXT = {
     whereSongs: " ソングは SEQ を長押しして KNOB 1 で選べます。",
     whereSounds: " 音色は PRESETS の USER にあります。",
     strangerT: "この FM-1 では別のファームウェアが動いています",
-    strangerQ: "Hyperlands は別のファームウェアのソングと音色をバックアップできず、上書きすることがあります。\n\n残したい場合はここで中止し、先にそのファームウェアのインストーラーでバックアップしてください。",
+    strangerQ: "Hyperlands はこのファームウェアのソングと音色をバックアップできず、上書きすることがあります。\n\n残したい場合はここで中止し、そのファームウェアのインストーラーでバックアップを保存して、ファイルがパソコンにあることを確かめてください。",
+    feluccaT: "この FM-1 では Felucca が動いています",
+    feluccaQ: "Hyperlands は Felucca のプロジェクトと音色を上書きすることがあります。\n\n残したい場合はここで中止し、「先にソングと音色を保存」を押して、ダウンロードフォルダーにファイルがあることを確かめてください。あとで使うには、Felucca をもう一度インストールし、Felucca のエディターでこのファイルを戻してください。",
+    cantSaveT: "このファームウェアはここではバックアップできません",
+    cantSave: "FM-1 の音楽を残したい場合は、Hyperlands をインストールする前に、そのファームウェアのインストーラーで保存してください。",
     strangerYes: "Hyperlands をインストール",
     otherSavedT: "% のソングと音色を保存しました",
     otherSaved: "続ける前に、ダウンロードフォルダーにファイルがあることを確かめてください。\n\n% に戻すときは、% をもう一度インストールしてからこのファイルを戻してください。",
@@ -285,7 +289,11 @@ const TEXT = {
     whereSongs: " To find your songs, long-press SEQ and turn KNOB 1.",
     whereSounds: " Your sounds are in PRESETS, under USER.",
     strangerT: "Another firmware is on this FM-1",
-    strangerQ: "Hyperlands can't back up another firmware's songs and sounds, and may write over them.\n\nTo keep them, stop here and back them up with that firmware's own installer first.",
+    strangerQ: "Hyperlands can't back up this firmware's songs and sounds, and may write over them.\n\nTo keep them, stop here, save a backup with that firmware's own installer, and check that the file is on your computer.",
+    feluccaT: "Felucca is on this FM-1",
+    feluccaQ: "Hyperlands may write over its projects and sounds.\n\nTo keep them, stop here, press Back up my songs and sounds first, and check that the file is in your Downloads folder. To use them again later, install Felucca again and restore the file in Felucca's editor.",
+    cantSaveT: "This firmware can't be backed up from here",
+    cantSave: "To keep the music on your FM-1, save it with that firmware's own installer before you install Hyperlands.",
     strangerYes: "Install Hyperlands",
     otherSavedT: "%'s songs and sounds are backed up",
     otherSaved: "Look for the file in your Downloads folder before you go on.\n\nTo go back later, install % again and restore this file.",
@@ -396,7 +404,7 @@ async function open() {                    // a connection for one job, or null 
   while (looking) await new Promise((r) => setTimeout(r, 100));
   const f = await findFm1(m);
   if (!f) { bad("notfound"); return null; }
-  if (!f.info.backup) { f.link.close(); bad("oldFw"); return null; }
+  if (!f.info.backup) { f.link.close(); bad(f.info.own.mark ? "oldFw" : "cantSave"); return null; }   // (another's: "install the current version" would cost its music)
   return f;
 }
 (async () => {
@@ -413,7 +421,8 @@ async function open() {                    // a connection for one job, or null 
 })();
 
 // another firmware is on the FM-1. One of this family (it says whose music it keeps): its songs and sounds to a file
-// first, for the day it comes back. Any other but M-VAVE's own: this page can't save its music, so it says so and asks.
+// first, for the day it comes back. Felucca: it says how to save them with the backup button, and asks. Any other but
+// M-VAVE's own: this page can't save its music, so it says so and asks.
 // true: go on with the install
 let switching = false;
 async function keepOther(m, up) {
@@ -426,7 +435,7 @@ async function keepOther(m, up) {
   try {
     const o = c.info.own;
     if (c.info.mine) return true;
-    if (!o.mark) return await stranger();
+    if (!o.mark) return c.info.backup ? await ask(t("feluccaT"), t("feluccaQ"), "strangerYes") : await stranger();
     switching = true;
     if (!c.info.backup) return await ask(put(t("otherCantT"), o.name), put(t("otherCant"), o.name), "strangerYes");
     progress(0, "otherSaving");
@@ -460,16 +469,21 @@ const finished = (on) => { $("after").hidden = !on; $("after").classList.toggle(
 // "2 songs (U01, U05), your sounds."
 const what = (songs, sounds) => { const n = songs.length;
   return [n ? n + (n === 1 ? t("nSong") : t("nSongs")) + (n <= 8 ? " (" + songs.map((o) => "U" + String(o.slot).padStart(2, "0")).join(", ") + ")" : "") : "", sounds ? t("nSounds") : ""].filter(Boolean).join(lang === "ja" ? "、" : ", ") + (lang === "ja" ? "。" : "."); };
+// (Dec 28) all the music on it, as that firmware's own backup file: over Felucca (no mark) the button failed, and said to
+// install Hyperlands first
+const whose = (info) => (info.own.mark ? info.own : { mark: "", name: "Felucca" });
+const captureOf = (c) => { const req = (r, x) => c.link.request(r, x), o = whose(c.info);
+  return o.mark ? captureAll(req, c.info.version, (x) => progress(x), o) : captureBackup(req, c.info.version, (d, n) => progress(d / Math.max(1, n))); };
 $("save").addEventListener("click", async () => {
   if (writing) return;
   busy(true, "saving", "keepShort"); let c = null;
   try {
     c = await open(); if (!c) return;
-    const f = await captureAll((r, o) => c.link.request(r, o), c.info.version, (x) => progress(x), c.info.own.mark ? c.info.own : undefined);
+    const o = whose(c.info), f = await captureOf(c);
     await seen();
-    if (!f.songs.length && !f.sounds.length) { say("nothing"); return; }
-    const name = `${c.info.own.name || "Hyperlands"}-backup-${today()}.json`;
-    saveFile(JSON.stringify(f), name); say("saved", name + ": " + what(f.songs, f.sounds.length), "good");
+    if (o.mark && !f.songs.length && !f.sounds.length) { say("nothing"); return; }
+    const name = `${o.name}-backup-${today()}.json`;
+    saveFile(JSON.stringify(f), name); say("saved", name + (o.mark ? ": " + what(f.songs, f.sounds.length) : "."), "good");
   } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
 });
 $("load").addEventListener("click", () => { if (!writing) $("load-file").click(); });

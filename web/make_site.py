@@ -34,8 +34,8 @@ SHIP_EDITOR = False   # Felucca's own editor (web/editor.html) stays out: it des
 BLOCKS, BLK, KEEP = 20, 0x30, 0x2F
 SITE = "https://brian-cervino.github.io/hyperlands/"      # the site's address: a shared link's picture needs it in full
 SOCIAL = {                                               # what a shared link shows (Reddit, Discord, messages)
-    "": ("Hyperlands: free firmware for the M-VAVE FM-1",
-         "A four-track groovebox for industrial, EBM, darkwave and synthpop: 200 sounds, 13 drum kits, 15 circuit bends, full songs and live sets. Free and open source."),
+    "": ("Hyperlands: free, open-source industrial, EBM and synthpop firmware for the M-VAVE FM-1",
+         "A four-track groovebox with 200 sounds, 13 drum kits, 15 circuit bends, full songs and live sets. Install it from your browser."),
     "webapp/installer/": ("Install Hyperlands on your FM-1",
          "Install or update from Chrome or Edge over USB, and back up your songs and sounds. You can go back to the official firmware any time."),
     "webapp/sequencer/": ("Hyperlands sequencer: write songs in your browser",

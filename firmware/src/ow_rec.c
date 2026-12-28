@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands: REC long-pressed, the RECORDING page (included by ow_ui.c). (Dec 27, the user: one key wiped the whole track, a
+/* Hyperlands: REC long-pressed, the RECORDING page (included by ow_ui.c). (Dec 27: one key wiped the whole track, a
  * bar could not be cleared, KNOB 4 did nothing, and it closed with the button) It stays open as our other long presses do; the
  * keys play notes there; KNOB 1..4 CLICK COUNT LEVEL CLEAR (OFF BAR TRACK). What CLEAR would take is red; OCT+ takes it, OCT-
  * puts it back. REC closes the page (no recording); another button closes it and does its job; PLAY plays */

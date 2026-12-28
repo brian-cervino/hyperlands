@@ -49,7 +49,7 @@ static uint32_t lfo_rand(track_t *t)
  * advances 2^32 x CTL / cycle a block (two 32-bit divides; the 1-bit truncation of 0xFFFFFFFF drifts by less than a
  * millionth of a cycle a cycle). OFF: RATE's table, as before */
 static uint32_t div_samples(uint32_t div);         /* (fx.c) */
-/* Hyperlands (Dec 26, the user: a PERFORM key for the circuits, and a circuit on the whole mix) bend_off: every track's
+/* Hyperlands (Dec 26: a PERFORM key for the circuits, and a circuit on the whole mix) bend_off: every track's
  * circuit off, its setting kept; bend_all: 1 + the track whose circuit all four play while the key is held (each its own
  * bend stage: no more memory). Performance state: not saved. bend_src: the track whose settings t's circuit follows */
 static volatile uint8_t bend_off, bend_all;
@@ -146,13 +146,13 @@ static uint32_t voices_busy(void)                       /* sounding voices of al
 }
 
 #if FM1SK_UI
-/* Hyperlands (Dec 21, fm1-sk/docs/FM-1 Voice Budget Plan.md): the budget in CPU instead of a count. Each sounding voice
+/* Hyperlands (Dec 21): the budget in CPU instead of a count. Each sounding voice
  * counts its engine's cost (one voice's share of the CPU, tenths of a percent, measured on the FM-1 with GLO > INFO's
  * VOICE COST test, each engine's heaviest library sound; drums by kit), and a new voice needs the sum to stay within the
  * budget; the same voices are given up first. Each part still has its NVOICE voices. The budget: 90 % with the second
- * core answering (the user's busiest song reached 87 on the FM-1: no CUT, no LATE), 40 % on one core (58 gave CUT
- * and LATE in that song, Dec 22: the effects, EQ, bends, WIDTH, mix and master of a busy song take ~45 % (FM-1 CPU
- * Audit.md's busy loop), below the overload guard's 85 %). Four JUNO voices, each track's protected one, still fit */
+ * core answering (the busiest song so far reached 87 on the FM-1: no CUT, no LATE), 40 % on one core (58 gave CUT
+ * and LATE in that song, Dec 22: the effects, EQ, bends, WIDTH, mix and master of a busy song take
+ * ~45 %), below the overload guard's 85 %). Four JUNO voices, each track's protected one, still fit */
 #define VB_TWO 900u
 #define VB_ONE 400u
 #if FM1SK_RT && FELUCCA_CPU2
@@ -824,7 +824,7 @@ OW_RA static __attribute__((noinline)) void spread_sum(int32_t *out)
 #endif
 
 #if FM1SK_UI
-/* Hyperlands (Dec 17, the user: "stereo synths"): STEREO VOICES. With WIDTH up, a POLY or UNISON part's voices each get a
+/* Hyperlands (Dec 17): STEREO VOICES. With WIDTH up, a POLY or UNISON part's voices each get a
  * side as they start, and keep it: a chord's notes by pitch round the chord's middle (more than 1.5 semitones below:
  * left, above: right, else the middle; a melody of single notes stays in the middle), a unison stack fanned out (left,
  * middle, right in turn); MONO and LEGATO stay centred (WIDTH's widener only). The engines add each voice straight into

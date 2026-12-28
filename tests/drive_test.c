@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 28, the user: "our drive effects really bring the volume down ... very muffled"): the drives (fx.c
+/* Hyperlands (Dec 28): the drives (fx.c
  * ins_drive) on three kits, a bass, a sequence, a pad and a lead, against the same track without them: its level (all of
  * it, and above 100 Hz) and what is above 4 kHz, at five amounts of DRIVE and at MIX 50 %. */
 #define FM1SK_UI 1

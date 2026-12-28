@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 21): round 2 of the EBM song ideas. The user on round 1: the drums and bass are good, "the chords and
- * top are very video game or techno anthem.. they sound dated". So the first three ideas keep their bass and drums
+/* Hyperlands (Dec 21): round 2 of the EBM song ideas. After round 1 the drums and bass stay; the chords
+ * and the top line sounded dated. So the first three ideas keep their bass and drums
  * (zz_ideas.c, written with full = 0) and get new parts in the chords' and the top line's places, written the way EBM
  * writes them: no triads and no chord progression; single notes, octaves and fifths; a dark pedal; metal and noise
  * hits played as percussion; short shouted calls; the half step above the root; a counter-sequence. Several of each,
- * rendered one at a time (stems), for the user to pick by ear. Not part of the suite:
+ * rendered one at a time (stems), to pick by ear. Not part of the suite:
  *   zz_ideas2 OUT.wav SONG CV TV [MUTE]
  *     SONG 0..2; CV the chords' place variant, TV the top's (-1: empty); MUTE a mask of tracks set silent
  *     (1 bass, 2 chords, 4 top, 8 kit), for the stems */

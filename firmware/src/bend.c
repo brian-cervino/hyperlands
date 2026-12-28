@@ -4,7 +4,7 @@
  * SLICER's parameters hold the bend: P_SLCR the bend 0..15, P_SLDEPTH its AMOUNT; P_SLPAT / P_SLRATE are unused).
  * It works on the track's mono signal before DIST (fx.c mix_part / mix_spread), as the prototype's bend runs before
  * its drive; ALGORITHM picks it for the selected track (ui_input.c), the BEND page has BEND and AMT.
- * The prototype's bends (v5_template.html class BendCore, tools/bend_ref.py) in fixed point:
+ * The prototype's bends (its class BendCore; tools/bend_ref.py) in fixed point:
  *   ADDRESS   the sound replays from the last window (8192 samples), its address lines shorted together
  *   DATA      8-bit samples with stuck and flipped bits, DC blocked
  *   CLOCK     sample and hold at a jittered, slower clock
@@ -83,8 +83,8 @@ typedef struct {
     uint8_t hit_ok, rhit;               /* a hit is known; REVERSE plays the hit's chunk */
 } bend_t;
 static bend_t bd[NTRK];
-/* Hyperlands (Dec 10, the device at rest: a track with a bend set ran its whole chain on silence, ~3.5 points each, FM-1
- * CPU Audit.md): samples since the bend's output last sounded (the pool: RAM's headroom). bend_busy lets the track go
+/* Hyperlands (Dec 10, the device at rest: a track with a bend set ran its whole chain on silence, ~3.5 points of CPU
+ * each): samples since the bend's output last sounded (the pool: RAM's headroom). bend_busy lets the track go
  * idle once its input and its output have both been silent a second: the history (~0.74 s) then holds silence only */
 static uint32_t bd_oq[NTRK] __attribute__((section(".pool")));
 static int32_t bend_raw[2][NTRK][CTL] __attribute__((section(".pool")));   /* each track's input, for BLEED */
@@ -289,7 +289,7 @@ static inline __attribute__((always_inline)) int b_onset(bend_t *s, int32_t x)
     return 0;
 }
 
-/* (Dec 7, Next Session Notes 3; the user: "on plucks and stabs a lot of the algorithms don't do much") the replay bends
+/* (Dec 7) the replay bends
  * (LATCH, STUTTER, REVERSE, OCTAVE) catch the latest hit: a new note's place in the history and its peak are kept, and
  * when one of them fires after the sound has died to under a quarter of that peak, it replays the hit (from its start)
  * instead of the quiet tail. A sound still holding (a pad) is replayed as before */

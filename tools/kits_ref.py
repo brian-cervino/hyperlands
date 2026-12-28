@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""FM-1 SK: the other kits' reference sound, a line-for-line port of the browser prototype's kits (fm1-sk/prototype/
-kits.js: its drum functions and the kits made of them) at 44.1 kHz,
+"""FM-1 SK: the other kits' reference sound, a line-for-line port of the browser prototype's kits (its
+kits.js: the drum functions and the kits made of them) at 44.1 kHz,
 float64 arithmetic with the prototype's float32 storage. The firmware's kit voices are measured against what this renders.
 
   tools/kits_ref.py [OUTDIR]     writes OUTDIR/kit_<kit>_<lane>.f32 (raw float32) and prints each drum's checksums,
@@ -311,7 +311,7 @@ KIT_DEFS = {
         (.85, ("tone", dict(f=105, f0=150, k=14, dec=7, length=.5, noise=.15, ndec=60))),
         (.8, ("tone", dict(f=165, f0=230, k=14, dec=8, length=.45, noise=.15, ndec=60))),
         (.8, ("clap", dict(bursts=4, bp=1250, q=1.6)))],
-    "NEON 84": [   # Dec 17 (round 2, the Sound Brief: "a huge gated 80s kit"; the user's clips: bright snares in big rooms)
+    "NEON 84": [   # Dec 17 (round 2): a huge gated 80s kit, bright snares in big rooms
         (1, ("mix", ("kick", dict(f=50, f0=165, k=24, dec=3.2, length=.75, click=.4, drive=1.9)),
              ("noise_hit", dict(bp=3500, q=.8, dec=90, length=.02)), .35)),
         (.9, ("mix", ("snare", dict(f1=192, f2=330, tdec=17, ndec=16, nmix=.55, bp=2600, length=.2)),
@@ -323,7 +323,7 @@ KIT_DEFS = {
         (.9, ("tone", dict(f=96, f0=235, k=6, dec=3.0, length=.95, noise=.45, ndec=45))),
         (.85, ("tone", dict(f=150, f0=350, k=6, dec=3.4, length=.8, noise=.45, ndec=50))),
         (.8, ("clap", dict(bursts=4, gate=.24, length=.32, bp=1250, q=1.6)))],
-    "COLD MACHINE": [   # Dec 17 (round 2, the Sound Brief: "a driving EBM / synthpop 4/4 kit": tight, punchy, crisp)
+    "COLD MACHINE": [   # Dec 17 (round 2): a driving EBM / synthpop 4/4 kit: tight, punchy, crisp
         (1, ("mix", ("kick", dict(f=55, f0=175, k=40, dec=7, length=.38, click=.55, drive=2.4)),
              ("noise_hit", dict(bp=4000, q=1, dec=140, length=.015)), .3)),
         (.88, ("room", ("snare", dict(f1=205, f2=345, tdec=24, ndec=22, nmix=.75, bp=3100, gate=.11, length=.18)), dict(mix=.25, lp=6500))),
@@ -373,7 +373,7 @@ KIT_DEFS = {
               ("drive", ("metal", dict(dec=20, length=.3, noise=.2, hp=3000)), 3), .5)),
         (1, ("mix", ("kick", dict(f=40, f0=120, k=22, dec=5, length=.7, click=.5, drive=3)),
              ("room", ("drive", ("noise_hit", dict(bp=600, q=.6, dec=9, length=.45)), 2.5), dict(mix=.6, lp=2500)), .9))],
-    # Dec 22 (the user: "a few more drum kits in our genres"): three kits of this file's own, firmware first (as the signature hits)
+    # Dec 22: three kits of this file's own, firmware first (as the signature hits)
     "BODY": [   # hard, dry, driving EBM: a short kick with its weight in the low mids, driven low toms made for tom lines
         (1, ("mix", ("kick", dict(f=57, f0=245, k=52, dec=7.6, length=.36, click=.7, drive=3.2)),
              ("noise_hit", dict(bp=2600, q=.8, dec=110, length=.025)), .42)),
@@ -413,11 +413,11 @@ KIT_DEFS = {
         (.8, ("mix", ("clap", dict(bursts=3, gap=.014, bp=950, q=1, tail=7, length=.55)),
               ("noise_hit", dict(bp=2400, q=.8, dec=11, length=.4)), .35))],
 }
-# Hyperlands (Dec 15, the user: "unique drums on keys 9-24 matched to each genre kit"): each kit's six signature hits,
+# Hyperlands (Dec 15): each kit's six signature hits,
 # keys 18-23 of the drum keyboard (eng_drum.c OW_XNOTE: the notes of TAMBOURINE SHAKER CONGA CRASH 2 BONGO RIDE 2),
-# made of the same blocks. Per hit (its name, 4-letter name, peak, recipe). Firmware first (the user's call: a device
-# test); not yet in the prototype's kits.js.
-EXTRA_DEFS = {   # (Dec 16, the user: "a little sterile ... Anvil sounds like an anvil for a mouse": v2, fuller: lower, longer,
+# made of the same blocks. Per hit (its name, 4-letter name, peak, recipe). Firmware first;
+# not yet in the prototype's kits.js.
+EXTRA_DEFS = {   # (Dec 16: v2, fuller: lower, longer,
                  # more overtones and strike noise, driven where it suits; no rooms: a part's room line is shared with its
                  # kit's own drums)
     "SK-ONE": [   # the toy keyboard: everything through the SK-1's 8 bits at ~9 kHz
@@ -563,8 +563,8 @@ EXTRA_DEFS = {   # (Dec 16, the user: "a little sterile ... Anvil sounds like an
                                                                  ndec=80)), 2)),
         ("BREATH", "BRTH", .45, ("shaker", dict(bp=2600, att=.32, dec=2.8, length=.95)))],
 }
-# (Dec 17, the user: "hi hats and cymbals all sound very much the same ... literally the same exact thing when I hit two
-# different keys") each kit's own PEDAL HAT, CRASH, RIDE, RIDE BELL, SPLASH and SNARE 2: keys 4, 9, 11, 14, 16, 13, designed
+# (Dec 17)
+# each kit's own PEDAL HAT, CRASH, RIDE, RIDE BELL, SPLASH and SNARE 2: keys 4, 9, 11, 14, 16, 13, designed
 # for the kit (before: its closed hat, its one cymbal and its snare at other pitches). Classic kits after their machines
 # (808: the six square oscillators through other filters and envelopes; 909: bright noise-rich cymbals, a pinging ride;
 # CR-78: filtered noise); the genre kits opinionated. Each piece in its own register so no two keys sound alike
@@ -707,7 +707,7 @@ PIECES = {
 }
 for _k in PIECES:
     EXTRA_DEFS[_k] = EXTRA_DEFS[_k] + PIECES[_k]
-# (Dec 27, the user: "are we missing rim shots, cowbells, and claves on all the kits?") every kit's CLAVE, RIM and COWBELL:
+# (Dec 27) every kit's CLAVE, RIM and COWBELL:
 # keys 24, 25, 26 (the notes 75, 76, 67). A kit that has one already (a signature hit, one of its 8) gets its partner at
 # another pitch, named so. No rooms or stutters (those need the track's echo line); each in its kit's character
 PERC = {

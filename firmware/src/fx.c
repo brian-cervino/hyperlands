@@ -3,7 +3,7 @@
 /* Effects: per-track DIST and INSERT (1.5), then sends into three
  * shared buses (chorus, tempo delay, reverb). Mono buses, stereo dry mix. */
 #ifndef OW_DLY_HALF
-#define OW_DLY_HALF FM1SK_UI      /* (Hyperlands, Dec 16, the user's choice for song mode's 64 bars: the delay line at half
+#define OW_DLY_HALF FM1SK_UI      /* (Hyperlands, Dec 16, for song mode's 64 bars: the delay line at half
                                    * the sample rate: the same 1.49 s in half the memory, the repeats darker above ~10 kHz) */
 #endif
 #define DLY_SPAN 65536u          /* the longest delay, in samples at 44.1 kHz: 1.49 s: 1/4 from 41 BPM, 1/4D from 61, 1/2 from 81 */
@@ -36,7 +36,7 @@ static struct {
     int32_t dly_ip, dly_xa, dly_xb;      /* (Dec 16, half rate) the last input; the line's last outputs (left, right) */
     uint8_t dly_par;                     /* .. 0: a new sample of the line this time, 1: between two */
 } fx;
-/* FM-1 SK (Nov 30): the delay's and the chorus's TYPE (the Control Map's effects; FX SETUP, ow_ui.c), in the two inert
+/* FM-1 SK (Nov 30): the delay's and the chorus's TYPE (FX SETUP, ow_ui.c), in the two inert
  * globals (G_DRLVL: DELAY TYPE MONO PING-PONG TAPE DUB; G_DRREV: CHORUS TYPE CHORUS WIDE FLANGE; 0 = as before). The
  * stereo ones leave their left - right in fx_side, which mix_block adds to the left and takes from the right */
 #define G_DTYPE G_DRLVL
@@ -792,7 +792,7 @@ static OW_RF void fx_types(const int32_t *cho_in, const int32_t *dly_in, int32_t
 #endif
 
 #if FM1SK_UI
-/* Hyperlands (Dec 9, the user's busy loop: the shared effects ~18 % of the time, all of it running whether a track
+/* Hyperlands (Dec 9, a busy loop: the shared effects ~18 % of the time, all of it running whether a track
  * sends or not): each part sleeps while nothing is sent and its own sound has died away, and wakes at the first send.
  * Chorus and delay (one loop): asleep once their sends are 0 and their output has stayed under FX_QUIET for longer
  * than the delay's time (all the line holds would have come out by then). The reverb: once its send is 0 and its
@@ -1023,7 +1023,7 @@ static inline __attribute__((always_inline)) int32_t ins_shape(uint32_t ty, int3
 static inline __attribute__((always_inline)) uint32_t ins_bits_sh(int32_t a) { return 15u - (uint32_t)(clamp(a, 0, 127) >> 3); }   /* BITS 1..16 */
 
 #if FM1SK_UI
-/* (Hyperlands, Dec 28, the user: "our drive effects really bring the volume down ... very muffled") TONE and LEVEL are on
+/* (Hyperlands, Dec 28) TONE and LEVEL are on
  * no page of ours, so every song has their defaults (96): two low-passes at 3.5 kHz and -8.5 dB. Now one low-pass,
  * INS_OPEN steps higher (96: ~11 kHz, only the fizz goes; FOLD, bright by itself, a third of
  * that), and LEVEL's place is taken by a gain for the TYPE and DRIVE that keeps the track as loud as it was without the effect (measured on drums, basses, pads and leads: tests/drive_test.c);
@@ -1144,7 +1144,7 @@ OW_RA static __attribute__((noinline)) void ins_swept(ins_t *s, const track_t *t
 }
 
 #if FM1SK_UI
-/* Hyperlands (Dec 8, the user: "the effects slot plan with the insert option"): four more, each A its one value, MIX the
+/* Hyperlands (Dec 8): four more, each A its one value, MIX the
  * amount (the pedals' dry / wet as the others):
  *   RING  the sound times a sine at FREQ (30 Hz .. 5.3 kHz, 16 steps): metallic, bell-like, clangy;
  *   TREM  the level moved by a sine at a note value of the tempo (1/2 .. 1/32T): MIX 100 % from full to silent;
@@ -1207,7 +1207,7 @@ OW_RA static __attribute__((noinline)) void ins_mod(ins_t *s, const track_t *t, 
 #endif
 
 #if FM1SK_UI
-/* Hyperlands (Dec 9, the user: "fixed three bands is fine"): a track's EQ, after its 4th effect, before its fader (as a
+/* Hyperlands (Dec 9): a track's EQ, after its 4th effect, before its fader (as a
  * mixer's channel): two one-pole splits, ~150 Hz and ~5 kHz, cut the sound into LOW, MID (between them: wide, around
  * 1 kHz) and HIGH, which sum back to the sound exactly; each band's gain -12..+12 dB (P_EQL P_EQM P_EQH, core.h). All 0:
  * nothing runs. Two floats a track */
@@ -1464,12 +1464,12 @@ OW_RA static void ow_scope(uint32_t k, const int32_t *b, uint32_t n, int32_t lvl
 #endif
 #if FM1SK_UI
 #if FM1SK_RT && FM1SK_UI
-/* Hyperlands (Dec 9, the user: CUT and LATE in a busy loop): where the audio's time goes, measured on the device (TIMER4
+/* Hyperlands (Dec 9: CUT and LATE in a busy loop): where the audio's time goes, measured on the device (TIMER4
  * ticks): each track's mix_part (its voices, bend, drive, effect, EQ; on this core), the shared effects (fx_buses), and
  * the whole block; summed over ~0.5 s, then handed to the main loop (prof_out, prof_out_n samples). GLO > INFO shows
  * each as a share of the time there is */
 static struct { uint32_t acc[24], n; } prof __attribute__((section(".pool")));   /* (in the pool: RAM's headroom kept)
-     * 0..3 the tracks, 4 the shared effects, 5 the whole block; (Dec 10, the 6-point rest load: FM-1 CPU Audit.md)
+     * 0..3 the tracks, 4 the shared effects, 5 the whole block; (Dec 10, the 6-point rest load)
      * 8 events_block, 9 bend_block, 10 perf_begin, 11 the second core's split / wait / merge, 12 the LFOs' ends,
      * 13 the master (after the effects), 14 track_render (all parts), 15 the circuit bend (all parts); 16 DRIVE, 17 the
      * effect slot, 18 EQ, 19 the mix and sends loop (and the scope), 20 WIDTH (all parts); 21 core 1's parts (on core 1),
@@ -1481,10 +1481,10 @@ static volatile uint32_t prof_out[24] __attribute__((section(".pool"))), prof_ou
 #else
 #define PROF_T() 0u
 #endif
-/* FM-1 SK (Dec 7, Next Session Notes 9; the user: "WIDTH should spread the sound: lows centre, mids and highs widened"):
+/* FM-1 SK (Dec 7):
  * WIDTH (P_SPRD) is a widener, not Felucca's voice SPREAD (its voices left and right in turn: a lead's notes hopped
- * between the speakers). (Dec 10, the CPU audit: the Hilbert pair, 16 float all-passes a sample a track, measured 6.6
- * points in a busy loop; the user preferred this one by ear, the Hilbert one retired) The light widener: a ~250 Hz
+ * between the speakers). (Dec 10: the Hilbert pair, 16 float all-passes a sample a track, measured 6.6
+ * points in a busy loop; this one sounded better too, the Hilbert one retired) The light widener: a ~250 Hz
  * crossover in integers (the lows stay centred); the highs through three first-order all-passes (400, 1600, 6400 Hz:
  * each turns its band's phase over) as the side: L = x + w s, R = x - w s, so L + R is the sound itself (mono safe) and
  * the highs lean left or right band by band. w = WIDTH / 127 x 0.8; 32 bytes a track */
@@ -1771,7 +1771,7 @@ OW_RA static void c1_parts(uint32_t arg)                      /* arg: the parts 
 #endif
 }
 #if FM1SK_UI
-/* Hyperlands (Dec 10, the CPU audit): GLO > INFO KNOB 3: 0 AUTO (the split, as always), 1 ONE (the second core idle:
+/* Hyperlands (Dec 10): GLO > INFO KNOB 3: 0 AUTO (the split, as always), 1 ONE (the second core idle:
  * a one-core comparison without a power cycle). (The probes that found the two cores slowing each other through the
  * flash's code fetches, FLASH RAM CALC CODE FLOAT WRITE, are in the audit; retired.) Not saved */
 static volatile uint8_t c1_mode __attribute__((section(".pool")));
@@ -1801,7 +1801,7 @@ static uint32_t mix_split(void)
 }
 #endif
 
-/* (Dec 16, the CPU audit's two cores) the master, sample by sample, from RAM: the mix and the wet to out (stereo
+/* (Dec 16) the master, sample by sample, from RAM: the mix and the wet to out (stereo
  * pairs), any sound in it as the return */
 static OW_RF int32_t mix_master(int32_t *out, uint32_t n, int32_t mg)
 {

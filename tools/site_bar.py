@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hyperlands (Dec 19, the user: "the top level menu should be consistent across pages"): one top bar for the site's
+"""Hyperlands (Dec 19): one top bar for the site's
 pages, written between <!--HLBAR--> and <!--/HLBAR--> in each (run again after changing it):
 
   python3 tools/site_bar.py [MANUAL_HTML]

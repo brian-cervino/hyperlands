@@ -232,7 +232,7 @@ static f32 gox, goy;
 static void g_mode(int mode) { gm = mode; }
 static void g_dim(f32 k) { gdim = sat(k); }
 static void g_origin(f32 ox, f32 oy) { gox = ox; goy = oy; }
-/* FM-1 SK (Dec 7): a horizontal stretch about the screen's centre (RIFT, wider: the user), 1 = none: positions and the
+/* FM-1 SK (Dec 7): a horizontal stretch about the screen's centre (RIFT, wider), 1 = none: positions and the
  * widths of rectangles spread out by it, round things keep their size */
 static f32 gsx = 1.0f;
 static void g_stretch(f32 s) { gsx = s; }

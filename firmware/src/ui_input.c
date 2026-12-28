@@ -396,7 +396,7 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
     c = name_on() && !UI_MENU ? name_leds() : UI_LAYER ? layer_leds(br) : grid_on() ? grid_leds() :
                  (fm1_in.notes & ~kb_layer) | play_leds() | step_leds() | (song_keys_on() ? song_leds() : 0u);
 #if FM1SK_UI
-    if (!UI_LAYER && !UI_MENU && !name_on() && !grid_on())   /* (Dec 20, the user) HOLD: the latched keys stay lit */
+    if (!UI_LAYER && !UI_MENU && !name_on() && !grid_on())   /* (Dec 20) HOLD: the latched keys stay lit */
         c |= hold_keys[song.sel % NTRK];
 #endif
 #if FELUCCA_SLICE
@@ -645,7 +645,7 @@ static int rec_tap(void)                                /* 1: the arming changed
     uint8_t bit = (uint8_t)(1u << song.sel);
     uint32_t f;
 #if FM1SK_UI
-    if (song.rec) {                                   /* Hyperlands (Dec 8, the user: "the REC light doesn't go off"): REC while
+    if (song.rec) {                                   /* Hyperlands (Dec 8): REC while
                                                        * anything records stops it all, whichever track was armed (it was
                                                        * per track: armed on one, another selected, REC armed that one too) */
         f = motion_guard();
@@ -2051,7 +2051,7 @@ static void ui_input(void)
         }
     }
 #if FM1SK_UI
-    /* (Dec 27, the user's FELT PIANO: DELAY turned, its tone moved) KNOB 1..4 are our pages' alone, on every page: a detent
+    /* (Dec 27, on FELT PIANO: DELAY turned, its tone moved) KNOB 1..4 are our pages' alone, on every page: a detent
      * counted after ours read them went to Felucca's HOME underneath, the engine's four (FM6: MRAT). It stays for the next pass */
     kq = 1;
 #endif

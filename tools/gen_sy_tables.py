@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""FM-1 SK (Off World): the prototype's analog voice (v5_template.html avVoice / class AVoice) as tables for
+"""FM-1 SK (Off World): the prototype's analog voice (avVoice / class AVoice) as tables for
 firmware/src/sy_voice.c: each sound's settings worked out the way avVoice builds its processor options (P), with
 the coefficients worked out here as the page does (levels, the unison's pans), and the shared tables (the ladder's cutoff
 gain over pitch, 2^x; the reverb uses them too). The C voice runs in float on the FM-1's FPU (Nov 30).
@@ -32,14 +32,14 @@ SOUNDS = [next(p for p in BANK if p["name"] == n) for n in FIRST] + \
          [p for p in BANK if p.get("av") and p["name"] not in FIRST]
 # the prototype's categories as Felucca's PRESETS letters (category.c: B L P U K D F O) and the pattern each suggests
 # (engines.c PATTERNS: 4 LEAD, 5 PAD, 6 KEYS, 13 ARP)
-# the general voice (v5_template.html voice(): gv_voice.c): every sound that is neither the analog voice nor (batch 3:
+# the general voice (voice(): gv_voice.c): every sound that is neither the analog voice nor (batch 3:
 # later) a drone or a sung voice, in the bank's order. Batch 1 (Nov 30): oscillator lists, filters; batch 2: FM, struck
 # partials, plucked strings, resonators, impulses, bloom, ring modulation
 GV_SOUNDS = [p for p in BANK if not p.get("av") and not p.get("drone") and not p.get("fmt") and not p.get("vox")]
 # batch 3 (Dec 1): the sung voices (formants) and the drones (their slow evolution), after the others (a saved sound
 # keeps its number)
 GV_SOUNDS += [p for p in BANK if not p.get("av") and (p.get("drone") or p.get("fmt") or p.get("vox"))]
-# the prototype's vowels (v5_template.html): FMT5 (VOICE v2, per voice type: 5 formants [Hz, dB, bandwidth]) and VOW
+# the prototype's vowels: FMT5 (VOICE v2, per voice type: 5 formants [Hz, dB, bandwidth]) and VOW
 # (the first VOICE: 3 formants [Hz, gain, bandwidth])
 FMT5 = {"sop": {"a": [[800, 0, 80], [1150, -6, 90], [2900, -32, 120], [3900, -20, 130], [4950, -50, 140]], "e": [[350, 0, 60], [2000, -20, 100], [2800, -15, 120], [3600, -40, 150], [4950, -56, 200]], "i": [[270, 0, 60], [2140, -12, 90], [2950, -26, 100], [3900, -26, 120], [4950, -44, 120]], "o": [[450, 0, 70], [800, -11, 80], [2830, -22, 100], [3800, -22, 130], [4950, -50, 135]], "u": [[325, 0, 50], [700, -16, 60], [2700, -35, 170], [3800, -40, 180], [4950, -60, 200]]}, "alto": {"a": [[800, 0, 80], [1150, -4, 90], [2800, -20, 120], [3500, -36, 130], [4950, -60, 140]], "e": [[400, 0, 60], [1600, -24, 80], [2700, -30, 120], [3300, -35, 150], [4950, -60, 200]], "i": [[350, 0, 50], [1700, -20, 100], [2700, -30, 120], [3700, -36, 150], [4950, -60, 200]], "o": [[450, 0, 70], [800, -9, 80], [2830, -16, 100], [3500, -28, 130], [4950, -55, 135]], "u": [[325, 0, 50], [700, -12, 60], [2530, -30, 170], [3500, -40, 180], [4950, -64, 200]]}, "tenor": {"a": [[650, 0, 80], [1080, -6, 90], [2650, -7, 120], [2900, -8, 130], [3250, -22, 140]], "e": [[400, 0, 70], [1700, -14, 80], [2600, -12, 100], [3200, -14, 120], [3580, -20, 120]], "i": [[290, 0, 40], [1870, -15, 90], [2800, -18, 100], [3250, -20, 120], [3540, -30, 120]], "o": [[400, 0, 40], [800, -10, 80], [2600, -12, 100], [2800, -12, 120], [3000, -26, 120]], "u": [[350, 0, 40], [600, -20, 60], [2700, -17, 100], [2900, -14, 120], [3300, -26, 120]]}, "bass": {"a": [[600, 0, 60], [1040, -7, 70], [2250, -9, 110], [2450, -9, 120], [2750, -20, 130]], "e": [[400, 0, 40], [1620, -12, 80], [2400, -9, 100], [2800, -12, 120], [3100, -18, 120]], "i": [[250, 0, 60], [1750, -30, 90], [2600, -16, 100], [3050, -22, 120], [3340, -28, 120]], "o": [[400, 0, 40], [750, -11, 80], [2400, -21, 100], [2600, -20, 120], [2900, -40, 120]], "u": [[350, 0, 40], [600, -20, 80], [2400, -32, 100], [2675, -28, 120], [2950, -36, 120]]}}
 VOW = {"a": [[800, 1, 80], [1150, 0.5, 90], [2900, 0.25, 120]], "e": [[400, 1, 70], [1600, 0.35, 80], [2700, 0.25, 100]], "i": [[270, 1, 60], [2140, 0.3, 90], [2950, 0.2, 100]], "o": [[450, 1, 70], [800, 0.5, 80], [2830, 0.15, 100]], "u": [[325, 1, 50], [700, 0.25, 60], [2530, 0.1, 100]]}
@@ -50,7 +50,7 @@ CAT = {"LEAD": ("L", 4), "HARD LEAD": ("L", 4), "ANTHEM": ("L", 4), "PAD": ("P",
        "MELODIC": ("K", 3), "HARSH": ("F", 0), "DRONE": ("P", 5), "CHOIR": ("P", 5)}   # (OTHER stays empty: Felucca's test)
 
 
-# PRESETS (ow_ui.c, FM-1 SK): the prototype's categories (v5_template.html CATLIST), in its order, each its sounds in
+# PRESETS (ow_ui.c, FM-1 SK): the prototype's categories (CATLIST), in its order, each its sounds in
 # its order; the firmware's list is KITS, these, then USER
 CATLIST = [["DRIVE", ["ANALOG DRIVE", "EBM PULSE", "FUTURE PUNCH", "ROLLING SAW", "BUZZ BASS", "COLD SEQ", "SYNC DRIVE", "FM PUNCH", "ACID LINE", "DEEP PULSE"]], ["DIRTY", ["FUZZ WALL", "EBM GRIND", "INDUSTRIAL GRIT", "RASP", "FM CRUNCH", "SCREAM PULSE", "BITCRUSH BASS", "TAPE DRIVE"]], ["MELODIC", ["HOOK BASS", "PICK BASS", "CHORUS BASS", "FRETLESS", "TREBLE BASS", "SYNTH HOOK", "ROUND MELODY", "GOTH BASS"]], ["SUB", ["REESE", "SUB WEIGHT", "DARK MOOG", "DUB WOBBLE", "FM REESE", "HOLLOW SUB", "DEEP SQUARE", "NIGHT REESE"]], ["LEAD", ["NEON LEAD", "MOOG LEAD", "PROPHET SYNC", "COLD WAVE", "DARK HOOK", "CLEAR SKY", "BRASS HOOK", "GHOST WHISTLE", "PWM SWEET", "SILK SYNC", "ICE LEAD", "OCTAVE HOOK", "MINOR SQUARE", "TAPE LEAD", "HOLLOW FLUTE", "THEREMIN"]], ["ANTHEM", ["GLASS LEAD", "FUTURE ANTHEM", "CITY LIGHTS", "SKYLINE", "ANTHEM SAW", "HYMN LEAD", "STAR LEAD", "VOX ANTHEM"]], ["HARD LEAD", ["SYNC SCREAM", "FUZZ LEAD", "STEEL LEAD", "RAW ANALOG", "SCREECH", "BUZZ LEAD", "BITE PULSE", "FM SCREAM"]], ["PAD", ["JUNO PAD", "WALL OF SYNTH", "NIGHT DRIVE", "STRING MACHINE", "PWM STRINGS", "SUPERSAW PAD", "FROZEN STRINGS", "WARM POLY", "DARK SWELL", "COLD STRINGS", "POLY SWEEP", "GLASS PAD", "VELVET PAD", "SLOWDRIVE"]], ["STABS", ["DARK BRASS", "OB STAB", "POLY STAB", "STAB CLAV", "DUB CHORD", "FIFTH STAB", "ORGAN STAB", "BELL STAB", "FILTER CHORD", "POP STAB", "COLD STAB", "STRING STAB"]], ["PLUCKS", ["CRYSTAL ARP", "SAW ARP", "PLUCK", "SPIDER ARP", "DARK ARP", "HYPNO ARP", "PULSE SEQ", "GLASS MALLET", "DULCIMER", "BONE KALIMBA", "WIRE PLUCK", "ASH HARP", "GLASS BELL"]], ["CHOIR", ["CRYPT CHOIR", "OH CHOIR", "SYNTH CHOIR", "GHOST CHOIR", "ANGEL AAH", "MONK", "CHANT", "SIREN", "SPECTRE", "WHISPER", "BREATH", "HOLLOW VOX"]], ["DREAM", ["SMOKE EP", "COLD EP", "DREAM ORGAN", "TAPE STRINGS", "NOSTALGIA", "COMBO ORGAN", "CRYPT ORGAN", "CHAPEL ORGAN", "HALO ORGAN", "MUSIC BOX", "HARPSI", "FROST PAD"]], ["HARSH", ["GRINDER ORGAN", "ROBOT VOX", "RING LEAD", "METAL SHRIEK", "STATIC BURST", "RUST", "CHAINS", "FACTORY", "GEIGER", "STEAM", "RADIO GHOST", "SHORTWAVE"]], ["DRONE", ["DEEP DRONE", "GLASS DRONE", "DUST CHOIR", "RING HAZE", "SHIMMER PAD", "FIFTH DRONE", "VOID", "ORGAN DRONE", "WITCH CHOIR", "BOWED METAL", "HURDY DRONE", "SINGING BOWL", "RITUAL WIND", "TIDE", "THUNDER", "BELL TOLL"]]]
 
@@ -162,7 +162,7 @@ GV_INT = {"nosc", "nfm", "npart", "nreso", "x", "xo", "uni", "vibsq", "ntrack", 
 
 
 def pd_tables():
-    """pdreso / pdhollow (v5_template.html pwave: 63 harmonics, sine terms, Web Audio's normalisation to a peak of 1), as
+    """pdreso / pdhollow (pwave: 63 harmonics, sine terms, Web Audio's normalisation to a peak of 1), as
     256-point tables with 64, 32, 16, 8, 4 harmonics (gv_voice.c takes the fullest under 20 kHz at the note): int16 at half
     scale (1.0 = 16384: the fewer harmonics, the higher a peak can be)"""
     out = []
@@ -186,7 +186,7 @@ def q(v, bits=15):
 
 
 def patch(p):
-    """avVoice's P (v5_template.html: the parts that do not depend on the note or velocity), as floats: the C voice
+    """avVoice's P (the parts that do not depend on the note or velocity), as floats: the C voice
     (sy_voice.c, on the FPU) follows the prototype's AVoice line by line"""
     A, B = p.get("oA") or {}, p.get("oB") or {}
     U = max(1, min(7, int(p["uni"][0]) if p.get("uni") else 1))

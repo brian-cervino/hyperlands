@@ -1418,7 +1418,7 @@ static void pat_load_ui(track_t *t, uint32_t n)
 static int param_kept(uint32_t i)
 {
 #if FM1SK_UI
-    /* FM-1 SK (Dec 7, the user: "sounds should load in their default state when you switch, unless saved"): the CIRCUIT
+    /* FM-1 SK (Dec 7): the CIRCUIT
      * bend (the SLICER's place, bend.c) is the sound's here, so a load resets it as it does the filter and the envelopes;
      * the track's mix (LEVEL PAN MUTE) and its part (ARP, CHORD, SCALE, the sequencer's) stay */
     return i == P_LEVEL || i == P_PAN || i == P_MUTE || (i >= P_AMODE && i <= P_SGATE) ||
@@ -1611,8 +1611,8 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         t->p[P_SGAIN] = pi < 14u ? ENS_LIBGAIN[pi] : 0;
 #endif
 #if FM1SK_UI
-    if (t->eng_req % NENGINES == ENGI_DRUM) {         /* FM-1 SK (Dec 6, the user: "INDUSTRIAL the loudest, the other kits a
-                                                       * little quiet"): each kit's level toward INDUSTRIAL's (K-weighted, a
+    if (t->eng_req % NENGINES == ENGI_DRUM) {         /* FM-1 SK (Dec 6):
+                                                       * each kit's level toward INDUSTRIAL's (K-weighted, a
                                                        * beat of kick snare hats), its peaks kept under the limiter's */
         static const int8_t KIT_DB[17] = {[4] = 8, [5] = 2, [6] = 6, [7] = 3, [8] = 1, [10] = 3, [11] = 2, [13] = 6,
                                           [9] = 5, [12] = 0, [14] = 3, [15] = 3, [16] = 3};   /* SK-ONE ANALOG 80 RHYTHM 78 ELECTRO 09 NEON 84 GLITCH POP

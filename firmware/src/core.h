@@ -34,14 +34,14 @@ static uint32_t ow_bk_ms;                /* (its last request: 15 s without one,
 #define DP_FSUS P_FM2_REL   /* a track's steps (FM-1 SK: 32 bars of 16) */
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FM1SK_MIX
-#define FM1SK_MIX 1              /* FM-1 SK (Nov 30, the user's choice "both, half each"): the mix 3 dB down before the
+#define FM1SK_MIX 1              /* FM-1 SK (Nov 30: both, half each): the mix 3 dB down before the
                                   * limiter, and the limiter about 2:1 above its threshold instead of a hard clamp (fx.c):
                                   * a busy beat at MASTER full was limited 6-10 dB, squashed (tests/zz_loop.c) */
 #endif
 #ifndef FM1SK_KILLFADE
 #define FM1SK_KILLFADE 6         /* FM-1 SK (Dec 1): a voice given up (another part's budget, the overload guard, audio.c)
-                                  * fades over this many blocks (6: 4.4 ms) instead of one (0.7 ms: it clicked, the user
-                                  * heard it on fast strums and 1/32 runs); 0: Felucca's one block */
+                                  * fades over this many blocks (6: 4.4 ms) instead of one (0.7 ms: it clicked,
+                                  * on fast strums and 1/32 runs); 0: Felucca's one block */
 #endif
 /* Whose music it is. The FM-1 keeps songs and sounds in one place whatever firmware is on it, and both hold the numbers of
  * a firmware's own sounds and kits. So a firmware built on this code writes its own mark (STYLE_MARK, three capitals or
@@ -70,7 +70,7 @@ static uint32_t ow_bk_ms;                /* (its last request: 15 s without one,
 #endif
 /* Hyperlands (Dec 10): TAILS (GLO > INFO, KNOB 2; not saved): 0 FULL, a released voice runs until its envelope is as
  * far down as each engine always had it (voice.c's ADSR -72 dB, JUNO's -84 dB); 1 TRIM, until -60 dB (SUPERSAW and
- * FM6 already end there). fm1-sk/docs/FM-1 CPU Audit.md */
+ * FM6 already end there) */
 static volatile uint8_t ow_trim;
 #ifndef FM1SK_KNOBS
 #define FM1SK_KNOBS 1            /* FM-1 SK: ALGORITHM = the selected track's circuit bend, SELECT = the track (0: Felucca's
@@ -83,7 +83,7 @@ static volatile uint8_t ow_trim;
 #else
 #define SK_HOT __attribute__((noinline))
 #endif
-/* (Dec 10, the CPU audit: two cores fetching their code from the flash at once slowed each other ~60 %, GLO > INFO's
+/* (Dec 10: two cores fetching their code from the flash at once slowed each other ~60 %, GLO > INFO's
  * CODE probe) the per-part render path in RAM too (.ram_audio, after .ram_text: copied with it; calls allowed there,
  * the audio never runs while the flash is off). A call into it from the flash, or out of it to the flash, through a
  * pointer (SK_FAR) */
@@ -139,7 +139,7 @@ static volatile uint8_t ow_trim;
                                   * load (fx.c trk_lvl); the track's LEVEL stays the mix's. In P_ED_FX (unused by Felucca, SYNTH
                                   * 2's SUB once: SYNTH 2 is gone), so the formats stay as they are */
 #if defined(FM1SK_UI) && FM1SK_UI
-#define FM1SK_SY 0               /* FM-1 SK (Dec 6, the user: "remove SYNTH 2"): SYNTH and SYNTH 2 left out (silent places
+#define FM1SK_SY 0               /* FM-1 SK (Dec 6): SYNTH and SYNTH 2 left out (silent places
                                   * 13, 14: their numbers stay; sy_voice.c's maths and tables stay, the reverb uses them) */
 #else
 #define FM1SK_SY 1
@@ -160,8 +160,8 @@ static volatile uint8_t ow_trim;
 #define ENGI_MONO 19u
 #define FM1SK_OBV FM1SK_P600        /* FM-1 SK (Dec 7): OBERVAVE, OberVave's Oberheim-style voice (eng_obv.c), engine 20 */
 #define ENGI_OBV 20u
-#define FM1SK_CARAVEL 0             /* FM-1 SK (Dec 6): Caravel's DRONE and ENSEMB (eng_caravel.c); out (Dec 7, the
-                                     * user: "the Caravel sounds are all really bad") */
+#define FM1SK_CARAVEL 0             /* FM-1 SK (Dec 6): Caravel's DRONE and ENSEMB (eng_caravel.c); out
+                                     * (Dec 7) */
 #define ENGI_DRONE 21u               /* (after OBERVAVE when built) */
 #define ENGI_ENSEMBLE 22u
 #define NENGINES (14 + FELUCCA_ADPCM + FM1SK_GV + FM1SK_P600 + FM1SK_JUNO + FM1SK_JP + FM1SK_FMINI + FM1SK_MONO + FM1SK_OBV + 2 * FM1SK_CARAVEL)   /* 13: SLICE, or (FM-1 SK, FELUCCA_SLICE=0) SYNTH (sy_voice.c); then ADPCM (14): the other engines keep their

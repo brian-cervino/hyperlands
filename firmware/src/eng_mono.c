@@ -3,7 +3,7 @@
  * their code as it is, in this firmware as MPL-2.0 section 3.3's Larger Work). MONODRONE plays four layers of held
  * chords into one effects chain; here a track is a layer: a chord held (SEL: HOLD) on one of eleven engines, the
  * track's DIST, CHORUS, DELAY and REVERB its chain. Not taken: SMEAR (grains of the layers' recording), the scenes,
- * the punches, the macros (ideas for PERFORM: fm1-sk/docs/FM-1 Next Session Notes.md 8).
+ * the punches, the macros.
  *
  * EDIT 1 (ENGINE): TYPE, K1, K2, K3 (each engine's three: md_engines.h names them). EDIT 2 (MOTION): DRIFT (each
  * voice's pitch and K1 wander, MONODRONE's), MOTION (how fast the engine's own slow wander moves: sweeps, sag,
@@ -186,7 +186,7 @@ static __attribute__((noinline)) void md_render(track_t *t, voice_t *v, int32_t 
 }
 
 
-/* Off World's own (the Sound Brief's dark ambient, Coil, the "mood for other instruments"): {TYPE K1 K2 K3 DRIFT
+/* Off World's own (dark ambient, a mood for other instruments to play over): {TYPE K1 K2 K3 DRIFT
  * MOTION SUB DIRT}, a slow swell (ATTACK ~1-2 s, RELEASE ~2-3 s), wide space. Tuned for the key (ROT on harmonic ratios) */
 static const preset_t MD_PRESETS[] = {
     {"DRONE HIVE", {MDT_HIVE, 40, 45, 30, 45, 30, 55, 20}, {95, 90, 120, 108}, 0, 0, FX(10, 30, 25, 70), PAT(5)},
@@ -201,9 +201,9 @@ static const preset_t MD_PRESETS[] = {
     {"SHORTWAVE", {MDT_STATIC, 50, 55, 60, 30, 50, 0, 15}, {90, 90, 120, 100}, 0, 0, FX(15, 0, 25, 50), PAT(5)},
     {"GEIGER", {MDT_GEIGER, 60, 45, 50, 0, 40, 0, 0}, {40, 90, 127, 90}, 0, 0, FX(0, 0, 35, 55), PAT(5)},
     {"CHAOS ENGINE", {MDT_CHAOS, 45, 35, 30, 30, 40, 40, 25}, {90, 90, 120, 100}, 0, 0, FX(20, 0, 25, 55), PAT(5)},
-    /* (Dec 17, round 3: the user likes DEAD CHOIR / AH CHOIR and the drones; more on the engines that work) */
-    {"OH CHOIR", {MDT_CHOIR, 42, 25, 40, 30, 25, 15, 0}, {90, 90, 122, 108}, 0, 0, FX(0, 45, 15, 75), PAT(5)},      /* Twin Shadow's airy "oh" */
-    {"MONK CHANT", {MDT_CHOIR, 8, 10, 20, 25, 20, 60, 15}, {80, 90, 122, 105}, 0, 0, FX(0, 20, 10, 70), PAT(5)},    /* low, a Coil ritual */
+    /* (Dec 17, round 3: after DEAD CHOIR, AH CHOIR and the drones, more on the engines that work) */
+    {"OH CHOIR", {MDT_CHOIR, 42, 25, 40, 30, 25, 15, 0}, {90, 90, 122, 108}, 0, 0, FX(0, 45, 15, 75), PAT(5)},      /* an airy "oh" */
+    {"MONK CHANT", {MDT_CHOIR, 8, 10, 20, 25, 20, 60, 15}, {80, 90, 122, 105}, 0, 0, FX(0, 20, 10, 70), PAT(5)},    /* low, a ritual */
     {"BREATH CHOIR", {MDT_CHOIR, 85, 90, 55, 40, 30, 0, 0}, {100, 90, 120, 110}, 0, 0, FX(0, 40, 20, 80), PAT(5)},  /* whispered */
     {"EH CHOIR", {MDT_CHOIR, 120, 30, 35, 30, 25, 10, 0}, {88, 90, 122, 106}, 0, 0, FX(0, 40, 15, 72), PAT(5)},     /* bright, for synthpop */
     {"DEEP HIVE", {MDT_HIVE, 20, 30, 20, 30, 20, 80, 10}, {100, 90, 120, 110}, 0, 0, FX(0, 20, 20, 70), PAT(5)},   /* a dark bed to play over */
@@ -214,8 +214,8 @@ static const preset_t MD_PRESETS[] = {
 };
 #define MD_NPRESETS (sizeof MD_PRESETS / sizeof MD_PRESETS[0])
 
-/* EDIT 1's K1..K3 as each engine names them (MONODRONE's: md_engines.h, each engine's comment); the user (Dec 7):
- * "I don't know what K1-K3 do" */
+/* EDIT 1's K1..K3 as each engine names them (MONODRONE's: md_engines.h, each engine's comment), so a knob says
+ * what it does (Dec 7) */
 static const param_desc_t MD_KDESC[MDT_N][3] = {
     {{"DETUNE", F_PCT, 0, 127, 50, 0, 0}, {"CROSS", F_PCT, 0, 127, 50, 0, 0}, {"SHARP", F_PCT, 0, 127, 30, 0, 0}},     /* HIVE */
     {{"SPREAD", F_PCT, 0, 127, 50, 0, 0}, {"BRIGHT", F_PCT, 0, 127, 50, 0, 0}, {"GRIT", F_PCT, 0, 127, 30, 0, 0}},     /* SWARM */

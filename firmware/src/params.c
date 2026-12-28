@@ -274,7 +274,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_ENGSEL] = PE("ENG", N_ENGNAME, 0),
 #if FM1SK_UI
     [G_ENGGO] = PE("WRLD", N_WORLD, 6),          /* FM-1 SK: the song's WORLD (ow_ui.c G_WORLD; the editor's engine switch
-                                                  * went with the live editing, Dec 2); a new song: ETHER (Dec 7, the user) */
+                                                  * went with the live editing, Dec 2); a new song: ETHER (Dec 7) */
 #else
     [G_ENGGO] = PE("SET", N_GO, 0),
 #endif

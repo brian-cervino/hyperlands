@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 10, the CPU audit): the per-part render path runs from RAM (core.h OW_RA), and a call from there to
+/* Hyperlands (Dec 10): the per-part render path runs from RAM (core.h OW_RA), and a call from there to
  * the flash does not reach (the linker's 23-bit jump). The few one-line helpers it uses from Felucca-Engines (dsp.c,
  * felucca_tables.h: an upstream library, left untouched) are static inline, which the compiler may still emit out of
  * line in the flash. On the device, the library's own copies are renamed (fe_*) for the library's code, and ours, the

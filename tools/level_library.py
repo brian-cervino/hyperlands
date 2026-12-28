@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """FM-1 SK (Dec 6): the library's balance. Reads a render of every library sound (a folder of NNN_CATEGORY_NAME.wav
 and levels.tsv: number, category, name, engine, ...; rendered with the levels library_gain.json holds) and writes
-tools/library_gain.json: each sound's level, dB, so that all sound equally loud (the user, Dec 6: "balanced a little
-better with their levels", not louder), the basses a little above (their weight), pads and drones a little below.
+tools/library_gain.json: each sound's level, dB, so that all sound equally loud (Dec 6: balanced,
+not louder), the basses a little above (their weight), pads and drones a little below.
 
 Loudness: K-weighted (ITU-R BS.1770: the head's high shelf and the low cut, as the ear weighs it), the loudest 400 ms
 of the sound (a pluck is judged by its hit, a pad by its body). The target is the median of every sound, so the whole

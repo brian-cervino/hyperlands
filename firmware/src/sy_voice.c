@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FM-1 SK (Off World): the prototype's analog voice (v5_template.html, class AVoice / avVoice), integer only, as
+/* FM-1 SK (Off World): the prototype's analog voice (class AVoice / avVoice), integer only, as
  * the SYNTH engine (engine 13, in SLICE's place). Per note:
  *   oscillator A, stacked up to 7 times across the stereo field (detune spread, a few random cents each: analog
  *   life), optionally hard-synced to B; oscillator B; a sub square an octave below; noise. Waves: polyBLEP saw,
@@ -35,7 +35,7 @@ enum { SH_ANA, SH_APW, SH_ALVL, SH_BPW, SH_BLVL, SH_BCT, SH_PMENV, SH_PMB, SH_SU
        SH_FENV, SH_KEY, SH_K, SH_DRIVE, SH_A, SH_D, SH_SUS, SH_FA, SH_FD, SH_FSUS, SH_R, SH_VIBHZ, SH_VIBCT, SH_VIBDEL,
        SH_WOB, SH_SCOOP, SH_SCOOPT, SH_GATEB, SH_GATED, SH_BODY, SH_AMP, SH_SPREAD, SH_DET, SH_ASEMI, SH_N };
 typedef struct { uint8_t uni, aw, bw, sync; uint16_t h[SH_N]; } sy_hpatch_t;
-/* the general voice's sounds (gv_voice.c; tools/gen_sy_tables.py gv_patch: units as v5_template.html voice()). Every
+/* the general voice's sounds (gv_voice.c; tools/gen_sy_tables.py gv_patch: units as voice()). Every
  * number a half float (gv_h): the table stays small (Nov 30, the app slot) */
 #define GV_OSC 9
 #define GV_CP 16                         /* its copies (oscillators x the stack) at most */
@@ -295,7 +295,7 @@ static void sy_note_start(track_t *t, voice_t *v, sy_note_t *n, uint32_t s);
 
 /* At most SY_STARTS notes start in one block (a block: mix_block, sy_blk_now); the rest the next (a 5-note chord over
  * ~2 ms): a note's start costs ~10-20 blocks' worth of its playing, and a chord's starts in one block passed the
- * audio's deadline on the FM-1 (the user, Dec 1: clicks on chords and fast playing, none in SEQ where one note starts).
+ * audio's deadline on the FM-1 (Dec 1: clicks on chords and fast playing, none in SEQ where one note starts).
  * A note waiting (sy_pend) lets the voice's old note play on meanwhile (no cut) */
 #define SY_STARTS 2u
 static volatile uint32_t sy_blk_now;                     /* (fx.c mix_block: +1 a block) */
@@ -338,7 +338,7 @@ static void sy_note_now(track_t *t, voice_t *v)
     }
     /* a voice still sounding, started again (a key pressed during its release, the part's oldest voice taken for a new
      * note: voice.c restarts it in place): the new note goes on from its level, phases and filters (Felucca's engines
-     * do: resetting them clicked, the user Dec 1); the attack rises from there */
+     * do: resetting them clicked, Dec 1); the attack rises from there */
 #ifndef SY_NOCARRY                                       /* (tests: the old way, for comparison) */
     if (!n->kind && !n->dead && n->ae > 0.0f) {
         sy_carry_t c;
@@ -671,7 +671,7 @@ static const engine_t ENG_SYNTH = {
     .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
     .ownenv = 1,
     .poly = 4,                           /* four voices a part, as the prototype (voice(): a fifth note lets the oldest go):
-                                          * release tails under a new chord doubled the cost (the user, Dec 1) */
+                                          * release tails under a new chord doubled the cost (Dec 1) */
     .done = sy_done,
     .mem = sizeof(sy_slot_t) * SY_POLY,
 };
@@ -696,7 +696,7 @@ static const engine_t ENG_GV = {
     .knob = {P_E2, P_E3, P_E4, P_E5},   /* (ENV: CUTOFF RESO ATTACK RELEASE; the sound is PRESETS') */
     .ownenv = 1,
     .poly = 4,                           /* four voices a part, as the prototype (voice(): a fifth note lets the oldest go):
-                                          * release tails under a new chord doubled the cost (the user, Dec 1) */
+                                          * release tails under a new chord doubled the cost (Dec 1) */
     .done = sy_done,
     .mem = sizeof(sy_slot_t) * SY_POLY,
 };

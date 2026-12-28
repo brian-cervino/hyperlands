@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 21): a song written by the user in a DAW, played by the firmware's own sequencer. The MIDI file
- * (16th grid, at most 4 notes a step, the drums on GM notes) becomes a step list (fm1-sk/video/<song>/seq.txt, made
+/* Hyperlands (Dec 21): a song written in a DAW, played by the firmware's own sequencer. The MIDI file
+ * (16th grid, at most 4 notes a step, the drums on GM notes) becomes a step list (a seq.txt, made
  * by a short script from the MIDI); this plays it on the four tracks with the sounds and effects given, for stems:
  *   zz_midi SEQ.txt OUT.wav BPM BARS
  * env: SND0..SND3 the tracks' sounds (bass, lead, stab / pad, kit), L0..L3 their VOLUME, MUTE a mask of tracks set

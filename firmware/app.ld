@@ -20,7 +20,7 @@ MEMORY
                                                            * path, .ram_audio, core.h OW_RA. crt0's start-up words at
                                                            * 0x01C07F20 are written before the copy, read by nothing) */
     RAM    (rwx) : ORIGIN = 0x01C11C00, LENGTH = 0xAE00      /* (Hyperlands, Dec 16: RAMTEXT + 28 KiB for the rest of the sound's
-                                                           * code, the CPU audit's two cores: 12 KiB of .bss's spare (55 KB used)
+                                                           * code, the two cores' share: 12 KiB of .bss's spare (55 KB used)
                                                            * and 16 KiB of the pool's (331 KB used)) */
     POOL   (rw)  : ORIGIN = 0x01C1CA00, LENGTH = 0x57600   /* (Dec 27: + 8 KiB of .bss, the song-clear copy moved out; then + 7.5 KiB
                                                            * more of .bss's spare and 1 KiB of RAMTEXT's: an echo line a

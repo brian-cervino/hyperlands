@@ -103,7 +103,7 @@ static uint32_t up_cat_of(const up_rec_t *r)
     return c && c < CAT_N ? c : cat_of_engine(r->engine);
 }
 #if OW_UP
-/* Hyperlands (Dec 22, the user: a pad saved showed a bass's amber): the sound bank (ow_ui.c ow_trk_cat: 0 KITS, 1..OW_NCAT)
+/* Hyperlands (Dec 22: a pad saved showed a bass's amber): the sound bank (ow_ui.c ow_trk_cat: 0 KITS, 1..OW_NCAT)
  * of the sound a preset was made from, + 1, in the byte before the category's; 0: not known. As the category's, nothing
  * else reads it, and firmware before keeps it */
 #define UP_BANK_AT (UP_CAT_AT - 1u)

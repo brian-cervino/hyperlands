@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 21): EBM song ideas for the overview video (the user: "make some new song ideas for the video .. with
- * our new sounds. Go very EBM": driving, not a video game). Four tracks as on the FM-1 (bass,
+/* Hyperlands (Dec 21): EBM song ideas for the overview video (with
+ * the new sounds, very EBM: driving, not a video game). Four tracks as on the FM-1 (bass,
  * chords, top line, kit), 16th steps, accents, ratchets, slides and the ARP: nothing the device can't do. Each idea is a
  * 4-bar verse and a 4-bar chorus, played 16 bars: verse bass and drums, the verse, the chorus, the chorus with its fill.
  * Not part of the suite:

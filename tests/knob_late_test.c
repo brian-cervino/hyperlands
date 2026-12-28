@@ -10,7 +10,7 @@
 int main(void)
 {
     int bad = 0;
-    {   /* (Dec 27, the user: DELAY turned on FELT PIANO, its tone moved too) a detent counted after our page read the knobs, in
+    {   /* (Dec 27: DELAY turned on FELT PIANO, its tone moved too) a detent counted after our page read the knobs, in
          * the same pass, does what an early one does: on every page, every knob, every engine; nothing underneath moves */
         static const uint8_t PG[8] = {B_HOME, B_FX, B_ENV, B_EDIT, B_LFO, B_ARP, B_SEQ, B_LFO};
         static int16_t p0[P_COUNT], g0[G_COUNT], pe[P_COUNT], ge[G_COUNT];

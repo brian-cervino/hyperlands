@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FM-1 SK (Off World): the reverb bus, after the prototype's (v5_template.html genIR + its convolver, tone filter and
+/* FM-1 SK (Off World): the reverb bus, after the prototype's (genIR + its convolver, tone filter and
  * output level; a track's send at x .6), in the place of Felucca's ROOM / SPRING / HALL (fx.c, FM1SK_REVERB).
  * The prototype convolves with decaying stereo noise: lows fading in T, highs in T x DAMP(type), a pre-delay, six
  * early reflections (other times and signs on the right), its loudness the same for every type and size. A
@@ -295,7 +295,7 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
             hl[i] = u[i] * .25f;
             hr[i] = -u[i] * .25f;
         }
-        /* (Dec 10, the CPU audit: one pass, sample by sample over the 8 lines: read, low-pass, the matrix, written back.
+        /* (Dec 10: one pass, sample by sample over the 8 lines: read, low-pass, the matrix, written back.
          * The same arithmetic in the same order as the three passes before (each line longer than a block, so a sample
          * never reads what this block wrote): the same output to the bit (tests/rv_test.c), less loading and storing) */
         float *lb[OR_NL], lp[OR_NL], md[OR_NL], mm[OR_NL];
@@ -339,7 +339,7 @@ static SK_HOT void ow_reverb(const int32_t *rev_in, int32_t *out, uint32_t n)
                 ld[k] = 0;                                                                                     \
         } while (0)
         /* (Dec 10) the light late part: four of the lines (7, 17, 18, 22 ms; two drifting), Householder of 4, the outputs
-         * scaled to the eight's loudness (OR_LITE_G, tests/rv_test.c); the eight-line one retired (the user's ear) */
+         * scaled to the eight's loudness (OR_LITE_G, tests/rv_test.c); the eight-line one retired */
         for (i = 0; i < OR_HC; i++) {
             float f0, f3, f4, f7, sm, x = u[i];
             OR_EVEN(0); OR_ODD(3); OR_EVEN(4); OR_ODD(7);

@@ -2,7 +2,7 @@
 /* Hyperlands (Dec 16): song mode. A song is its bars (up to 64 a track) plus, optionally, an arrangement: up to 8
  * SECTIONS (a start bar and a length in bars, and a name from a list) and up to 32 ROWS played in order (a section, how
  * many times, which tracks are muted), then its END (STOP or FROM TOP; NEXT, a setlist's, later: it stops).
- * (fm1-sk/docs/song-mode/song_mode.html; the user's decisions there.)
+ *
  *
  * What PLAY plays: SONG (the arrangement; the default once there is one) or SEQ (all the bars, round and round, as
  * before), chosen on the song view's ARRANGE page; LOOP (one section going round, from hold HOME) on top of either.
@@ -259,7 +259,7 @@ static void ar_jump_sec(uint32_t s)
     ar.qloop = 1;
 }
 static void ar_loop_toggle(void) { ar.qloop = ar.loop || ar.qloop == 1u ? 2u : 1u; }
-/* REPEAT: this section once more; pressed again, off (Dec 16, the user: "can't turn off REPEAT once you hit the button",
- * stuck when the song isn't playing). Stopping clears it too (ar_stop) */
+/* REPEAT: this section once more; pressed again, off (Dec 16: it
+ * stayed on when the song wasn't playing). Stopping clears it too (ar_stop) */
 static void ar_repeat(void) { ar.extra = ar.extra ? 0u : 1u; }
 static void ar_again(void) { if (arr_song()) ar.qrow = (uint8_t)(ar.row + 1u); }

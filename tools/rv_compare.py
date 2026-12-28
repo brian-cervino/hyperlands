@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""FM-1 SK (Off World): the reverb (firmware/src/ow_reverb.c) against the prototype's (v5_template.html genIR, the
+"""FM-1 SK (Off World): the reverb (firmware/src/ow_reverb.c) against the prototype's (genIR, the
 convolver, its tone filter and output level, fed from a track's send at x .6), by their impulse responses
 (stereo float32 interleaved at 44.1 kHz):
   level      each side's energy, dB from the prototype's

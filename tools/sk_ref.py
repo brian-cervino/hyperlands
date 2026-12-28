@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """FM-1 SK: the SK-ONE kit's reference sound, a line-for-line port of the browser prototype's recipe
-(fm1-sk/prototype/kits.js, skStyle) at 44.1 kHz, float64 arithmetic with the prototype's float32 storage.
+(kits.js, skStyle) at 44.1 kHz, float64 arithmetic with the prototype's float32 storage.
 The firmware's SK voices (firmware/src/sk_voice.c) are measured against what this renders.
 
   tools/sk_ref.py [OUTDIR]     writes OUTDIR/sk_ref_<n>.f32 (raw little-endian float32, 44.1 kHz), one per drum,

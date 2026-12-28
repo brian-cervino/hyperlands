@@ -112,7 +112,7 @@ static void fm1_main(void)
 #endif
     settings_init();
 #if FM1SK_UI
-    if (!(ow_prefs & OWP_SERIAL_SET)) {                /* Hyperlands (Dec 21, the user: no USB audio in macOS): GLO SYSTEM
+    if (!(ow_prefs & OWP_SERIAL_SET)) {                /* Hyperlands (Dec 21: no USB audio in macOS): GLO SYSTEM
                                                          * SERIAL OFF is its default, set once at the first start of a build
                                                          * that has this (with the serial port on, macOS gives the FM-1 to its
                                                          * serial driver and the audio input never appears); ON set
@@ -150,7 +150,7 @@ static void fm1_main(void)
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
 #if FELUCCA_CPU2 && FM1SK_UI
-    if (!(ow_prefs & OWP_CPU2_SET)) {                  /* Hyperlands (Dec 10, the user's busy loop: dropouts gone with the
+    if (!(ow_prefs & OWP_CPU2_SET)) {                  /* Hyperlands (Dec 10, a busy loop: dropouts gone with the
                                                          * second core): 2ND CORE ON is its default, set once at the first
                                                          * start of a build that has this (a FM-1 keeps Felucca's OFF from
                                                          * before); OFF set afterwards stays */
@@ -216,7 +216,7 @@ static void fm1_main(void)
         if (*(volatile uint8_t *)&fm1_cpu1_gave_up && !c1_told) {   /* (the ISR's) */
             c1_told = 1;
 #if FM1SK_UI
-            /* Hyperlands (Dec 17: one hiccup under load switched the user's 2ND CORE off for good, unseen; every
+            /* Hyperlands (Dec 17: one hiccup under load switched 2ND CORE off for good, unseen; every
              * session after ran on one core, LATE at 64-67 %): core 1 is retired for this session only (barred until
              * power-off, fm1_cpu1.h); the setting stays ON and the next power-on tries again. GLO > INFO shows why */
             {

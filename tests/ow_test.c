@@ -73,7 +73,7 @@ int main(void)
     uint32_t i;
 
     ui_power_on();
-    {   /* (Dec 18, the user) a fresh start: the EBM set on all four tracks, 120 BPM (engines.c TRK_DEF's places) */
+    {   /* (Dec 18) a fresh start: the EBM set on all four tracks, 120 BPM (engines.c TRK_DEF's places) */
         static const char *const WANT[NTRK] = {"EBM SEQ", "HOLLOW PAD", "SYNC SWEEP", "COLD MACHINE"};
         ok = song.g[G_BPM] == 120;
         for (i = 0; i < NTRK; i++)
@@ -84,7 +84,7 @@ int main(void)
             }
         bad += check("a fresh start: EBM SEQ, HOLLOW PAD, SYNC SWEEP, COLD MACHINE at 120 BPM", ok);
     }
-    {   /* (Dec 20, the user: "have to press HOME multiple times") a tap counts at every millisecond: the device's clock
+    {   /* (Dec 20) a tap counts at every millisecond: the device's clock
          * counts each one, the host's frames step 16 ms; a press's time keeps the buttons' flags in its low bits (OW_T0) */
         uint32_t off, okh = 1, oke = 1, oks = 1;
         for (off = 0; off < 8u; off++) {
@@ -109,7 +109,7 @@ int main(void)
         fm1_ms = (fm1_ms | 15u) + 1u;                      /* (on to a whole frame again: the clock never goes back) */
         bad += check("a tap counts at every millisecond: HOME, EDIT, SEL (Dec 20: the press time's flag bits)", okh && oke && oks);
     }
-    {   /* (Dec 20, the user) a synth part's notes, the track made drums: the grid takes every one of them off */
+    {   /* (Dec 20) a synth part's notes, the track made drums: the grid takes every one of them off */
         static const uint8_t NN[4] = {40, 45, 52, 60};
         uint32_t st, b, k, left = 0;
         track_t *tk = &trk[0];
@@ -134,7 +134,7 @@ int main(void)
         press(B_HOME); frame();
         ui_power_on();
     }
-    {   /* (Dec 20, the user) SEQ held + PLAY keeps the page it was on, the song view's open too (held 0.7 s) */
+    {   /* (Dec 20) SEQ held + PLAY keeps the page it was on, the song view's open too (held 0.7 s) */
         uint32_t ms, okp = 1;
         static const uint32_t MS[3] = {16, 300, 700};
         for (ms = 0; ms < 3u; ms++) {
@@ -147,7 +147,7 @@ int main(void)
         }
         bad += check("SEQ held + PLAY (at once, 0.3 s, 0.7 s with the song view): back on the page it was on (Dec 20)", okp);
     }
-    {   /* (Dec 20, the user) HOLD on a synth track: the latched keys stay lit after they're let go */
+    {   /* (Dec 20) HOLD on a synth track: the latched keys stay lit after they're let go */
         uint32_t lit;
         song.sel = 0;
         press(B_HOME); frame();
@@ -643,7 +643,7 @@ int main(void)
         trk[0].p[P_AMODE] = 0; trk[0].p[P_LEVEL] = TP[P_LEVEL].def;
     }
     bad += check("a sound load resets the CIRCUIT bend, WIDTH and the sound's settings; LEVEL and ARP stay the track's", ok);
-    {   /* (Dec 7) MONO's EDIT 1: K1..K3 named as each engine names them (the user: "what do K1-K3 do?") */
+    {   /* (Dec 7) MONO's EDIT 1: K1..K3 named as each engine names them */
         const char *lb;
         song.sel = 0;
         set_engine_of(&trk[0], ENGI_MONO); apply_preset_to(&trk[0], 0); trk[0].engine = trk[0].eng_req;
@@ -696,7 +696,7 @@ int main(void)
     }
     bad += check("OBERVAVE: a program loads its patch, MONO / POLY, the filter envelope and its level; it sounds; ENV pages", ok);
 #endif
-    {   /* (Dec 7, Next Session Notes 2) a press always does its job: a firm tap (0.35 s) of HOME from SEQ goes HOME; from
+    {   /* (Dec 7) a press always does its job: a firm tap (0.35 s) of HOME from SEQ goes HOME; from
          * each view held open (HOME's, FX's, the song view) every page button closes it and opens its page */
         static const uint32_t BB[6] = {B_HOME, B_SEQ, B_EDIT, B_ENV, B_LFO, B_ARP};
         static const uint8_t PG[6] = {OP_HOME, 0, OP_EDIT, OP_ENV, OP_LFO, OP_ARP};
@@ -799,7 +799,7 @@ int main(void)
         press(B_HOME);
     }
     bad += check("drums: the drum keyboard from F (KICK); 27 lanes, KNOB 2 the bank, upper keys the drum; the kit's 8 as hits, others as notes (4 a step); KNOB 3 LEVEL", ok);
-    {   /* (Dec 21, the user) recorded live and stopped with PLAY (REC still armed): the cursor step's notes light (they
+    {   /* (Dec 21) recorded live and stopped with PLAY (REC still armed): the cursor step's notes light (they
          * stayed dark while armed); a drum track: the chosen drum becomes the last one recorded, so its hits light */
         track_t *d = &trk[3];
         uint32_t s, p, sn = 99, lit, m = 0, want = 0, n = 0;
@@ -838,7 +838,7 @@ int main(void)
         press(B_REC); frames(32); press(B_HOME);
     }
     bad += check("live recording, stopped with PLAY (REC armed): the recorded notes light on the cursor step; drums: the chosen drum follows the last one recorded", ok);
-    {   /* (Dec 28, the user: "I can't live record notes that i am playing in SEQ mode when the sequence is playing") a synth track in
+    {   /* (Dec 28) a synth track in
          * WRITE: playing, the notes go in where they are played; stopped, into the cursor step; PLAY: neither; MIDI IN: no */
         uint32_t s, k, at[3], m = 0, want = 0;
         ui_power_on(); song.sel = 0; press(B_HOME); press(B_SEQ); frames(64);
@@ -892,7 +892,7 @@ int main(void)
         press(B_HOME);
         bad += check("drums, PLAY: every key its drum, nothing written; WRITE: the keys are the steps (Dec 28)", ok);
     }
-    {   /* (Dec 21, the user's video) SEQ on a synth track while playing: the keys light the notes as they play, as HOME;
+    {   /* (Dec 21) SEQ on a synth track while playing: the keys light the notes as they play, as HOME;
          * stopped: the cursor step's notes */
         uint32_t s, ka = 99, kb = 99, lit, sawb = 0, sawa = 0;
         uint8_t na = 57, nb = 64;
@@ -1030,7 +1030,7 @@ int main(void)
         ar.qloop = 0;
         tap(blk(7));                                     /* REPEAT (Dec 16: beside LOOP) */
         ok &= ar.extra == 1u;
-        tap(blk(7));                                     /* (again: off; Dec 16, the user) */
+        tap(blk(7));                                     /* (again: off; Dec 16) */
         ok &= ar.extra == 0u;
         tap(blk(9));                                     /* CIRCUIT (Dec 26; CLICK before: the click is as it was) */
         ok &= menu_get(MI_CLICK) == ck;
@@ -1345,7 +1345,7 @@ int main(void)
             up_put(u, 0);
         oks &= up_count() == 0u && ow_list_n() == n0;
         bad += check("SAVE > SOUND: starts at the sound's own slot, else the first empty; to 128", oks);
-        /* (Dec 22, the user) after SAVE > SOUND the track stays on the saved sound, with its own bank's colour (a pad's was a
+        /* (Dec 22) after SAVE > SOUND the track stays on the saved sound, with its own bank's colour (a pad's was a
          * bass's amber), also loaded again, from a record saved before, and in the song */
         {
             static uint8_t rec[OWS_MAX];
@@ -1407,7 +1407,7 @@ int main(void)
             bad += check("a song keeps which user sound a track plays; not once the slot holds another", oksong);
             apply_preset(0); up_ix[0].flags = 0;
         }
-        /* (Dec 22, the user) SAVE pressed just after ui_input took the edges: down now, its edge the next pass. The open menu
+        /* (Dec 22) SAVE pressed just after ui_input took the edges: down now, its edge the next pass. The open menu
          * took it for a new tap: nothing saved, the menu back at SONG (a song never saved), or the song saved instead */
         {
             uint32_t okr = 1, b = 1u << panel.btn[B_SAVE], pass;
@@ -1425,7 +1425,7 @@ int main(void)
             }
             bad += check("SAVE pressed between the UI's two reads of the buttons: saved, the menu closed", okr);
         }
-        /* (Dec 22, the user) SAVE while the song plays: nothing is written then. It said so where HOME does not show it, and
+        /* (Dec 22) SAVE while the song plays: nothing is written then. It said so where HOME does not show it, and
          * the menu was gone with the slot and the name: it stays, says why, PLAY stops the song and SAVE saves */
         {
             char nm[OW_NAME + 1u];
@@ -1824,7 +1824,7 @@ int main(void)
         ok &= str_eq(drum_xname(&tk, 54, 0), "ANVIL") && str_eq(drum_xname(&tk, 59, 1), "AIR") && !drum_xname(&tk, 56, 0);
         ok &= drum_lane(54) == DV_RIM && drum_lane(70) == DV_CLAP && drum_lane(56) == DV_BELL;
         ok &= drum_lane(75) == DV_RIM && drum_lane(76) == DV_RIM && drum_lane(67) == DV_RIM;   /* (Dec 27) */
-        {   /* (Dec 27, the user: "rim shots, cowbells, and claves on all the kits") each kit's three, by name, on keys 24-26 */
+        {   /* (Dec 27) each kit's three, by name, on keys 24-26 */
             static const uint8_t K[13] = {DK_A80, DK_R78, DK_E09, DK_N84, DK_COLD, DK_GLITCH, DK_MICRO, DK_IND, DK_ACOU, DK_BODY, DK_ITALO,
                                           DK_WITCH, DK_SK1};
             for (j = 0; j < 13u; j++) {
@@ -1887,7 +1887,7 @@ int main(void)
         ok &= !OW_HOMEOFF();
         bad += check("WORLD OFF (hold SEQ, KNOB 4): HOME shows the tracks as rows (Dec 15, Dec 16)", ok);
     }
-    {   /* (Dec 8, the user: "the load screen still B&W") the intro in colour even with Felucca's GREY palette (ux.mono) */
+    {   /* (Dec 8) the intro in colour even with Felucca's GREY palette (ux.mono) */
         uint32_t i2, col = 0;
         palette_set(UI_GREY_INDEX);
         ow_intro_begin();
@@ -1895,7 +1895,7 @@ int main(void)
         for (i2 = 58u * 240u; i2 < 182u * 240u; i2++) {
             uint16_t c = swap16(host_screen[i2]);
             int32_t r = (int32_t)(c >> 11) * 2, g = (int32_t)((c >> 5) & 63u), b = (int32_t)(c & 31u) * 2;
-            col += r - b >= 6;                                    /* (Dec 15: bone, the user's pick: warm, not grey) */
+            col += r - b >= 6;                                    /* (Dec 15: bone: warm, not grey) */
         }
         ok = col > 200u && !ux.mono;
         bad += check("intro: in bone (warm, not grey) with the GREY palette set (Dec 8, Dec 15)", ok);
@@ -2047,7 +2047,7 @@ int main(void)
             }
             if (ow_world() != w || n <= 800u) printf("  (world %u: %u, %u px)\n", w, ow_world(), n);
             ok &= ow_world() == w && n > 800u;
-            if (w == 25u) {                               /* (Dec 16, the user: the bank box flickered over the world)
+            if (w == 25u) {                               /* (Dec 16: the bank box flickered over the world)
                                                            * the box's frame stays on screen through the world's frames */
                 uint32_t f, keep = 1;
                 uint16_t c0;
@@ -2339,7 +2339,7 @@ int main(void)
         frames(32);
         bad += check("voice budget in CPU: a light mix past 8 voices, a heavy one within 90 (two cores) or 40 (one), each bass kept, no note left held (Dec 21)", ok);
     }
-    {   /* (Dec 10) TAILS: TRIM ends a released voice at -60 dB; FULL as before. The five sounds of the CPU audit, a C-E-G-B
+    {   /* (Dec 10) TAILS: TRIM ends a released voice at -60 dB; FULL as before. The five heaviest sounds, a C-E-G-B
          * chord held 1 s, then how long until no voice of the track runs */
         static const struct { uint32_t e; const char *nm; } TS[5] = {
             {ENGI_FM6, "TINE EP"}, {ENGI_JP, "SUPERSAW PAD"}, {ENGI_OBV, "OB STRINGS"}, {ENGI_P600, "FOREVER 80S"},
@@ -2525,7 +2525,7 @@ int main(void)
         bad += check("the gentlest vibrato glides: no step of 2 cents or more (Dec 23)", ok);
     }
     {   /* (Dec 15) ARP on a sequenced track: a step's chord is arpeggiated (one note at a time), and a new chord starts
-         * the pattern from its first note (the user's "restart"); a chord tied over steps keeps running */
+         * the pattern from its first note (a restart); a chord tied over steps keeps running */
         static const uint8_t C[3] = {60, 64, 67}, F[3] = {65, 69, 72};
         static int32_t o[2u * CTL];
         track_t *t = &trk[0];
@@ -2612,7 +2612,7 @@ int main(void)
         if (!ok) printf("  (follow: bar %u)\n", ow.bar);
         bad += check("SEQ follows the playing bar when the panel rests; a held key keeps the view (Dec 15)", ok);
     }
-    {   /* (Dec 26, the user's notes) */
+    {   /* (Dec 26) songs, beats and what they carry over */
         uint32_t k, b, okl = 1, okk = 1, oka = 1, okv = 1, okp = 1;
         char v[4][14], nm[24];
         const char *lb[4];
@@ -2813,7 +2813,7 @@ int main(void)
         bad += check("CLEAR SONG, then OCT-: the song is back, byte for byte, small or large (Dec 27)", okc);
         bad += check("  (one of them larger than the four old slots)", big);
     }
-    {   /* (Dec 26, the user: "knobs sometimes don't scroll screens") PRESETS: the sound's name with the first click, on every
+    {   /* (Dec 26) PRESETS: the sound's name with the first click, on every
          * page, and again while it turns; ALGORITHM: its name in the top bar on the song view's pages and CHORD too */
         static const uint32_t PB[5] = {B_HOME, B_ENV, B_FX, B_LFO, B_ARP};
         static uint16_t was[240u * 240u];
@@ -2847,7 +2847,7 @@ int main(void)
         bad += check("ALGORITHM turned on the song view's pages and CHORD: the top bar says which (Dec 26)", oka);
         ow.seq_view = 0; ow.spg = 0;
     }
-    {   /* (Dec 26, the user: an LFO that flows on instead of starting over with each note) LFO tapped again: START, SPEED */
+    {   /* (Dec 26: an LFO that flows on instead of starting over with each note) LFO tapped again: START, SPEED */
         uint32_t ok2, a, b;
         ui_power_on();
         song.sel = 2;
@@ -2874,7 +2874,7 @@ int main(void)
         turn(EN_K2, 1); ok2 &= TSEL->p[P_LSYNC] != 0;      /* RATE: back on the tempo */
         bad += check("LFO tapped again: START KEY / FLOW, SPEED off the tempo, RATE back on it (Dec 26)", ok2);
     }
-    {   /* (Dec 27, the user: "more LFO functionality": more places to go, and notes that move the sound) */
+    {   /* (Dec 27: more places to go, and notes that move the sound) */
         uint32_t okp = 1, okw = 1, okd = 1, okk = 1, e, q, b;
         char v[14];
         const char *lb;
@@ -3007,7 +3007,7 @@ int main(void)
         }
         bad += check("every DEST and TO an engine offers changes its sound: LFO, VELOCITY, ENVELOPE (Dec 27)", okd);
     }
-    {   /* (Dec 26, the user's notes 1, 7, 13) */
+    {   /* (Dec 26) */
         static int32_t o[2 * CTL];
         uint32_t k, b, okr = 1, okc = 1, okf = 1;
         /* another song: how the last one was played is gone; a beat's parts start in its own key, chords and time */
@@ -3135,7 +3135,7 @@ int main(void)
         }
         bad += check("DRUM FX: FX again, one drum's own reverb (level as the track's), mute, saved, a new kit's off (Dec 26)", okf);
     }
-    {   /* (Dec 26, the user: "a distorted snare, but clean hats") the track's effect drum by drum: each case from the same
+    {   /* (Dec 26) the track's effect drum by drum: each case from the same
          * state (a child), the track's sound kept: a drum with all of it as the track's at 100 %, one with none as with no
          * effect, both with the circuit on; and nothing lost between the two ways */
         enum { NB = 500 };
@@ -3190,7 +3190,7 @@ int main(void)
         munmap(w, sizeof(int32_t) * NB * CTL * (sizeof C / sizeof C[0]));
         bad += check("DRUM FX: the track's effect drum by drum: all of it, none of it, the circuit kept (Dec 26)", okd);
     }
-    {   /* (Dec 26, the user: every song its own entity) every setting there is changed, the tracks' kinds too: each beat
+    {   /* (Dec 26: every song its own entity) every setting there is changed, the tracks' kinds too: each beat
          * then is, to the last value, the beat on an FM-1 just started; only the FM-1's own stay (TUNE, clock, MIDI IN) */
         static track_t t0[NTRK];
         int16_t g0[G_COUNT];

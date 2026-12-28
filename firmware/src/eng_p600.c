@@ -215,7 +215,7 @@ static void p600_block(track_t *t)
     m->l2 = s < 65536 ? s - 32768 : 98303 - s;
 }
 
-/* (Hyperlands, Dec 9, the user's busy loop: one PROPHET bass voice ~20 % of the CPU) in RAM, as JUNO's and SUPERSAW's:
+/* (Hyperlands, Dec 9, a busy loop: one PROPHET bass voice ~20 % of the CPU) in RAM, as JUNO's and SUPERSAW's:
  * run from the flash, every cache miss stalled it */
 static SK_HOT void p600_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {

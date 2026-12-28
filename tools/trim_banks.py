@@ -28,14 +28,14 @@ SENDS = {
     "STABS": (0, 20, 25, 25), "PLUCKS": (0, 15, 35, 30), "CHOIR": (0, 30, 10, 50), "DREAM": (0, 50, 15, 45),
     "HARSH": (25, 0, 15, 25), "DRONE": (0, 20, 20, 60),
 }
-# (Dec 20, the user: "dark and held back .. this is what we need to change the most") the bigger tone: the sends,
+# (Dec 20) the bigger tone: the sends,
 # brighter filters, more detune, a little pitch life and stereo spread, by category. The basses (DRIVE DIRTY MELODIC
-# SUB: "basses all sound very very good", Dec 17) a gentler version (Dec 20, the user: "basses can be more exciting
-# too"): more bite and grit, a few cents of detune, their low end still mono; SUB stays clean. HL_TONE=old builds the
+# SUB) a gentler version (Dec 20):
+# more bite and grit, a few cents of detune, their low end still mono; SUB stays clean. HL_TONE=old builds the
 # library as it was.
 BIG = os.environ.get("HL_TONE", "big") != "old"
 OLD_SENDS = dict(SENDS)
-# (Dec 21, the user's A/B page: "Keep today") these sounds keep the library's earlier tone, the rest get the bigger one
+# (Dec 21) these sounds keep the library's earlier tone, the rest get the bigger one
 KEEP_TODAY = {"NEON SOLO", "MEGA LEAD", "OVERDRIVE", "POWER BRASS", "SOFT STAB", "DELAY STAB", "DRIVE ARP", "GLASS ARP",
               "JUNO CHOIR", "ANGELIC", "VOICE", "SOFT CHOIR", "CHORUS EP", "SNOW BELL", "DUSK ORGAN", "METAL PLATE",
               "HOOVER", "OBNOXIOUS", "BOWED METAL", "JP VAPOR",
@@ -95,7 +95,7 @@ P6_X = "{{%d, %d, %d, %d}, {%d, %d}, %d, %d, {%d, %d, %d}, %d, {%d, %d}, {%d, %d
 
 
 def p6_in_key(ev, x, cat=""):
-    """a Prophet-600 program on the key (Dec 6, the user: "out of tune from their key"; measured: 26 of the library off).
+    """a Prophet-600 program on the key (Dec 6; measured: 26 of the library off).
     Guru-600's semitones come from the original's continuous FREQUENCY knobs, and many factory programs sit a tone or a
     third off (YAZ BASS: OSC A 10 semitones down, a whole tone sharp in the key). The oscillator that sets the pitch (A;
     B when A is synced to it, or when the MIX favours B) goes to the nearest octave of the note, the other to the nearest
@@ -133,7 +133,7 @@ def gains():
 
 
 def tone3(e, cat, name):
-    """(Dec 21, the user: "give OBERVAVE, MONO and FM6 the bigger tone too") the bigger tone for the engines whose banks
+    """(Dec 21) the bigger tone for the engines whose banks
     are kept whole: what ui.c adds on top of the program (lib_gains.h {PRE}_LIBTONE): the sends and SPREAD at least the
     category's, and two of the engine's own: OBERVAVE the CUTOFF and OSC 2's DETUNE (1/128 semitone), MONO the DRIFT
     (CHOIR, DRONE), FM6 the modulators' level MLVL and DTUN"""
@@ -189,7 +189,7 @@ def trim():
             if e == "P6":
                 ev[1] = max(0, min(63, ev[1] + 12 * oct_))   # A FRQ, B FRQ (24 = the note)
                 ev[3] = max(0, min(63, ev[3] + 12 * oct_))
-                if not opt.get("free"):                        # (Dec 6, the user: "out of tune from their key")
+                if not opt.get("free"):                        # (Dec 6)
                     ev, x = p6_in_key(ev, x, cat)
                 if opt.get("x"):                               # (Dec 17) P600_EXT values of our own, flattened (p6_in_key's
                     xn = _nums(x)                              # order: fenv 0-3 .. unison 18 .. detune 21)

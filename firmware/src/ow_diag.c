@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 9): the CPU diagnostic. Why does the same sound cost more on some pages (fm1-sk/docs/FM-1 CPU
- * Audit.md)? GLO > INFO, KNOB 1 runs it: the selected track plays its own 4-note chord (C E G B, the same every
+/* Hyperlands (Dec 9): the CPU diagnostic. Why does the same sound cost more on some
+ * pages? GLO > INFO, KNOB 1 runs it: the selected track plays its own 4-note chord (C E G B, the same every
  * time) under six conditions, one after the other, and INFO shows each one's audio load at rest and with the chord.
  *   NORMAL   the page drawn and sent as usual
  *   NO DRAW  the main loop draws nothing (the screen keeps its last picture)
@@ -203,7 +203,7 @@ static uint32_t ow_dg_sig(void)
     return (uint32_t)dg.run * 3u + dg.i * 17u + dg.ph * 131u + dg.done * 7u;
 }
 
-/* Hyperlands (Dec 21): the VOICE COST test (fm1-sk/docs/FM-1 Voice Budget Plan.md). GLO > INFO, KNOB 2: the selected
+/* Hyperlands (Dec 21): the VOICE COST test. GLO > INFO, KNOB 2: the selected
  * track plays each engine's heaviest library sound (Mac measure, tests/zz_cost.c) as a held 4-note chord, then seven
  * kits struck 4 lanes every ~45 ms; for each, the audio load at rest and playing (as the CPU test above) and the
  * voices sounding, -> the cost of one voice in tenths of a percent of the CPU. The sound plays dry (sends, drive,

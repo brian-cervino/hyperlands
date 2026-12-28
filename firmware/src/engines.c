@@ -73,7 +73,7 @@ static void ow_off_render(struct track *t, voice_t *v, int32_t *out, uint32_t n,
 static const engine_t ENG_ANALOG = OW_OFF_ENGINE("-"), ENG_PHASE = OW_OFF_ENGINE("-"), ENG_LOFI = OW_OFF_ENGINE("-"),
                       ENG_FORMANT = OW_OFF_ENGINE("-"), ENG_TRIO = OW_OFF_ENGINE("-"), ENG_WHEEL = OW_OFF_ENGINE("-"),
                       ENG_PHYS = OW_OFF_ENGINE("-"), ENG_NOISE = OW_OFF_ENGINE("-");
-/* (Hyperlands, Dec 16, the user: "completely ditch samples and grain": the firmware's use case kept concise) SAMPLE and
+/* (Hyperlands, Dec 16: the firmware's use case kept concise) SAMPLE and
  * GRAIN silent too; the user sample slots' flash (0xA0000..0xDBFFF) is left for the songs */
 static const engine_t ENG_SAMPLE = OW_OFF_ENGINE("-"), ENG_GRAIN = OW_OFF_ENGINE("-");
 #if !FM1SK_SY
@@ -344,7 +344,7 @@ static const struct {
  * 128 BELL), as the kit each is written for places its drums (SK-ONE: HI TOM on CLAP, CLAVE on RIM; the other kits:
  * their 8th drum on CLAP, HI TOM on RIM; the cymbal on BELL), so the black keys and the grid agree. Loaded as the
  * grid of a DRUM track (ui.c load_grid16); the kit, tempo and the prototype's fills come with our sequencer (Phase 6).
- * From fm1-sk/prototype (v5_template.html SK_KEEP, OUR_RHYTHMS), Nov 26 */
+ * From the browser prototype (SK_KEEP, OUR_RHYTHMS), Nov 26 */
 static const struct {
     const char *name;
     uint8_t hit[16];
@@ -360,7 +360,7 @@ static const struct {
     {"GATED80S", {9, 0, 8, 0, 10, 0, 8, 0, 9, 0, 9, 0, 10, 0, 8, 0}},        /* 22 NEON 84, 105 BPM */
     {"ECLASH", {9, 0, 24, 0, 13, 0, 24, 2, 9, 0, 24, 0, 13, 0, 24, 2}},      /* 23 ELECTROCLASH: ANALOG 80, 128 BPM */
 #if FM1SK_UI
-    /* Hyperlands (Dec 8, the user; fm1-sk/world-concepts/genre_worlds.html): four more genres */
+    /* Hyperlands (Dec 8): four more genres */
     {"COLDWAVE", {9, 0, 8, 0, 10, 0, 8, 0, 9, 0, 8, 0, 10, 0, 8, 0}},        /* 24 minimal wave: COLD MACHINE, 104 BPM */
     {"ITALO", {1, 0, 16, 8, 3, 0, 16, 8, 1, 0, 16, 8, 3, 0, 16, 8}},         /* 25 dark disco: ITALO, 118 BPM */
     {"POSTPUNK", {9, 0, 8, 0, 10, 0, 9, 0, 9, 0, 40, 0, 10, 0, 64, 32}},     /* 26 ACOUSTIC, 148 BPM: busy toms */
@@ -372,8 +372,8 @@ static const struct {
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
 #if OW_LEAN
-static const uint8_t TRK_DEF[NPART][3] = {{15, 4, 0}, {20, 8, 0}, {20, 3, 0}, {ENGI_DRUM, 9, 0}};   /* Hyperlands (Dec 18,
-                                                                       * the user: a fresh start shows the range): the EBM set,
+static const uint8_t TRK_DEF[NPART][3] = {{15, 4, 0}, {20, 8, 0}, {20, 3, 0}, {ENGI_DRUM, 9, 0}};   /* Hyperlands (Dec 18:
+                                                                       * a fresh start shows the range): the EBM set,
                                                                        * EBM SEQ (PROPHET), HOLLOW PAD, SYNC SWEEP (OBERVAVE), COLD
                                                                        * MACHINE (places: p600_lib.h, obv_lib.h; tests/ow_test.c
                                                                        * checks the names) */

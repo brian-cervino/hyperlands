@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 28, the user: "applying accents, etc. on drums applies it to all drums on that step"): each drum of a
+/* Hyperlands (Dec 28): each drum of a
  * step with its own accent, roll, chance and velocity (included by seq.c).
  *
  * A step (core.h step_t) holds one roll, chance and velocity for all it plays, and one accent for the drums that are

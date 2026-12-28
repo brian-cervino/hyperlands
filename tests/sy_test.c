@@ -171,7 +171,7 @@ int main(int argc, char **argv)
     }
     {   /* a voice started again while it sounds (a key during its release; the part's oldest taken: voice.c restarts it
          * in place): no click. The jump (second difference) in the 3 ms after the restart against the larger of the
-         * sound's own in the 50 ms before and the same note's start from silence (the user, Dec 1: drones and choirs
+         * sound's own in the 50 ms before and the same note's start from silence (Dec 1: drones and choirs
          * clicked on every key) */
         uint32_t worst = 0, bad = 0, nj = 0, pass;
         double wr = 0;

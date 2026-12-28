@@ -235,10 +235,10 @@ static void arp_remove(track_t *t, uint32_t note)
 }
 
 #if FM1SK_UI
-/* Hyperlands (Dec 15, the user: "arpeggios don't work in the sequencer: a step just plays its chord"): with ARP on, a
+/* Hyperlands (Dec 15): with ARP on, a
  * step's notes are the ARP's held notes for the step's length (seq_on_out / seq_off_out). The sequencer lets the last
  * step's notes go before it starts the next, so each new chord starts the pattern from its first note (arp_add's
- * restart: the user's choice, "restart"); a chord tied over steps keeps running. Not keys: ARP HOLD's key count
+ * restart); a chord tied over steps keeps running. Not keys: ARP HOLD's key count
  * (arp_phys) and the keyboard's own maps are left alone, and a step's notes always end with it */
 static void arp_seq_on(track_t *t, uint32_t note)
 {
@@ -276,8 +276,8 @@ static volatile uint8_t rec_dnote[NTRK];        /* Hyperlands (Dec 21): the drum
                                                  * (0: none); ow_ui.c makes it the chosen drum, so its hits light */
 static void rec_release(track_t *t, uint32_t note);
 static int rec_on(const track_t *t) { return (((song.rec & ~step_record_mask) >> trk_index(t)) & 1u) && song.playing && !CHAIN_RUN; }
-/* the notes of track t go into the song where they are played: REC armed, or (Dec 28, the user: "I can't live record notes that
- * i am playing in SEQ mode when the sequence is playing") our SEQ page in WRITE while it plays: ow_live, the track's bit
+/* the notes of track t go into the song where they are played: REC armed, or (Dec 28)
+ * our SEQ page in WRITE while it plays: ow_live, the track's bit
  * (ow_ui.c ow_live_now). WRITE takes the FM-1's own keys only (not MIDI IN, not an ARP left latched), and no knob moves */
 #if FM1SK_UI
 static volatile uint8_t ow_live;

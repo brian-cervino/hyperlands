@@ -34,11 +34,11 @@ PROGRAMS = [
     # basses
     ("OB BASS", 2, dict(MODE=MONO, O2_WAVE=W_PLS, O2_PW=50, O2_SEMI=12, O2_FINE=66, CUTOFF=38, RESO=28, FENV_AMT=108,
                         FD=58, FS=12, AA=1, AD=70, AS=110, AR=28, DRIVE=45, GLIDE=8, VINTAGE=45, KEYTRK=70),
-     (25, 0, 0, 6)),                                      # FAT BASS, darker and driven: Covenant's round analog bass
-    # (Dec 17, the listening sheet) SQUELCH cut ("no squelch at all"): its place is RUST, for HARSH
+     (25, 0, 0, 6)),                                      # FAT BASS, darker and driven: a round analog bass
+    # (Dec 17) SQUELCH cut: its place is RUST, for HARSH
     ("RUST", 2, dict(O2_FINE=82, XMOD=45, DRIVE=127, CUTOFF=96, RESO=34, FTYPE=LP12, FENV_AMT=84, FD=64, FS=84, AA=22,
                      AR=40, VINTAGE=85, KEYTRK=80, SPREAD=90),
-     (70, 0, 15, 18)),                                    # a broken-speaker saw wall: NIN's "Closer" / "March of the Pigs"
+     (70, 0, 15, 18)),                                    # a broken-speaker saw wall
     ("XMOD GROWL", 2, dict(MODE=MONO, XMOD=96, O2_SEMI=19, CUTOFF=70, RESO=44, FENV_AMT=104, FD=66, FS=52, DRIVE=96,
                            AA=8, AR=35, VINTAGE=50, KEYTRK=80, LFO_FLT=34, LFO_RATE=52),   # (Dec 17: brighter, a slow
                                                                                         # growl on the filter)
@@ -47,61 +47,61 @@ PROGRAMS = [
     ("SYNC SWEEP", 4, dict(MODE=MONO, O1_LVL=0, O2_LVL=120, SYNC=1, ENV_O2=100, O2_SEMI=31, FA=0, FD=82, FS=25, CUTOFF=86,
                            RESO=12, GLIDE=18, AA=2, AR=40, FENV_AMT=82, LFO_PITCH=12, LFO_DELAY=70, LFO_RATE=72,
                            DRIVE=20, VINTAGE=45),
-     (10, 20, 35, 22)),                                   # SYNC LEAD: the classic swept sync, Ladytron's buzz
+     (10, 20, 35, 22)),                                   # SYNC LEAD: the classic swept sync, buzzing
     ("OB SOLO", 4, dict(MODE=MONO, O1_WAVE=W_PLS, O1_PW=40, O2_WAVE=W_PLS, O2_PW=64, O2_SEMI=12, O2_FINE=66, O2_LVL=80,
                         CUTOFF=58, RESO=10, FENV_AMT=84, FD=80, FS=70, GLIDE=46, AA=14, AR=50, LFO_PWM=40, LFO_RATE=40,
                         LFO_PITCH=12, LFO_DELAY=90, DRIVE=20, VINTAGE=60),   # (Dec 17: pulses an octave apart, round)
-     (10, 15, 35, 25)),                                   # SOLO LEAD: Meat Beat's raw analog lead, a little darker
+     (10, 15, 35, 25)),                                   # SOLO LEAD: a raw analog lead, a little darker
     ("OB UNISON", 4, dict(MODE=UNISON, UNI_N=4, UNI_DET=55, O2_FINE=67, CUTOFF=80, RESO=15, FA=10, AA=5, GLIDE=22,
                           LFO_PITCH=10, LFO_DELAY=70, SPREAD=110, AR=55, VINTAGE=55),
-     (0, 25, 35, 35)),                                    # UNISON LD: VNV / M83's soaring stack
+     (0, 25, 35, 35)),                                    # UNISON LD: a soaring stack
     ("OB SCREAM", 4, dict(MODE=UNISON, UNI_N=4, UNI_DET=40, O1_LVL=50, O2_LVL=120, SYNC=1, O2_SEMI=36, ENV_O2=108,
                           XMOD=30, CUTOFF=84, RESO=104, FENV_AMT=104, FD=84, FS=70, DRIVE=124, GLIDE=18, AA=8, AR=40,
                           LFO_PITCH=12, LFO_DELAY=70, VINTAGE=50),   # (Dec 17: sync swept up, the filter singing, clipped)
-     (30, 0, 30, 20)),                                    # SCREAM LD: Skinny Puppy's shriek
+     (30, 0, 30, 20)),                                    # SCREAM LD: a shriek
     # pads
     ("OB STRINGS", 8, dict(O1_WAVE=W_PLS, O2_WAVE=W_PLS, O2_PW=40, O2_FINE=73, LFO_PWM=60, LFO_RATE=48, AA=62, AR=92,
                            FA=50, CUTOFF=66, FENV_AMT=74, RESO=6, SPREAD=110, VINTAGE=60),
-     (0, 70, 15, 55)),                                    # PWM STRINGS: Twin Shadow's washed strings
+     (0, 70, 15, 55)),                                    # PWM STRINGS: washed strings
     ("HOLLOW PAD", 8, dict(O1_WAVE=W_PLS, O1_PW=20, O2_WAVE=W_PLS, O2_PW=108, O2_FINE=76, FTYPE=NOTCH, CUTOFF=62,
                            LFO_PWM=40, LFO_RATE=38, AA=75, AR=100, FENV_AMT=64, SPREAD=110, VINTAGE=55),
-     (0, 55, 20, 60)),                                    # HOLLOW PAD: cold, for Front 242's dark pads
+     (0, 55, 20, 60)),                                    # HOLLOW PAD: cold and dark
     ("DARK SWEEP", 8, dict(O2_SEMI=12, O2_FINE=73, CUTOFF=26, RESO=42, FENV_AMT=118, FA=112, FD=112, FS=45, FR=108,
                            AA=90, AR=110, LFO_FLT=14, LFO_RATE=22, VINTAGE=75, SPREAD=120),
      (0, 35, 25, 70)),                                    # SWEEP PAD / DARK PAD: the slow filter opening
     ("NEON PAD", 8, dict(O1_WAVE=W_PLS, O1_PW=50, O2_WAVE=W_BOTH, O2_PW=80, O2_FINE=74, LFO_PWM=45, LFO_RATE=42,
                          CUTOFF=50, RESO=12, FENV_AMT=80, FA=90, FD=100, FS=50, FR=100, AA=82, AR=108, VINTAGE=60,
                          SPREAD=120),
-     (0, 65, 25, 65)),                                    # NEON PAD: M83's glow
+     (0, 65, 25, 65)),                                    # NEON PAD: a glow
     # stabs
     ("OB BRASS", 0, dict(O2_FINE=72, CUTOFF=50, RESO=22, FENV_AMT=110, FA=28, FD=74, FS=32, FR=50, AA=12, AD=60, AS=96,
                          AR=45, DRIVE=28, VINTAGE=55, SPREAD=90),
      (10, 25, 20, 30)),                                   # BRASS STAB, darker: the big poly brass hit
     ("SYNC BRASS", 0, dict(SYNC=1, O1_LVL=60, O2_LVL=115, O2_SEMI=29, ENV_O2=96, CUTOFF=56, RESO=20, FENV_AMT=100, FA=14,
-                           FD=64, FS=46, AA=18, AR=46, DRIVE=48, VINTAGE=55, SPREAD=100, O2_FINE=70),   # (Dec 17 r3: "high pitched
-                                                                       # and tinny": the sync a fourth lower, OSC 1 back for body)
+                           FD=64, FS=46, AA=18, AR=46, DRIVE=48, VINTAGE=55, SPREAD=100, O2_FINE=70),   # (Dec 17 r3: it was high
+                                                                       # and tinny: the sync a fourth lower, OSC 1 back for body)
      (10, 20, 25, 28)),                                   # SYNC BRASS: the brass with a sync bite
     ("MIDNIGHT STAB", 0, dict(O2_SEMI=31, O2_LVL=80, CUTOFF=54, RESO=22, FENV_AMT=98, FA=34, FD=50, FS=18, AA=38, AD=55,
                               AS=30, AR=42, DRIVE=25, SPREAD=100, VINTAGE=45),
-     (0, 20, 45, 35)),                                    # STAB CHORD with a fifth: Underworld's delay-heavy stab
+     (0, 20, 45, 35)),                                    # STAB CHORD with a fifth: a delay-heavy stab
     # plucks
     ("OB PLUCK", 13, dict(O2_FINE=67, O2_LVL=80, FTYPE=LP24, RESO=18, CUTOFF=48, FENV_AMT=90, FD=60, FS=0, FA=30,
-                          AD=66, AS=0, AR=36, KEYTRK=80, AA=38, VINTAGE=40),   # (Dec 17, "really clicky .. annoying": rebuilt
+                          AD=66, AS=0, AR=36, KEYTRK=80, AA=38, VINTAGE=40),   # (Dec 17: it clicked; rebuilt
                                                                                # round: saws, 24 dB, a few ms to open)
-     (0, 15, 45, 28)),                                    # CLAV PLUCK: Minuit Machine's driving arp
+     (0, 15, 45, 28)),                                    # CLAV PLUCK: a driving arp
     # choir
     ("AIR CHOIR", 5, dict(O1_WAVE=W_PLS, O1_PW=30, O2_WAVE=W_PLS, O2_PW=95, O2_FINE=75, FTYPE=SEM, FMORPH=40, CUTOFF=62,
                           RESO=32, LFO_PWM=55, LFO_RATE=30, NOISE=14, AA=92, AR=106, FENV_AMT=64, SPREAD=120, VINTAGE=55),
-     (0, 75, 15, 70)),                                    # AIR CHOIR: Twin Shadow's airy "oh"
+     (0, 75, 15, 70)),                                    # AIR CHOIR: an airy "oh"
     # drone
     ("SPACE DRONE", 5, dict(O2_FINE=80, O2_SEMI=31, O2_LVL=70, CUTOFF=58, RESO=40, VOLUME=127, LFO_SHAPE=L_SH,
                             LFO_FLT=30, LFO_RATE=28, FENV_AMT=64, AA=95, AR=118, VINTAGE=90, SPREAD=127),
      (0, 30, 40, 75)),                                    # SPACEDRONE: a bed to play over
-    # (Dec 17, the listening sheet: "we need some properly harsh sounds", Nine Inch Nails / industrial)
-    # (Dec 17, round 3: SHRAPNEL cut, "annoying and out of tune": its place is SKIN SHRIEK, the same tear kept in key)
+    # (Dec 17: properly harsh sounds, industrial)
+    # (Dec 17, round 3: SHRAPNEL cut: its place is SKIN SHRIEK, the same tear kept in key)
     ("SKIN SHRIEK", 0, dict(O2_SEMI=36, SYNC=1, ENV_O2=90, O2_LVL=115, O1_LVL=40, XMOD=30, NOISE=15, FTYPE=BP12,
                             CUTOFF=78, RESO=90, FENV_AMT=96, FD=72, FS=55, DRIVE=110, AA=18, AR=45, VINTAGE=60, SPREAD=90),
-     (60, 0, 25, 30)),                                    # Skinny Puppy's metallic shriek, two octaves of sync, a band ringing
+     (60, 0, 25, 30)),                                    # a metallic shriek, two octaves of sync, a band ringing
     ("SCRAPE", 13, dict(O1_LVL=60, O2_LVL=0, NOISE=110, FTYPE=BP12, CUTOFF=70, RESO=110, FENV_AMT=110, FD=80, FS=50,
                         LFO_SHAPE=L_SH, LFO_RATE=100, LFO_FLT=70, DRIVE=100, AA=15, AR=50, VINTAGE=60, SPREAD=110),
      (60, 0, 25, 30)),                                    # noise through a ringing band, stepped: metal dragged on metal

@@ -65,7 +65,7 @@ typedef struct {
     uint8_t pad;
 } drum_lane_t;
 
-/* (Hyperlands, Dec 17, the user: "hi hats and cymbals all sound the same"; a crash cut by the ride, a tom fill choking
+/* (Hyperlands, Dec 17: a crash cut by the ride, a tom fill choking
  * itself) the part's voices ring on 10 lanes: the 8 (the grid's, the kits' tables) and two more, a second cymbal (CRASH,
  * CHINA, SPLASH, CRASH 2: the ride rings on under them) and a second tom (the low ones: a fill rings). The two borrow
  * their partner's LEVEL, mute and per-drum TUNE / DECAY / TONE (DK_PAR), so songs and the grid are as they were */
@@ -116,7 +116,7 @@ static const int8_t DRUM_GM[47][2] = {
 /* the drum of a note (DVT_*, or a model kit's lane: DV_KTYPE) and its semitones; KICK picks the kick; a model kit
  * plays its own piece on the note's lane */
 #if FM1SK_UI
-/* Hyperlands (Dec 15, the user: "more unique drum sounds in slots 9-24 that match our genres"): on SK-ONE and the
+/* Hyperlands (Dec 15): on SK-ONE and the
  * prototype's kits, keys 18-23 (TAMBOURINE SHAKER CONGA CRASH 2 BONGO RIDE 2's notes) play the kit's six signature hits
  * (kv_voice.c KV_XDRUM, tools/kits_ref.py EXTRA_DEFS), each at its own pitch (TUNE moves it) */
 static const uint8_t OW_XNOTE[KV_NX] = {54, 70, 63, 57, 60, 59, 44, 49, 51, 53, 55, 40, 75, 76, 67};   /* (Dec 17: and the kit's own
@@ -339,7 +339,7 @@ static void drum_note_on(track_t *t, voice_t *v)
     }
     L->st = (int8_t)st;
 #if FM1SK_UI
-    {   /* Hyperlands (Dec 8, the user: bank 2's cymbals "too alike"): the kit has one cymbal; each cymbal key its own pitch
+    {   /* Hyperlands (Dec 8: bank 2's cymbals were too alike): the kit has one cymbal; each cymbal key its own pitch
          * and length (L->pad: the DECY offset): the splash short and high, the rides low and tight, the crashes long */
         static const int8_t CY[6][3] = {{49, 0, 22}, {51, -6, -4}, {52, 6, 14}, {55, 9, -26}, {57, 3, 26}, {59, -10, -10}};   /* note,
                                                           * semitones, DECY: CRASH RIDE CHINA SPLASH CRASH 2 RIDE 2 */
@@ -389,12 +389,12 @@ static int32_t drum_amp(track_t *t, voice_t *v, int32_t adsr)
 }
 
 #if FM1SK_UI
-/* Hyperlands (Dec 8, the user: "make it possible to edit the individual drums"): each kit drum's own TUNE (semitones),
+/* Hyperlands (Dec 8): each kit drum's own TUNE (semitones),
  * DECAY and TONE (offsets on the kit's), per track: ENV on a drum track (ow_ui.c). Kept with the song (ow_song.c, a
  * block after the automation), cleared when a sound loads (ui.c apply_preset_to) */
 enum { DK_TUNE, DK_DECAY, DK_TONE };
 static int8_t ow_dk[NPART][DV_NLANE][3];
-/* (Dec 26, the user: "reverb only on the snare", "a distorted snare, but clean hats") a drum's own amounts, 1 + 0..127
+/* (Dec 26) a drum's own amounts, 1 + 0..127
  * each, 0: the track's. [0..2] CHORUS DELAY REVERB: while any drum of a track has one, the track's sends are summed here,
  * drum by drum, before its circuit, effect and EQ (what comes after them is one sound: a drum cannot be taken out of it
  * again). [3] the track's own effect (the INSERT): while any drum has one, each drum's share goes through it and the rest
@@ -418,7 +418,7 @@ static uint32_t ow_dfx_any(uint32_t k)   /* DFX_SENDS | DFX_SPLIT: what any drum
 }
 #endif
 #if FM1SK_UI
-/* Hyperlands (Dec 18, the user: the kits were ~9 dB over the synths at the default VOLUME, the bass sounded empty under
+/* Hyperlands (Dec 18: the kits were ~9 dB over the synths at the default VOLUME, the bass sounded empty under
  * them): the synthesized kits' output brought to ~-24 LUFS on a plain beat, with Felucca's own kits (DRUM KIT DEEP
  * TIGHT PERC SK-ONE, -24.5..-25.7) and a few dB over one synth part (the library's median -28.7; tests/zz_levels.c).
  * Q13, the x2 of the output folded in: ANALOG 80 -5.9 RHYTHM 78 -5.1 ELECTRO 09 -7.5 NEON 84 -7.2 COLD MACHINE -9.6 GLITCH POP -6.4 MICRO CUTS -6.6 INDUSTRIAL -10.2 ACOUSTIC -5.5 dB */
@@ -554,7 +554,7 @@ static const uint8_t KV_BLACK_NOTE[8] = {36, 38, 42, 46, 56, 45, 37, 39};   /* (
 #endif
 /* the GM drum map, the first C (key 7) is the kick (C2, 36) */
 #if FM1SK_UI
-/* FM-1 SK (Dec 7, the user: "follow the more traditional layout of a drum machine ... the kick on the F"): Off World's drum
+/* FM-1 SK (Dec 7): Off World's drum
  * keyboard, one sound per key from the lowest F, OCT does not move it: the GM map's idea (the hats on the three upper
  * keys of one group) with the core kit in the first 8 keys and the metals on the upper keys. Each a GM note: the kit
  * plays its own drum on the note's lane at the note's pitch (drum_gm). SEQ's banks are its keys 1-8, 9-16,
@@ -613,7 +613,7 @@ static const preset_t DRUM_PRESETS[] = {
     {"MICRO CUTS", {DK_MICRO, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(18)},
     {"INDUSTRIAL", {DK_IND, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(21)},
     {"ACOUSTIC", {DK_ACOU, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(15)},
-    /* (Hyperlands, Dec 22, the user: "a few more drum kits in our genres") */
+    /* (Hyperlands, Dec 22) */
     {"BODY", {DK_BODY, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(18)},
     {"ITALO", {DK_ITALO, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(25)},
     {"WITCH", {DK_WITCH, 64, 64, 64, 64, 100, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 0, 0), PAT(27)},

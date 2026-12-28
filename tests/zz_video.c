@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 18, v2 after the user's notes): the overview video's performance, played through the firmware's own
+/* Hyperlands (Dec 18, v2): the overview video's performance, played through the firmware's own
  * code. An EBM track written from nothing: the bass written into SEQ as it plays, the drums programmed, a look at the
  * genre-inspired patterns (none loaded), a big pad and the ARP pulsing, the PRESETS browse, the drop on HOME's worlds, four
  * circuit bends a bar each, PERFORM, then the song built from two sections and played through its arrangement to its

@@ -536,7 +536,7 @@ static uint32_t ows_pack_count(const uint8_t *p)
 }
 
 /* ------------------------------------------------- the song store (OWS2) --- */
-/* (Dec 9, the user: "yes, build it"; Memory Budget, Nov 21: songs in their own 32 KiB, the sample slots untouched)
+/* (Dec 9: songs in their own 32 KiB, the sample slots untouched)
  * The songs area's 8 sectors (0x97000..0x9EFFF, the four projects' A/B pairs before) as one log: a sector holds a
  * header (magic, its sequence number) and chunks one after another; a chunk is a header (tag, state, slot, part,
  * parts, generation, length, CRC-16) and up to a sector's worth of a song's record (OWS1). A song is one or more

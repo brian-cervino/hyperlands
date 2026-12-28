@@ -143,7 +143,7 @@ static __attribute__((noinline)) void kv_strike(kv_voice_t *v, uint32_t kit, uin
  * for the partials, the scrape and every driven layer: metal, wood and saturation, where it is not heard and it costs
  * half */
 #define KV_SIN(ph) ((int32_t)SINE[(ph) >> 22])
-/* (Hyperlands, Dec 9, the user's busy loop: ACOUSTIC's kick and hats twice the other kits' cost) an exponential (Q20)
+/* (Hyperlands, Dec 9, a busy loop: ACOUSTIC's kick and hats twice the other kits' cost) an exponential (Q20)
  * under -60 dB: its layer is not heard in a mix; not computed from then on (it only falls) */
 #define KV_GONE 1048
 

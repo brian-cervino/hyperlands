@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""FM-1 SK (Off World): the prototype's circuit bends (v5_template.html, class BendCore), ported line by line:
+"""FM-1 SK (Off World): the prototype's circuit bends (its class BendCore), ported line by line:
 float64 arithmetic with the prototype's float32 storage, its random numbers in the same order. The firmware's
 bend stage (firmware/src/bend.c) is measured against what this renders (tools/bend_compare.py).
 
@@ -93,7 +93,7 @@ class BendCore:
         self.hitW, self.hpk, self.hok, self.rh, self.rb, self.lO = 0, 0.0, False, False, 0, 0   # (Dec 7) the latest hit
 
     def hitT(self, x):
-        """(Dec 7, Next Session Notes 3) the replay bends catch the latest hit: its place and peak"""
+        """(Dec 7) the replay bends catch the latest hit: its place and peak"""
         if self.onset(x):
             self.hitW, self.hpk, self.hok = self.w, 0.0, True
         if self.hok and self.w - self.hitW < 2205 and self.ef > self.hpk:

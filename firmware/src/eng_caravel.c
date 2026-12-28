@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * FM-1 SK (Dec 6): DRONE and ENSEMB, two engines of Caravel (bonszaimusic/caravel 6c267c7, GPL-3.0; caravel/: their
  * files unchanged). DRONE: four coupled generators with drift and cell modes, slowly changing textures (dark ambient,
- * the Coil side of the Sound Brief); ENSEMB: strings, choir and dark pads with a built-in multi-tap ensemble. What is
+ * ritual); ENSEMB: strings, choir and dark pads with a built-in multi-tap ensemble. What is
  * ours: the hooks Caravel's own host has and ours has not, here.
  *  - ENSEMB's ensemble (ens_post) is called by Caravel's fx.c with a stereo side buffer; here it is the engine's post,
  *    mono (sd 0: its three left taps, the engine of Caravel 0.10.1 bit for bit), the block count it checks from our

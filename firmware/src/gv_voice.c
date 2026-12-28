@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* FM-1 SK (Off World): the prototype's general voice (v5_template.html voice(): every sound that is not the analog
+/* FM-1 SK (Off World): the prototype's general voice (voice(): every sound that is not the analog
  * voice), in float on the FPU, part of the SYNTH engine (sy_voice.c: SND SY_NSOUND.. are these); it runs from flash
  * (sy_render_any), as Felucca's engines do. The prototype builds it from Web Audio nodes; this follows them:
  * Batch 1 (Nov 30), the subtractive sounds:

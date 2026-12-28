@@ -36,7 +36,7 @@
 #include "fm6_core.c"
 #include "felucca_fm6.h"         /* tools/gen_fm6_patches.py: FM6_INIT, FM6_FACTORY[] */
 #if FM1SK_UI
-#define FM6_FACTORY FM6_OW_FACTORY   /* FM-1 SK (Dec 6): Off World's eight (the six FM sounds of v1 the user liked, TINE EP,
+#define FM6_FACTORY FM6_OW_FACTORY   /* FM-1 SK (Dec 6): Off World's eight (the six FM sounds kept from v1, TINE EP,
                                       * BELL), the same count: SLOT numbers keep their meaning */
 #endif
 

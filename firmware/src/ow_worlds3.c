@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 16): four worlds in ETHER and PULSAR's spirit, from the Launch Visuals canvas the user chose them on:
+/* Hyperlands (Dec 16): four worlds in ETHER and PULSAR's spirit:
  * simple, line-drawn, every one telling what the sound does. CHROMA (16) the harmony, GRID (17) a wireframe floor the
  * bass rolls through, WIRE (18) circuit traces a core sends pulses down, STREAM (19) columns of data and a glitch at
  * each hit. Included by ow_ui.c after ow_worlds2.c. Each: (now, T, beat) as the others; the layer colours, a muted
@@ -108,7 +108,7 @@ static void hw_chroma(uint32_t now, const hw_t *T, float beat)
     }
 }
 
-#if OW_PROTO_WORLDS   /* (Dec 16: a prototype the user passed on; kept, not built) */
+#if OW_PROTO_WORLDS   /* (Dec 16: a prototype, not chosen; kept, not built) */
 /* ------------------------------------------------------------------ GRID --- */
 /* A wireframe floor to a glowing horizon. The bass rolls through it: a wave of raised lines in its colour, from far to
  * near over each half bar, as high as it is loud; each drum hit lights a line across (the kick the nearest, the snare
@@ -348,9 +348,9 @@ static void hw_stream(uint32_t now, const hw_t *T, float beat)
 
 #endif
 
-#if OW_PROTO_WORLDS   /* (Dec 16: a prototype the user passed on; kept, not built) */
+#if OW_PROTO_WORLDS   /* (Dec 16: a prototype, not chosen; kept, not built) */
 /* ======================================================================================================================
- * (Dec 16, round 2: the user: "Chroma is the best; the others a little cheap looking"; references: shapes of many fine
+ * (Dec 16, round 2: shapes of many fine
  * parallel lines, contour stacks, rings from a glowing core) SCOPE (20), CYCLE (21), SCORE (22): prototypes, rendered as
  * clips (tests/zz_clips.c) before any is offered */
 
@@ -538,7 +538,7 @@ static void hw_score(uint32_t now, const hw_t *T, float beat)
 #endif
 
 /* ======================================================================================================================
- * (Dec 16, round 3: the user's reference images) RANGE (23), HALO (24), IRIS (25), DUST (26), VEIL (27): prototypes.
+ * (Dec 16, round 3) RANGE (23), HALO (24), IRIS (25), DUST (26), VEIL (27): prototypes.
  * The first four read the mix's spectrum (sp_update: a 256-point FFT of the mix's mid, fx.c ow_lr, into 48 bands on a
  * log scale, 0..1, once a frame, ~0.3 % of the device: measured Dec 16), with the last SP_ROWS frames kept. Colour
  * follows frequency: the bass amber, the low mids bone, the mids green, the highs blue, the top violet */
@@ -550,7 +550,7 @@ static struct {
     uint8_t hist[SP_ROWS][SP_B], head, ready;
     uint32_t frame;
 } sp __attribute__((section(".pool")));
-/* (Dec 16, later, the user: the colours "don't match the sound being played") a band's colour: the family of the track
+/* (Dec 16, later: the colours did not match the sound) a band's colour: the family of the track
  * that usually sounds there, from the tracks playing, low to high (BASS, PAD, KEYS, TEXTURE, LEAD, DRUMS on top); no
  * track sounding: the old fixed bands. sp_order, once a frame */
 static uint8_t sp_fam[LY_N], sp_nfam;
@@ -657,7 +657,7 @@ static float sp_at(uint32_t row, float x)                  /* row (0 the newest)
     return ((float)h[i] * (1.0f - t) + (float)h[i + 1u] * t) / 255.0f;
 }
 
-#if OW_PROTO_WORLDS   /* (Dec 16: a prototype the user passed on; kept, not built) */
+#if OW_PROTO_WORLDS   /* (Dec 16: a prototype, not chosen; kept, not built) */
 /* ----------------------------------------------------------------- RANGE --- */
 /* (reference: a neon wireframe floor with peaks rising from it) The last two seconds of the spectrum as a landscape:
  * each frame a line across a perspective floor, born at the horizon and coming toward you, its peaks the bands that
@@ -698,7 +698,7 @@ static void hw_range(uint32_t now, const hw_t *T, float beat)
 #endif
 
 /* ------------------------------------------------------------------ HALO --- */
-/* (Dec 16 v2, the user's reference: flat rings on a disc, clean and defined, an open middle, tall smooth waves rising
+/* (Dec 16 v2: flat rings on a disc, clean and defined, an open middle, tall smooth waves rising
  * from the outer rings) A disc of concentric rings seen at an angle, white with every third one glowing violet. The
  * inner rings lie flat round an open middle; the outer ones rise in smooth hills, the newest spectrum on the outermost
  * ring and each older one a ring further in, lower, so the sound of the last second stands as a curved wall */
@@ -720,7 +720,7 @@ static float ha_smooth(uint32_t row, float m)              /* the spectrum at m,
 }
 static void hw_halo(uint32_t now, const hw_t *T, float beat)
 {
-    const float cx = 120.0f, cy = HW_Y0 + 120.0f;          /* (Dec 16 v3, the user: "cut off at the bottom": the near
+    const float cx = 120.0f, cy = HW_Y0 + 120.0f;          /* (Dec 16 v3: the near
                                                           * rings inside the world now) */
     uint32_t r, i;
     (void)T; (void)beat;
@@ -732,7 +732,7 @@ static void hw_halo(uint32_t now, const hw_t *T, float beat)
         float hgt = r >= HA_FLAT ? 86.0f * (float)(r - HA_FLAT + 1u) / (float)(HA_RINGS - HA_FLAT) : 0.0f;
         int accent = r % 3u == 1u;
         a = r >= HA_FLAT ? 0.35f + 0.45f * (float)(HA_RINGS - r) / (float)(HA_RINGS - HA_FLAT) : 0.45f;
-        for (i = 0; i <= (uint32_t)HA_PTS; i++) {          /* (Dec 16 v3, the user: "all whitish purple": each stretch in
+        for (i = 0; i <= (uint32_t)HA_PTS; i++) {          /* (Dec 16 v3: each stretch in
                                                           * its frequency's colour, as IRIS; the flat middle white) */
             float u = (float)i / (float)HA_PTS, m = u < 0.5f ? u * 2.0f : 2.0f - u * 2.0f,
                   v = hgt > 0.0f ? sat((ha_smooth(row, m) - 0.18f) * 1.7f) : 0.0f, back = 0.55f + 0.45f * cos_turns(u + spin),
@@ -740,7 +740,7 @@ static void hw_halo(uint32_t now, const hw_t *T, float beat)
             if (i) {
                 if (hgt > 0.0f) {
                     g_layer(HLY(sp_layer((uint32_t)(m * (float)(SP_B - 1)))));
-                    /* (Dec 16, the user: "a haze around the rings, a little much": the accent's wide glow line gone) */
+                    /* (Dec 16: the accent's wide glow line gone) */
                     g_line(px, py, sx, sy, accent ? 1.1f : 0.7f, (accent ? AL(1.0f) : AC(1.0f)) * a * (0.45f + 0.55f * v));
                 } else {
                     g_layer(accent ? HLY(LY_STORM) : HL_N);
@@ -799,7 +799,7 @@ static void hw_iris(uint32_t now, const hw_t *T, float beat)
     }
 }
 
-#if OW_PROTO_WORLDS   /* (Dec 16, later: DUST out, the user: "isn't great"; kept for reference) */
+#if OW_PROTO_WORLDS   /* (Dec 16, later: DUST out; kept for reference) */
 /* ------------------------------------------------------------------ DUST --- */
 /* (reference: halftone stipple) The spectrum in dots only: each band a column of fine dots rising from a gently
  * curving line, as many and as high as it is loud, thinning toward the top; bone and white, the low end warmer */
@@ -814,8 +814,8 @@ static void hw_dust(uint32_t now, const hw_t *T, float beat)
         float x = (float)b / 111.0f, v = (sp_at(0, x) * 0.6f + sp_at(1, x) * 0.25f + sp_at(2, x) * 0.15f), sx = x0 + (x1 - x0) * x,
               base = HW_Y1 - 26.0f - 10.0f * sin_turns(x * 0.5f), h = v * 120.0f;
         uint32_t n = (uint32_t)(4.0f + v * 34.0f);
-        g_layer(HLY(sp_layer((uint32_t)(x * (float)(SP_B - 1)))));   /* (Dec 16 v2, the user: "only orange and
-                                                          * white": the full frequency palette, as IRIS) */
+        g_layer(HLY(sp_layer((uint32_t)(x * (float)(SP_B - 1)))));   /* (Dec 16 v2:
+                                                          * the full frequency palette, as IRIS) */
         for (j = 0; j < n; j++) {
             float q = hw_rnd((float)(b * 41u + j * 7u) + (float)(now / 120u) * 0.013f), yy = base - h * q * q,
                   jx = (hw_rnd((float)(b * 13u + j * 29u)) - 0.5f) * 1.6f;

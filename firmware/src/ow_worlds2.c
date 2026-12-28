@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Hyperlands (Dec 8): four more worlds for HOME, from the concepts page the user chose them on
- * (fm1-sk/world-concepts/world_concepts.html): ORBIT (7), TUNNEL (8), PULSAR (9), PYLONS (10). Included by ow_ui.c
+/* Hyperlands (Dec 8): four more worlds for HOME:
+ * ORBIT (7), TUNNEL (8), PULSAR (9), PYLONS (10). Included by ow_ui.c
  * after RIFT. The same grammar as the others: only light and signal, every kind of sound its own place, the layer
- * colours, low sounds low. No spotlights (the user, Dec 8). Each: (now, T, beat, barMs, e) as hw_rift. */
+ * colours, low sounds low. No spotlights (Dec 8). Each: (now, T, beat, barMs, e) as hw_rift. */
 
 /* a few far stars down to row ymax (screen y) */
 static void hw_stars2(uint32_t now, uint32_t n, float ymax)
@@ -494,9 +494,9 @@ static void hw_pylons(uint32_t now, const hw_t *T, float beat, float barMs, floa
         g_layer(HLY(LY_ATMO));
         g_glow(r->nth ? 180.0f : 60.0f, hz, 40.0f, AC(r->a * (0.1f + 0.3f * lv) * (0.75f + 0.25f * hw_sin(now, 2200.0f, (float)k))));
     }
-    for (k = 0; k < NTRK; k++) {                           /* pads, choirs: a green cloud bank in the foreground (Dec 8, the
-                                                            * user: "an organic cloud pulse like other sounds", not separate
-                                                            * "pastries"): rows of soft puffs overlapping into one billowing
+    for (k = 0; k < NTRK; k++) {                           /* pads, choirs: a green cloud bank in the foreground (Dec 8:
+                                                            * one cloud, not separate
+                                                            * puffs): rows of soft puffs overlapping into one billowing
                                                             * mass, its top edge rising and falling along it, the whole bank
                                                             * breathing with the pad and swelling with the chord; a second
                                                             * pad: a fainter bank further back */
@@ -652,7 +652,7 @@ static void hw_pylons(uint32_t now, const hw_t *T, float beat, float barMs, floa
 }
 
 /* ============================================================================================================
- * (Dec 8, the user: four more genres, each with its world; concepts: fm1-sk/world-concepts/genre_worlds.html)
+ * (Dec 8: four more genres, each with its world)
  * AURORA (11, COLDWAVE), MERIDIAN (12, ITALO), CALDERA (13, POSTPUNK), ASHFALL (14, WITCH). The same grammar. */
 
 /* the bass's first track (-1 none) and its live wave in bp, its level */

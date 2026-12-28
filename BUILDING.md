@@ -1,4 +1,6 @@
-# Building Felucca for the M-VAVE FM-1
+# Building Hyperlands for the M-VAVE FM-1
+
+Hyperlands is built on Felucca and keeps its build, so many files are still called `felucca`.
 
 This repository builds firmware for the FM-1 only. Host-side tests are development tools, not supported application platforms.
 
@@ -17,12 +19,11 @@ MIT) and the hardware layer (`firmware/bsp/`, [felucca-bsp](https://github.com/h
 with `--recurse-submodules`:
 
 ```
-git clone --recurse-submodules https://github.com/hugelton/Felucca.git
+git clone --recurse-submodules https://github.com/brian-cervino/hyperlands.git
 ```
 
 In a clone made without it, run `git submodule update --init` once. GitHub's "Download ZIP" and the source archives
-it adds to a release leave `firmware/engines/` and `firmware/bsp/` empty; each release also has
-`felucca-X.Y.Z-source.tar.gz`, the whole source with the submodules' files in it. The build stops with
+it adds to a release leave `firmware/engines/` and `firmware/bsp/` empty, so clone instead. The build stops with
 "firmware/engines is empty" or "firmware/bsp is empty" when they are missing.
 
 ## Prerequisites (macOS)
@@ -60,10 +61,10 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 `JIELI_TOOLCHAIN` and `AC79_SDK` override the default locations
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
-`./build.sh --release 1.8.1` makes a release build: the package identity becomes `FM-1_4857`
-(Hyperlands' own, the same for every release) and the version string `v1.8.1`; the package is `build/felucca-1.8.1.fwsc`, and
-`build/release-1.8.1/` holds what a release ships: the package, the app
-(`felucca-1.8.1-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
+`./build.sh --release 1.1.3` makes a release build: the package identity becomes `FM-1_4857`
+(Hyperlands' own, the same for every release) and the version string `v1.1.3`; the package is `build/felucca-1.1.3.fwsc`, and
+`build/release-1.1.3/` holds what a release ships: the package, the app
+(`felucca-1.1.3-app.bin`), `SHA256SUMS`, the sample attribution, `LICENSE`, `LICENSING.md` and
 `LICENSES/` (the package contains Apache-2.0 SDK files, so the licence texts travel with it).
 
 Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`, `core.h` and `icons.c`):
@@ -100,7 +101,7 @@ at the note's pitch instead, and the screen says NO SAMPLE.
 
 ```
 ./build.sh
-web/emu/build.sh
+EMU_CFLAGS="-DFM1SK_UI=1 -DFM1SK_SONG=1" web/emu/build.sh
 python3 -m http.server -d build/emu 8790     # open http://localhost:8790/
 ```
 
@@ -108,7 +109,7 @@ python3 -m http.server -d build/emu 8790     # open http://localhost:8790/
 Emscripten compiles it to WebAssembly (`build/emu/felucca.wasm`, with `index.html`, `worklet.js` and the font in `fonts/`).
 It is a demo: the page keeps the flash's storage sectors (projects, user presets, settings) in the browser; USB (audio,
 MIDI out, the editor, updates), TRS MIDI and the user sample slots are not emulated. A build of it is on the site:
-<https://hugelton.github.io/Felucca/webapp/try/>.
+<https://brian-cervino.github.io/hyperlands/webapp/emu/>.
 
 ## Tests
 
@@ -139,7 +140,7 @@ does the same for the cost files.
 ## Install
 
 Use the web installer in Chrome or Edge:
-<https://hugelton.github.io/Felucca/webapp/installer/>. It installs the released package.
+<https://brian-cervino.github.io/hyperlands/webapp/installer/>. It installs the released package.
 
 From the command line (needs `pip3 install mido python-rtmidi`):
 

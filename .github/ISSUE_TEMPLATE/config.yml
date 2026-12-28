@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Feature idea or request
-    url: https://github.com/hugelton/Felucca/discussions/categories/ideas
-    about: Ideas and requests go to Discussions (no promise they will be added).
-  - name: Question
-    url: https://github.com/hugelton/Felucca/discussions/categories/q-a
-    about: How to use Felucca, or how something works.
-  - name: Web editor or installer
-    url: https://github.com/hugelton/Felucca-WebApp
-    about: The web editor and installer live in Felucca-WebApp.
+  - name: Read the Field Guide
+    url: https://brian-cervino.github.io/hyperlands/guide/
+    about: How every page, button and knob works. Your answer may already be here.
+  - name: Use Hyperlands' code in your own firmware
+    url: https://github.com/brian-cervino/hyperlands/blob/main/DEVELOPERS.md
+    about: What you can reuse, where it lives and how to add it.

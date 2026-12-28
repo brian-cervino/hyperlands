@@ -1,43 +1,60 @@
-name: Bug report
-description: Something in Felucca doesn't work as it should (one bug per issue)
+name: Report a bug
+description: Something in Hyperlands, or on its website, doesn't work as it should
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Issues are for reproducible bugs only. Feature ideas go to [Discussions › Ideas](https://github.com/hugelton/Felucca/discussions/categories/ideas), questions to [Q&A](https://github.com/hugelton/Felucca/discussions/categories/q-a).
-  - type: input
-    id: version
+        Thanks for helping. One bug per report, please. If the FM-1 won't start or an install failed, say so in the first box.
+  - type: textarea
+    id: what
     attributes:
-      label: Felucca version
-      description: Hold HOME > ABOUT on the FM-1
-      placeholder: "v1.0.2"
+      label: What happened?
+      description: Include what you expected instead. A photo or short video helps.
     validations:
       required: true
-  - type: input
-    id: system
-    attributes:
-      label: Computer, OS and browser (if the editor, installer or USB is involved)
-      placeholder: "macOS 15.6, Chrome 140"
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
+      label: How can we make it happen?
+      description: The buttons and knobs you used, in order.
       placeholder: |
         1. ...
         2. ...
     validations:
       required: true
-  - type: textarea
-    id: expected
+  - type: dropdown
+    id: where
     attributes:
-      label: What you expected
+      label: Where did it happen?
+      options:
+        - On the FM-1
+        - Installing or updating
+        - Web sequencer
+        - Web sound editor
+        - Browser emulator
+        - USB, MIDI or sync with other gear
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Hyperlands version
+      description: Tap GLO on the FM-1 and go to the last page, INFO. If you can't get there, write "don't know".
+      placeholder: "1.1.3"
     validations:
       required: true
   - type: textarea
-    id: actual
+    id: crash
     attributes:
-      label: What happened
-      description: A photo or short video helps.
-    validations:
-      required: true
+      label: If it crashed, froze or crackled
+      description: |
+        Did it freeze, restart, go silent or show a red screen? The red screen says FELUCCA CRASH in version 1.1.3 and earlier, but it is Hyperlands: a photo of its numbers is very useful.
+        Which kits, sounds, circuit bends and effects were on, and on which tracks?
+  - type: input
+    id: computer
+    attributes:
+      label: Computer and browser
+      description: Only if a computer was involved.
+      placeholder: "macOS 26, Chrome"

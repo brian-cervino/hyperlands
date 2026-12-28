@@ -4,12 +4,38 @@ Hyperlands is built on [Felucca](https://github.com/hugelton/Felucca) 1.8.3. The
 effects framework, the installer and the browser emulator come from there. This page lists what Hyperlands adds
 that other FM-1 firmwares can reuse, where it lives, and how it's tested.
 
+**On this page:** [How to use a piece](#how-to-use-a-piece) · [Ready to reuse](#ready-to-reuse) ·
+[Bigger systems to adapt](#bigger-systems-to-adapt) · [Browser tools](#browser-tools) ·
+[What the hardware taught us](#what-the-hardware-taught-us) · [Tools](#tools) · [Credits](#credits)
+
+Stuck, or found a mistake here? [Ask a question](https://github.com/brian-cervino/hyperlands/issues/new/choose).
+
 Everything here is GPL-3.0-only, like the rest of Hyperlands. You can take any of it into your own project if your
 project stays GPL-3.0 and keeps the credits. A few files carry other licences (MONODRONE's code is MPL-2.0;
 Felucca-Engines is MIT); see [LICENSING.md](LICENSING.md) and [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Hyperlands' code builds in when the device build sets `FM1SK_UI=1` and `FM1SK_SONG=1` (`tools/build.py`). Felucca's own
 host tests build with these off. To build and run the tests, see [BUILDING.md](BUILDING.md) and `tests/run_tests.sh`.
+
+## How to use a piece
+
+These steps assume your firmware is built on Felucca, as most of this code plugs into Felucca's tracks and parameters.
+
+1. **Start from a release**, such as [the latest one](https://github.com/brian-cervino/hyperlands/releases/latest), not from work in progress.
+2. **Read the comment at the top of the file.** It says what the code does, what it replaces and what it needs.
+3. **Copy the file and include it in the same place.** The whole firmware compiles as one unit: `felucca.c` includes
+   every other `.c` file, so the order matters. The table below shows where each piece goes.
+4. **Bring its test.** Most run on a computer, without an FM-1.
+5. **Keep the header and the credits**, and publish your source under GPL-3.0.
+
+| Piece | Copy | Included by | What to connect |
+| --- | --- | --- | --- |
+| Circuit bends | `bend.c` | `felucca.c`, in the SLICER's place | `fx.c` calls `bend_block` once a block and `bend_track` for each track; the sequencer calls `slicer_start` on PLAY |
+| Drum kits | `sk_voice.c`, `kv_voice.c` and their generated tables | `drum_voice.c` | `sk_strike` / `kv_strike` start a hit, `sk_run` / `kv_run` play it |
+| Reverb | `ow_reverb.c`, `ow_reverb_cal.h` | `fx.c` | Set `FM1SK_REVERB`; it takes the place of Felucca's reverbs |
+| Settings for each drum | `ow_dset.c` | `seq.c` | `ds_open` reads a step's drums, `ds_close` writes them back; the song format needs a place for them |
+| Song kept after a crash | `rescue.c` | `project.c` | `rescue_keep` in the crash handler, `rescue_boot` at power-on (`main.c`); it uses our song record |
+| Separate storage for each firmware | `owner.c` | `project.c` | Give your firmware its own `STYLE_MARK` and `STYLE_NAME` (`core.h`) |
 
 ## Ready to reuse
 
@@ -26,17 +52,33 @@ LOCKUP and BLEED. Each runs on the sequencer's 16th-note clock, so it follows th
 
 ### Synthesized drum kits
 
-Ten kits synthesized live, with no samples. As samples they would need 1 to 2 MB of flash.
+Thirteen kits synthesized live, with no samples. As samples, the first ten alone would need 1 to 2 MB of flash.
 
 - `firmware/src/sk_voice.c`: **SK-ONE**, matched by measurement to the Casio SK-1's drums. Its tables come from
   `tools/sk_ref.py` through `tools/gen_sk_tables.py`.
 - `firmware/src/kv_voice.c`: **ANALOG 80, RHYTHM 78, ELECTRO 09, NEON 84, COLD MACHINE, GLITCH POP, MICRO CUTS,
-  INDUSTRIAL and ACOUSTIC**, each with six signature hits of its own. The tables come from `tools/kits_ref.py`
-  through `tools/gen_kv_tables.py`.
+  INDUSTRIAL, ACOUSTIC, BODY, ITALO and WITCH**. The tables come from `tools/kits_ref.py` through
+  `tools/gen_kv_tables.py`.
+- Every kit has six signature hits, and its own clave, rim and cowbell (`PERC` in `tools/kits_ref.py`).
 - `firmware/src/eng_drum.c` plays them: the drum keyboard (one drum per key), and a per-kit output trim
   (`KV_TRIM_Q13`) that keeps every kit level with the synths.
 - **Tests:** `tests/sk_test.c` with `tools/sk_compare.py`, including its `--kits` check of every drum against the
   reference.
+
+### Effects and step settings for each drum
+
+- **DRUM FX** (`ow_dfx`, `firmware/src/eng_drum.c`): each drum of a track can have its own chorus, delay and reverb
+  sends, and its own amount of the track's effect.
+- **Step settings** (`firmware/src/ow_dset.c`): each drum on a step can have its own accent, roll, chance and velocity.
+  Steps whose drums don't differ take no extra memory. All the others share 1 KB, and identical settings are kept once.
+- **Tests:** `tests/dset_test.c`, and `tests/drum2_test.c` for two drum tracks on two cores.
+
+### Drives that keep the level
+
+`ins_level`, `INS_OPEN` and `INS_MK` in `firmware/src/fx.c` keep a track's loudness and highs when Felucca's SOFT,
+HARD, FOLD or FUZZ insert is on.
+
+- **Tests:** `tests/drive_test.c` measures each drive's level and brightness.
 
 ### A low-noise reverb
 
@@ -62,15 +104,26 @@ headphones.
 - **Tests:** song mode in `tests/ow_test.c`; `tests/song_backup_test.c`; and `tests/song_fixture.c`, which runs the
   firmware's own record code for the web tests.
 
-### Song tools in the browser
+### Safety for the player's music
 
-`web/hlsong.js` decodes and re-encodes song records, backs up and restores slots, reorders a setlist, and deletes a
-slot. It also exports a song as a MIDI file (a track per part, drums on channel 10, the arrangement played through)
-and imports a MIDI file onto a saved song's sounds. It works over Felucca's USB backup protocol, which Hyperlands
-extends with a delete operation in `firmware/src/editor_backup.c`. `web/make_site.py` inlines it into the installer
-page.
+- **After a crash** (`firmware/src/rescue.c`): the crash handler packs the song into memory that a restart doesn't
+  clear, and the next start brings it back, stopped. It never writes to flash during a crash. We have tested it on a
+  computer, not with a real crash on an FM-1.
+- **Between firmwares** (`firmware/src/owner.c`): each firmware marks what it stores. Hyperlands never opens another
+  firmware's songs with the wrong sounds, and asks before it clears them.
+- **128 user presets** (`OW_UP`, `firmware/src/upreset.c`): kept in flash, with only a list of them in RAM.
+- **Tests:** `tests/own_test.sh`, `web/test_own.mjs` and `tests/up128_test.c`.
 
-- **Tests:** `web/test_songs.mjs` checks it against the firmware's own code.
+### A voice budget
+
+`VB_BUDGET`, `vb_cost` and `vb_fx` in `firmware/src/voice.c` limit notes by what they cost the processor rather than by
+a fixed count. Each engine and kit has a cost, many of them measured on the FM-1. Heavy effects lower the budget. When
+it's full, the oldest fading notes go first.
+
+### MIDI clock out
+
+`ow_rt` in `firmware/src/fx.c` sends clock over USB MIDI, with start and stop from `seq.c`, so the FM-1 can lead
+other gear.
 
 ### Worlds
 
@@ -88,6 +141,41 @@ SECTIONS, ARRANGE), PERFORM, the hold views, and GLO's GUIDE page with help on t
 it whole.
 
 - **Tests:** `tests/ow_test.c`. Run it with `OW_SHOTS=dir` to save every screen as an image.
+
+## Browser tools
+
+All of these run in Chrome or Edge from plain files, with no server and no libraries. `web/make_site.py` puts each page
+together.
+
+### Song files, setlists and MIDI
+
+`web/hlsong.js` decodes and re-encodes song records, backs up and restores slots, reorders a setlist, and deletes a
+slot. It also exports a song as a MIDI file (a track per part, drums on channel 10, the arrangement played through)
+and imports a MIDI file onto a saved song's sounds. It works over Felucca's USB backup protocol, which Hyperlands
+extends with a delete operation in `firmware/src/editor_backup.c`. `web/make_site.py` inlines it into the installer
+page.
+
+- **Tests:** `web/test_songs.mjs` checks it against the firmware's own code.
+
+### The song sequencer
+
+[Open it](https://brian-cervino.github.io/hyperlands/webapp/sequencer/). `web/sequencer/` is a whole song on one screen,
+played by the firmware itself: `seq.c` and `build.sh` compile the firmware to WebAssembly, and `worklet.js` runs it as
+the page's audio. The names, sounds and patterns come from the firmware, so a page built from your firmware shows yours.
+
+- `web/hlseq.js` holds all the editing (notes, drums, bars, sections) with no page code in it, so you can put another
+  interface on top.
+- **Tests:** `web/test_seq.mjs` edits, plays and saves songs against the firmware's own code.
+
+### The sound editor
+
+[Open it](https://brian-cervino.github.io/hyperlands/webapp/editor/). `web/editor/index.html` shows every setting of a
+sound and changes it on the FM-1 as you listen. Its controls are printed by the firmware's own code
+(`web/editor/sim.c`) when the page is made, so they always match.
+
+- `web/hllink.js` is the connection: it finds the FM-1, sends one request at a time, and reads, writes and backs up
+  sounds. The messages are described in [web/EDITOR_PROTOCOL.md](web/EDITOR_PROTOCOL.md).
+- **Tests:** `web/test_editor.mjs` runs it against a simulated FM-1.
 
 ## What the hardware taught us
 
@@ -128,5 +216,6 @@ it whole.
 
 Hyperlands is built on Felucca by Leo Kuroshita (Hügelton Instruments). Its synth engines come from Guru-600 (Marc
 Massé), FM-106 (PatttF), M-vance (bk40-home), FMini-1 (ruppert), MONODRONE (monoeater) and OberVave (zvenson). The
+worlds draw with code from Jake Handy's [h1](https://github.com/jakehandy/h1) (MIT, `firmware/src/ow_gfx.c`). The
 browser emulator's design follows charlesvestal's X0X. Full credits: [README.md](README.md), [CREDITS.md](CREDITS.md)
 and [THIRD_PARTY.md](THIRD_PARTY.md).

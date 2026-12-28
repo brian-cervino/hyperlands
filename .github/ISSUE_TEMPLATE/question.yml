@@ -1,0 +1,19 @@
+name: Ask a question
+description: How something works, or how to use Hyperlands' code
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [Field Guide](https://brian-cervino.github.io/hyperlands/guide/) covers every page and control, and on the FM-1, GLO's first page explains the screen you came from.
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Hyperlands version
+      description: If it matters. Tap GLO on the FM-1 and go to the last page, INFO.

@@ -1,39 +1,44 @@
-# Contributing to Felucca
+# Contributing to Hyperlands
 
-Felucca is maintained for the M-VAVE FM-1 only. Other-device ports and plugin-loading feature requests are outside this project's scope. Contributions may be declined, and no ongoing maintenance is promised.
-
-Thanks for helping! To keep things easy to follow, please use the right place:
+Hyperlands is for the M-VAVE FM-1 only. Bug reports, ideas and code are all welcome, and you don't need to be a
+programmer to help.
 
 | What | Where |
 |---|---|
-| A bug you can reproduce | [Issues](https://github.com/hugelton/Felucca/issues/new/choose): one issue per bug |
-| A feature idea or request | [Discussions › Ideas](https://github.com/hugelton/Felucca/discussions/categories/ideas) (no promise it will be added) |
-| How to use it, or how something works | [Discussions › Q&A](https://github.com/hugelton/Felucca/discussions/categories/q-a) |
-| Forks, mods, music, demos | [Discussions › Show and tell](https://github.com/hugelton/Felucca/discussions/categories/show-and-tell) |
-| Anything else | [Discussions › General](https://github.com/hugelton/Felucca/discussions/categories/general) |
+| Something is wrong | [Report a bug](https://github.com/brian-cervino/hyperlands/issues/new?template=bug_report.yml) |
+| Something you'd like added or changed | [Share an idea](https://github.com/brian-cervino/hyperlands/issues/new?template=idea.yml) |
+| How something works | The [Field Guide](https://brian-cervino.github.io/hyperlands/guide/), or [ask a question](https://github.com/brian-cervino/hyperlands/issues/new?template=question.yml) |
+| Using Hyperlands' code in your own firmware | [DEVELOPERS.md](DEVELOPERS.md) |
 
-Feature requests posted as issues will be moved to Discussions or closed.
+You need a free GitHub account to post. Please look through the
+[open issues](https://github.com/brian-cervino/hyperlands/issues) first: if yours is there, add a comment or a thumbs up.
+Not every idea will fit or can be promised, but all of them are read.
+
+Hyperlands is built on [Felucca](https://github.com/hugelton/Felucca), but it's a separate project. Please report
+Hyperlands problems here, not there.
 
 ## Reporting a bug
 
-Please include the Felucca version (hold HOME > ABOUT), your computer's OS and browser if the editor or
-installer is involved, the steps to reproduce it, what you expected and what happened. A photo or a short
-video helps.
+The most useful things to include:
+
+- your Hyperlands version: tap GLO and go to the last page, INFO;
+- what you did, step by step, so it can be repeated;
+- for crashes and crackles, the sounds, kits and effects that were on;
+- a photo or short video if you can.
 
 ## Pull requests
 
-Pull requests are welcome, including AI-assisted ones, with the same bar for all:
+AI-assisted changes are fine, with the same bar for everyone:
 
-- keep it small and focused on one thing;
-- make sure you understand the change and can explain it;
-- test it on a real FM-1;
+- keep it small and focused on one thing. For anything big, share the idea first;
+- understand the change and be able to explain it;
+- test it on a real FM-1, or say clearly that you haven't;
 - run `tests/run_tests.sh` (see [BUILDING.md](BUILDING.md));
-- new files carry the GPL-3.0-only SPDX header.
+- start new files with the GPL-3.0-only SPDX header, and credit any code that comes from elsewhere.
 
 By contributing you agree that your contribution is licensed under GPL-3.0-only.
 
-The ANALOG, LOFI, TRIO, WHEEL, NOISE and PHASE engines and the code they share (`firmware/engines/`, a git submodule) live in
-[Felucca-Engines](https://github.com/hugelton/Felucca-Engines), under the MIT licence: changes to them go there, as
-pull requests to that repository.
-
-The web editor and installer live in [Felucca-WebApp](https://github.com/hugelton/Felucca-WebApp).
+Two folders are shared with other projects and keep their own licences: `firmware/engines/`
+([Felucca-Engines](https://github.com/hugelton/Felucca-Engines), MIT) and `firmware/bsp/`
+([felucca-bsp](https://github.com/hugelton/felucca-bsp), MPL-2.0). Changes to those files belong in their own
+repositories.

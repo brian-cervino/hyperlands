@@ -1,0 +1,38 @@
+name: Share an idea
+description: Something you'd like Hyperlands to do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help you do?
+      description: How you make music now, and where this would fit in. This helps us more than anything else.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - Sounds
+        - Drum kits
+        - Effects and circuit bends
+        - Sequencing and songs
+        - Playing live
+        - Screens and controls
+        - Web sequencer or sound editor
+        - MIDI, USB or sync
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Anything to show?
+      description: A link, sketch or recording, or another instrument that does it well. Only share what you're allowed to.

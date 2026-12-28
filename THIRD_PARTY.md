@@ -13,6 +13,9 @@ from other FM-1 firmwares, each under its own license, with its copyright and li
 | OBERVAVE (Oberheim-style voice) | [OberVave](https://github.com/zvenson/obervave) | zvenson | GPL-3.0 | `firmware/src/eng_obv.c` (its oscillators as they are; its filters, saturation and filter envelope in floating point), `obv_lib.h` (`tools/gen_obv_lib.py`) |
 | DRONE, ENSEMB (in the source, not built into the firmware) | [Caravel](https://github.com/bonszaimusic/caravel) | bonszaimusic | GPL-3.0 | `firmware/src/caravel/` (unchanged), `eng_caravel.c` |
 
+The screen's vector drawing (the worlds) is from [h1](https://github.com/jakehandy/h1) by Jake Handy, MIT:
+`firmware/src/ow_gfx.c`, changed for Hyperlands as its header says; licence text in `LICENSES/MIT-h1.txt`.
+
 **MPL-2.0 inside a GPL-3.0 firmware.** MONODRONE's file (`monodrone/md_engines.h`) stays under the Mozilla Public
 License 2.0 (its notice at its top, the license in `monodrone/LICENSE`); the firmware that includes it is a Larger
 Work under MPL-2.0 section 3.3, distributed under GPL-3.0 (a Secondary License: the file carries no "Incompatible With

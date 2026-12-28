@@ -85,7 +85,7 @@ The firmware builds in Docker with the JieLi toolchain and three files from the 
 
 ## For developers
 
-The circuit bends, the synthesized drum kits, the low-noise reverb, song mode and the browser song tools are ready to reuse in other FM-1 firmwares. [DEVELOPERS.md](DEVELOPERS.md) explains each one, where it lives and how it's tested, plus what we learned about the FM-1's hardware.
+The circuit bends, drum kits, low-noise reverb, song mode, crash recovery, browser sequencer and sound editor can all be reused in other FM-1 firmwares. [DEVELOPERS.md](DEVELOPERS.md) explains each one, where it lives, how to add it to your own firmware and how it's tested, plus what we learned about the FM-1's hardware.
 
 ## Credits and licence
 
@@ -102,12 +102,18 @@ Its synth engines come from other FM-1 firmwares, each under its own licence:
 | MONO | [MONODRONE](https://github.com/monoeater/FM-1_Monodrone) | monoeater (MPL-2.0) |
 | OBERVAVE | [OberVave](https://github.com/zvenson/obervave) | zvenson |
 
-Many of the library's sounds start from these projects' factory programs. Details: [THIRD_PARTY.md](THIRD_PARTY.md), [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
+Many of the library's sounds start from these projects' factory programs. The home screen's worlds draw with code from [h1](https://github.com/jakehandy/h1) by Jake Handy (MIT). Details: [THIRD_PARTY.md](THIRD_PARTY.md), [CREDITS.md](CREDITS.md) and [LICENSING.md](LICENSING.md).
 
 Hyperlands was developed with the help of an AI coding assistant (code, tests and documentation). Its design, sounds and direction are the maintainer's.
 
 ## Support
 
-Hyperlands is a community release with no warranty: you install it at your own risk. Please report problems in the [issue tracker](../../issues).
+Hyperlands is a community release with no warranty: you install it at your own risk.
+
+- **Something wrong?** [Report a bug](https://github.com/brian-cervino/hyperlands/issues/new?template=bug_report.yml).
+- **Want something added?** [Share an idea](https://github.com/brian-cervino/hyperlands/issues/new?template=idea.yml).
+- **Not sure how it works?** The [Field Guide](https://brian-cervino.github.io/hyperlands/guide/) covers every page, or [ask a question](https://github.com/brian-cervino/hyperlands/issues/new?template=question.yml).
+
+See what's [already reported or suggested](https://github.com/brian-cervino/hyperlands/issues), and [CONTRIBUTING.md](CONTRIBUTING.md) if you'd like to help with the code.
 
 M-VAVE and FM-1 are trademarks of their respective owners. Hyperlands is not affiliated with, endorsed by or supported by M-VAVE.

@@ -102,6 +102,23 @@ export function setLen(t, n) {
   t.len = Math.max(1, Math.min(K.TSTEP, n)); t.steps.length = t.len;
 }
 
+// n bars of a track as they play, for the clipboard: a note held over from the bar before is not theirs (Dec 28)
+export function liftBars(t, at, n) {
+  const out = Array.from({ length: n * BAR }, (_, i) => copy(t.steps[(at * BAR + i) % t.len]));
+  for (let i = 0; i < out.length && out[i].time === TIE; i++) out[i] = emptyStep();
+  return out;
+}
+// .. and put over the bars from `at` on. What is held into them ends there, and so does what was held out of them. A track
+// that repeats is written out over the song's `total` bars first, unless it plays just that already
+export function putBars(t, at, steps, total) {
+  const a = at * BAR, m = steps.length, held = t.steps[(a + m) % t.len].time === TIE;
+  if (!held && steps.every((s, i) => JSON.stringify(s) === JSON.stringify(t.steps[(a + i) % t.len]))) return false;
+  unroll(t, Math.max(total * BAR, a + m));
+  steps.forEach((s, i) => { t.steps[a + i] = copy(s); });
+  for (let i = a + m; i < t.len && t.steps[i].time === TIE; i++) t.steps[i] = emptyStep();
+  return true;
+}
+
 // ---------------------------------------------------------------------------------------------------- drums ---
 // lanes: the firmware's 27 [note, hit or -1]; laneOf: the lane each note shows on (ow_ui.c ow_lset, ow_lacc)
 export function lanesOf(s, lanes, laneOf) {

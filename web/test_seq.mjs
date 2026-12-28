@@ -46,6 +46,22 @@ for (let L = 0; L < lanes.length; L++) { Q.setLane(t, L % 16, L, true, lanes, la
 for (let L = 0; L < lanes.length; L++) { Q.setLaneAccent(t.steps[L % 16], L, true, laneOf); okl &&= Q.laneAccent(t.steps[L % 16], L, laneOf); Q.setLane(t, L % 16, L, false, lanes, laneOf); okl &&= !Q.lanesOf(t.steps[L % 16], lanes, laneOf).has(L); }
 ck("every drum on, accented and off again", okl && !t.steps.some(Q.sounds));
 
+// (Dec 28) whole bars copied and put down
+{ const u = T(64), bar = (x, b) => x.steps.slice(b * 16, b * 16 + 16), n = (x) => x.steps.filter(Q.sounds).length;
+  Q.putNote(u, 0, 60, { len: 4 }); Q.putNote(u, 4, 62, { len: 30, vel: 50 }); Q.setChance(u.steps[4], 50); Q.putNote(u, 48, 70, { len: 8 });   // (held from bar 1 into bar 3)
+  let c = Q.liftBars(u, 0, 1); ck("a bar copied: its notes, and none of what follows", c.length === 16 && same(c, bar(u, 0)));
+  c = Q.liftBars(u, 1, 2); ck("a note held into the copied bars is not theirs", c.length === 32 && !c.some((s) => s.time === 1 || Q.sounds(s)));
+  c = Q.liftBars(u, 0, 1); Q.putBars(u, 1, c, 4);
+  ck("put on the next bar: the held note ends there, and nothing is left of it after", same(bar(u, 1), bar(u, 0)) && Q.spanOf(u, 4) === 12 && Q.spanOf(u, 20) === 12 && bar(u, 2).every((s) => s.time === 0 && !s.n) && u.steps[48].note[0] === 70 && u.len === 64);
+  u.steps[20].vel = 99; ck("the copy is its own", u.steps[4].vel === 50 && c[4].vel === 50 && Q.chanceOf(u.steps[20]) === 50);
+  const v = T(16); Q.putNote(v, 0, 40, { len: 2 }); let w = structuredClone(v);
+  ck("a one-bar loop pasted over its own repeat stays a one-bar loop", !Q.putBars(v, 2, Q.liftBars(v, 1, 1), 4) && same(v, w));
+  Q.putBars(v, 2, Array.from({ length: 16 }, emptyStep), 4);
+  ck("another bar into it: written out, the other bars as they played", v.len === 64 && [0, 1, 3].every((b) => same(bar(v, b), bar(w, 0))) && !bar(v, 2).some(Q.sounds) && n(v) === 3);
+  const d = structuredClone(empty), k = d.tracks[3]; Q.setLen(k, 32); for (const L of [0, 1, 11, 25]) Q.setLane(k, 3, L, true, lanes, laneOf); Q.laneSet(k.steps[3], 1, laneOf, { roll: 3, vel: 30 }); Q.setLaneAccent(k.steps[3], 11, true, laneOf);
+  Q.putBars(k, 1, Q.liftBars(k, 0, 1), 2); put(d, true); const e = got(ex.seq_get()).tracks[3];
+  ck("a bar of drums, each with its own values, through the firmware", same(e.steps[19], e.steps[3]) && [0, 1, 11, 25].every((L) => same(Q.laneGet(e.steps[19], L, laneOf), Q.laneGet(k.steps[3], L, laneOf)))); }
+
 // (Dec 28) each drum of a step its own accent, repeats, chance and velocity; kept through the firmware and back
 { const x = structuredClone(empty), u = x.tracks[3], D = [0, 1, 2, 11, 23, 25]; Q.setLen(u, 32);
   const plain = (h, vel = 96) => h && !h.acc && !h.chance && h.roll === 1 && h.vel === vel, g = (i, L) => Q.laneGet(u.steps[i], L, laneOf);

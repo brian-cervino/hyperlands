@@ -7139,6 +7139,7 @@ static void ow_glo_value(uint32_t pg, uint32_t k, char *b)
         str_cpy(b, "-", 14);
     }
 }
+static uint8_t ow_crash_off;                               /* INFO shows the last crash first; KNOB 3 changes to its own lines */
 static void ow_glo_knob(uint32_t k, int32_t s)
 {
     if (ow.glo_pg == 0u) {                                 /* GUIDE: KNOB 1 the topic, KNOB 2 the scroll */
@@ -7158,6 +7159,13 @@ static void ow_glo_knob(uint32_t k, int32_t s)
     }
     if (ow.glo_pg == OW_GLO_N - 1u && k == 1u) {           /* (Dec 21) INFO: KNOB 2 runs the VOICE COST test (ow_diag.c) */
         ow_vc_start();
+        ui.force = 1;
+        return;
+    }
+    if (ow.glo_pg == OW_GLO_N - 1u && k == 2u && crash_log.count) {   /* (Dec 29) INFO: KNOB 3 */
+        ow_crash_off = s > 0;                              /* (right: INFO, left: the crash) */
+        dg.done = 0;
+        vc.done = 0;
         ui.force = 1;
         return;
     }
@@ -7349,6 +7357,71 @@ static void ow_gd_row(uint32_t n, const char *lb, const char *tx)
         cv_text(8, yy, &AF_S, lb, LY_COL[ow_gd_l]);
     cv_text(OW_GD_TX, yy, &AF_S, tx, HW_WHITE);
 }
+/* (Dec 29) the last crash as lines, a label and its value: the red screen (main.c fm1_fault) and INFO. Plain copies and
+ * digits only: it runs in the crash */
+#define OW_CRASH_N 9u
+static void ow_hex8(char *b, uint32_t v)
+{
+    uint32_t i;
+    for (i = 0; i < 8u; i++)
+        b[i] = "0123456789ABCDEF"[(v >> (28u - 4u * i)) & 15u];
+    b[8] = 0;
+}
+static char *ow_dec2(char *b, uint32_t v)
+{
+    b[0] = (char)('0' + v / 10u % 10u);
+    b[1] = (char)('0' + v % 10u);
+    b[2] = 0;
+    return b + 2;
+}
+/* "1.38 / 1.60 V": the core's and the regulator's volts from the levels (chip/fm1_sys.h: 0.93 V + 30 mV, 1.25 V + 50 mV) */
+static char *ow_volts(char *b, uint32_t lv)
+{
+    uint32_t a = 93u + 3u * (lv & 15u), r = 125u + 5u * (lv >> 4);
+    *b++ = (char)('0' + a / 100u);
+    *b++ = '.';
+    b = ow_dec2(b, a % 100u);
+    str_cpy(b, " / ", 4);
+    b += 3;
+    *b++ = (char)('0' + r / 100u);
+    *b++ = '.';
+    return ow_dec2(b, r % 100u);
+}
+static const char *ow_crash_line(uint32_t i, char *b)      /* b: 32 characters */
+{
+    static const char *const LB[OW_CRASH_N] = {"CRASH", "FIRMWARE", "CORES", "VEC", "PC", "EMU", "DBG", "RETS", "SP"};
+    const uint32_t v[6] = {crash_log.vec, crash_log.pc, crash_log.emu, crash_log.dbg, crash_log.rets, crash_log.sp};
+    if (i == 0u) {                                         /* "2, AFTER 1:04:09": how many since power-on, how long after the start */
+        uint32_t s = crash_log.ms / 1000u;
+        fmt_int(b, (int32_t)(crash_log.count > 999u ? 999u : crash_log.count));
+        str_cpy(b + str_len(b), ", AFTER ", 9);
+        fmt_int(b + str_len(b), (int32_t)(s / 3600u));
+        str_cpy(b + str_len(b), ":", 2);
+        str_cpy(ow_dec2(b + str_len(b), s / 60u % 60u), ":", 2);
+        ow_dec2(b + str_len(b), s % 60u);
+    } else if (i == 1u)
+        str_cpy(b, "HYPERLANDS " FELUCCA_VERSION, 32);
+    else if (i == 2u) {
+        str_cpy(b, crash_log.cores == 2u ? "2,  " : "1,  ", 5);
+        str_cpy(ow_volts(b + str_len(b), crash_log.supply), " V", 3);
+    } else
+        ow_hex8(b, v[(i - 3u) % 6u]);
+    return LB[i % OW_CRASH_N];
+}
+/* the red screen (main.c fm1_fault, in the crash): straight to the panel */
+static void ow_crash_screen(void)
+{
+    char b[32];
+    uint32_t i;
+    lcd_fill(0, 0, 240, 240, UI_CRASH_BG);                 /* fixed, outside the palettes */
+    draw_text_line(0, 8, 240, &AF_M, "HYPERLANDS CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
+    for (i = 0; i < OW_CRASH_N; i++) {
+        const char *lb = ow_crash_line(i, b);
+        draw_text_line(10, 36 + i * 19u, 74, &AF_S, lb, UI_CRASH_INK, UI_CRASH_BG, 0);
+        draw_text_line(84, 36 + i * 19u, 156, &AF_S, b, UI_CRASH_INK, UI_CRASH_BG, 0);
+    }
+    draw_text_line(0, 216, 240, &AF_S, "PLEASE TAKE A PHOTO", UI_CRASH_INK, UI_CRASH_BG, 1);
+}
 static void ow_glo_draw(void)
 {
     ow_theme();                                            /* (the selected track's colour) */
@@ -7370,6 +7443,7 @@ static void ow_glo_draw(void)
                            + prof_gen * 977u
 #endif
                            + ow_dg_sig() * 31u + ow_vc_sig() * 37u + (vb_used() + 5u) / 10u * 11u + VB_BUDGET() * 3u + (uint32_t)song.g[G_CLOCK] * 13u + (uint32_t)ow_trim * 7919u + (uint32_t)OW_C1_MODE * 6007u + (uint32_t)ow_stv_off * 4099u + (uint32_t)OW_C1_ALIVE * 8191u + (uint32_t)OW_C1_WHY * 131u
+                           + (crash_log.count * 2u + ow_crash_off) * 6151u
                            + ((uint32_t)ow_cm.vc[0] | (uint32_t)ow_cm.vc[1] << 4 | (uint32_t)ow_cm.vc[2] << 8 | (uint32_t)ow_cm.vc[3] << 12) * 104729u
                            );
     if (!ui.force && sig == ow.sig_body)
@@ -7407,7 +7481,8 @@ static void ow_glo_draw(void)
                 fmt_int(b + str_len(b), (int32_t)vc.i + 1);
                 str_cpy(b + str_len(b), " / 14", 6);
             } else
-                str_cpy(b, "K1 CPU  K2 VOICES", 18);
+                str_cpy(b, !crash_log.count ? "K1 CPU  K2 VOICES" : ow_crash_off || dg.done || vc.done ? "K1 CPU  K2 VOICES  K3 CRASH" : "K3 INFO",
+                        sizeof b);
         }
         cv_text_r(232, 4, &AF_S, ui.ml.on ? "LEARN ON" : b, ui.ml.on ? OW_YELLOW : dg.run || vc.run ? OW_YELLOW : HW_DIMT, OW_BLACK);
         for (q = 0; q < OW_GLO_N; q++)
@@ -7419,12 +7494,13 @@ static void ow_glo_draw(void)
             /* CPU, each track's voices, the firmware first; the CPU test's table (ow_diag.c) under them in the others'
              * place, rows 16 px apart. (Dec 17, release: the TIME rows and the test switches out; LEARNED CLOCK
              * MIDI IN back) */
-            static const char *const LB[7] = {"CPU", "VOICES", "FIRMWARE", "SONGS", "LEARNED", "CLOCK", "MIDI IN"};
+            static const char *const LB[8] = {"CPU", "VOICES", "FIRMWARE", "SONGS", "LEARNED", "CLOCK", "MIDI IN", "SUPPLY"};
             uint32_t i, used = 0, tab = dg.run || dg.done, vtab = !tab && (vc.run || vc.done);
+            uint32_t crv = !tab && !vtab && crash_log.count && !ow_crash_off;   /* (Dec 29) the last crash, until power-off */
             for (i = 0; i < OW_NSONG; i++)
                 used += (uint32_t)ow_song_used(i);
 #if FM1SK_RT
-            if (!tab && !vtab) {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
+            if (!tab && !vtab && !crv) {   /* (Dec 9) where the audio's time goes, measured: each track and the shared effects, % of the time there is */
                 uint32_t pc[8], j, tot = prof_out_n * (FM1_TICKS_PER_US * 1000000u / FS);
                 for (j = 0; j < 8u; j++)
                     pc[j] = tot ? (uint32_t)((float)prof_out[j] * 100.0f / (float)tot + 0.5f) : 0u;
@@ -7447,8 +7523,17 @@ static void ow_glo_draw(void)
                 cv_text(84, 177, &AF_S, b, HW_WHITE);
             }
 #endif
-            for (i = 0; i < (tab || vtab ? 9u : 7u); i++) {
+            for (i = 0; i < (tab || vtab ? 9u : crv ? OW_CRASH_N + 1u : 8u); i++) {
                 int32_t yy = 36 + (int32_t)i * 16;
+                if (crv) {
+                    if (i == OW_CRASH_N)
+                        cv_text(8, yy - 2, &AF_S, "PLEASE SEND US A PHOTO OF THIS", OW_YELLOW);
+                    else {
+                        cv_text(8, yy, &AF_S, ow_crash_line(i, b), LY_COL[l]);
+                        cv_text(84, yy, &AF_S, b, HW_WHITE);
+                    }
+                    continue;
+                }
                 if (vtab && i == 1u) {                     /* (Dec 21) the VOICE COST test: % of the CPU a voice */
                     cv_text(8, yy, &AF_S, "ONE VOICE", LY_COL[l]);
                     cv_text(84, yy, &AF_S, "% OF THE CPU", HW_WHITE);
@@ -7517,6 +7602,7 @@ static void ow_glo_draw(void)
                         fmt_int(b + str_len(b), (int32_t)OW_NSONG); break;
                 case 4: fmt_int(b, (int32_t)ml_count()); str_cpy(b + str_len(b), " knobs", 7); break;
                 case 5: str_cpy(b, song.g[G_CLOCK] ? "FOLLOWING" : "INTERNAL", sizeof b); break;
+                case 7: str_cpy(ow_volts(b, supply.now), " V", 3); break;   /* (Dec 29) as main.c raised them */
                 default: str_cpy(b, menu_vname(MI_MIDIIN, menu_get(MI_MIDIIN)), sizeof b); break;
                 }
                 cv_text(84, yy, &AF_S, b, i == 0u && ow.cpu_show >= 1000u ? OW_YELLOW : HW_WHITE);

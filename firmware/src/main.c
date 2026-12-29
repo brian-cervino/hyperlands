@@ -16,12 +16,29 @@ static void timer5_start(void)                 /* OSC /4 = 6 MHz, PRD 600 -> 10 
     fm1_timer5_start(isr_timer5, 4);   /* above ALNK0 (3): the scan nests into the render (see fm1_timer5_irq) */
 }
 
-static void hexs(char *b, uint32_t v)
+/* (Hyperlands, Dec 29) the last crash, kept until power-off (.noinit; nothing is written to the flash): what the chip's
+ * record (fm1_crash) lacks. build: this build's, so an older firmware's record is not shown as this one's */
+struct { uint32_t build; uint8_t cores, supply; } crash_tag __attribute__((section(".noinit")));
+static uint32_t crash_build(void)
 {
-    uint32_t i;
-    for (i = 0; i < 8u; i++)
-        b[i] = "0123456789ABCDEF"[(v >> (28u - 4u * i)) & 15u];
-    b[8] = 0;
+    const char *s = FELUCCA_VERSION;
+    uint32_t h = 2166136261u ^ (uint32_t)(uintptr_t)_rt_load ^ (uint32_t)(uintptr_t)_data_load << 7;
+    while (*s)
+        h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+static void crash_take(const fm1_crash_t *c)
+{
+    crash_log.count = c->count;
+    crash_log.vec = c->vec;
+    crash_log.pc = c->pc;
+    crash_log.rets = c->rets;
+    crash_log.emu = c->emu;
+    crash_log.dbg = c->dbg;
+    crash_log.sp = c->sp;
+    crash_log.ms = c->uptime_ms;
+    crash_log.cores = crash_tag.cores;
+    crash_log.supply = crash_tag.supply;
 }
 
 /* (Hyperlands, Dec 29) the restart after the crash screen. A crash can leave a P33 transfer half done, and the reset
@@ -40,22 +57,18 @@ static void crash_reboot(void)
 
 static void fm1_fault(const fm1_crash_t *c)
 {
-    char b[12];
     uint32_t t0;
+#if FELUCCA_CPU2
+    crash_tag.cores = fm1_cpu1_on ? 2 : 1;
+#else
+    crash_tag.cores = 1;
+#endif
+    crash_tag.supply = supply.now;
+    crash_tag.build = crash_build();
+    crash_take(c);
     fm1_audio_stop();
     scr_wake_now();                                   /* (MENU > SCREEN OFF: the panel on first) */
-    lcd_fill(0, 0, 240, 240, UI_CRASH_BG);            /* fixed, outside the palettes */
-    draw_text_line(0, 8, 240, &AF_M, "HYPERLANDS CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
-    hexs(b, c->vec);
-    draw_text_line(10, 40, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
-    hexs(b, c->pc);
-    draw_text_line(10, 60, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
-    hexs(b, c->emu);
-    draw_text_line(10, 84, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
-    hexs(b, c->dbg);
-    draw_text_line(10, 102, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
-    hexs(b, c->rets);
-    draw_text_line(10, 120, 220, &AF_M, b, UI_CRASH_INK, UI_CRASH_BG, 0);
+    ow_crash_screen();                                /* (ow_ui.c: the lines GLO > INFO keeps until power-off) */
     t0 = fm1_ticks();
     while ((uint32_t)(fm1_ticks() - t0) < 4000u * 1000u * FM1_TICKS_PER_US)
         ;
@@ -127,6 +140,8 @@ static void fm1_main(void)
     fm1_vdc14_raise(7);
     fm1_sysvdd_raise(15);
     supply.now = (uint8_t)(fm1_vdc14() << 4 | fm1_sysvdd());
+    if (fm1_crash.magic == FM1_CRASH_MAGIC && crash_tag.build == crash_build())
+        crash_take(&fm1_crash);
     persist_boot();
 #if FELUCCA_OTA
     if (flash_ok)

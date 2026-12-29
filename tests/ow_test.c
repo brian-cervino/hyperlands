@@ -2194,6 +2194,61 @@ int main(void)
         frames(32);
         bad += check("GLO > INFO: KNOB 1 runs the CPU diagnostic: 6 conditions, its own chord in each, the table after (Dec 9)", ok);
     }
+    {   /* (Dec 29) a crash since power-on: INFO shows it first, KNOB 3 right shows INFO, left the crash; none: as ever */
+        char b[32], all[400];
+        uint32_t n0, k;
+        ok = !strcmp(ow_crash_line(1u, b), "FIRMWARE") && !strncmp(b, "HYPERLANDS ", 11);
+        supply.boot = 3u << 4 | 11u;
+        supply.now = 7u << 4 | 15u;
+        crash_log.count = 2;
+        crash_log.vec = 1;
+        crash_log.pc = 0x0300046Eu;
+        crash_log.rets = 0x02007D80u;
+        crash_log.dbg = 0x1000;
+        crash_log.sp = 0x01C7BF00u;
+        crash_log.ms = 3849000u;
+        crash_log.cores = 2;
+        crash_log.supply = supply.now;
+        all[0] = 0;
+        for (k = 0; k < OW_CRASH_N; k++) {
+            const char *lb = ow_crash_line(k, b);
+            ok &= strlen(b) < sizeof b;
+            if (k != 1u)
+                snprintf(all + strlen(all), sizeof all - strlen(all), "%s=%s;", lb, b);
+        }
+        ok &= !strcmp(all, "CRASH=2, AFTER 1:04:09;CORES=2,  1.38 / 1.60 V;VEC=00000001;PC=0300046E;EMU=00000000;DBG=00001000;"
+                           "RETS=02007D80;SP=01C7BF00;");
+        if (!ok) printf("  (crash lines: %s)\n", all);
+        press(B_HOME);
+        press(B_GLO);
+        turn(EN_SELECT, (int32_t)OW_GLO_N - 1 - (int32_t)ow.glo_pg);
+        turn(EN_K3, -1);                                  /* (the CPU test's table of the check before this: away) */
+        frames(8);
+        ok &= ow.glo_pg == OW_GLO_N - 1u && !ow_crash_off && !dg.done;
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_info_crash");
+        turn(EN_K3, 1);
+        frames(8);
+        ok &= ow_crash_off == 1;
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_info_crash_k3");
+        turn(EN_K3, -1);
+        ok &= ow_crash_off == 0;
+        if (getenv("OW_SHOTS")) {                          /* the red screen itself */
+            ow_crash_screen();
+            screen_save(getenv("OW_SHOTS"), "ow_crash");
+            ui.force = 1;
+            frames(8);
+        }
+        memset(&crash_log, 0, sizeof crash_log);
+        n0 = ow_crash_off;
+        turn(EN_K3, 1);                                   /* (no crash: the knob does nothing) */
+        ok &= ow_crash_off == n0;
+        frames(8);
+        if (getenv("OW_SHOTS")) screen_save(getenv("OW_SHOTS"), "ow_info");
+        memset(&supply, 0, sizeof supply);
+        press(B_HOME);
+        frames(32);
+        bad += check("GLO > INFO: the last crash's numbers first, KNOB 3 changes to INFO and back; the supply's volts (Dec 29)", ok);
+    }
     {   /* (Dec 21) the VOICE COST test: GLO > INFO, KNOB 2; 14 sounds on the selected track (7 engines, 7 kits), each
          * playing while measured; the track's own sound back afterwards */
         static int32_t o[2u * CTL * 4u];

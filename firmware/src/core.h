@@ -546,3 +546,5 @@ struct { uint32_t magic, failed, pending; } bootguard __attribute__((section(".n
 /* Hyperlands (Dec 29): the chip's two supply levels, VDC14 << 4 | SYSVDD (chip/fm1_sys.h): as the boot loader left them,
  * and as they are since main.c raised them (GLO > INFO; 0 on a computer) */
 struct { uint8_t boot, now; } supply;
+/* the last crash since power-on, for the red screen and GLO > INFO (main.c crash_take; count 0: none) */
+struct { uint32_t count, vec, pc, rets, emu, dbg, sp, ms; uint8_t cores, supply; } crash_log;

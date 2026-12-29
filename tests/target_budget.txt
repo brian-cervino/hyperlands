@@ -20,6 +20,8 @@
 # (Dec 10, Hyperlands: re-baselined after the per-part render path moved to RAM (core.h OW_RA: its helpers out of line
 # in .ram_audio, so bend_track, mix_part and their kin count less each and the audio ISR more); the device's own timers
 # (GLO > INFO) measure the result)
+# (Dec 29, Hyperlands: fm6_op_run, fm6_op_fb: the sine x gain from two 32-bit multiplies in place of a 64-bit one, 3-4
+# instructions more a sample and operator, about 0.3 % of a core a voice)
 analog_render 614
 phase_render 77
 phase_render_f 107
@@ -36,8 +38,8 @@ phys_render 64
 drum_render 397
 noise_render 240
 fm6_render 393
-fm6_op_run 72
-fm6_op_fb 26
+fm6_op_run 88
+fm6_op_fb 30
 px_modal_block 192
 px_modal_run 192
 px_memb_block 164

@@ -543,3 +543,6 @@ static volatile uint32_t fm1_ms;  /* milliseconds since boot (TIMER4-based, TIME
 /* boot-loop guard (main.c): two boots in a row that die in the first 30 s -> UBOOT */
 #define BOOTGUARD_MAGIC 0x42475244u
 struct { uint32_t magic, failed, pending; } bootguard __attribute__((section(".noinit")));
+/* Hyperlands (Dec 29): the chip's two supply levels, VDC14 << 4 | SYSVDD (chip/fm1_sys.h): as the boot loader left them,
+ * and as they are since main.c raised them (GLO > INFO; 0 on a computer) */
+struct { uint8_t boot, now; } supply;

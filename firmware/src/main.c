@@ -105,6 +105,14 @@ static void fm1_main(void)
 #if FELUCCA_CPU2
     uint8_t c1_told = 0;                                /* 2ND CORE MISREAD shown (and ON cleared) */
 #endif
+    /* Hyperlands (Dec 29, random red screens on some FM-1s): the supplies M-VAVE's own firmware sets as it starts, 1.60 V
+     * and 1.38 V. The boot loader leaves 1.40 V and 1.26 V, where some units read memory wrong now and then with both
+     * cores busy (chip/fm1_sys.h; fm1-x0x#10, #21). First of all, interrupts off, before the second core. They stay until
+     * power-off, through a restart and into another firmware */
+    supply.boot = (uint8_t)(fm1_vdc14() << 4 | fm1_sysvdd());
+    fm1_vdc14_raise(7);
+    fm1_sysvdd_raise(15);
+    supply.now = (uint8_t)(fm1_vdc14() << 4 | fm1_sysvdd());
     persist_boot();
 #if FELUCCA_OTA
     if (flash_ok)

@@ -24,6 +24,20 @@ static void hexs(char *b, uint32_t v)
     b[8] = 0;
 }
 
+/* (Hyperlands, Dec 29) the restart after the crash screen. A crash can leave a P33 transfer half done, and the reset
+ * write then never lands: the core reset after 1 ms, or the red screen would stay until power-off (felucca-bsp a38020f,
+ * after RESON-8) */
+static void crash_reboot(void)
+{
+    uint32_t t0;
+    fm1_cpu1_stop();
+    fm1_p33_or(FM1_P3_PR_PWR, 0x10);
+    t0 = fm1_ticks();
+    while ((uint32_t)(fm1_ticks() - t0) < 1000u * FM1_TICKS_PER_US)
+        ;
+    fm1_core_reset();
+}
+
 static void fm1_fault(const fm1_crash_t *c)
 {
     char b[12];
@@ -46,7 +60,7 @@ static void fm1_fault(const fm1_crash_t *c)
     while ((uint32_t)(fm1_ticks() - t0) < 4000u * 1000u * FM1_TICKS_PER_US)
         ;
     (void)rescue_keep();                              /* (Hyperlands: the music, for the next start: rescue.c) */
-    fm1_reboot();
+    crash_reboot();
 }
 
 /* power-on: the parts with their default sounds (TRK_DEF); the sequencers empty */

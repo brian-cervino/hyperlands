@@ -225,6 +225,9 @@ static void fm1_timer5_ack(void) {}
 static void fm1_timer5_start(void (*isr)(void), uint32_t prio) { (void)isr; (void)prio; }
 void isr_timer5(void) {}
 static void fm1_reboot(void) {}
+#define FM1_P3_PR_PWR 0u
+static void fm1_p33_or(uint32_t a, uint8_t d) { (void)a; (void)d; }
+static void fm1_core_reset(void) {}
 static uint32_t fm1_vdc14(void) { return 0; }    /* (no supplies here) */
 static uint32_t fm1_sysvdd(void) { return 0; }
 static void fm1_vdc14_raise(uint32_t l) { (void)l; }

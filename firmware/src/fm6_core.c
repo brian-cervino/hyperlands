@@ -324,12 +324,20 @@ typedef struct {                 /* msfa FmOpParams */
 
 #define FM6_THRESH 1120          /* msfa kLevelThresh: an operator below it on both block ends is skipped */
 
+/* (Hyperlands, Dec 29) a sine (Q15) times a gain, >> 15: the 64-bit product's, bit for bit (tests/fm6_test.c), from two
+ * 32-bit multiplies. The chip now and then leaves a register one bit off where 64-bit multiplies run among 16-bit
+ * loads, as this loop's did (bsp/docs/CPU.md) */
+static inline int32_t fm6_mul15(int32_t s, int32_t g)
+{
+    return (int32_t)((uint32_t)s * (uint32_t)(g >> 15) + (uint32_t)((s * (g & 0x7FFF)) >> 15));
+}
+
 /* one operator over the block: modulated by in (0: none), into out (add: += else =). Four loops, so none
  * tests a flag per sample */
 #define FM6_OP_LOOP(PH, STORE)                                                    \
     for (i = 0; i < FM6_N; i++) {                                               \
         g += dg;                                                                \
-        out[i] STORE (int32_t)(((int64_t)fm6_sin(PH) * g) >> 15);               \
+        out[i] STORE fm6_mul15(fm6_sin(PH), g);                                 \
         phase = (int32_t)((uint32_t)phase + (uint32_t)freq);                    \
     }
 static OW_RF void fm6_op_run(int32_t *out, const int32_t *in, int32_t phase, int32_t freq,
@@ -357,7 +365,7 @@ static OW_RF void fm6_op_fb(int32_t *out, int32_t phase, int32_t freq, int32_t g
         int32_t s = (y0 + y) >> (shift + 1);
         g += dg;
         y0 = y;
-        y = (int32_t)(((int64_t)fm6_sin((int32_t)((uint32_t)phase + (uint32_t)s)) * g) >> 15);
+        y = fm6_mul15(fm6_sin((int32_t)((uint32_t)phase + (uint32_t)s)), g);
         out[i] = add ? out[i] + y : y;
         phase = (int32_t)((uint32_t)phase + (uint32_t)freq);
     }

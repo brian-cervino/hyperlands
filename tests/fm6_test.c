@@ -679,9 +679,25 @@ static void ams(void)
     check("#304 AMS 3, AMD 50: lower again, not silent", r[2] < r[1] && r[2] > r[0] * 0.1);
 }
 
+/* (Hyperlands, Dec 29) the operators' sine x gain without a 64-bit multiply: every sine value with edge gains and
+ * pseudo-random ones, the same as the 64-bit product >> 15 */
+static void mul15(void)
+{
+    static const int32_t G[] = {0, 1, -1, 0x7FFF, 0x8000, -0x8000, -0x8001, 1 << 24, 0x7FFFFFFF, -0x7FFFFFFF - 1};
+    uint32_t rnd = 1u, k, ok = 1;
+    int32_t s;
+    for (s = -32768; s <= 32767; s++)
+        for (k = 0; k < 40u; k++) {
+            int32_t g = k < 10u ? G[k] : (int32_t)(rnd = rnd * 1664525u + 1013904223u);
+            ok &= fm6_mul15(s, g) == (int32_t)(uint32_t)(((int64_t)s * g) >> 15);
+        }
+    check("operators: sine x gain from 32-bit multiplies is the 64-bit product's, bit for bit (Dec 29)", (int)ok);
+}
+
 int main(int argc, char **argv)
 {
     uint32_t pi;
+    mul15();
     algorithms();
     envelopes();
     retrigger();

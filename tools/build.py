@@ -479,6 +479,8 @@ def main():
             shutil.copy(SRC / doc, rel / doc)
         if att.exists():
             shutil.copy(att, rel / "ATTRIBUTION.txt")
+        shutil.copy(OUT / "felucca.elf", OUT / f"felucca-{a.release}.elf")   # kept, not published: it turns a crash
+                                                                             # screen's PC and RETS into function names
         print(f"release  {rel}/")
     return 0
 

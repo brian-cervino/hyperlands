@@ -1080,6 +1080,44 @@ int main(void)
         song_load(OWS_N - 1u);
         ok &= !b3 && arr.nrow == 2u && arr.row[1].mute == 8u && arr.sec[1].start == 2u && arr.sec[1].name == 3u;
         bad += check("song mode: rows in order, REPEAT, LOOP, the END stops; saved and loaded with the song (Dec 16)", ok);
+        {   /* (Dec 29) ARRANGE: every row can go; a section taken away takes its rows along, playing or not; a song saved
+             * before with rows of no section loads without them */
+            uint32_t del = 1u << ow_key(1, 1), cpy = 1u << ow_key(1, 0), r;
+            int o1, o2, o3, o4, o5, o6;
+            arr_defaults();
+            arr.sec[1] = (arr_sec_t){1, 1, 1, 0};          /* B and C, no A */
+            arr.sec[2] = (arr_sec_t){2, 1, 3, 0};
+            arr.end = ARR_TOP;
+            ow_open(); ow.seq_view = 1; ow.spg = 2; ow.arow = 0; frames(48);
+            ow_arr_knob(1, 1);                             /* + ROW without a section A */
+            o1 = arr.nrow == 1u && arr.row[0].sec == 1u;
+            ow.arow = 0; ow_arr_keys(cpy); ow_arr_keys(cpy);
+            arr.row[1].sec = 2; arr.row[1].mute = 5u;      /* B C B */
+            o1 &= arr.nrow == 3u && ow.arow == 2u;
+            ow.spg = 1; ow.ssel = 2; ow_arr_knob(2, -1); frames(48);
+            o2 = !arr.sec[2].len && arr.nrow == 3u && arr_has();   /* C UNUSED, still on it: its row waits */
+            ow_arr_knob(2, 1); frames(48);
+            o2 &= arr.sec[2].len == 1u && arr.nrow == 3u && arr.row[1].mute == 5u;   /* back: nothing lost */
+            press(B_PLAY); aframes(1000);
+            ow_arr_knob(2, -1); aframes(2000);             /* C away while B plays: B again, never C's bar */
+            o3 = song.playing && trk[0].seq_idx / 16u == 1u && ar.row == 2u;
+            ow_arr_knob(0, -1); frames(48);                 /* on to section B: C's row goes, the player stays on its own */
+            o3 &= arr.nrow == 2u && arr.row[0].sec == 1u && arr.row[1].sec == 1u && ar.row == 1u;
+            ow.spg = 2; ow.arow = 0;
+            for (r = 0; r < 4u; r++) ow_arr_keys(del);     /* all of them, pressing on: the sequence plays on, no song */
+            o4 = !arr.nrow && !arr_has() && !arr_song() && !ow.arow;
+            aframes(500); o4 &= song.playing && !ar.on;
+            press(B_PLAY); aframes(100);
+            ow.seq_view = 1; ow.spg = 2; ow.arow = 0; ow_arr_knob(1, 1); ow.arow = 1; ow_arr_keys(del);
+            o5 = !arr.nrow;                                /* (on END too) */
+            arr.sec[0] = (arr_sec_t){0, 1, 0, 0}; arr.sec[1].len = 0;
+            arr.row[0] = (arr_row_t){1, 1, 0, 0}; arr.row[1] = (arr_row_t){0, 3, 2u, 0}; arr.row[2] = (arr_row_t){1, 1, 0, 0};
+            arr.nrow = 3; b3 = song_save_as(OWS_N - 1u, "OLD"); arr_defaults(); song_load(OWS_N - 1u);
+            o6 = !b3 && arr.nrow == 1u && !arr.row[0].sec && arr.row[0].rep == 3u && arr.row[0].mute == 2u;
+            ow.seq_view = 0; ow.spg = 0; frames(48);
+            if (!(o1 && o2 && o3 && o4 && o5 && o6)) printf("  (rows %d wait %d plays %d all %d end %d old %d; nrow %u row %u on %u)\n", o1, o2, o3, o4, o5, o6, arr.nrow, ar.row, ar.on);
+            bad += check("ARRANGE: every row can go; a section taken away takes its rows along (Dec 29)", o1 && o2 && o3 && o4 && o5 && o6);
+        }
         if (getenv("OW_SHOTS")) {                          /* the song view's pages and a song playing */
             const char *d = getenv("OW_SHOTS");
             arr.sec[2] = (arr_sec_t){1, 1, 1, 0};          /* C: bar 2, VERSE */
@@ -2729,7 +2767,7 @@ int main(void)
             key_up(key); frame();
             okk &= steps_sig(&trk[0]) == sig && ow.seq_view;
         }
-        arr.nrow = 1; ow.arow = 0; arr.row[0].mute = 0; frame();
+        arr.sec[0].len = 1; arr.nrow = 1; ow.arow = 0; arr.row[0].mute = 0; frame();
         key_down(white(1)); frame(); okk &= kb_note[white(1)] == KB_SILENT; key_up(white(1)); frame();
         okk &= arr.row[0].mute == 2u;
         ow.spg = 0;

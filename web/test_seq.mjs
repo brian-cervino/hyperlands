@@ -96,6 +96,8 @@ ck("a section deleted: its bars, its rows; knob moves after it move along", same
   ck("a block made separate: its own section, the same notes, the song as long as before", n === 2 && same(x.arr.row.slice(0, x.arr.nrow).map((r) => r.sec), [0, 1, 2]) && x.arr.sec[2].name === x.arr.sec[0].name && Array.from({ length: 16 }, (_, j) => x.tracks[3].steps[(32 + j) % x.tracks[3].len]).every((v, j) => JSON.stringify(v) === JSON.stringify(JSON.parse(was)[j])));
   Q.addRow(x, 0); const p = Q.removeBlock(x, 0); ck("a block out of the song: its section stays while another block plays it", p === 0 && Q.secs(x).length === 3 && x.arr.nrow === 3);
   Q.removeBlock(x, 2); ck("the last block of a section takes the section along", Q.secs(x).length === 2 && x.arr.nrow === 2 && Q.songLen(x) === 2);
+  { const y = structuredClone(ebm); y.arr = null; Q.addSection(y, 0, false); Q.addSection(y, 0, false); y.arr.sec[1].len = 0; const n = y.arr.nrow, d = decodeSong(encodeSong(Q.seal(y)));
+    ck("rows of a section taken away before 1.1.5: left out", n === 3 && d.arr.nrow === 2 && d.arr.row.slice(0, 2).every((r) => d.arr.sec[r.sec].len) && d.arr.row[1].sec === y.arr.row[2].sec, JSON.stringify([n, d.arr.nrow])); }
   ck("one plain block left: a loop again", Q.removeBlock(x, 0) === -1 && x.arr === null && Q.songLen(x) === 1); }
 let full = false; try { const f = structuredClone(ebm); Q.setLen(f.tracks[0], 1024); Q.addSection(f, 0, false); } catch (e) { full = e.message === "FULL"; } ck("64 bars at most", full);
 

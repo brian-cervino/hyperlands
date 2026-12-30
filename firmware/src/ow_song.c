@@ -474,6 +474,7 @@ static int ows_decode(const uint8_t *b, uint32_t len, project_t *q, int tail)
             }
             arr.end = (uint8_t)(arr.end <= ARR_NEXT ? arr.end : ARR_STOP);
             arr.mode = (uint8_t)(arr.mode <= ARR_SEQ ? arr.mode : ARR_SONG);
+            arr_prune(ARR_NSEC);                       /* (Dec 29: rows whose section is gone, in songs saved before) */
             o += 1u + sizeof arr;
         }
         if (o + 1u + 3u * NTRK <= len && b[o] == 'N')   /* (the user's sounds: while the slot still holds that one) */

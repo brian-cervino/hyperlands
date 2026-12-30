@@ -2205,15 +2205,17 @@ static void ow_arr_knob(uint32_t k, int32_t s)
         if (ow.arow < arr.nrow)
             arr.row[ow.arow].flags = (uint8_t)(s > 0 ? arr.row[ow.arow].flags | ARR_FFILL : arr.row[ow.arow].flags & ~ARR_FFILL);
     } else if (ow.arow >= arr.nrow) {                      /* the END line: K2 the end; K2 on it adds a row */
-        if (k == 1u && arr.nrow < ARR_NROW && s > 0 && arr_sec_used(0)) {
-            uint32_t sc = 0, i;
+        if (k == 1u && arr.nrow < ARR_NROW && s > 0) {
+            uint32_t sc = ARR_NSEC, i;
             for (i = 0; i < ARR_NSEC; i++)                 /* (the first section used) */
                 if (arr.sec[i].len) {
                     sc = i;
                     break;
                 }
-            arr.row[arr.nrow] = (arr_row_t){(uint8_t)sc, 1, 0, 0};
-            arr.nrow++;
+            if (sc < ARR_NSEC) {                           /* (Dec 29: it asked for section A, whatever else there was) */
+                arr.row[arr.nrow] = (arr_row_t){(uint8_t)sc, 1, 0, 0};
+                arr.nrow++;
+            }
         } else if (k == 2u) {                              /* STOP, FROM TOP, NEXT SONG (round 2: a setlist) */
             arr.end = (uint8_t)clamp((int32_t)arr.end + (s > 0 ? 1 : -1), ARR_STOP, ARR_NEXT);
         }
@@ -2231,7 +2233,8 @@ static void ow_arr_knob(uint32_t k, int32_t s)
         r->rep = (uint8_t)clamp((int32_t)r->rep + s, 1, 16);
     }
 }
-/* ARRANGE's keys: lower 1-4 mute a track in the row, upper 1 copies the row below it, upper 2 deletes it */
+/* ARRANGE's keys: lower 1-4 mute a track in the row, upper 1 copies the row below it, upper 2 deletes it (Dec 29:
+ * on END the row above it, so pressed again and again it clears them all) */
 static void ow_arr_keys(uint32_t lkeys)
 {
     uint32_t k;
@@ -2242,19 +2245,22 @@ static void ow_arr_keys(uint32_t lkeys)
         if (!key_black(k) && p < NTRK && ow.arow < arr.nrow)
             arr.row[ow.arow].mute ^= (uint8_t)(1u << p);
         else if (key_black(k) && p == 0u && ow.arow < arr.nrow && arr.nrow < ARR_NROW) {
-            uint32_t r;
-            for (r = arr.nrow; r > ow.arow; r--)          /* (no memmove on the chip) */
-                arr.row[r] = arr.row[r - 1u];
-            arr.nrow++;
+            arr_copy(ow.arow);
             ow.arow++;
-        } else if (key_black(k) && p == 1u && ow.arow < arr.nrow) {
-            uint32_t r;
-            for (r = ow.arow; r + 1u < arr.nrow; r++)
-                arr.row[r] = arr.row[r + 1u];
-            arr.nrow--;
+        } else if (key_black(k) && p == 1u && arr.nrow) {
+            arr_del(ow.arow < arr.nrow ? ow.arow : arr.nrow - 1u);
+            if (ow.arow > arr.nrow)
+                ow.arow = arr.nrow;
         }
         ui.force = 1;
     }
+}
+static int ow_arr_any(void)                                /* a section in use */
+{
+    uint32_t i;
+    for (i = 0; i < ARR_NSEC && !arr.sec[i].len; i++)
+        ;
+    return i < ARR_NSEC;
 }
 static void ow_arr_values(char v[4][14], const char *lb[4], uint8_t dim[4])
 {
@@ -2280,7 +2286,7 @@ static void ow_arr_values(char v[4][14], const char *lb[4], uint8_t dim[4])
                                                             * row's: hold SEQ + PLAY now; round 2: the row's FILL here) */
     if (ow.arow >= arr.nrow) {
         str_cpy(v[0], "END", 14);
-        str_cpy(v[1], arr.nrow < ARR_NROW ? "+ ROW" : "-", 14);
+        str_cpy(v[1], arr.nrow < ARR_NROW && ow_arr_any() ? "+ ROW" : "-", 14);
         lb[2] = "END";
         str_cpy(v[2], arr.end == ARR_TOP ? "FROM TOP" : arr.end == ARR_NEXT ? "NEXT SONG" : "STOP", 14);
         lb[3] = "";
@@ -2372,8 +2378,10 @@ static void ow_draw_arrange(int32_t y0, int32_t h)
         done += (uint32_t)ar.rep * arr_sec(arr.row[ar.row % ARR_NROW].sec)->len + ar.sbar;
         cv_rect(x0 + w * (int32_t)done / (int32_t)tot, y0 + 19, 2, 12, 0xFFFFu);
     }
-    first = ow.arow > 4u ? ow.arow - 4u : 0u;              /* nine lines round the chosen row */
-    for (i = first; i <= arr.nrow && i < first + 9u; i++) {
+    first = ow.arow > 4u ? ow.arow - 4u : 0u;              /* eight lines round the chosen row, then what its keys do */
+    if (arr.nrow)                                          /* (Dec 29: nothing here said that a row can go) */
+        ow_text_c(0, 240, y0 + 38 + 8 * 17 + 2, &AF_S, "UPPER KEYS: 1 COPY, 2 DELETE", HW_DIMT);
+    for (i = first; i <= arr.nrow && i < first + 8u; i++) {
         int32_t y = y0 + 38 + (int32_t)(i - first) * 17;
         int sel = i == ow.arow;
         if (i == arr.nrow) {                               /* the END line */
@@ -2382,7 +2390,7 @@ static void ow_draw_arrange(int32_t y0, int32_t h)
             cv_text(10, y, &AF_S, "END", HW_DIMT);
             cv_text(60, y, &AF_S, arr.end == ARR_TOP ? "FROM TOP" : arr.end == ARR_NEXT ? "NEXT SONG" : "STOP", HW_WHITE);
             if (!arr.nrow)
-                cv_text(130, y, &AF_S, "KNOB 2: ADD A ROW", HW_DIMT);
+                cv_text_r(230, y, &AF_S, ow_arr_any() ? "KNOB 2: ADD A ROW" : "MAKE A SECTION FIRST", HW_DIMT, OW_BLACK);
         } else {
             const arr_row_t *r = &arr.row[i];
             uint16_t c = LY_COL[OW_SEC_LY[r->sec % ARR_NSEC]];
@@ -2403,12 +2411,13 @@ static void ow_draw_arrange(int32_t y0, int32_t h)
                 cv_rect(146, y, 13, 13, OW_YELLOW);
                 ow_text_c(146, 13, y, &AF_S, "F", HW_BAR);
             }
-            for (k = 0; k < NTRK; k++)                     /* its muted tracks */
-                if ((r->mute >> k) & 1u) {
-                    char t2[2] = {(char)('1' + k), 0};
+            for (k = 0; k < NTRK; k++) {                   /* its tracks: white plays, in a red box muted */
+                char t2[2] = {(char)('1' + k), 0};
+                int m = (r->mute >> k) & 1u;
+                if (m)
                     cv_rect(164 + (int32_t)k * 16, y, 13, 13, OW_MUTE);
-                    ow_text_c(164 + (int32_t)k * 16, 13, y, &AF_S, t2, 0xFFFFu);
-                }
+                cv_text_on(164 + (int32_t)k * 16 + (13 - text_w(&AF_S, t2)) / 2, y, &AF_S, t2, 0xFFFFu, m ? OW_MUTE : OW_BLACK);
+            }
         }
     }
 }
@@ -8051,6 +8060,16 @@ static void ow_fill_restore(void)
 static void ow_audition_poll(void);
 /* (Dec 16, round 2: a setlist) a song whose END is NEXT has stopped at its end: the next saved song (slots
  * after this one, round) loads and plays. Unsaved changes: nothing is lost, it stops there and says so */
+/* (Dec 29) a section taken away (LENGTH down to UNUSED) takes its rows along, once you go on to something else: turned
+ * back up before that, they are still there */
+static void ow_arr_tidy(void)
+{
+    if (arr.nrow && arr_prune(ow.seq_view && ow.spg == 1u ? ow.ssel : ARR_NSEC)) {
+        if (ow.arow > arr.nrow)
+            ow.arow = arr.nrow;
+        ui.force = 1;
+    }
+}
 static void ow_next_poll(void)
 {
     uint32_t i, cur = proj_cur_slot();
@@ -8075,6 +8094,7 @@ static void ow_next_poll(void)
 static void ow_fill_poll(void)
 {
     ow_audition_poll();                                    /* (PITCH: the step heard once the knob rests) */
+    ow_arr_tidy();
     ow_next_poll();                                        /* (round 2) END NEXT */
     ow_svl_poll();                                         /* (Dec 26) SAVE, then the beat or song picked */
     if (ar.autofill) {                                     /* (round 2) a row's FILL: its last bar began */

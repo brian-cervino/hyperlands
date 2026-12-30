@@ -47,9 +47,17 @@ static struct {
     volatile uint8_t gonext;                             /* (round 2) END NEXT: the song ended, the next one loads */
 } ar;
 
-static int arr_has(void) { return arr.nrow > 0u; }
 static const arr_sec_t *arr_sec(uint32_t s) { return &arr.sec[s % ARR_NSEC]; }
 static int arr_sec_used(uint32_t s) { return arr.sec[s % ARR_NSEC].len != 0u; }
+/* (Dec 29) the first row from r on whose section is still in use (nrow: none). A row whose section was taken away played
+ * one bar of nothing in particular: the player passes over it, and arr_prune takes it out */
+static uint32_t arr_from(uint32_t r)
+{
+    while (r < arr.nrow && !arr_sec_used(arr.row[r].sec))
+        r++;
+    return r < arr.nrow ? r : arr.nrow;
+}
+static int arr_has(void) { return arr_from(0) < arr.nrow; }
 /* the section a material bar lies in (the first defined that holds it), -1 none */
 static int32_t arr_sec_of(uint32_t bar)
 {
@@ -89,7 +97,8 @@ static void ar_bar(int first)
         s = arr_sec(ar_cur_sec());
         len = s->len ? s->len : 1u;
         if (ar.qrow) {                                   /* a jump: that row from its start */
-            ar.row = (uint8_t)(ar.qrow - 1u);
+            uint32_t r = arr_from(ar.qrow - 1u);
+            ar.row = (uint8_t)(r < arr.nrow ? r : arr_from(0));
             ar.qrow = 0;
             ar.rep = 0;
             ar.sbar = 0;
@@ -100,9 +109,11 @@ static void ar_bar(int first)
             } else if (ar.extra) {
                 ar.extra--;                              /* REPEAT: once more */
             } else if (arr_song() && ++ar.rep >= (arr.row[ar.row].rep ? arr.row[ar.row].rep : 1u)) {
+                uint32_t r = arr_from(ar.row + 1u);
                 ar.rep = 0;
-                if (++ar.row >= arr.nrow) {
-                    ar.row = 0;
+                ar.row = (uint8_t)r;
+                if (r >= arr.nrow) {
+                    ar.row = (uint8_t)arr_from(0);
                     if (arr.end != ARR_TOP)              /* STOP; NEXT: it stops, the next song loads and plays
                                                           * (ow_ui.c ow_next_poll) */
                         ar.end = 1;
@@ -112,7 +123,7 @@ static void ar_bar(int first)
             }
         }
     } else {
-        ar.row = 0;
+        ar.row = (uint8_t)arr_from(0);
         ar.rep = 0;
         ar.sbar = 0;
     }
@@ -141,7 +152,9 @@ static uint32_t ar_peek(uint32_t n)
         s = arr_sec(lp && !arr_song() ? ar.lsec : arr.row[row % ARR_NROW].sec);
         len = s->len ? s->len : 1u;
         if (qr) {
-            row = qr - 1u;
+            row = arr_from(qr - 1u);
+            if (row >= arr.nrow)
+                row = arr_from(0);
             qr = 0;
             rp = 0;
             sb = 0;
@@ -153,8 +166,9 @@ static uint32_t ar_peek(uint32_t n)
                 ex--;
             else if (arr_song() && ++rp >= (arr.row[row % ARR_NROW].rep ? arr.row[row % ARR_NROW].rep : 1u)) {
                 rp = 0;
-                if (++row >= arr.nrow)
-                    row = 0;
+                row = arr_from(row + 1u);
+                if (row >= arr.nrow)
+                    row = arr_from(0);
             }
         }
     }
@@ -263,3 +277,43 @@ static void ar_loop_toggle(void) { ar.qloop = ar.loop || ar.qloop == 1u ? 2u : 1
  * stayed on when the song wasn't playing). Stopping clears it too (ar_stop) */
 static void ar_repeat(void) { ar.extra = ar.extra ? 0u : 1u; }
 static void ar_again(void) { if (arr_song()) ar.qrow = (uint8_t)(ar.row + 1u); }
+
+/* --------------------------------------------------- the rows change (Dec 29) --- */
+/* row r out. The song plays: the player stays on its own row; its own row gone, the next one starts at the bar line (it
+ * was the last: the song ends as it would have) */
+static void arr_del(uint32_t r)
+{
+    uint32_t i;
+    if (r >= arr.nrow)
+        return;
+    for (i = r; i + 1u < arr.nrow; i++)                    /* (no memmove on the chip) */
+        arr.row[i] = arr.row[i + 1u];
+    arr.nrow--;
+    if (ar.row > r)
+        ar.row--;
+    else if (ar.row == r && r < arr.nrow && ar.on && arr_song())
+        ar.qrow = (uint8_t)(r + 1u);
+}
+/* a copy of row r after it */
+static void arr_copy(uint32_t r)
+{
+    uint32_t i;
+    if (r >= arr.nrow || arr.nrow >= ARR_NROW)
+        return;
+    for (i = arr.nrow; i > r; i--)
+        arr.row[i] = arr.row[i - 1u];
+    arr.nrow++;
+    if (ar.row > r)
+        ar.row++;
+}
+/* the rows of sections no longer in use go (keep: one spared, the section being changed; ARR_NSEC: none): how many went */
+static uint32_t arr_prune(uint32_t keep)
+{
+    uint32_t r = arr.nrow, n = 0;
+    while (r--)
+        if (!arr_sec_used(arr.row[r].sec) && arr.row[r].sec != keep) {
+            arr_del(r);
+            n++;
+        }
+    return n;
+}

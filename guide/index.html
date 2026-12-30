@@ -190,7 +190,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.1.4</span><span>Updated 28 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.1.5</span><span>Updated 30 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -400,7 +400,7 @@ a { color: var(--accent) }
       <li>Each section has its own colour on the song screens.</li></ol></div>
     <div class="flow"><h3>3 · Arrange</h3><ol>
       <li>Tap <span class="k">SEQ</span> again for ARRANGE: the song in order, up to 32 rows.</li>
-      <li>Each row plays a section a number of times. Lower keys 1–4 mute a track in that row; FILL adds a drum fill at the end of the row.</li>
+      <li>Each row plays a section a number of times. Lower keys 1–4 mute a track in that row: a muted track gets a red box. FILL adds a drum fill at the end of the row.</li>
       <li>On the END line, KNOB 2 adds a row and KNOB 3 chooses what happens when the song ends: STOP, FROM TOP, or NEXT SONG.</li></ol></div>
     <div class="flow"><h3>4 · Play it as a song</h3><ol>
       <li>Hold <span class="k">SEQ</span> and tap <span class="k">PLAY</span> to switch between SONG (the arrangement in order) and SEQ (all the bars round and round).</li>
@@ -513,14 +513,15 @@ a { color: var(--accent) }
       <h3>Sections</h3><span class="how">long-press SEQ, tap SEQ</span>
       <div class="knobs" style="--c:#3ca8ff"><span>SECTION</span><span>START</span><span>LENGTH</span><span>NAME</span></div>
       <ul><li>Sections A–H: where each starts, how many bars, and its name.</li>
-      <li>LENGTH 0 empties a section.</li></ul>
+      <li>Turn LENGTH down to UNUSED to remove a section. Its rows leave ARRANGE once you move on; turn LENGTH back up before that and they stay.</li></ul>
     </div>
 
     <div class="page">
       <h3>Arrange</h3><span class="how">long-press SEQ, tap SEQ twice</span>
       <div class="knobs" style="--c:#3ca8ff"><span>ROW</span><span>SECTION</span><span>REPEATS</span><span>FILL</span></div>
       <ul><li>Up to 32 rows; each plays a section 1–16 times. FILL plays a drum fill in the row's last bar, marked F.</li>
-      <li>Lower keys 1–4 mute a track in the row. Upper key 1 copies the row, upper key 2 deletes it.</li>
+      <li>Every row shows its four tracks, 1–4: a red box means muted. Lower keys 1–4 switch them.</li>
+      <li>Upper key 1 copies the row, upper key 2 deletes it. On the END line, upper key 2 deletes the last row: keep pressing to clear them all.</li>
       <li>END line: KNOB 2 adds a row, KNOB 3 picks STOP, FROM TOP or NEXT SONG. The strip shows the whole song with its length in minutes.</li></ul>
     </div>
 
@@ -694,7 +695,7 @@ a { color: var(--accent) }
       <tr><td>DISPLAY</td><td>How the keys light, the scale shown on the keys, when the screen sleeps, and motion on the screen</td></tr>
       <tr><td>SYSTEM</td><td>RESTORE (the last song comes back at power-on), HELP (a hint the first time a page opens), 2ND CORE (shares the sound work across the chip's two cores, so busy songs play more notes without dropouts; on by default), SERIAL (a USB port for developers; keep it off, the default, so your computer sees the FM-1 as an audio input)</td></tr>
       <tr><td>RESET</td><td>Forget learned controllers, start a new empty song (saved songs stay), calibrate the knobs and keys. These ask twice: turn again within 3 seconds.</td></tr>
-      <tr><td>INFO</td><td>CPU load, each track's voices and how much of the voice budget they use (78/90), the firmware version, songs used, learned knobs, clock and MIDI in. When the budget is full, the oldest fading notes make room for new ones. KNOB 1 runs a short CPU test and KNOB 2 measures what one voice of each engine costs; both are useful for a bug report.</td></tr>
+      <tr><td>INFO</td><td>CPU load, each track's voices and how much of the voice budget they use (78/90), the firmware version, songs used, learned knobs, clock, MIDI in and the chip's supply voltages. After a crash, INFO shows its details first, until you switch the FM-1 off: take a photo for the bug report, then turn KNOB 3 for the usual page. When the budget is full, the oldest fading notes make room for new ones. KNOB 1 runs a short CPU test and KNOB 2 measures what one voice of each engine costs; both are useful for a bug report.</td></tr>
     </tbody>
   </table></div>
   <p><b>MIDI LEARN:</b> long-press <span class="k">GLO</span>, turn a knob on the FM-1, then move a knob on your MIDI controller. They're linked until you clear them.</p>
@@ -756,7 +757,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). The screen's drawing code is from h1 by Jake Handy. Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.1.4. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>. Found a problem or have an idea? <a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Tell us on GitHub</a>.</p>
+  <p>This guide covers Hyperlands 1.1.5. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>. Found a problem or have an idea? <a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Tell us on GitHub</a>.</p>
 </footer>
 
 <script>

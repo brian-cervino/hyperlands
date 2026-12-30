@@ -529,7 +529,9 @@ function decodeSong(bytes) {
     drums = b.slice(o, e); o = e;
   }
   if (o + 1 + ARR_SIZE <= b.length && b[o] === 0x41) {   // 'A': the arrangement (ow_arr.c arr_t)
-    const a = b.subarray(o + 1, o + 1 + ARR_SIZE);
+    const a = b.slice(o + 1, o + 1 + ARR_SIZE), R = ARR_NSEC * 4;
+    // (Dec 29) rows whose section was taken away, in songs saved before 1.1.5: out, as the firmware does when it loads one
+    for (let r = Math.min(a[ARR_SIZE - 4], ARR_NROW) - 1; r >= 0; r--) if (!a[(a[R + r * 4] % ARR_NSEC) * 4 + 1]) { a.copyWithin(R + r * 4, R + r * 4 + 4, R + ARR_NROW * 4); a[ARR_SIZE - 4]--; }
     arr = {
       sec: Array.from({ length: ARR_NSEC }, (_, i) => ({ start: a[i * 4], len: a[i * 4 + 1], name: a[i * 4 + 2] })),
       row: Array.from({ length: ARR_NROW }, (_, i) => { const p = ARR_NSEC * 4 + i * 4; return { sec: a[p], rep: a[p + 1], mute: a[p + 2], flags: a[p + 3] }; }),

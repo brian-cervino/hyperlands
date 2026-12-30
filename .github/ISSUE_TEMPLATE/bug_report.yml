@@ -42,7 +42,7 @@ body:
     attributes:
       label: Hyperlands version
       description: Tap GLO on the FM-1 and go to the last page, INFO. If you can't get there, write "don't know".
-      placeholder: "1.1.3"
+      placeholder: "1.1.5"
     validations:
       required: true
   - type: textarea
@@ -51,6 +51,7 @@ body:
       label: If it crashed, froze or crackled
       description: |
         Did it freeze, restart, go silent or show a red screen? A photo of the red screen's numbers is very useful.
+        Missed it? Until you switch the FM-1 off, the last page of GLO, INFO, shows the same numbers.
         Which kits, sounds, circuit bends and effects were on, and on which tracks?
   - type: input
     id: computer

@@ -1,3 +1,12 @@
+# Hyperlands 1.1.5
+
+- Should fix random crashes with a red screen. Hyperlands now sets the chip's supply voltage to the level M-VAVE's own firmware uses. Before, it ran on the lower level the FM-1 starts with, which seems to be too low for some units when both processor cores are busy. We can't promise it cures every crash, so please update and tell us if you still see one. If you turned 2ND CORE off because of crashes, you can turn it back on in GLO > SYSTEM.
+- If it does crash, the details are easier to send. The red screen labels its numbers, and after the restart GLO > INFO shows them until you switch the FM-1 off. Take a photo of either. KNOB 3 goes back to the usual INFO page, which now shows the supply voltage too.
+- Clear an arrangement quickly. In ARRANGE, upper key 2 deletes a row, and on END it deletes the last one, so keep pressing to clear them all. The page now tells you which keys copy and delete.
+- Removed sections stay out of your song. Before, a section you set to UNUSED kept its rows in ARRANGE and each one still played for a bar. Now they go when you move on. Older songs with rows like that are tidied up when you load them.
+- See every track in ARRANGE. Each row shows 1 2 3 4, with a red box around any track that's muted.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.1.4
 
 - Record a part by playing it. In SEQ on a synth track, press PLAY while it says WRITE and play along: your notes now go in where you play them, and held notes stay held. Before, they all went into the red cursor step. With the song stopped, WRITE works as before.

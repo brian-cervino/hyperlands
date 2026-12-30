@@ -109,6 +109,14 @@ headphones.
 - **After a crash** (`firmware/src/rescue.c`): the crash handler packs the song into memory that a restart doesn't
   clear, and the next start brings it back, stopped. It never writes to flash during a crash. We have tested it on a
   computer, not with a real crash on an FM-1.
+- **Supply voltage** (the first lines of `fm1_main` in `firmware/src/main.c`): the boot loader leaves the chip at
+  1.26 V and 1.40 V. M-VAVE's own firmware raises that to 1.38 V and 1.60 V, and so do we, before the second core
+  starts. At the lower levels some FM-1s seem to misread memory when both cores are busy, which shows up as random
+  crashes. If your firmware uses both cores, check this first. The levels stay until power-off, even into another
+  firmware, so switch fully off between builds when you compare.
+- **Crash details** (`crash_log` in `firmware/src/main.c`, `ow_crash_line` in `firmware/src/ow_ui.c`): the red screen's
+  numbers, the build and the voltages, kept for GLO > INFO until power-off. A release build keeps its `.elf`
+  (`tools/build.py --release`), which turns the PC and RETS numbers into a place in the code.
 - **Between firmwares** (`firmware/src/owner.c`): each firmware marks what it stores. Hyperlands never opens another
   firmware's songs with the wrong sounds, and asks before it clears them.
 - **128 user presets** (`OW_UP`, `firmware/src/upreset.c`): kept in flash, with only a list of them in RAM.

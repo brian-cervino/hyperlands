@@ -190,7 +190,7 @@ a { color: var(--accent) }
       <div class="pillar" style="--c:#2ee67f"><b>Get ideas out fast</b><span>Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</span></div>
       <div class="pillar" style="--c:#3ca8ff"><b>From sequences to songs to sets</b><span>Mark sections, arrange them into a song, and chain songs into a set you can play straight through.</span></div>
     </div>
-    <div class="meta"><span>Hyperlands 1.1.6</span><span>Updated 31 Dec 2026</span><span>Living document: changes with the firmware</span></div>
+    <div class="meta"><span>Hyperlands 1.1.7</span><span>Updated 31 Dec 2026</span><span>Living document: changes with the firmware</span></div>
   </div>
 </header>
 
@@ -425,7 +425,7 @@ a { color: var(--accent) }
     <tbody>
       <tr><td>Lower 1–4</td><td>Mute tracks 1–4</td></tr>
       <tr><td>Lower 5–8</td><td>Solo tracks 1–4 (several at once)</td></tr>
-      <tr><td>Lower 9–16</td><td>Jump to section A–H at the next bar line</td></tr>
+      <tr><td>Lower 9–16</td><td>Go to section A–H at the next bar line. A section in ARRANGE carries on from that row; any other section plays round until you choose another or press LOOP. While stopped, it sets where PLAY starts. Press the key again to call it off.</td></tr>
       <tr><td>Upper 1–3</td><td>Hold for a low-pass filter, a high-pass filter, or a sweep. LP and HP together make a narrow band.</td></tr>
       <tr><td>Upper 4–6</td><td>PREV, AGAIN, NEXT: the previous row, this section again from its start, the next row</td></tr>
       <tr><td>Upper 7–8</td><td>LOOP this section until you press it again; REPEAT it once more</td></tr>
@@ -688,7 +688,7 @@ a { color: var(--accent) }
       <tr><td>GUIDE</td><td>A quick reference on the FM-1 itself. It opens on the screen you came from; KNOB 1 picks another topic, KNOB 2 scrolls.</td></tr>
       <tr><td>AUDIO</td><td>SPK EQ (the speaker's tone), USB LVL (USB audio follows MASTER or stays fixed), TUNE (every track, in cents)</td></tr>
       <tr><td>CLICK</td><td>The metronome (off, while recording, always), its LEVEL, COUNT-IN bars before recording, and SYNC (the first key starts the song)</td></tr>
-      <tr><td>CLOCK</td><td>CLOCK IN follows another device's tempo over USB or TRS; CLK OUT sends clock, start and stop so the FM-1 leads; NOTE OUT sends each track's notes on its MIDI channel</td></tr>
+      <tr><td>CLOCK</td><td>CLOCK IN follows another device's tempo over USB or TRS; CLK OUT sends clock, start and stop so the FM-1 leads; NOTE OUT sends each track's notes on its MIDI channel; LINK, turned on at both devices, makes the one that follows load the same song number as the one that leads. The FM-1 follows songs through its MIDI IN jack, not over USB.</td></tr>
       <tr><td>MIDI</td><td>MIDI IN (which tracks incoming MIDI plays), AUTO SEL (a new MIDI channel selects its track), and the MIDI LEARN list</td></tr>
       <tr><td>CHANNELS</td><td>Each track's MIDI channel</td></tr>
       <tr><td>CONTROL</td><td>LONG PRESS (how long a long press takes), ACCEL (fast turns go further), FX LATCH (performance effects stay on when you let go), PREVIEW (a step sounds as you edit it)</td></tr>
@@ -758,7 +758,7 @@ a { color: var(--accent) }
 
 <footer class="wrap">
   <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines, and many of its sounds' starting points, come from other FM-1 firmwares: Guru-600 by Marc Massé (PROPHET), FM-106 by PatttF (JUNO), M-vance by bk40-home (SUPERSAW), FMini-1 by ruppert (FMINI), MONODRONE by monoeater (MONO) and OberVave by zvenson (OBERVAVE). The screen's drawing code is from h1 by Jake Handy. Typeface: Inter Tight. Full credits and licences are in the source code.</p>
-  <p>This guide covers Hyperlands 1.1.6. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>. Found a problem or have an idea? <a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Tell us on GitHub</a>.</p>
+  <p>This guide covers Hyperlands 1.1.7. Install or update at <a href="https://brian-cervino.github.io/hyperlands/webapp/installer/">brian-cervino.github.io/hyperlands</a>; source code at <a href="https://github.com/brian-cervino/hyperlands">github.com/brian-cervino/hyperlands</a>. Found a problem or have an idea? <a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Tell us on GitHub</a>.</p>
 </footer>
 
 <script>

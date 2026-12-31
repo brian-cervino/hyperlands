@@ -191,6 +191,7 @@ static uint32_t palette_from_stored(uint32_t v)
 static uint32_t palette_to_stored(uint32_t i) { return UI_PAL_TAG + i % NPALETTES; }
 static int palette_stored_ok(uint32_t v) { return v < 20u || (v >= UI_PAL_TAG && v - UI_PAL_TAG < NPALETTES); }
 
+#include "ow_bw.h"
 static inline uint16_t swap16(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }
 
 /* ------------------------------------------------------------ canvas --- */
@@ -215,10 +216,24 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
 /* (Hyperlands, Dec 16) an overlay painted into every strip just before it goes to the screen (ow_ui.c: OCT's bank box),
  * so a page or world drawn under it never shows through between frames */
 static void (*cv_over)(uint32_t x, uint32_t y);
+/* (Dec 31) GLO > SCREEN > B & W: n pixels of the canvas, white on black (ow_bw.h; a second time changes nothing) */
+static void cv_bw(uint16_t *p, uint32_t n)
+{
+    uint16_t was = 0, is = 0;                              /* (black stays black) */
+    for (; n; n--, p++) {
+        if (*p != was) {                                   /* (runs of one colour: worked out once) */
+            was = *p;
+            is = swap16(ow_bw_px(swap16(was)));
+        }
+        *p = is;
+    }
+}
 static void cv_blit(uint32_t x, uint32_t y)
 {
     if (cv_over)
         cv_over(x, y);
+    if (ow_bw)
+        cv_bw(cv_px, cv_w * cv_h);
     GFX_HOOK_BLIT(x, y, 0u);
     lcd_blit(x, y, cv_w, cv_h, cv_px);
 }
@@ -228,6 +243,8 @@ static void cv_blit_from(uint32_t x, uint32_t y, uint32_t r0)
 {
     if (cv_over)
         cv_over(x, y);
+    if (ow_bw && r0 < cv_h)
+        cv_bw(cv_px + r0 * cv_w, (cv_h - r0) * cv_w);
     GFX_HOOK_BLIT(x, y, r0);
     if (r0 < cv_h)
         lcd_blit(x, y + r0, cv_w, cv_h - r0, cv_px + r0 * cv_w);

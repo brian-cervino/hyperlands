@@ -129,10 +129,14 @@ static void fm1_irq_on(void) {}
 /* ----------------------------------------------------------- the screen --- */
 static uint16_t web_fb[240 * 240];       /* RGB565 as the panel gets it (high byte first) */
 static uint32_t web_draws;
+#include "../../firmware/src/ow_bw.h"
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
     uint32_t i, j;
-    uint16_t sw = (uint16_t)((c >> 8) | (c << 8));
+    uint16_t sw;
+    if (ow_bw)                          /* (as lcd.c) */
+        c = ow_bw_px(c);
+    sw = (uint16_t)((c >> 8) | (c << 8));
     for (j = 0; j < h && y + j < 240u; j++)
         for (i = 0; i < w && x + i < 240u; i++)
             web_fb[(y + j) * 240u + x + i] = sw;

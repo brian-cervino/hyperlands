@@ -3331,6 +3331,81 @@ int main(void)
         }
         bad += check("every beat after any song: as on an FM-1 just started: mix, EQ, effects, lengths, tracks (Dec 26)", okb);
     }
+    {   /* (Dec 31) GLO > SCREEN: B & W: set with KNOB 1, every page and world in neutral greys on black, something on each;
+         * OFF again: the page as it was, to the pixel. Off at power-on; the crash screen red in it */
+        static uint16_t shot[240 * 240];
+        uint32_t w, pg, okg = 1, okb = 1, oks = 1, okc, n = 0;
+        int k;
+        ui_power_on();
+        ok = !ow_bw && !(ow_prefs & OWP_BW);
+        press(B_GLO);
+        for (pg = 0; pg < OW_GLO_N && !str_eq(OW_GLO_PAGE[pg], "SCREEN"); pg++) ;
+        turn(EN_SELECT, (int32_t)pg - (int32_t)ow.glo_pg);
+        ok &= ow.glo_pg == pg;
+        frames(400);
+        turn(EN_K1, 1); frames(400); memcpy(shot, host_screen, sizeof shot);
+        ok &= ow_bw && (ow_prefs & OWP_BW);
+        turn(EN_K1, -1); frames(400); turn(EN_K1, 1); frames(400);
+        ok &= !memcmp(shot, host_screen, sizeof shot);
+#define BW_LOOK(what) do { uint32_t q_, col_ = 0, lit_ = 0; \
+            for (q_ = 0; q_ < 240u * 240u; q_++) { uint16_t c_ = swap16(host_screen[q_]); \
+                col_ += (c_ >> 11) != (c_ & 31u) || (c_ >> 5 & 63u) != ((c_ & 31u) << 1 | (c_ & 31u) >> 4); lit_ += (c_ >> 11) > 20u; } \
+            n++; if (col_ || lit_ < 40u) { okg = 0; printf("  (B & W, %s: %u in colour, %u bright)\n", what, (unsigned)col_, (unsigned)lit_); } } while (0)
+        for (pg = 0; pg < OW_GLO_N; pg++) { turn(EN_SELECT, (int32_t)pg - (int32_t)ow.glo_pg); frames(48); BW_LOOK(OW_GLO_PAGE[pg]); }
+        press(B_HOME);
+        for (w = 0; w < OW_NWOFFER; w++) {
+            song.g[G_WORLD] = OW_WORLDS[w]; ui.force = 1; aframes(200);
+            trk_note_on(&trk[0], 45, 110); aframes(200); trk_note_off(&trk[0], 45);
+            BW_LOOK("a world");
+        }
+        for (k = 0; k < 7; k++) {                          /* each page's own button, tapped twice (its second page) */
+            static const uint8_t PB[7] = {B_SEQ, B_ENV, B_FX, B_EDIT, B_LFO, B_ARP, B_SAVE};
+            press(PB[k]); aframes(100); BW_LOOK("a page");
+            if (PB[k] != B_SAVE) { press(PB[k]); aframes(100); BW_LOOK("a second page"); }
+            press(B_HOME); aframes(48);
+        }
+        ow.mute = 2; ow.solo = 1; ow_quiet_apply();
+        btn_down(B_HOME); aframes(700); BW_LOOK("PERFORM"); btn_up(B_HOME); aframes(48); press(B_HOME);
+        song.g[G_WORLD] = OW_WOFF; ui.force = 1; aframes(100); BW_LOOK("MUTE and SOLO, WORLD OFF");
+        ow.mute = ow.solo = 0; ow_quiet_apply();
+        {   /* ARRANGE: a muted track's number black in a white box, a playing one white on black */
+            uint32_t x, y, wb = 0, bb = 0;
+            arr_defaults();
+            arr.sec[0] = (arr_sec_t){0, 1, 0, 0}; arr.row[0] = (arr_row_t){0, 2, 2u, 0}; arr.nrow = 1;
+            press(B_SEQ); btn_down(B_SEQ); frames(600); btn_up(B_SEQ); frames(32);
+            turn(EN_SELECT, 1); frames(32); turn(EN_SELECT, 1); aframes(100);
+            oks &= ow_song_view_on() && ow.spg == 2u;
+            BW_LOOK("ARRANGE");
+            for (y = 0; y < 100u; y++)                     /* (the box: 13 px all white, a row's top edge) */
+                for (x = 180; x < 181u; x++) {
+                    uint32_t j, a1 = 1;
+                    for (j = 0; j < 13u; j++) a1 &= host_screen[y * 240u + x + j] == 0xFFFFu;
+                    wb += a1;
+                    for (j = 0, a1 = 1; j < 13u; j++) a1 &= host_screen[y * 240u + 164u + j] == 0xFFFFu;
+                    bb += a1;
+                }
+            oks &= wb >= bb + 2u;                          /* (both: the chosen row's frame) */
+            if (!oks) printf("  (ARRANGE in B & W: page %u, box rows %u, on a playing track %u)\n", ow.spg, (unsigned)wb, (unsigned)bb);
+            arr_defaults();
+            ow.seq_view = 0; ow.spg = 0;
+        }
+        press(B_HOME); press(B_ENV); aframes(400);
+        ow_prefs &= (uint8_t)~OWP_BW; aframes(400); memcpy(shot, host_screen, sizeof shot);
+        for (w = 0, k = 0; w < 240u * 240u; w++) { uint16_t c = swap16(shot[w]); k += (c >> 11) > (c & 31u) + 4u; }
+        okb &= !ow_bw && k > 40;                           /* (the track's amber is back) */
+        ow_prefs |= OWP_BW; aframes(400);
+        ow_prefs &= (uint8_t)~OWP_BW; aframes(400);
+        for (w = 0, k = 0; w < 240u * 240u; w++) k += shot[w] != host_screen[w];
+        okb &= !k;
+        ow_prefs |= OWP_BW; aframes(100);
+        ow_crash_screen();
+        okc = swap16(host_screen[239u * 240u]) == UI_CRASH_BG && !ow_bw;
+        ow_prefs &= (uint8_t)~OWP_BW;
+        ui_power_on();
+        if (!(ok && okg && okb && oks && okc)) printf("  (setting %d grey %u back %u (%d) marks %u crash %u)\n", ok, okg, okb, k, oks, okc);
+        bad += check("GLO > SCREEN, B & W: every page and world white on black, OFF all as it was; the crash screen red (Dec 31)",
+                     ok && okg && okb && oks && okc && n > 25u);
+    }
     printf(bad ? "ow test: %d FAILED\n" : "ow test: all passed\n", bad);
     return bad ? 1 : 0;
 }

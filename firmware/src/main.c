@@ -160,6 +160,9 @@ static void fm1_main(void)
     }
 #endif
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
+#if FM1SK_UI
+    ow_bw = (ow_prefs & OWP_BW) != 0u;                  /* (Dec 31) GLO > SCREEN: B & W, the intro too */
+#endif
     lcd_init();
 #if FM1SK_UI
     ow_intro_begin();                                   /* Hyperlands (Dec 8): its intro, in the splash's place */

@@ -7,6 +7,7 @@
  * to its source buffer (lcd_sync), waits for it, so the main loop works
  * while the last strip of a frame goes out. */
 /* pins and SPI1: bsp/boards/fm1/fm1_lcd_hw.h */
+#include "ow_bw.h"
 #ifndef LCD_BAUD
 #define LCD_BAUD 4u                /* lsb/(BAUD+1): 4 = 12 MHz */
 #endif
@@ -70,7 +71,10 @@ static uint16_t lcd_fillbuf[240];
 
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
-    uint32_t i, n, k, sw = (uint16_t)((c >> 8) | (c << 8));
+    uint32_t i, n, k, sw;
+    if (ow_bw)
+        c = ow_bw_px(c);
+    sw = (uint16_t)((c >> 8) | (c << 8));
     if (!w || !h || x >= 240u || y >= 240u || ow_dg_mute)
         return;
     if (x + w > 240u)

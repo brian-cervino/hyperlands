@@ -37,8 +37,10 @@ static const uint16_t LY_LIGHT[LY_N] = {OW_RGB(0xff, 0xd7, 0xa0), OW_RGB(0xff, 0
 /* the layers' darker and background colours (the prototype's LC .d / .bg) */
 static const uint16_t LY_DIM[LY_N] = {OW_RGB(0xb0, 0x7a, 0x40), OW_RGB(0xa3, 0x9b, 0x86), OW_RGB(0x3a, 0x8f, 0x78),
                                       OW_RGB(0x5a, 0x8c, 0xab), OW_RGB(0x7c, 0x62, 0xb0), OW_RGB(0xb0, 0x5f, 0x8a)};
-static const uint16_t LY_BG[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12, 0x0d), OW_RGB(0x03, 0x11, 0x0d),
-                                     OW_RGB(0x06, 0x10, 0x1a), OW_RGB(0x0e, 0x09, 0x18), OW_RGB(0x16, 0x08, 0x10)};
+static const uint16_t LY_BGC[LY_N] = {OW_RGB(0x12, 0x0a, 0x04), OW_RGB(0x14, 0x12, 0x0d), OW_RGB(0x03, 0x11, 0x0d),
+                                      OW_RGB(0x06, 0x10, 0x1a), OW_RGB(0x0e, 0x09, 0x18), OW_RGB(0x16, 0x08, 0x10)};
+static const uint16_t LY_BGK[LY_N] = {0, 0, 0, 0, 0, 0};
+#define LY_BG (ow_bw ? LY_BGK : LY_BGC)                    /* (B & W: true black, this LCD shows a dark grey as murk) */
 /* (Dec 16) the song's sections' colours, A..H (round 2: six, KEYS's rose too) */
 static const uint8_t OW_SEC_LY[ARR_NSEC] = {LY_SKY, LY_ATMO, LY_UNDER, LY_STORM, LY_KEYS, LY_GROUND, LY_SKY, LY_ATMO};
 #define HW_BAR OW_RGB(0x05, 0x07, 0x0a)
@@ -1688,14 +1690,18 @@ static void ow_vol(char *b, int32_t v)                     /* a track's VOLUME a
     str_cpy(b + str_len(b), "%", 2);
 }
 /* text with extra room between the letters (badges: small capitals read better spaced) */
-static void ow_text_sp(int32_t x, int32_t y, const aafont_t *f, const char *s, uint16_t c, int32_t sp)
+static void ow_text_sp_on(int32_t x, int32_t y, const aafont_t *f, const char *s, uint16_t c, uint16_t bg, int32_t sp)
 {
     char ch[2] = {0, 0};
     for (; *s; s++) {
         ch[0] = *s;
-        cv_text(x, y, f, ch, c);
+        cv_text_on(x, y, f, ch, c, bg);
         x += text_w(f, ch) + sp;
     }
+}
+static void ow_text_sp(int32_t x, int32_t y, const aafont_t *f, const char *s, uint16_t c, int32_t sp)
+{
+    ow_text_sp_on(x, y, f, s, c, cv_bg, sp);
 }
 static int32_t ow_text_sp_w(const aafont_t *f, const char *s, int32_t sp)
 {
@@ -2411,12 +2417,14 @@ static void ow_draw_arrange(int32_t y0, int32_t h)
                 cv_rect(146, y, 13, 13, OW_YELLOW);
                 ow_text_c(146, 13, y, &AF_S, "F", HW_BAR);
             }
-            for (k = 0; k < NTRK; k++) {                   /* its tracks: white plays, in a red box muted */
+            for (k = 0; k < NTRK; k++) {                   /* its tracks: white plays, in a red box muted (B & W: black in
+                                                            * a white one) */
+                const uint16_t mc = ow_bw ? 0xFFFFu : OW_MUTE;
                 char t2[2] = {(char)('1' + k), 0};
                 int m = (r->mute >> k) & 1u;
                 if (m)
-                    cv_rect(164 + (int32_t)k * 16, y, 13, 13, OW_MUTE);
-                cv_text_on(164 + (int32_t)k * 16 + (13 - text_w(&AF_S, t2)) / 2, y, &AF_S, t2, 0xFFFFu, m ? OW_MUTE : OW_BLACK);
+                    cv_rect(164 + (int32_t)k * 16, y, 13, 13, mc);
+                cv_text_on(164 + (int32_t)k * 16 + (13 - text_w(&AF_S, t2)) / 2, y, &AF_S, t2, m && ow_bw ? 0u : 0xFFFFu, m ? mc : OW_BLACK);
             }
         }
     }
@@ -5347,7 +5355,7 @@ static void hw_present(void)
         {255, 143, 200, 255, 210, 234}, {0, 0, 0, 0, 0, 0}};   /* (Dec 16, later: the families' colours, LY_COL / LY_LIGHT) */
     const uint8_t *fb = (const uint8_t *)(const void *)cv_px;
     uint8_t *bl = HW_BL;
-    uint32_t c, i, x, y, r0, rows;
+    uint32_t c, i, x, y, r0, rows, bw = ow_bw;
     int16_t brow[HW_BW * 3];
     for (c = 0; c < 256u; c++) {                           /* each layer: black, its colour (24), its light (28), white */
         const uint8_t *L = LC8[c >> 5];
@@ -5436,7 +5444,14 @@ static void hw_present(void)
                     v = v > 255 ? 255 : v;
                     ch[i] = (v * f) >> 8;
                 }
-                {                                          /* a 4 x 4 ordered dither: dark gradients without steps */
+                if (bw) {                                  /* (B & W: the brightest of the three, dithered to 32 greys) */
+                    static const uint8_t BY[16] = {0, 4, 1, 5, 6, 2, 7, 3, 1, 5, 0, 4, 7, 3, 6, 2};   /* (below, halved) */
+                    int32_t m = ch[0] > ch[1] ? ch[0] : ch[1];
+                    m = ch[2] > m ? ch[2] : m;
+                    m = m < 8 ? 0 : (m + BY[(y & 3u) * 4u + (x & 3u)]) >> 3;
+                    m = m > 31 ? 31 : m;
+                    out[x] = swap16((uint16_t)(m << 11 | m << 6 | m >> 4 << 5 | m));
+                } else {                                   /* a 4 x 4 ordered dither: dark gradients without steps */
                     static const uint8_t BY[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
                     int32_t d = BY[(y & 3u) * 4u + (x & 3u)], r5, g6, b5;
                     if (ch[0] + ch[1] + ch[2] < 24)        /* near black: black (no dither specks in the night) */
@@ -5624,7 +5639,7 @@ static void hw_strip(void)
         }
         ow_text_c(x, 12, 4, &AF_S, b, !a ? OW_RGB(0x2a, 0x33, 0x3d) : on ? 0xFFFFu : sel ? LY_LIGHT[li] : LY_DIM[li]);
         if (((ow.solo >> i) & 1u) || (!a && !ow.solo))
-            cv_rect(x + 2, 19, 8, 2, ((ow.solo >> i) & 1u) ? OW_GREEN : OW_MUTE);
+            cv_rect(x + 2, 19, 8, 2, ((ow.solo >> i) & 1u) ? OW_GREEN : ow_bw ? OW_RGB(0x5a, 0x5a, 0x5a) : OW_MUTE);
     }
     right = 240;
     for (i = 0; i < n; i++) {
@@ -5683,14 +5698,16 @@ static void hw_home_off(void)
                 cv_frame(4, y, 232, 44, LY_COL[li]);
                 cv_frame(5, y + 1, 230, 42, LY_COL[li]);
             }
-            cv_rect(12, y + 10, 24, 24, on ? 0xFFFFu : q ? OW_RGB(0x2a, 0x33, 0x3d) : LY_COL[li]);
-            ow_text_c(12, 24, y + 14, &AF_M, b, LY_BG[li]);
+            const uint16_t nc = on ? 0xFFFFu : q ? OW_RGB(0x2a, 0x33, 0x3d) : LY_COL[li];
+            cv_rect(12, y + 10, 24, 24, nc);
+            cv_text_on(12 + (24 - text_w(&AF_M, b)) / 2, y + 14, &AF_M, b, LY_BG[li], nc);
             if (q || solo) {                               /* MUTE / SOLO, on the right */
                 const char *m = solo ? "SOLO" : "MUTE";
                 int32_t w = ow_text_sp_w(&AF_S, m, 1) + 10;
                 right = 230 - w;
-                cv_rect(right, y + 15, w, 15, solo ? OW_GREEN : OW_MUTE);
-                ow_text_sp(right + 5, y + 16, &AF_S, m, 0xFFFFu, 1);
+                uint16_t mc = ow_bw ? 0xFFFFu : solo ? OW_GREEN : OW_MUTE;
+                cv_rect(right, y + 15, w, 15, mc);
+                ow_text_sp_on(right + 5, y + 16, &AF_S, m, ow_bw ? 0u : 0xFFFFu, mc, 1);
                 right -= 6;
             } else {                                       /* .. else its VOLUME */
                 const param_desc_t *d = track_desc(t, P_LEVEL);
@@ -6982,7 +6999,7 @@ static void ow_bank_box(void)
 #endif
 
 /* ------------------------------------------------------------- GLO --- */
-/* GLO, the device's settings: ten pages of up to four settings, a knob each; tap GLO (or turn SELECT) for the
+/* GLO, the device's settings: twelve pages of up to four settings, a knob each; tap GLO (or turn SELECT) for the
  * next page; hold GLO: MIDI LEARN on / off (GLO held + SELECT: the tempo, as before). Felucca's MENU rows underneath
  * (menu_items.c: their values, names, steps, what a change does; saved as MENU saves them), the song's CLOCK IN, and
  * the actions (LEARN CLEAR, CLEAR ALL: Felucca's dialogs; CALIBRATION: its setup screen). INFO: what the device is
@@ -7006,11 +7023,12 @@ enum { GK_NONE, GK_MENU, GK_G, GK_LEARN, GK_LCLEAR, GK_CLRALL, GK_CALIB, GK_OWP 
 #define OW_C1_MODE 0u
 #endif
 #define OWP_CPU2_SET 0x80u                                 /* (Dec 10) 2ND CORE's default (ON) applied once (main.c) */
+#define OWP_BW 0x08u                                       /* (Dec 31) SCREEN: B & W, every screen in white on black */
 #define OWP_SERIAL_SET 0x40u                               /* (Dec 21) SERIAL's default (OFF) applied once (main.c) */
 typedef struct { uint8_t kind, id; const char *lb, *say; } ow_gi_t;
-#define OW_GLO_N 11u
+#define OW_GLO_N 12u
 static const char *const OW_GLO_PAGE[OW_GLO_N] = {"GUIDE", "AUDIO", "CLICK", "CLOCK", "MIDI", "CHANNELS", "CONTROL",
-                                                  "DISPLAY", "SYSTEM", "RESET", "INFO"};
+                                                  "SCREEN", "LEDS", "SYSTEM", "RESET", "INFO"};
 /* (Dec 18) GUIDE, GLO's
  * first page: what each screen's buttons, keys and knobs do, a topic at a time (KNOB 1), scrolled with KNOB 2; it opens
  * on the topic of the screen GLO was tapped from. Written from the manual: keep the two together.
@@ -7087,8 +7105,7 @@ static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
      {GK_OWP, 2, "NOTE OUT", "each track's notes on its MIDI channel"}, {GK_NONE, 0, "", ""}},
     {{GK_MENU, MI_MIDIIN, "MIDI IN", "which tracks incoming MIDI plays"},
      {GK_MENU, MI_MFOLLOW, "AUTO SEL", "a new MIDI channel selects its track"},
-     {GK_MENU, MI_SCRWAKE, "WAKE", "what wakes the screen"},
-     {GK_LEARN, 0, "LEARN", "turn a knob here, then a controller knob"}},
+     {GK_LEARN, 0, "LEARN", "turn a knob here, then a controller knob"}, {GK_NONE, 0, "", ""}},
     {{GK_MENU, MI_TCH1, "T1 CH", "track 1's MIDI channel"},
      {GK_MENU, MI_TCH2, "T2 CH", "track 2's MIDI channel"},
      {GK_MENU, MI_TCH3, "T3 CH", "track 3's MIDI channel"},
@@ -7097,10 +7114,12 @@ static const ow_gi_t OW_GLO[OW_GLO_N][4] = {
      {GK_MENU, MI_ACCEL, "ACCEL", "fast turns go further"},
      {GK_MENU, MI_LATCH, "FX LATCH", "PERFORM effects stay on"},
      {GK_MENU, MI_PREVIEW, "PREVIEW", "a step sounds as you edit it"}},
-    {{GK_MENU, MI_LEDS, "LEDS", "how the keys light"},
-     {GK_MENU, MI_SCLLED, "SCL LEDS", "the scale shown on the keys"},
+    {{GK_OWP, OWP_BW, "B & W", "every screen in white on black"},
+     {GK_MENU, MI_ANIM, "ANIM", "screen animation"},
      {GK_MENU, MI_SCROFF, "SCR OFF", "the screen sleeps after this long"},
-     {GK_MENU, MI_ANIM, "ANIM", "screen animation"}},
+     {GK_MENU, MI_SCRWAKE, "WAKE", "what wakes the screen"}},
+    {{GK_MENU, MI_LEDS, "LEDS", "how the keys light"},
+     {GK_MENU, MI_SCLLED, "SCL LEDS", "the scale shown on the keys"}, {GK_NONE, 0, "", ""}, {GK_NONE, 0, "", ""}},
     {{GK_MENU, MI_RESTORE, "RESTORE", "reopen the last song at power-on"},
      {GK_MENU, MI_HELP, "HELP", "a hint the first time a page opens"},
 #if FELUCCA_CPU2
@@ -7237,6 +7256,10 @@ static void ow_glo_btn(uint32_t pressed)
     if (!(ui_btn & (1u << panel.btn[B_OCTDN] | 1u << panel.btn[B_OCTUP])))
         ow.oct_free = song.octave;                         /* (ow_presets_turn) */
     ow_mout = (uint8_t)(ow_prefs & 7u);                    /* (GLO's MIDI out: fx.c, seq.c) */
+    if (ow_bw != ((ow_prefs & OWP_BW) != 0u)) {            /* SCREEN: B & W (gfx.c, lcd.c, hw_present): all of it again */
+        ow_bw = (ow_prefs & OWP_BW) != 0u;
+        ui.force = 1;
+    }
     {   /* EDIT held 0.5 s (SYNTH / SYNTH 2): its deep page (AMP or FILTER ENV, the one last used); held + SELECT: the
          * other; the release is no tap (EDIT tapped: the quick EDIT page) */
         uint32_t eb = 1u << panel.btn[B_EDIT], edown = (ui_btn & eb) != 0u;
@@ -7422,6 +7445,7 @@ static void ow_crash_screen(void)
 {
     char b[32];
     uint32_t i;
+    ow_bw = 0;                                             /* (red in B & W too: a photo of it is known at once) */
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);                 /* fixed, outside the palettes */
     draw_text_line(0, 8, 240, &AF_M, "HYPERLANDS CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
     for (i = 0; i < OW_CRASH_N; i++) {

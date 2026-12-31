@@ -1,0 +1,365 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments; Hyperlands -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install {{name}} on your FM-1</title>
+<style>
+:root{--bg:#06070c;--card:#11121b;--line:#24263a;--line2:#3a3d55;--tx:#ececf3;--mut:#9a9eb6;--bass:#e0a050;--lead:#3fb8e8;--pad:#2fc4a0;--keys:#e8609e;--tex:#9b7cf0;--ok:#2ee67f;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:56px 24px 64px}
+h1{margin:0;font-size:clamp(36px,5vw,52px);line-height:1.05;font-weight:800;text-wrap:balance}
+h2{margin:0;font-size:clamp(26px,3.4vw,36px);line-height:1.1;font-weight:800;text-wrap:balance}
+p{margin:0}.tag{margin-top:10px;font-size:20px;color:var(--mut)}.tag:empty{display:none}a{color:inherit}.mut{color:var(--mut)}
+button,.btn{font:inherit;font-weight:700;min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--tx);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:hover:not(:disabled),.btn:hover{border-color:#6a6e8e}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--lead);outline-offset:3px}
+.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.big{min-height:58px;font-size:18px;width:100%}
+.link{background:none;border:0;padding:0;min-height:32px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+.left{display:flex;flex-direction:column;gap:32px}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:22px}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:16px}
+.steps i{font-style:normal;width:44px;height:44px;border-radius:50%;border:2px solid;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:19px}
+.steps b{font-size:19px;display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;display:flex;flex-direction:column;gap:20px;min-height:340px}
+.conn{display:flex;align-items:center;gap:10px;font-size:15px;min-height:24px;flex-wrap:wrap}
+.dot{width:10px;height:10px;border-radius:50%;background:#565a75;flex:none}.on .dot{background:var(--ok)}
+.ver{font-size:34px;font-weight:800;line-height:1.1}
+.rel{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px;font-size:15px}.rel a{color:var(--mut)}.rel a:hover{color:var(--tx)}
+.acts{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:15px}
+#busy{display:flex;flex-direction:column;gap:14px;flex:1;justify-content:center}
+.pct{font-size:64px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.track{height:14px;border-radius:7px;background:#24263a;overflow:hidden}
+.track i{display:block;height:100%;width:0;border-radius:7px;background:var(--pad);transition:width .25s linear}
+.step{font-weight:700;font-size:19px}
+.msg{font-size:16px;line-height:1.5;border:1px solid var(--line2);border-radius:12px;padding:14px 16px;overflow-wrap:anywhere}.msg b{display:block;font-size:18px;margin-bottom:4px}.msg b:empty{display:none}.msg.bad{border-color:var(--bad)}.msg.good{border-color:var(--ok)}.msg.bad b{color:var(--bad)}.msg.good b{color:var(--ok)}
+#ask:focus{outline:none}#ask{display:flex;flex-direction:column;gap:16px;flex:1;justify-content:center}#ask b{font-size:24px;line-height:1.2}#ask p{white-space:pre-line;overflow-wrap:anywhere}#ask div{display:flex;flex-wrap:wrap;gap:10px}
+.ed{margin-top:72px;border:1px solid var(--line);border-radius:18px;background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);overflow:hidden}
+.ed-t{padding:40px;display:flex;flex-direction:column;gap:18px;align-items:flex-start;justify-content:center}
+.ed-t p{max-width:44ch}
+.ed-v{background:#0b0c14;border-left:1px solid var(--line);padding:32px;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-content:center}
+.ed-v div{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
+.ed-v svg{display:block;width:100%;height:auto}.ed-v b{font-size:14px;display:block;margin-bottom:8px}
+.fold{margin-top:56px;max-width:760px}
+details{border-top:1px solid var(--line);padding:16px 0}
+summary{font-weight:700;font-size:17px;cursor:pointer}
+details>*+*{margin-top:12px}details p,details label{color:var(--mut);max-width:68ch}
+details .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.small{font-size:14px}
+pre{font-size:12px;color:var(--mut);white-space:pre-wrap;margin:0}
+.lang{font-size:14px;color:var(--mut)}
+[hidden]{display:none!important}
+@media (max-width:860px){.hero,.ed{grid-template-columns:minmax(0,1fr)}.hero{gap:36px}.ed-v{border-left:0;border-top:1px solid var(--line);padding:20px}.ed-t{padding:28px}main{padding-top:36px}.ed{margin-top:48px}}
+@media (prefers-reduced-motion:reduce){.track i{transition:none}}
+{{file:installer_look.css}}</style>
+</head>
+<body>
+<!--HLBAR--><!--/HLBAR-->
+<main>
+  <div class="hero">
+    <div class="left">
+      <div><h1 data-t="title"></h1><p class="tag">{{tagline}}</p>{{file:installer_lede.html}}</div>
+      <ol class="steps">
+        <li><i style="color:var(--bass)" aria-hidden="true">1</i><div><b data-t="s1"></b><span class="mut" data-t="s1b"></span></div></li>
+        <li><i style="color:var(--pad)" aria-hidden="true">2</i><div><b data-t="s2"></b><span class="mut" data-t="s2b"></span></div></li>
+        <li><i style="color:var(--lead)" aria-hidden="true">3</i><div><b data-t="s3"></b><span class="mut" data-t="s3b"></span></div></li>
+      </ol>
+    </div>
+    <section class="card" aria-label="Install">
+      <div class="conn" id="conn"><span class="dot" aria-hidden="true"></span><b id="conn-t"></b><span class="mut" id="conn-v"></span></div>
+      <div class="msg" id="note" role="status" aria-live="polite" hidden><b id="note-t"></b><span id="status"></span></div>
+      <div id="idle" style="display:contents">
+        <div><div class="ver" id="ver"></div><p class="rel" id="rel"><a id="news" href="../../releases/" data-t="news"></a><a id="all-news" href="../../releases/" data-t="allNews"></a></p></div>
+        <button id="go" class="pri big" disabled></button>
+        <div class="acts"><button class="link" id="save" data-t="backupAll"></button><button class="link" id="load" data-t="restoreAll"></button>
+          <input id="load-file" type="file" accept=".json,application/json" hidden></div>
+      </div>
+      <div id="busy" hidden>
+        <div class="pct" id="pct">0%</div>
+        <div class="track" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="step"><i></i></div>
+        <div><div class="step" id="step"></div><p class="mut" id="keep"></p></div>
+      </div>
+      <div id="ask" role="dialog" aria-labelledby="ask-t" aria-describedby="ask-p" tabindex="-1" hidden><b id="ask-t"></b><p id="ask-p"></p>
+        <div><button class="pri" id="ask-yes"></button><button id="ask-again" hidden></button><button id="ask-no"></button></div></div>
+      <a class="btn" id="after" href="{{after_href}}" data-t="{{after_text}}" hidden></a>
+    </section>
+  </div>
+
+{{file:installer_more.html}}
+
+  <div class="fold">
+    <details id="fail"><summary data-t="failTitle"></summary><p data-t="failText"></p>
+      <p><a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener">FM-1-transporter</a></p><pre id="log"></pre></details>
+    <details><summary data-t="stockTitle"></summary>
+      <p data-t="back"></p>
+      <p><a href="https://www.m-vave.com/download" target="_blank" rel="noopener">M-VAVE Downloads</a></p>
+      <div><label for="stock-file" data-t="stockFile"></label><br><input id="stock-file" type="file" accept=".fwsc" style="margin-top:6px;max-width:100%"></div>
+      <p data-t="stockBackup"></p>
+      <label><input id="stock-recovery" type="checkbox"> <span data-t="stockRecovery"></span></label>
+      <div class="row"><button id="stock-go" disabled data-t="stockGo"></button></div></details>
+    <details><summary data-t="riskTitle"></summary><p data-t="risk"></p>
+      <p><a href="{{source_url}}/issues/new/choose" target="_blank" rel="noopener" data-t="report"></a></p></details>
+    <details class="small"><summary data-t="credTitle"></summary>
+{{file:installer_credits.html}}</details>
+    <p style="border-top:1px solid var(--line);padding-top:12px"><button class="link lang" id="lang"></button></p>
+  </div>
+</main>
+<script type="module">
+/*LIB*/
+const $ = (id) => document.getElementById(id);
+{{file:installer_text.js}}
+const meta = /*META*/;
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+let last = null, fm1 = null, failed = false, image = null, stock = null, stockEpoch = 0, writing = false, stepKey = "start", keepKey = "keepIn";
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  $("lang").textContent = t("other"); $("lang").lang = lang === "ja" ? "en" : "ja";
+  $("ver").textContent = t("version") + meta.version; $("news").href = "../../releases/#" + meta.version; $("rel").hidden = !meta.notes; $("all-news").hidden = meta.notes < 2;
+  $("go").textContent = failed ? t("again") : t("install") + meta.version;
+  $("step").textContent = t(stepKey); $("keep").textContent = t(keepKey);
+  drawConn(); if (last) say(...last);
+}
+function drawConn() {
+  $("conn").classList.toggle("on", !!fm1);
+  $("conn-t").textContent = t(fm1 ? "connYes" : "connNo");
+  $("conn-v").textContent = fm1?.version ? t("running") + fm1.version : "";
+}
+$("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });
+// what happened: a line, with a title when it has one ("%" in either: the argument), at the top of the card until the next thing
+const put = (text, arg) => (text.includes("%") ? text.replaceAll("%", arg) : text);
+function say(k, arg = "", kind = "") {
+  last = k ? [k, arg, kind] : null; $("note").hidden = !k; $("note").className = "msg " + kind;
+  const title = k && TEXT[lang][k + "T"]; $("note-t").textContent = title ? put(title, arg) : "";
+  $("status").textContent = !k ? "" : title || t(k).includes("%") ? put(t(k), arg) : t(k) + arg;
+  if (k) $("note").scrollIntoView?.({ block: "nearest" });
+}
+// a question in the page (a browser's own box says too little and hides what it asks about): true for yes.
+// again: a third button that does something and leaves the question there
+async function ask(title, text, yes, no = "stop", again = null) {
+  const was = !$("busy").hidden;
+  $("ask-t").textContent = title; $("ask-p").textContent = text; $("ask-yes").textContent = t(yes); $("ask-no").textContent = t(no);
+  $("ask-again").hidden = !again; $("ask-again").textContent = t("saveAgain"); $("ask-again").onclick = again;
+  $("idle").style.display = "none"; $("busy").hidden = true; $("note").hidden = true; $("ask").hidden = false; $("ask").focus(); $("ask").scrollIntoView?.({ block: "nearest" });
+  const r = await new Promise((ok) => { $("ask-yes").onclick = () => ok(true); $("ask-no").onclick = () => ok(false); });
+  $("ask").hidden = true; if (was) $("busy").hidden = false; else $("idle").style.display = "contents";
+  return r;
+}
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const bad = (k, arg = "") => say(k, arg, "bad");
+const log = (s) => { $("log").textContent += s + "\n"; };
+const failWith = (e) => { if (e?.code && TEXT[lang][e.code]) bad(e.code, e.detail || ""); else bad("error", e?.message || String(e)); log(String(e?.stack || e)); };
+
+// ---- the progress view: it takes the card while anything is read or written
+function progress(share, key) {
+  if (key) { stepKey = key; $("step").textContent = t(key); }
+  if (share == null) return;
+  const p = Math.max(0, Math.min(100, Math.round(share * 100)));
+  $("pct").textContent = p + "%"; $("bar").firstElementChild.style.width = p + "%"; $("bar").setAttribute("aria-valuenow", p);
+}
+let since = 0;                             // a quick job still shows for a moment: a flash reads as a fault
+const seen = async () => { progress(1); await new Promise((r) => setTimeout(r, Math.max(300, 1200 - (performance.now() - since)))); };
+function busy(on, key = "start", keep = "keepIn") {
+  writing = on; since = performance.now();
+  if (on) { keepKey = keep; $("keep").textContent = t(keep); say(null); finished(false); progress(0, key); $("bar").scrollIntoView?.({ block: "nearest" }); }
+  $("idle").style.display = on ? "none" : "contents"; $("busy").hidden = !on; $("conn").hidden = on;
+  $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on;
+}
+window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
+// an install's steps as one bar: 74 pieces checked, 1167 written, the rest is waiting for the FM-1
+const VERIFY = 74, WRITE = 1167;
+const installStep = (k, n) => {
+  log(`${k} ${n ?? ""}`);
+  if (k === "start") progress(0.01, k);
+  if (k === "verify") progress(0.01 + 0.07 * Math.min(1, n / VERIFY), k);
+  if (k === "loader") progress(0.09, k);
+  if (k === "write") progress(0.1 + 0.86 * Math.min(1, n / WRITE), k);
+  if (k === "reboot") progress(0.97, k);
+  if (k === "done") progress(1, "reboot");
+};
+applyLang();
+
+// ---- the FM-1: shown when it is plugged in (only once the browser already allows MIDI: no question on opening the page)
+let access = null, looking = false;
+async function midi() {
+  if (!access) { access = await navigator.requestMIDIAccess({ sysex: true }); access.onstatechange = () => setTimeout(look, 400); }
+  return access;
+}
+async function look() {
+  if (writing || looking || !access) return;
+  looking = true;
+  try { const f = await findFm1(access); fm1 = f ? { version: (f.info.mine || !f.info.own.name ? "" : f.info.own.name + " ") + f.info.version } : null; f?.link.close(); } catch { fm1 = null; }
+  looking = false; if (!writing) drawConn();
+}
+async function open(saving = false) {      // a connection for one job, or null (the reason said)
+  let m; try { m = await midi(); } catch { bad("denied"); return null; }
+  while (looking) await new Promise((r) => setTimeout(r, 100));
+  const f = await findFm1(m);
+  if (!f) {                                // (Dec 28) an FM-1 with a firmware this page can't back up is not a missing FM-1
+    const d = saving && TEXT[lang].cantSave ? await new Updater(m, log).find((id) => /^FM-1$/i.test(id.model)).catch(() => null) : null;
+    d?.link.close(); bad(d ? "cantSave" : "notfound"); return null;
+  }
+  if (!f.info.backup) { f.link.close(); bad("oldFw"); return null; }
+  return f;
+}
+(async () => {
+  if (!navigator.requestMIDIAccess) { bad("nomidi"); $("save").disabled = $("load").disabled = true; return; }
+  navigator.permissions?.query({ name: "midi", sysex: true }).then(async (p) => { if (p.state === "granted") { await midi(); look(); } }).catch(() => {});
+  try {
+    const r = await fetch(meta.pkg);
+    if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);
+    const pkg = new Uint8Array(await r.arrayBuffer());
+    if (productOf(pkg) !== meta.product) { bad("badpkg"); return; }
+    image = logicalImage(pkg);
+    $("go").disabled = writing;
+  } catch (e) { bad("loadfail", e.message); }
+})();
+
+// another firmware is on the FM-1. One of this family (it says whose music it keeps): its songs and sounds to a file
+// first, for the day it comes back. Any other but M-VAVE's own: this page can't save its music, so it says so and asks.
+// true: go on with the install
+// (Dec 22) Felucca too: it says no mark, and its own backup file holds its projects.
+// whose music is on it, and all of it as that firmware's own backup file (Dec 28: the backup button too; over Felucca it
+// saved the sounds only, its projects left out)
+const whose = (info) => (info.own.mark ? info.own : { mark: "", name: "Felucca" });
+const captureOf = (c) => { const req = (r, x) => c.link.request(r, x), o = whose(c.info);
+  return o.mark ? captureAll(req, c.info.version, (x) => progress(x), o) : captureBackup(req, c.info.version, (d, n) => progress(d / Math.max(1, n))); };
+let switching = "", saved = null;          // whose music was there; the way to save its file again, when that file holds all of it
+async function keepOther(m, up) {
+  const c = await findFm1(m); switching = ""; saved = null;
+  const stranger = () => ask(t("strangerT"), t("strangerQ"), "strangerYes");
+  if (!c) {
+    const d = await up.find((id) => /^FM-1$/i.test(id.model)); if (!d) return true;      // (the installer looks for itself, and says what is wrong)
+    d.link.close(); return d.id.version < 100 || d.id.text === meta.product || stranger();   // (FM-1_015, FM-1_016: M-VAVE's)
+  }
+  try {
+    const o = whose(c.info);
+    if (c.info.mine) return true;
+    if (!o.mark && !c.info.backup) return await stranger();
+    switching = o.name;
+    if (!c.info.backup) return await ask(put(t("otherCantT"), o.name), put(t("otherCant"), o.name), "strangerYes");
+    progress(0, "otherSaving");
+    const f = await captureOf(c), name = `${o.name}-backup-${today()}.json`;
+    if (o.mark && !f.songs.length && !f.sounds.length) return true;
+    const save = () => saveFile(JSON.stringify(f), name); save();
+    if (o.mark && !o.other) saved = save;    // (a third firmware's music, which this file does not hold: the FM-1 asks, not the page)
+    return await ask(put(t("otherSavedT"), o.name), name + (o.mark ? "\n" + what(f.songs, f.sounds.length) : "") + "\n\n" + put(t("otherSaved"), o.name), "strangerYes", "stop", save);
+  } finally { c.link.close(); }
+}
+// (Dec 22) the old music still takes the room of ours, and SAVE would ask first: one question, only when all of it is in
+// the file just saved. After Felucca the FM-1 asks: it can't tell whether an older firmware's songs are there too
+async function clearOther(m) {
+  if (!saved) return;
+  const c = await findFm1(m); if (!c) return;
+  try {
+    if (!c.info.mine || !c.info.own.other) return;
+    if (!await ask(put(t("otherRoomT"), switching), put(t("otherRoom"), switching), "otherRoomYes", "otherRoomNo", saved)) return;
+    const a = await c.link.request([BACKUP_CMD.PUT, [5, 0]], { timeout: 15000 });
+    log(`old music cleared: ${a[2]}`);
+  } catch (e) { log(String(e)); } finally { c.link.close(); }       // (not cleared: SAVE on the FM-1 asks)
+}
+$("go").addEventListener("click", async () => {
+  if (writing || !image) return;
+  let m; try { m = await midi(); } catch { bad("denied"); return; }
+  busy(true); let ok = false, stay = false;
+  while (looking) await new Promise((r) => setTimeout(r, 100));
+  try {
+    const up = new Updater(m, log);
+    const ota = await up.find((id) => /^ota-/i.test(id.model));
+    if (ota) { ota.link.close(); progress(0.1, "write"); ok = await up.resume(image, installStep, meta.product); if (!ok) bad("stopped"); }
+    else if (!await keepOther(m, up)) stay = true;
+    else { progress(0, "start"); await up.install(image, meta.product, installStep); ok = true; await clearOther(m); }
+  } catch (e) { failWith(e); }
+  failed = !ok && !stay; busy(false); $("go").textContent = failed ? t("again") : t("install") + meta.version;
+  if (ok) { say("done", meta.version, "good"); if (switching) $("status").textContent += t("otherBack"); finished(true); }
+  if (stay) say("otherStay");
+  look();
+});
+
+// ---- songs and sounds, to one file and back
+// after an install the next step is the editor: its button takes the first place
+const finished = (on) => { $("after").hidden = !on; $("after").classList.toggle("pri", on); $("go").classList.toggle("pri", !on); };
+// "2 songs (U01, U05), your sounds."
+const what = (songs, sounds) => { const n = songs.length;
+  return [n ? n + (n === 1 ? t("nSong") : t("nSongs")) + (n <= 8 ? " (" + songs.map((o) => "U" + String(o.slot).padStart(2, "0")).join(", ") + ")" : "") : "", sounds ? t("nSounds") : ""].filter(Boolean).join(lang === "ja" ? "、" : ", ") + (lang === "ja" ? "。" : "."); };
+$("save").addEventListener("click", async () => {
+  if (writing) return;
+  busy(true, "saving", "keepShort"); let c = null;
+  try {
+    c = await open(true); if (!c) return;
+    const o = whose(c.info), f = await captureOf(c);
+    await seen();
+    if (o.mark && !f.songs.length && !f.sounds.length) { say("nothing"); return; }
+    const name = `${o.name}-backup-${today()}.json`;
+    saveFile(JSON.stringify(f), name); say("saved", name + (o.mark ? ": " + what(f.songs, f.sounds.length) : "."), "good");
+  } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
+});
+$("load").addEventListener("click", () => { if (!writing) $("load-file").click(); });
+$("load-file").addEventListener("change", async () => {
+  const file = $("load-file").files[0]; $("load-file").value = "";
+  if (!file || writing) return;
+  let text, f; try { text = await file.text(); f = readAll(text); } catch (e) { failWith(e); return; }
+  const songs = f.songs?.songs || [], made = new Date(JSON.parse(text).created), has = what(songs, f.sounds.length);
+  if (!songs.length && !f.sounds.length) { bad("emptyFile"); return; }
+  if (!await ask(t("restoreT"), put(t("restoreQ"), (isNaN(made) ? "" : t("madeOn") + made.toLocaleDateString(lang === "ja" ? "ja" : "en-GB", { day: "numeric", month: "long", year: "numeric" }) + "\n") + has), "restoreYes", "cancel")) return;
+  busy(true, "restoring", "keepIn"); let c = null;
+  try {
+    c = await open(); if (!c) return;
+    if (c.info.own.mark && !c.info.mine) { bad("otherRuns"); return; }
+    c.link.onOther = () => ask(t("otherClearT"), t("otherClear"), "otherClearYes");
+    await restoreAll((r, o) => c.link.request(r, o), text, (x) => progress(x));
+    await seen(); say("restored", has + (songs.length ? t("whereSongs") : "") + (f.sounds.length ? t("whereSounds") : ""), "good");
+  } catch (e) { failWith(e); } finally { c?.link.close(); busy(false); look(); }
+});
+
+// ---- back to the official firmware
+$("stock-file").addEventListener("change", async () => {
+  const epoch = ++stockEpoch, file = $("stock-file").files[0]; stock = null; $("stock-go").disabled = true;
+  if (!file) return;
+  try {
+    if (!STOCK_SIZES.includes(file.size)) throw new Error("FM-1 V15 / V16 FM-1.fwsc");
+    const v = await validateStockPackage(new Uint8Array(await file.arrayBuffer()));
+    if (epoch !== stockEpoch) return;
+    stock = v; say("stockValid", v.version, "good"); $("stock-go").disabled = writing;
+  } catch (e) { if (epoch === stockEpoch) bad("stockError", e.message); }
+});
+$("stock-go").addEventListener("click", async () => {
+  if (!stock || writing) return;
+  const selected = stock; let c = null, ok = false;
+  let m; try { m = await midi(); } catch { bad("denied"); return; }
+  busy(true, "backup");
+  while (looking) await new Promise((r) => setTimeout(r, 100));
+  try {
+    const up = new Updater(m, log);
+    const loader = await up.find((id) => id.model === "ota-FM-1");
+    if (loader) {
+      loader.link.close();
+      if (!$("stock-recovery").checked) { bad("stockNeedBackup"); return; }
+      if (!await ask(t("stockHaveT"), t("stockHave"), "stockYes")) { say("otherStay"); return; }
+      progress(0.1, "write"); ok = await up.resume(selected.image, installStep, selected.product); if (!ok) bad("stopped");
+    } else {
+      c = await findFm1(m);
+      if (!c) { bad("notfound"); return; }
+      if (!c.info.backup) { bad("stockUnsupported"); return; }
+      const req = (r, o) => c.link.request(r, o);
+      const archive = await captureBackup(req, c.info.version, (d, n) => progress(0.9 * d / Math.max(1, n)));
+      archive.more = (await captureSounds(req)).filter((o) => o.id >= 10);        // the sounds in slots 33..128
+      if (c.info.own.mark) archive.from = { mark: c.info.own.mark, name: c.info.own.name };
+      await seen(); const name = `${c.info.own.name || "{{name}}"}-backup-${today()}.json`, save = () => saveFile(JSON.stringify(archive), name); save();
+      c.link.close(); c = null;
+      if (!await ask(t("stockT"), name + "\n\n" + t("stockQ"), "stockYes", "stop", save)) { say("otherStay"); return; }
+      progress(0, "start"); await up.install(selected.image, selected.product, installStep); ok = true;
+    }
+  } catch (e) { failWith(e); }
+  finally { c?.link.close(); busy(false); if (ok) say("doneStock", "", "good"); look(); }
+});
+</script>
+</body>
+</html>

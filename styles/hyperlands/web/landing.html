@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hyperlands · firmware for the M-VAVE FM-1</title>
+<meta name="description" content="Free industrial, EBM and synthpop firmware for the M-VAVE FM-1: 200 sounds, 13 drum kits, 15 circuit bends, songs and live sets. Install it from your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06070c;--bg2:#0d0e16;--card:#11121b;--line:#24263a;--tx:#ececf3;--mut:#9a9eb6;
+  --vi:#a064ff;--bl:#3ca8ff;--gr:#2ee67f;--or:#ff962e;--max:1120px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--tx);font:16px/1.6 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+h1,h2,h3,.btn,.eyebrow,nav{font-family:"Inter Tight",Inter,sans-serif}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+.eyebrow{display:block;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-bottom:14px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:15px;text-decoration:none;
+  border-radius:10px;padding:13px 22px;border:1px solid var(--line);background:var(--card);transition:border-color .15s,transform .15s}
+.btn:hover{border-color:#4a4d6a;transform:translateY(-1px)}
+.btn.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.btn.sm{padding:8px 16px;font-size:14px}
+
+/* hero */
+.hero{position:relative;overflow:hidden;padding:84px 0 120px}
+.hero .wrap{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center}
+.hero h1{font-size:clamp(52px,8.4vw,104px);font-weight:800;line-height:.95;letter-spacing:-.01em;margin-bottom:24px}
+.hero .lede{font-size:20px;color:#cfd1e0;max-width:34em;margin-bottom:32px}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.fine{font-size:14px;color:var(--mut)}
+.ridges{position:absolute;left:0;right:0;bottom:0;width:100%;height:110px}
+.screen{background:#14151e;border:1px solid #34364a;border-radius:20px;padding:14px;box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 0 6px #0b0c12}
+.screen img{display:block;width:100%;height:auto;border-radius:6px;aspect-ratio:1}
+.hero .screen{max-width:400px;justify-self:end;width:100%}
+
+/* pillars */
+.pillars{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:72px 0 24px}
+.pillar{border-top:3px solid var(--c);background:var(--card);border-radius:0 0 14px 14px;padding:24px}
+.pillar h3{font-size:20px;margin-bottom:8px}
+.pillar p{color:var(--mut)}
+.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:18px;padding:24px 0 8px;text-align:center}
+.nums b{display:block;font-family:"Inter Tight";font-size:40px;font-weight:800;line-height:1.1}
+.nums span{font-size:14px;color:var(--mut)}
+
+section{padding:88px 0 0}
+section h2{font-size:clamp(30px,4vw,44px);font-weight:800;line-height:1.1;margin-bottom:14px}
+section .sub{font-size:18px;color:var(--mut);max-width:40em;margin-bottom:40px}
+
+/* the video */
+.film{padding:88px 0 0}
+.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:16px;border:1px solid var(--line);background:#000;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+
+/* get started: A to B */
+.go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.go-step{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--c);border-radius:0 0 14px 14px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.go-step>b{font-family:"Inter Tight";font-size:30px;font-weight:800;color:var(--c);line-height:1}
+.go-step h3{font-size:20px}
+.go-step p{color:var(--mut);font-size:15px;flex:1}
+.go-step p strong{color:var(--tx);font-weight:600}
+.go-step .btn{align-self:flex-start}
+.go-new{margin-top:18px;color:var(--mut);font-size:15px}
+.go-new a{color:var(--tx)}
+/* how it works: the manual's chapters */
+.chaps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.chap{min-width:0;display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 18px;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+.chap:hover{border-color:var(--c);transform:translateY(-2px)}
+.chap .screen{padding:7px;border-radius:12px;box-shadow:none;margin-bottom:12px}
+.chap .screen.words{aspect-ratio:1;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:22px;background:#0b0c12}
+.chap .screen.words span{font-family:"Inter Tight";font-weight:800;font-size:24px;line-height:1.1;color:var(--c)}
+.chap .tag{font-family:"Inter Tight";font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--c)}
+.chap h3{font-size:19px}
+.chap p{color:var(--mut);font-size:14.5px;flex:1}
+.chap .more{font-family:"Inter Tight";font-weight:700;font-size:14px;color:var(--tx);margin-top:8px}
+.chap .more::after{content:" \2192"}
+
+/* workflow */
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 22px}
+.step .screen{padding:8px;border-radius:12px;box-shadow:none;margin-bottom:18px}
+.step .n{font-family:"Inter Tight";font-weight:700;font-size:13px;letter-spacing:.12em;color:var(--c,var(--or))}
+.step h3{font-size:20px;margin:4px 0 6px}
+.step p{color:var(--mut);font-size:15px}
+.k{font-family:"Inter Tight";font-weight:700;font-size:.82em;letter-spacing:.04em;border:1px solid #3a3d55;border-radius:5px;padding:1px 6px;color:var(--tx);white-space:nowrap}
+
+/* worlds */
+.worlds{display:grid;grid-template-columns:repeat(5,1fr);gap:16px}
+.worlds figure{margin:0}
+.worlds .screen{padding:7px;border-radius:12px;box-shadow:none}
+.worlds figcaption{font-family:"Inter Tight";font-weight:700;font-size:14px;letter-spacing:.1em;margin-top:10px;text-align:center}
+
+/* install */
+.install{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:28px}
+.install div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.install b{display:block;font-family:"Inter Tight";font-size:34px;font-weight:800;color:var(--gr);line-height:1;margin-bottom:10px}
+.extras{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:22px 24px;color:var(--mut)}
+.extras strong{color:var(--tx)}
+
+footer{margin-top:110px;border-top:1px solid var(--line);padding:40px 0 60px;color:var(--mut);font-size:14px}
+footer p{max-width:62em;margin-bottom:10px}
+footer .links{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:20px}
+footer .links a{color:var(--tx);font-weight:600;text-decoration:none}
+
+@media (max-width:900px){
+  .hero{padding:48px 0 110px}
+  .hero .wrap{grid-template-columns:1fr;gap:40px}
+  .hero .screen{justify-self:center;max-width:340px}
+  .pillars,.install,.go{grid-template-columns:1fr}
+  .chaps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flow{grid-template-columns:1fr 1fr}
+  .worlds{grid-template-columns:repeat(3,1fr)}
+  .nums{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:560px){
+  .wrap{padding:0 16px}
+  .flow{grid-template-columns:1fr}
+  .worlds{grid-template-columns:1fr 1fr}
+  .chaps{grid-template-columns:minmax(0,1fr)}
+  .nums{grid-template-columns:1fr 1fr}
+  .ctas .btn{flex:1 1 100%}
+}
+</style>
+</head>
+<body>
+
+<!--HLBAR--><!--/HLBAR-->
+
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">M-Vave FM-1 open source firmware</span>
+      <h1>HYPERLANDS</h1>
+      <p class="lede">Hyperlands turns your FM-1 into a four-track synth and sequencer for all rivetheads, goths and post-punks who want to explore industrial inspired aural worlds.</p>
+      <div class="ctas">
+        <a class="btn pri" href="webapp/installer/">Install on your FM-1</a>
+        <a class="btn" href="webapp/emu/">Play it in your browser</a>
+        <a class="btn" href="guide/">Read the manual</a>
+      </div>
+      <p class="fine"><a href="releases/#1.1.4" style="color:inherit">Version 1.1.4</a> · Installs from Chrome or Edge over USB in a few minutes · Go back to the official firmware any time</p>
+    </div>
+    <div class="screen"><img src="media/world-iris.webp" alt="The FM-1's screen playing an EBM pattern: the IRIS world pulses with the mix" width="240" height="240"></div>
+  </div>
+  <svg class="ridges" viewBox="0 0 800 90" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 70 L90 48 L170 62 L260 30 L340 55 L430 22 L520 50 L610 34 L700 58 L800 40" fill="none" stroke="#a064ff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path d="M0 78 L110 60 L200 72 L300 46 L390 66 L480 42 L570 64 L660 50 L740 70 L800 58" fill="none" stroke="#3ca8ff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path d="M0 84 L120 72 L230 80 L320 64 L420 78 L510 62 L600 76 L700 66 L800 76" fill="none" stroke="#2ee67f" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path d="M0 89 L140 82 L260 88 L360 78 L460 86 L560 80 L660 87 L800 82" fill="none" stroke="#ff962e" stroke-width="2" vector-effect="non-scaling-stroke"/>
+  </svg>
+</div>
+
+<main class="wrap">
+
+  <div class="pillars">
+    <div class="pillar" style="--c:var(--or)"><h3>Designed for creatures of the night</h3><p>Every preset and kit is made for industrial, EBM, darkwave and synthpop: driving basses, cold pads, anthem leads, choirs, harsh noise and drones.</p></div>
+    <div class="pillar" style="--c:var(--gr)"><h3>Songwriting that feels godlike</h3><p>Need just one fix? Start from one of 10 genre-inspired patterns with matching sounds, or from a blank sequence, and capture ideas as fast as you play them.</p></div>
+    <div class="pillar" style="--c:var(--bl)"><h3>Turn sequences into sets, no worlocks required</h3><p>Mark sections, arrange them into a song, and chain songs into a set you can play all the way from dusk til dawn.</p></div>
+  </div>
+  <div class="nums">
+    <div><b>200</b><span>sounds in 14 banks</span></div>
+    <div><b>13</b><span>drum kits</span></div>
+    <div><b>10</b><span>genre-inspired patterns</span></div>
+    <div><b>15</b><span>circuit bends</span></div>
+    <div><b>32</b><span>song slots</span></div>
+  </div>
+
+  <div class="film" id="video">
+    <video controls playsinline preload="metadata" poster="media/overview-poster.jpg" aria-label="Hyperlands overview: an EBM track written on the FM-1, from the first bass note to a finished song">
+      <source src="media/overview.mp4" type="video/mp4">
+    </video>
+  </div>
+
+  <section id="start">
+    <span class="eyebrow">Get started</span>
+    <h2>Hyperlands &gt;for you&lt; in 3 steps</h2>
+    <div class="go">
+      <div class="go-step" style="--c:var(--vi)">
+        <b>1</b><h3>See if you dig it</h3>
+        <p>Play Hyperlands with your computer keyboard before you install it with the emulator. No FM-1 needed.</p>
+        <a class="btn sm" href="webapp/emu/">Open the emulator</a>
+      </div>
+      <div class="go-step" style="--c:var(--bl)">
+        <b>2</b><h3>Join in the chant</h3>
+        <p>Open the installer in Chrome or Edge, connect the FM-1 directly to the computer by USB, and press Install. <strong>Go back to the official firmware</strong> on the same page saves your songs and sounds first, any time you want to go back.</p>
+        <a class="btn sm" href="webapp/installer/">Open the installer</a>
+      </div>
+      <div class="go-step" style="--c:var(--gr)">
+        <b>3</b><h3>Welcome to another world</h3>
+        <p>Load a genre-inspired pattern, play over it and make it yours. Long-press <span class="k">SEQ</span>, turn <span class="k">KNOB 1</span> to a genre, press any button, then <span class="k">PLAY</span>. Once you’ve got the hang of it, start building your own Hyperlands.</p>
+        <a class="btn sm" href="guide/#start">Three-step quick start</a>
+      </div>
+    </div>
+    <p class="go-new">New to the FM-1? <a href="guide/#panel">The panel</a> and <a href="guide/#basics">Five things to know</a> explain the controls every screen shares.</p>
+  </section>
+
+  <section id="how">
+    <span class="eyebrow">How it works</span>
+    <h2>From first idea to finished songs (without tons of menu diving)</h2>
+    <p class="sub">Take a deep dive into the user manual. Click on a chapter to learn more.</p>
+    <div class="chaps">
+      <a class="chap" href="guide/#sounds" style="--c:var(--or)">
+        <div class="screen"><img src="media/screen-sound.png" alt="Browsing sounds: the BASS: DRIVE bank" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Sounds</span><h3>200 sounds, 13 kits</h3>
+        <p>Every sound was chosen or built for dark electronic music. They run on engines modelled on classic analog polysynths, supersaw and FM synths, with extra engines for drones, noise and choirs.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#write" style="--c:var(--gr)">
+        <div class="screen"><img src="media/screen-notes.png" alt="The piano roll with notes and a chord" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Write</span><h3>Writing parts</h3>
+        <p>Start from a genre-inspired pattern or a blank sequence, then write parts with the keys, step by step or live while the song plays.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#drums" style="--c:var(--vi)">
+        <div class="screen"><img src="media/screen-v-drums.png" alt="The drum grid with a beat: kick, snare, clap and hats" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Drums</span><h3>The drum keyboard</h3>
+        <p>On a drum track every key plays a different drum, so you can play the whole kit from the keyboard. Each kit has its own hats and cymbals, plus six signature sounds that belong to that kit alone.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#circuits" style="--c:var(--vi)">
+        <div class="screen"><img src="media/screen-bend.png" alt="The BIT ROT bend on the drum track" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Circuits</span><h3>Circuit bends</h3>
+        <p>Each track can use one of 15 circuit bends: turn <span class="k">ALGORITHM</span> to choose one, and HOME's CIRCUIT knob to set the amount.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#songs" style="--c:var(--bl)">
+        <div class="screen"><img src="media/screen-sections.png" alt="SECTIONS: INTRO, VERSE, CHORUS, BREAK and OUTRO" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Songs</span><h3>Building songs</h3>
+        <p>Write up to 64 bars, mark them as sections, and arrange the sections into a full song with repeats, fills and drop-outs. Then chain songs together and play a whole set from one press of PLAY.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#perform" style="--c:var(--or)">
+        <div class="screen"><img src="media/screen-v-perform.png" alt="PERFORM: a track muted, a snare roll fill" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Perform</span><h3>PERFORM</h3>
+        <p>Long-press <span class="k">HOME</span> to turn the keyboard into performance controls. Drop tracks in and out, sweep filters, loop or jump between sections and add fills while the music keeps playing.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#worlds" style="--c:var(--bl)">
+        <div class="screen"><img src="media/world-pulsar.webp" alt="The PULSAR world, moving with the music" loading="lazy" width="480" height="480"></div>
+        <span class="tag">Worlds</span><h3>Worlds</h3>
+        <p>HOME shows your music as an animated world. Each track draws its part in its own colour as it plays. Every song keeps its own world, chosen with KNOB 4 in the song view.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+      <a class="chap" href="guide/#computer" style="--c:var(--gr)">
+        <div class="screen words"><span>Write songs</span><span>Edit sounds</span><span>MIDI in and out</span></div>
+        <span class="tag">Computer</span><h3>Write, edit, back up</h3>
+        <p>Write a whole song in the web sequencer with Hyperlands' own sounds, then save it to your FM-1. Open the editor to see every setting of a sound at once and hear each change on the FM-1. It also orders your set and backs everything up.</p>
+        <span class="more">Read it in the manual</span>
+      </a>
+    </div>
+  </section>
+
+</main>
+
+<footer><div class="wrap">
+  <div class="links">
+    <a href="webapp/installer/">Install</a><a href="webapp/emu/">Play it in your browser</a><a href="webapp/sequencer/">Sequencer</a><a href="webapp/editor/">Editor</a><a href="guide/">Manual</a><a href="guide/Hyperlands-Field-Guide.pdf">Manual (PDF)</a>
+    <a href="releases/">Release notes</a>
+    <a href="https://github.com/brian-cervino/hyperlands">Source code</a><a href="https://github.com/brian-cervino/hyperlands/issues/new/choose">Report a problem or share an idea</a>
+  </div>
+  <p>Hyperlands is free and open source (GPL-3.0), built on Felucca by Leo Kuroshita (Hügelton Instruments), whose FM6 engine uses msfa from Dexed. Its synth engines come from other FM-1 firmwares: Guru-600 by Marc Massé, FM-106 by PatttF, M-vance by bk40-home, FMini-1 by ruppert, MONODRONE by monoeater and OberVave by zvenson. The screen's drawing code is from h1 by Jake Handy. Typeface: Inter Tight.</p>
+  <p>Custom firmware, used at your own risk. M-VAVE and FM-1 are trademarks of their respective owners.</p>
+</div></footer>
+
+</body>
+</html>

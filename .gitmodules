@@ -1,0 +1,12 @@
+# Felucca-Engines (MIT): the ANALOG LOFI TRIO WHEEL NOISE PHASE engines, dsp.c, felucca_engine.h, their tables.
+# felucca-bsp (MPL-2.0): the hardware layer (chip/, boards/fm1/); bsp-smk37 is its branch for the SMK-37 (chip/, boards/smk37/, loader/).
+[submodule "firmware/engines"]
+	path = firmware/engines
+	url = https://github.com/hugelton/Felucca-Engines.git
+[submodule "firmware/bsp"]
+	path = firmware/bsp
+	url = https://github.com/hugelton/felucca-bsp.git
+[submodule "firmware/bsp-smk37"]
+	path = firmware/bsp-smk37
+	url = https://github.com/hugelton/felucca-bsp.git
+	branch = smk37-inhouse

@@ -1,0 +1,188 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}} control map, {{models}}</title>
+<style>
+:root{--bg:#0b0907;--card:#17110d;--line:#33291f;--tx:#fbf0dc;--mut:#c9bda9;--go:#f0592f;--sun:#f5b338;--teal:#4fc0b2;--dark:#120c08;--off:#8d8172;color-scheme:dark}
+/*LOOK*/*{box-sizing:border-box;min-width:0}html{background:var(--bg)}
+body{margin:0;color:var(--tx);font:17px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1240px;margin:0 auto;padding:44px 24px 72px}
+h1{margin:0;font-size:clamp(34px,4.6vw,54px);line-height:1;letter-spacing:-.03em;font-weight:800}
+h2{margin:56px 0 0;font-size:27px;line-height:1.15;letter-spacing:-.02em}p{margin:10px 0 0;max-width:72ch;color:var(--mut)}b{color:var(--tx)}
+.pan{overflow-x:auto;margin-top:22px}
+.unit{width:100%;min-width:960px;background:var(--card);border-radius:16px;box-shadow:inset 0 0 0 1px var(--line);padding:18px 18px 20px}
+.unit,.unit *{font-family:"Avenir Next Condensed","Arial Narrow","Roboto Condensed",Inter,sans-serif;line-height:1.12}
+.top{display:grid;grid-template-columns:122fr 168fr 400fr 336fr;gap:18px;align-items:stretch}
+.sec{display:grid;gap:9px;align-content:space-between}
+.r{display:grid;gap:6px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.wh{display:grid;grid-template-columns:1fr 1fr;gap:10px;justify-items:center;font-size:13px;color:var(--off)}.wh strong,.fd strong{display:block;color:var(--sun);font-size:13px;margin-top:8px}.wh{text-align:center}.wh i{margin-inline:auto}.wh i{display:block;width:34px;height:92px;border-radius:7px;background:repeating-linear-gradient(#0d0a08 0 9px,#241b15 9px 12px);margin-top:4px}
+.scr{background:#000;border-radius:8px;display:grid;align-content:end;padding:14px;color:var(--mut);font-size:15px;min-height:250px}
+.scr .bar{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;font-size:14px;margin-top:12px;color:var(--sun);font-weight:700}
+.k{display:grid;justify-items:center;gap:4px;text-align:center;font-size:13.5px;color:var(--mut)}.k i{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#5b5048,#2a221c);box-shadow:0 0 0 2px #0a0705}.k strong{font-size:13.5px;color:var(--sun)}
+.k strong,.b strong{display:block}
+.pad{aspect-ratio:1/.94;border-radius:6px;background:var(--btn,#2a211a);display:grid;place-items:center;text-align:center;font-size:14px;font-weight:700;color:var(--tx);padding:2px}
+.pad.p1{background:var(--go);color:var(--dark)}.pad.p2{background:var(--sun);color:var(--dark)}.pad.p3{background:var(--teal);color:var(--dark)}.pad.n{color:var(--off);font-weight:500}
+/* the pads' own colours, as the keyboard and its screen show them (smk_board.h SMK_PAL) */
+.pad.ye{background:#f7cc38;color:var(--dark)}.pad.or{background:#f4862c;color:var(--dark)}.pad.re{background:#f0592f;color:var(--dark)}.pad.pi{background:#f291b2;color:var(--dark)}.pad.vi{background:#b08cf0;color:var(--dark)}.pad.te{background:#3fc4b0;color:var(--dark)}.pad.bl{background:#64a6f5;color:var(--dark)}.pad.gr{background:#9ad15a;color:var(--dark)}.pad.cr{background:#fbf0dc;color:var(--dark)}.pad.sa{background:#f2b59a;color:var(--dark)}
+.fd{display:grid;grid-template-columns:repeat(4,1fr);justify-items:center;font-size:13px;color:var(--off)}.fd i{display:block;width:5px;height:92px;border-radius:3px;background:#050403;margin-top:6px;position:relative}.fd i::after{content:"";position:absolute;left:-10px;bottom:6px;width:25px;height:11px;border-radius:2px;background:#4a4038}
+.b{border-radius:6px;background:var(--btn,#2a211a);min-height:54px;padding:6px 3px;text-align:center;display:grid;align-content:center;gap:3px;font-size:12.5px;color:var(--mut)}.b strong{font-size:15px;color:var(--sun)}.b.no{background:var(--btn3,#1d1611);color:var(--off)}
+.keys{position:relative;height:192px;margin-top:18px;display:flex;gap:2px}
+.keys span{flex:1;background:#efe7d8;border-radius:0 0 5px 5px;color:var(--dark);display:flex;align-items:flex-end;justify-content:center;padding-bottom:9px}
+.keys u{position:absolute;top:0;width:2.9%;height:112px;background:#0a0705;box-shadow:0 0 0 1px var(--btn2,#3a2e24);border-radius:0 0 4px 4px;text-decoration:none;color:var(--tx);display:flex;align-items:flex-end;justify-content:center;padding-bottom:7px}
+.keys em{writing-mode:vertical-rl;transform:rotate(180deg);font-style:normal;font-weight:700;font-size:14px;white-space:nowrap}
+.keys .p2{background:var(--sun)}.keys u.x{background:#3b322a;color:var(--off)}.keys u.p1{background:var(--go);color:var(--dark)}.keys u.p2{background:var(--sun);color:var(--dark)}.keys u.p3{background:var(--teal);color:var(--dark)}
+.half{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.half .pads{max-width:560px;display:grid;gap:6px}
+.half .pad{aspect-ratio:1/.72}
+table{border-collapse:collapse;width:100%;margin-top:18px}td,th{text-align:left;vertical-align:top;padding:10px 18px 10px 0;border-top:1px solid var(--line)}th{color:var(--mut);font-weight:600}td:first-child{font-weight:700;color:var(--sun);white-space:nowrap}
+a{color:var(--sun)}
+@media (max-width:760px){main{padding:28px 16px 48px}table{font-size:14px}td,th{padding-right:10px}td:first-child{white-space:normal}}
+@page{size:1180px 1500px;margin:40px}
+/* on paper: white, dark letters, colors as outlines and pale fills, so it takes little ink */
+.paper{display:none}
+@media print{h2+p,h2+p+p,p:has(+.pan){break-after:avoid}.pan{break-inside:avoid}main{max-width:none;padding:0}.unit{break-inside:avoid;min-width:0}h2{break-after:avoid;margin-top:26px}body,html{-webkit-print-color-adjust:exact;print-color-adjust:exact}tr{break-inside:avoid}
+:root{--bg:#fff;--card:#fff;--line:#b9b4ad;--tx:#111;--mut:#333;--sun:#a34700;--dark:#111;--off:#5c5751;color-scheme:light}
+td,th{padding-block:7px}td:first-child{white-space:nowrap}h2+table:not(.long){break-inside:avoid}
+.screen,.scr-only{display:none}.paper{display:inline}
+.unit{box-shadow:inset 0 0 0 1.5px #8d877f}
+.wh i{background:#fff;border:1.5px solid #8d877f}.scr{background:#fff;border:1.5px solid #8d877f}
+.k i{background:#fff;box-shadow:inset 0 0 0 1.5px #8d877f}.fd i{background:#b9b4ad}.fd i::after{background:#fff;border:1.5px solid #8d877f}
+.b,.b.no,.pad,.pad.n{background:#fff;border:1.5px solid #8d877f}
+.pad{--p:#8d877f;border:3px solid var(--p);background:#fff!important;color:#111!important}.pad.n{border:1px dashed #b9b4ad;color:#5c5751!important}
+.pad.p2,.pad.ye{--p:#e3b100}.pad.or{--p:#f4862c}.pad.re{--p:#e8502a}.pad.pi{--p:#ee7ea5}.pad.vi{--p:#9a70ea}.pad.te{--p:#1fae98}.pad.bl{--p:#3f8df0}.pad.gr{--p:#6fb52c}.pad.cr{--p:#b7aa8e}.pad.sa{--p:#f2866b}
+.keys span,.keys .p2{background:#fff;border:1.5px solid #8d877f}.keys u,.keys u.x,.keys u.p2{background:#e4e1dc;color:#111;box-shadow:inset 0 0 0 1.5px #6d675f}.keys span.p2{border-color:#e3b100;border-width:3px}.keys u.p2{box-shadow:inset 0 0 0 3px #e3b100}}
+</style>
+</head>
+<body>
+<!--HLBAR--><!--/HLBAR-->
+<main>
+  <h1>Where everything is on the SMK-37</h1>
+  <p>For version {{version}}. The small words are what is printed on the keyboard (an SMK-37 Pro). The colored words are what the control does in {{name}}.</p>
+  <p class="scr-only"><a href="{{pdf}}">Print this map</a> (PDF), or <a href="./">install {{name}}</a>.</p>
+  <div class="pan"><div class="unit" id="all"></div></div>
+  <p><b>The keys</b> always play the selected track, all 37, on every page. The harder you hit, the louder.</p>
+  <p><b>The pads</b> change with the page, as shown below.</p>
+  <p><b>K1 to K4</b> are the four values at the bottom of the screen, from left to right.</p>
+  <p><b>The faders</b> shape the selected track's sound while you play. The screen names all four as soon as you move one. Nothing jumps: a value starts from where it is and follows your hand.</p>
+  <p><b>FADER BANK</b> gives you the next four:</p>
+  <table>
+    <tr><th>Bank</th><th>The four faders</th></tr>
+    <tr><td>SHAPE</td><td>How the sound starts and fades: attack, decay, sustain, release on most synths. On a drum track: tune, decay, tone and level of the drum you played last</td></tr>
+    <tr><td>SOUND</td><td>What changes the tone most: cutoff, resonance and filter envelope on most synths, the four voices of a string machine, and so on</td></tr>
+    <tr><td>EFFECTS</td><td>Chorus, delay, reverb, {{effect}}</td></tr>
+    <tr><td>VOLUMES</td><td>Tracks 1 to 4</td></tr>
+  </table>
+  <p><b>K8</b> is the volume of everything. The screen shows it as you turn.</p>
+  <p><b>PITCH</b> bends the track two semitones up or down. <b>MOD</b> brings in movement as you push it up: vibrato on most sounds. Choose what moves with NOTE REPEAT, K3.</p>
+
+  <h2>The jacks</h2>
+  <table>
+    <tr><th>Jack</th><th>What it does</th></tr>
+    <tr><td>PEDAL</td><td>A sustain pedal: keys you let go ring on until you lift it. Any switch pedal works. Plug it in before you switch the keyboard on, and keep your foot off it until the start picture is gone</td></tr>
+    <tr><td>MIDI OUT</td><td>Plays other synths: what you play and what the sequencer plays, each track on its own channel, and the clock. No computer needed. It takes a 3.5 mm MIDI cable or adapter of Type A. The notes are on from the start. The clock you turn on in GLOBE, CLOCK, K2. To play along with an FM-1 without playing its tracks, turn the notes off there with K3. K4, LINK, changes songs on both{{link}}</td></tr>
+  </table>
+
+  <h2>PATCH: pick a {{pick}}</h2>
+  <p>Tap a pad to put that effect on the selected track. Tap it again to turn it off. K3 sets how strong it is.</p>
+  <div class="pan"><div class="unit half" id="patch"></div></div>
+
+  <h2>PATCH, then &gt;: play the pads</h2>
+  <p>On a drum track the pads are its first 16 drums. On a synth they are notes, from the lowest at the bottom left. Press &lt; to bring the effects back.</p>
+  <div class="pan"><div class="unit half" id="play"></div></div>
+
+  <h2>Hold PATCH: PERFORM</h2>
+  <p>Hold for half a second, then let go. The page stays while you play.</p>
+  <p>Each part has its own color, the same on its pad, here and in the song view. <b>Bright</b> is playing. <b>Blinking</b> comes next. <b>Soft</b> is ready to play. <b>Dark</b> is empty.</p>
+  <p>Tap a part and it plays from the next bar. Tap it again to stay on it, or to let the song go on. &lt; and &gt; go to the part before or after. Make parts in SEQ, under SECTIONS.</p>
+  <div class="pan"><div class="unit half" id="perform"></div></div>
+  <p>Pads 1 to 4 below are your tracks in their own colors, lit while you hear them. Tap one to mute it.</p>
+  <p><b>While you hold SCALE:</b></p>
+  <div class="pan"><div class="unit half" id="perform2"></div></div>
+
+  <h2>SEQ with drums: write a beat</h2>
+  <p>Play the drum you want on the keys, then tap its steps on the pads. &lt; and &gt; go to the bar before or after. If the pads play drums instead, tap SCALE for WRITE.</p>
+  <div class="pan"><div class="unit half" id="drums"></div></div>
+  <p><b>While you hold SCALE:</b> after half a second, or with the first pad you tap, the screen shows these pads. Each tap changes the drum hit you tapped last. Bright is what it is set to. To choose a hit that is already there, hold its step for half a second first.</p>
+  <div class="pan"><div class="unit half" id="drums2"></div></div>
+
+  <h2>SEQ with a synth: write notes</h2>
+  <p>Tap a step on the pads, then play its notes on the keys. Press SEQ PLAY and what you play is recorded as you play it.</p>
+  <div class="pan"><div class="unit half" id="synth"></div></div>
+  <p><b>While you hold SCALE:</b> after half a second, or with the first pad you tap, the screen shows these pads. Each tap changes the step you chose. Bright is what it is set to. Hold Copy for the whole bar.</p>
+  <div class="pan"><div class="unit half" id="synth2"></div></div>
+
+  <h2>ARRANGE: put the parts in order</h2>
+  <p>Hold SEQ for the song view, then tap SEQ twice. &lt; and &gt; go to the row before or after.</p>
+  <div class="pan"><div class="unit half" id="arrange"></div></div>
+
+  <h2>A drum track: which key is which drum</h2>
+  <p>The main drums are there again at both ends, so either hand can play a whole beat. In some kits a key has a sound of the kit's own.</p>
+  <div class="pan"><div class="unit half" id="kit"></div></div>
+
+  <h2>Each button: tap, tap again, hold</h2>
+  <table class="long">
+    <tr><th>Button</th><th>Tap</th><th>Tap again</th><th>Hold half a second</th></tr>
+    <tr><td>PATCH</td><td>The home picture and the track's volume, pan, {{effect}} and width</td><td></td><td>PERFORM: parts, mutes, filters, effects</td></tr>
+    <tr><td>SEQ</td><td>The sequencer</td><td>In the song view: SECTIONS, then ARRANGE</td><td>The song view: tempo, length, {{scene}}, saved songs</td></tr>
+    <tr><td>SEQ PLAY</td><td>Play and stop</td><td></td><td></td></tr>
+    <tr><td>SEQ REC</td><td>Record while the song plays</td><td>Stop recording</td><td>Click, count-in, clear a bar or the track</td></tr>
+    <tr><td>BT</td><td>Save the song</td><td></td><td>Save menu: song, sound or undo, slot and name</td></tr>
+    <tr><td>SCALE</td><td>Keeps held notes ringing. On drums, plays a fill. On SEQ, WRITE or PLAY</td><td></td><td>More jobs for the pads, on SEQ and PERFORM</td></tr>
+    <tr><td>CHORD</td><td>ENV: how the sound starts and fades. On drums, one drum's tune and level</td><td></td><td></td></tr>
+    <tr><td>PARA</td><td>EDIT: how the sound is made</td><td>More of its knobs</td><td>Straight to the filter envelope, on synths</td></tr>
+    <tr><td>NOTE REPEAT</td><td>LFO: slow movement</td><td>How it moves, then what each note changes</td><td></td></tr>
+    <tr><td>FX</td><td>Chorus, delay, reverb and the track's own effect</td><td>On drums: amounts for one drum</td><td>Effect types and settings, EQ</td></tr>
+    <tr><td>ARP</td><td>Arpeggio</td><td>Chords</td><td></td></tr>
+    <tr><td>GLOBE</td><td>Settings, starting with a guide to every page</td><td>The next page of settings</td><td>MIDI LEARN</td></tr>
+    <tr><td>&lt; &gt;</td><td>On PATCH: effects or playing. On SEQ: the bar. On PERFORM: the part</td><td></td><td></td></tr>
+    <tr><td>FADER BANK</td><td>The next four faders: SHAPE, SOUND, EFFECTS, VOLUMES</td><td></td><td></td></tr>
+    <tr><td>KNOB BANK</td><td></td><td></td><td>All eight knobs at once: K1 to K4 make tracks 1 to 4 darker or brighter, K5 to K8 set how much {{effect}} each has. Let go and they are normal again</td></tr>
+    <tr><td>OCTAVE − +</td><td>The keyboard an octave down or up</td><td></td><td>With K6: whole sound banks. Both together: update mode, let go to cancel</td></tr>
+  </table>
+  <p>Let go sooner and it counts as a tap. Want more time? Press GLOBE, turn K5 to CONTROL, and set LONG PRESS to 0.6 s.</p>
+  <p>Want the screen in black and white? Press GLOBE, turn K5 to SCREEN, and turn K1 to B &amp; W. The pads keep their colors.</p>
+</main>
+<script>
+{
+const FX = {{effects}}, DR = {{drums}};
+const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"]/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const BLACK = [1, 3, 6, 8, 10];
+/* keys: name(i) for each of the 37 -> [words, class]; the FM-1's 27 are 5..31 */
+const keys = (fn) => { let w = "", b = "", n = 0;
+  for (let i = 0; i < 37; i++) { const [t, c] = fn(i);
+    if (BLACK.includes(i % 12)) b += `<u class="${c || ""}" style="left:calc(${(n / 22 * 100).toFixed(2)}% - 1.45%)"><em>${esc(t || "")}</em></u>`;
+    else { n++; w += `<span class="${c || ""}"><em>${esc(t || "")}</em></span>`; } }
+  return `<div class="keys">${w}${b}</div>`; };
+const pads = (a) => [0, 8].map((o) => `<div class="r">${a.slice(o, o + 8).map(([t, c]) => `<div class="pad ${c || ""}">${esc(t)}</div>`).join("")}</div>`).join("");
+const btn = (p, j) => `<div class="b ${j ? "" : "no"}">${p}${j ? `<strong>${j}</strong>` : ""}</div>`;
+const knob = (p, j) => `<div class="k"><strong>${j}</strong><i></i>${p}</div>`;
+$("all").innerHTML = `<div class="top">
+ <div class="sec"><div class="wh"><div>PITCH<i></i><strong>BEND</strong></div><div>MOD<i></i><strong>MOVES</strong></div></div>
+  <div class="r">${btn("KNOB BANK", "ALL TRACKS")}${btn("FADER BANK", "FADERS")}</div><div class="r">${btn("&lt;", "BACK")}${btn("&gt;", "NEXT")}</div><div class="r">${btn("OCTAVE −", "LOWER")}${btn("OCTAVE +", "HIGHER")}</div></div>
+ <div class="scr"><div>The screen<div class="bar"><span>K1</span><span>K2</span><span>K3</span><span>K4</span></div></div></div>
+ <div class="sec"><div class="r">${[["K1", "1"], ["K2", "2"], ["K3", "3"], ["K4", "4"], ["K5", "TRACK"], ["K6", "SOUND"], ["K7", "EFFECT"], ["K8", "VOLUME"]].map(([a, b]) => knob(a, b)).join("")}</div>
+  <div style="display:grid;gap:6px">${pads(Array.from({ length: 16 }, () => ["PAD", "n"]))}</div></div>
+ <div class="sec"><div class="fd">${[1, 2, 3, 4].map((n) => `<div>FADER ${n}<i></i><strong>SOUND</strong></div>`).join("")}</div>
+  <div class="r">${btn("ARP", "ARP")}${btn("NOTE REPEAT", "LFO")}${btn("SCALE", "HOLD")}${btn("CHORD", "ENV")}${btn("GLOBE", "SETUP")}${btn("BT", "SAVE")}</div>
+  <div class="r">${btn("PATCH", "HOME")}${btn("PARA", "EDIT")}${btn("FX", "FX")}${btn("SEQ", "SEQ")}${btn("SEQ PLAY", "PLAY")}${btn("SEQ REC", "REC")}</div></div>
+</div>${keys(() => ["", ""])}`;
+const half = (id, p, k) => { $(id).innerHTML = (p ? `<div class="pads">${pads(p)}</div>` : "") + (k ? keys(k) : ""); };
+const PART = ["re", "ye", "cr", "pi", "te", "bl", "vi", "gr"], TRACK = {{tracks}};
+half("patch", FX.map((t) => [t, t ? "" : "n"]));
+half("play", Array.from({ length: 16 }, (_, p) => [DR[p ^ 8], p > 7 ? "p2" : ""]));
+half("perform", [..."ABCDEFGH"].map((s, i) => ["Part " + s, PART[i]]).concat([1, 2, 3, 4].map((n) => ["Mute " + n, TRACK[n - 1]]), ["LP", "HP", {{effect_js}}, "Fill"].map((t, i) => [t, ["te", "bl", "ye", "pi"][i]])));
+half("perform2", [1, 2, 3, 4].map((n) => ["Solo " + n, TRACK[n - 1]]).concat(["Sweep", "Repeat", "Again", "To end"].map((t, i) => [t, ["te", "vi", "or", "pi"][i]]), Array(8).fill(["", "n"])));
+const STEPS = Array.from({ length: 16 }, (_, i) => ["Step " + (i + 1), i % 4 ? "" : "p2"]);
+half("drums", STEPS); half("synth", STEPS);
+const HITS = ["1 hit", "2 hits", "3 hits", "4 hits"].map((t) => [t, "ye"]), ODDS = ["25 %", "50 %", "75 %", "100 %"].map((t) => [t, "cr"]), NO = ["", "n"];
+half("drums2", [...HITS, NO, NO, NO, ["Accent", "or"], NO, NO, NO, NO, ...ODDS]);
+half("synth2", [...HITS, ["Octave −", "te"], ["Octave +", "te"], ["Slide", "vi"], ["Accent", "or"], ["Copy", "bl"], ["Paste", "bl"], NO, ["Clear", "re"], ...ODDS]);
+half("arrange", Array(8).fill(["", "n"]).concat([1, 2, 3, 4].map((n) => ["Mute " + n, TRACK[n - 1]]), [["", "n"], ["", "n"], ["Copy row", "bl"], ["Delete row", "re"]]));
+const ENDS = ["Kick", "Closed hat", "Snare", "Open hat", "Clap", "Closed hat", "Kick", "Open hat", "Snare", "Clap"];
+half("kit", null, (i) => i < 5 ? [ENDS[i], "p2"] : i > 31 ? [ENDS[i - 27], "p2"] : [DR[i - 5], ""]);
+}
+</script>
+</body>
+</html>

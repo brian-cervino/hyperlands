@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read the Field Guide
+    url: https://brian-cervino.github.io/hyperlands/guide/
+    about: How every page, button and knob works. Your answer may already be here.
+  - name: Use Hyperlands' code in your own firmware
+    url: https://github.com/brian-cervino/hyperlands/blob/main/DEVELOPERS.md
+    about: What you can reuse, where it lives and how to add it.

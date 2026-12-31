@@ -1,0 +1,10 @@
+{
+  "base": "hyperlands",
+  "name": "Blank",
+  "brand": "BLANK",
+  "slug": "blank",
+  "site_url": "https://example.com/",
+  "source_url": "https://example.com/source",
+  "source_label": "example.com/source",
+  "media": "docs/blank"
+}

@@ -1,0 +1,206 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}} for the SMK-37{{test}}</title>
+<style>
+:root{--bg:#0b0907;--card:#17110d;--line:#33291f;--tx:#fbf0dc;--mut:#c9bda9;--go:#f0592f;--sun:#f5b338;--ok:#4fc0b2;--bad:#f6a58c;--dark:#120c08;color-scheme:dark}
+/*LOOK*/*{box-sizing:border-box}html{background:var(--bg)}
+body{margin:0;color:var(--tx);font:17px/1.55 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:64px 28px 88px}
+h1{margin:0;font-size:clamp(42px,6.4vw,76px);line-height:.96;letter-spacing:-.035em;font-weight:800;text-wrap:balance}
+h2{margin:72px 0 0;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+p{margin:0}.tag{margin-top:16px;font-size:22px;font-weight:600;color:var(--sun)}.mut{color:var(--mut)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:start}
+ol{margin:32px 0 0;padding:0 0 0 1.3em;display:grid;gap:14px;max-width:46ch}ol li::marker{color:var(--sun);font-weight:800}
+.card{background:var(--card);border-radius:14px;box-shadow:0 0 0 1px var(--line);padding:30px;display:grid;gap:20px}
+.conn{display:flex;gap:10px;align-items:baseline}.dot{width:10px;height:10px;border-radius:50%;background:#6b5b4b;flex:none}.on .dot{background:var(--ok)}.no .dot{background:var(--bad)}
+.ver{font-size:32px;font-weight:800;line-height:1.1;letter-spacing:-.02em}
+button{font:inherit;font-weight:700;min-height:62px;width:100%;border:0;border-radius:8px;background:var(--go);color:var(--dark);font-size:19px;cursor:pointer}
+button:hover:not(:disabled){background:var(--go2,#ff7048)}button:disabled{opacity:.4;cursor:default}
+button.two{background:var(--btn,#2a211a);color:var(--tx);min-height:48px;font-size:16.5px}button.two:hover:not(:disabled){background:var(--btn2,#3a2e24)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.msg{border-radius:10px;padding:16px 18px;background:var(--btn,#2a211a);overflow-wrap:anywhere}.msg b{display:block;font-size:19px;line-height:1.3;margin-bottom:4px}
+.good{background:var(--ok);color:var(--dark)}.bad{background:var(--bad);color:var(--dark)}
+.pct{font-size:80px;font-weight:800;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.track{height:16px;background:var(--btn,#2a211a);border-radius:3px;overflow:hidden}.track i{display:block;height:100%;width:0;background:var(--sun);transition:width .25s linear}
+table{border-collapse:collapse;width:100%;margin-top:22px}td,th{text-align:left;vertical-align:top;padding:12px 20px 12px 0;border-top:1px solid var(--line)}th{color:var(--mut);font-weight:600}
+td:first-child{font-weight:700;white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 56px;margin-top:22px}ul{margin:0;padding-left:1.1em;display:grid;gap:8px}
+details{margin-top:28px}summary{cursor:pointer;font-weight:700}pre{font-size:12px;color:var(--mut);white-space:pre-wrap}
+a{color:var(--sun)}.nb{white-space:nowrap}.lede{margin-top:20px;font-size:19px;max-width:44ch}.p{margin-top:14px;max-width:66ch}h2+.cols,h2+.three{margin-top:22px}
+h3{margin:0 0 6px;font-size:19px;line-height:1.25}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 48px;margin-top:22px}.three p,.cols p{color:var(--mut)}.cols ol{margin:0;align-content:start;max-width:none}.cols+.p{margin-top:22px}.cols ul{align-content:start}
+footer{margin-top:72px;padding-top:24px;border-top:1px solid var(--line);display:grid;gap:12px;font-size:14px;color:var(--mut)}footer p{max-width:100ch}h2{scroll-margin-top:84px}
+[hidden]{display:none!important}
+@media (max-width:860px){main{padding:40px 18px 64px}.top,.cols,.three{grid-template-columns:minmax(0,1fr);gap:32px}td:first-child{white-space:normal}}
+</style>
+</head>
+<body>
+<!--HLBAR--><!--/HLBAR-->
+<main>
+  <div class="top">
+    <div>
+      <h1>{{name}} for the <span class="nb">SMK-37</span></h1>
+      <p class="tag">{{tag}}</p>
+      <p class="lede">It's free and open source. Want to keep what's on your keyboard now? <a href="#backup">Here's how to back it up</a>.</p>
+      <ol>
+        <li>Open this page in Chrome or Edge on a computer. Unplug other instruments and close your music programs.</li>
+        <li>Switch the keyboard on and connect it by USB, straight to the computer.</li>
+        <li>Press Install. When the browser asks about MIDI, allow it.{{finds}}</li>
+        <li>Leave the cable in until the page says Installed. Then switch the keyboard off, wait ten seconds and switch it on.</li>
+      </ol>
+    </div>
+    <section class="card" id="install" aria-label="Install">
+      <div class="conn" id="conn"><span class="dot" aria-hidden="true"></span><span id="conn-t">Not connected yet</span></div>
+      <div class="msg" id="msg" role="status" aria-live="polite" hidden><b id="msg-t"></b><span id="msg-p"></span></div>
+      <div id="idle" style="display:grid;gap:20px">
+        <div><div class="ver">Version <span id="ver"></span></div><p class="mut">{{models}}</p></div>
+        <button id="go" disabled>Install</button>
+        <button id="look" class="two">Look for the keyboard</button>
+      </div>
+      <div id="busy" style="display:grid;gap:14px" hidden>
+        <div class="pct" id="pct">0%</div>
+        <div class="track" id="bar" role="progressbar" aria-label="Install" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+        <b id="step"></b><p class="mut">Keep the cable in and this page open.</p>
+      </div>
+    </section>
+  </div>
+
+  {{gets}}
+  <h2>Find your way around</h2>
+  <p class="p">The buttons keep their places and take new jobs. <a href="map.html">The control map</a> shows the whole keyboard and what the pads and keys do on each page. <a href="{{pdf}}">Print it</a> and keep it next to you. The <a href="{{manual}}">manual</a> explains the menus, sounds and songs. It's written for the FM-1, so the buttons have other names there.</p>
+  {{new}}
+  <h2 id="backup">Want a backup?</h2>
+  <p class="p">With a full backup you can put your keyboard back exactly as it is now: its firmware, your presets, the factory sounds and its own calibration. Make it before you install. It takes a few minutes with M-Flasher, a free program by jvitkauskas for Mac, Windows and Linux.</p>
+  <div class="cols">
+    <ol>
+      <li><a href="https://github.com/tidelands/m-flasher/releases/latest" target="_blank" rel="noopener">Download M-Flasher</a> and open it with the keyboard on and connected.</li>
+      <li>Click <b>DOWNLOAD MODE</b>. On M-VAVE's own firmware this needs version 16. On a Mac, give your password and allow the removable volume when it asks.</li>
+      <li>If it offers to install M-BOOTLOADER, choose <b>NO</b>. {{name}} works without it.</li>
+    </ol>
+    <ol start="4">
+      <li>Click <b>BACKUP FULL FLASH</b>, then <b>SAVE FULL BACKUP</b>.</li>
+      <li>Check that the file is there, and keep a second copy somewhere else.</li>
+      <li>Close M-Flasher and switch the keyboard off and on. It starts as before.</li>
+    </ol>
+  </div>
+  <p class="p">This backup belongs to your keyboard alone. Don't share it, and don't restore someone else's.</p>
+
+  <h2>Go back whenever you like</h2>
+  <div class="cols">
+    <div><h3>To exactly what you had</h3><p>Open M-Flasher with the keyboard on and click DOWNLOAD MODE. If the button isn't there, hold both OCTAVE buttons for five seconds. Then choose <b>RESTORE FULL FLASH</b> and your own backup. Your presets and the factory sounds come back. The songs you made with {{name}} are erased.</p></div>
+    <div><h3>To M-VAVE's firmware</h3><p>Get the SMK-37 firmware from <a href="https://www.m-vave.com/download" target="_blank" rel="noopener">M-VAVE's download page</a> and install it with M-Flasher's <b>FLASH FIRMWARE</b>. Your presets don't come back this way, and the factory sounds may not either, so make a backup if you want to keep them.</p></div>
+  </div>
+
+  <h2>Good to know</h2>
+  <div class="cols">
+    <ul>
+      <li>{{name}} runs well on the SMK-37 Pro it was made on.{{elite}}</li>
+      <li>We made our backup on a Mac this way, and haven't needed to restore it. M-Flasher's author has restored a Pro from Windows and Linux.</li>
+      <li>{{name}} can't open presets made with other firmware. The first time you save, the keyboard asks before it erases them to make room.</li>
+    </ul>
+    <ul>
+      <li>To update later, come back to this page. Your songs and sounds stay.</li>
+      <li>The <a href="{{site}}webapp/sequencer/">sequencer</a> and <a href="{{site}}webapp/editor/">sound editor</a> on this site are made for the FM-1. We haven't tried them with the SMK-37.</li>
+      <li>Got an FM-1? <a href="{{site}}webapp/installer/">Its install page is here</a>.</li>
+    </ul>
+  </div>
+
+  <h2>If something goes wrong</h2>
+  <div class="cols">
+    <ul>
+      <li>The install stops halfway: plug the cable in again and press Install. It carries on.</li>
+      <li>The keyboard doesn't start: switch it off, wait ten seconds and switch it on.</li>
+    </ul>
+    <ul>
+      <li>It still doesn't start: open M-Flasher and see if it finds the keyboard. If it does, restore your backup or install M-VAVE's firmware.</li>
+      <li><a href="{{issues}}" target="_blank" rel="noopener">Tell us what happened</a>. Copy the log below into your message.</li>
+    </ul>
+  </div>
+  <details><summary>The log</summary><pre id="log"></pre></details>
+  <footer>
+    <p>{{name}} is custom firmware with no warranty, and you use it at your own risk. It is not affiliated with, endorsed by or supported by M-VAVE. M-VAVE, SMK-37 and FM-1 are trademarks of their owners.</p>
+    <p>{{built}} On the SMK-37 it runs on <a href="https://github.com/hugelton/felucca-bsp" target="_blank" rel="noopener">felucca-bsp</a>, maintained by charlesvestal and keremimo (MPL-2.0). makkuro's (genkigenki) <a href="https://github.com/genkigenki/fm1-to-smk37" target="_blank" rel="noopener">guide to bringing FM-1 firmware to the SMK-37</a> and Felucca for the SMK-37, and M-VAVE's own open <a href="https://github.com/m-vave/smk37_open" target="_blank" rel="noopener">smk37_open</a>, showed how the keyboard works.</p>
+    <p>The packages also hold three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). Licenses: <a href="LICENSE">GPL-3.0</a>, <a href="LICENSES/">all the others</a>, and <a href="LICENSING.md">which part has which</a>. Source code: <a href="{{source}}" target="_blank" rel="noopener">{{source_label}}</a></p>
+  </footer>
+</main>
+<script type="module">
+/*LIB*/
+const meta = /*META*/;
+const $ = (id) => document.getElementById(id);
+$("ver").textContent = meta.version;
+let pkgs = null, access = null, busyNow = false, looking = false;
+const log = (s) => { $("log").textContent += s + "\n"; };
+const say = (title, text = "", kind = "") => { $("msg").hidden = !title; $("msg").className = "msg " + kind; $("msg-t").textContent = title; $("msg-p").textContent = text; };
+const conn = (text, c = "") => { $("conn").className = "conn " + c; $("conn-t").textContent = text; };
+const ready = () => { $("go").disabled = busyNow || !pkgs; $("look").disabled = busyNow; };
+const WORDS = {
+  notfound: ["No SMK-37 found", "Switch it on, connect it straight to the computer and close other programs that use MIDI."],
+  model: ["This keyboard is not one for this page", "It installs on the {{only}} only. Nothing was sent. Connected: "],
+  many: ["More than one is connected", "Leave only the keyboard you want to install on. Nothing was sent."],
+  badpkg: ["The firmware file is not right", "It is damaged or not made for this keyboard. Nothing was sent."],
+  stopped: ["The install stopped", "Replug the cable and press Install again."],
+  lost: ["The connection was lost", "Replug the cable and press Install again."],
+  noloader: ["The keyboard did not come back in update mode", "Replug the cable and press Install again."],
+  noreturn: ["It has not come back yet", "Switch it off, wait ten seconds, switch it on. Then press Look for the keyboard."],
+  mismatch: ["Installed, but it reports another version", "It says: "],
+};
+const failWith = (e) => { log(String(e?.stack || e)); const w = WORDS[e?.code]; say(w ? w[0] : "That did not work", w ? w[1] + (w[1].endsWith(": ") ? e.detail || "unknown" : "") : String(e?.message || e), "bad"); };
+async function midi() { if (!access) { access = await navigator.requestMIDIAccess({ sysex: true }); access.onstatechange = () => setTimeout(() => look(), 500); } return access; }
+async function look(asked = false) {
+  if (busyNow || looking) return; looking = true;
+  try {
+    const { state, id, model } = smkJudge(await new SmkUpdater(await midi(), log).all());
+    if (!busyNow) {
+      if (state === "none") conn("No SMK-37 found");
+      if (state === "wrong") conn(`Connected: ${id.model.replace(/^ota-/, "")}. Not for this page.`, "no");
+      if (state === "many") conn("More than one keyboard is connected", "no");
+      const none = model && !meta.packages.some((p) => p.product.startsWith(model + "_"));
+      if (none) conn(`${model} connected. This version is not for it.`, "no");
+      else if (state === "app") conn(meta.packages.some((p) => p.product === id.text) ? `${model}, already running {{name}}` : `${model} connected`, "on");
+      else if (state === "loader") conn(`${model} in update mode: press Install to finish`, "on");
+      if (asked) say("");
+    }
+  } catch (e) { if (asked) say("The browser did not allow MIDI", "Allow it for this page, then try again.", "bad"); log(String(e)); }
+  looking = false;
+}
+$("look").addEventListener("click", () => look(true));
+function bar(share, text) { const p = Math.round(100 * Math.max(0, Math.min(1, share))); $("pct").textContent = p + "%"; $("bar").firstElementChild.style.width = p + "%"; $("bar").setAttribute("aria-valuenow", p); if (text) $("step").textContent = text; }
+const step = (k, n) => {
+  if (k !== "write" && k !== "verify") log(k + " " + (n ?? ""));
+  if (k === "start") bar(0.01, "Asking the keyboard");
+  if (k === "verify") bar(0.01 + 0.04 * Math.min(1, n / 32), "The keyboard checks the file");
+  if (k === "loader") bar(0.06, "It restarts into update mode");
+  if (k === "write") bar(0.07 + 0.89 * Math.min(1, n / 2484), "Checking and writing");
+  if (k === "reboot") bar(0.97, "It starts {{name}}");
+  if (k === "done") bar(1, "Done");
+};
+$("go").addEventListener("click", async () => {
+  if (busyNow || !pkgs) return;
+  let m; try { m = await midi(); } catch { say("The browser did not allow MIDI", "Allow it for this page, then try again.", "bad"); return; }
+  busyNow = true; ready(); say(""); while (looking) await new Promise((r) => setTimeout(r, 100));
+  $("idle").hidden = true; $("busy").hidden = false; bar(0, "Looking for the keyboard");
+  try { const { model } = await smkInstall(new SmkUpdater(m, log), pkgs, step); say("Installed", `{{name}} ${meta.version} is on your ${model}.`, "good"); }
+  catch (e) { failWith(e); }
+  busyNow = false; $("idle").hidden = false; $("busy").hidden = true; ready(); look();
+});
+window.addEventListener("beforeunload", (e) => { if (busyNow) { e.preventDefault(); e.returnValue = ""; } });
+(async () => {
+  if (!navigator.requestMIDIAccess) { say("This browser can't do it", "Open this page in Chrome or Edge.", "bad"); $("look").disabled = true; return; }
+  try {
+    pkgs = await Promise.all(meta.packages.map(async (p) => {
+      const r = await fetch(p.pkg); if (!r.ok) throw new Error(`${p.pkg}: HTTP ${r.status}`);
+      const raw = new Uint8Array(await r.arrayBuffer());
+      const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (sum !== p.sha256) throw fail("badpkg", "not the file this page was made with");
+      return smkPackage(raw, p.product);
+    }));
+    ready();
+  } catch (e) { failWith(e); }
+  navigator.permissions?.query({ name: "midi", sysex: true }).then((p) => { if (p.state === "granted") look(); }).catch(() => {});
+})();
+</script>
+</body>
+</html>

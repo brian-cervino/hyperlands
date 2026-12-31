@@ -1,0 +1,739 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Hyperlands: the song page: a whole song written on a big screen, heard with the firmware's own sound (seq.wasm, the
+     firmware itself: web/sequencer/seq.c), saved to an FM-1 or a file. The song is the FM-1's own record (web/hlsong.js),
+     the editing web/hlseq.js; names, sounds and patterns come from the firmware, so each firmware's page is its own. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}} sequencer</title>
+<style>
+:root{--bg:#06070c;--card:#11121b;--line:#24263a;--line2:#3a3d55;--sel:#1d2030;--tx:#ececf3;--mut:#9a9eb6;--c:#9a9eb6;--ok:#2ee67f;--bad:#ff7a6b;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 "Inter Tight",Inter,system-ui,-apple-system,sans-serif}
+main{max-width:1680px;margin:0 auto;padding:16px 24px 64px;display:grid;gap:14px}
+h1{margin:0;font-size:28px;line-height:1.15;font-weight:800}h2{margin:0;font-size:15px;font-weight:800}p{margin:0}.mut{color:var(--mut)}
+button,select,input[type=text],input[type=search],input[type=number]{font:inherit;min-height:40px;border-radius:10px;border:1px solid var(--line2);background:var(--card);color:var(--tx);padding:6px 14px}
+button{font-weight:700;cursor:pointer;white-space:nowrap}select{padding:6px 8px;max-width:100%}input[type=number]{padding:6px 4px 6px 10px;width:74px;font-variant-numeric:tabular-nums}
+button:hover:not(:disabled){border-color:#6a6e8e}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #3fb8e8;outline-offset:2px}
+.pri{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{margin-right:auto}
+label.f{display:flex;gap:8px;align-items:center;color:var(--mut);font-weight:600;font-size:14px}
+.seg{display:inline-flex;gap:3px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:3px}
+.seg button{border:0;background:none;color:var(--mut);min-height:34px;border-radius:8px;padding:4px 12px}.seg button[aria-pressed=true]{background:#2a2d42;color:var(--tx)}
+.tgl[aria-pressed=true]{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+#top{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0;margin:-10px 0}#play{min-width:96px;font-size:16px}#play.on{background:var(--ok);border-color:var(--ok);color:#04130a}
+#name{font-weight:800;font-size:20px;width:166px;text-transform:uppercase;border-color:transparent;background:none;padding-left:6px}#name:hover,#name:focus{border-color:var(--line2);background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:10px}
+.lab{width:76px;flex:none;font-weight:800;font-size:14px;color:var(--mut)}
+.cell{display:grid;gap:0;padding:4px 10px 3px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:12px;line-height:1.3;font-weight:600;color:var(--mut);min-height:44px}
+.cell input,.cell select,.cell output{border:0;background:none;color:var(--tx);min-height:22px;padding:0;font-weight:800;font-size:16px;line-height:22px;border-radius:4px}.cell input[type=number]{width:48px}.cell select{cursor:pointer;field-sizing:content;max-width:128px}.cell option{background:var(--card)}.cell:hover{border-color:var(--line2)}.cell div{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.ico{width:40px;padding:0;font-size:17px;line-height:1}#len{width:34px}.ico svg{display:block;margin:auto}
+#top{gap:8px}#top button{min-height:44px}
+.rows{display:flex;gap:4px;overflow-x:auto;padding:3px;min-width:0;align-items:stretch}
+.tl{display:flex;gap:8px;align-items:stretch;min-width:0}.tl .rows{flex:0 1 auto}
+.rw{position:relative;flex:none;display:grid;grid-template-rows:auto auto 1fr;justify-items:start;text-align:left;min-height:66px;padding:5px 10px 6px;border-radius:9px;border:2px solid transparent;background:color-mix(in srgb,var(--h) 24%,var(--bg));overflow:hidden;line-height:1.3;touch-action:pan-x}
+.rw b{font-weight:800;white-space:nowrap}.rw b em{font-style:normal;color:var(--h);margin-right:6px}.rw small{font-size:12px;font-weight:600;color:#c9ccdc;white-space:nowrap}.rw[aria-pressed=true]{border-color:var(--h);background:color-mix(in srgb,var(--h) 38%,var(--bg))}
+.rw .ln{align-self:end;width:100%;display:grid;gap:2px}.rw .ln u{height:3px;border-radius:2px;background:var(--k);opacity:.16}.rw .ln u.on{opacity:1}.rw .ln u.off{background:none;border-top:1px dotted #8d92ad;height:1px;margin:1px 0;opacity:.7}
+.rw i{position:absolute;left:0;top:0;bottom:0;width:2px;background:#fff;display:none}
+.rw.out{border:2px dashed var(--line2);background:none}.rw.drag{opacity:.75;z-index:2;cursor:grabbing}.rw.bef::before,.rw.aft::after{content:"";position:absolute;top:0;bottom:0;width:4px;background:#fff}.rw.bef::before{left:0}.rw.aft::after{right:0}
+#add{flex:none;min-height:66px;margin:3px 0;border-style:dashed;padding:6px 16px}
+#hint{align-self:center;max-width:64ch;font-size:14px;line-height:1.4}
+#rowopt{border-top:1px solid var(--line);padding-top:10px}#rowopt .trk button{min-width:34px;padding:4px 8px;color:#6a6e8e;text-decoration:line-through}#rowopt .trk button[aria-pressed=true]{color:var(--k);text-decoration:none}
+#rowopt .hue{width:10px;align-self:stretch;border-radius:4px;background:var(--h)}#rowopt{gap:8px}#rowopt input[type=number]{width:52px}#rowopt .note{flex-basis:100%;font-size:14px;color:var(--mut)}.lnk{border:0;background:none;padding:0 2px;min-height:24px;text-decoration:underline;text-underline-offset:3px}
+#addm{margin:0;padding:16px;width:min(380px,calc(100vw - 24px));background:#171927;color:var(--tx);border:1px solid var(--line2);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.6)}#addm:popover-open{display:grid;gap:8px}
+#addm h3{margin:6px 0 0;font-size:14px;font-weight:800}#addm .big{display:grid;justify-items:start;text-align:left;white-space:normal;line-height:1.3;padding:9px 14px}#addm small,#addm p{color:var(--mut);font-weight:600;font-size:13px}#addm .chip b{color:var(--h);margin-right:6px}
+.tr{display:grid;grid-template-columns:30px minmax(130px,210px) 40px 40px 116px 96px minmax(140px,2fr);gap:8px;align-items:center;padding:3px 8px;border-radius:10px;border:1px solid transparent}
+.tr.cur{background:var(--sel);border-color:var(--c)}
+.tr .n{border:0;background:none;color:var(--c);padding:0;min-height:40px;font-size:17px}
+.tr .snd{display:grid;justify-items:start;line-height:1.2;padding:3px 12px;min-height:40px;overflow:hidden}.tr .snd b{overflow:hidden;text-overflow:ellipsis;max-width:100%}.tr .snd small{color:var(--c);font-weight:600;font-size:13px}
+.tr .ms{padding:0;width:40px;min-height:36px;color:var(--mut)}.tr .ms[aria-pressed=true]{background:#ffd166;border-color:#ffd166;color:#1a1200}.tr .ms.m[aria-pressed=true]{background:#8d92ad;border-color:#8d92ad;color:#0a0b12}
+.tr label{display:grid;gap:0;font-size:12px;font-weight:600;color:var(--mut)}.tr input[type=range]{width:100%;margin:0;height:22px;accent-color:var(--c)}.tr label span{display:flex;justify-content:space-between}
+.tr canvas{width:100%;height:40px;border-radius:6px;border-left:3px solid var(--s,transparent);background:#0a0b12;cursor:pointer;display:block}
+#roll{position:relative;overflow:auto;height:clamp(340px,calc(100vh - 300px),680px);border:1px solid var(--line);border-radius:10px;background:#0a0b12;overscroll-behavior:contain}
+#roll canvas{position:sticky;left:0;top:0;display:block;outline-offset:-3px}
+#insp{min-height:42px;align-content:flex-start}@media(max-width:1240px){#insp{min-height:94px}}#insp .v{font-variant-numeric:tabular-nums;font-weight:700;min-width:30px;color:var(--tx)}#insp input[type=range]{width:130px;accent-color:var(--c)}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line2);border-radius:18px;padding:26px;width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 48px)}dialog::backdrop{background:rgba(3,4,8,.72)}
+dialog .b{display:grid;gap:16px}.pats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.pats button{display:grid;justify-items:start;line-height:1.25;min-height:52px}.pats small,.sl small{color:var(--mut);font-weight:600;font-size:13px}
+.sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:260px;overflow:auto;padding:3px}.sl button{display:flex;gap:10px;align-items:baseline;text-align:left;overflow:hidden}
+#snd{padding:0;overflow:hidden;margin:auto 0 auto auto;height:100vh;max-height:100vh;width:min(420px,100vw);border-radius:18px 0 0 18px}#snd::backdrop{background:rgba(3,4,8,.35)}
+#snd .b{height:100vh;grid-template-rows:auto auto 1fr auto;padding:20px;gap:12px}#snd .list{overflow:auto;min-height:0;margin:0 -6px;padding:0 6px}
+#snd h3{margin:14px 8px 4px;font-size:13px;font-weight:800;color:var(--h)}.it{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;text-align:left;min-height:38px;padding:4px 10px;font-weight:500;border-radius:8px}.it:hover{background:#1a1c29}.it i{width:11px;height:11px;border-radius:3px;background:var(--h);flex:none}.it[aria-pressed=true]{background:#262a3e;font-weight:800}
+.opt{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:10px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.grid2 label{display:grid;gap:4px;font-weight:600;font-size:14px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1d2b;border:1px solid var(--line2);border-radius:14px;padding:12px 20px;max-width:min(560px,calc(100vw - 32px));z-index:60}
+#toast.bad{border-color:var(--bad)}dialog #toast{position:static;transform:none}
+[hidden]{display:none!important}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:860px){#top{position:static}.tr{grid-template-columns:34px minmax(0,1fr) 40px 40px 100px}.tr .pan{display:none}.tr canvas{grid-column:1/-1}main{padding:12px 12px 64px}}
+@media (max-width:600px){.tr{grid-template-columns:28px minmax(0,1fr) 40px 40px}.tr .vol{display:none}.lab{width:100%}}
+</style>
+</head>
+<body>
+<!--HLBAR--><!--/HLBAR-->
+<main id="main">
+  <div class="row" id="top">
+    <button id="play" class="pri" aria-pressed="false"></button>
+    <label class="vh" for="name" data-t="songName"></label><input id="name" type="text" maxlength="12" autocomplete="off" spellcheck="false">
+    <label class="cell"><span data-t="tempo"></span><input id="bpm" type="number" min="40" max="240"></label>
+    <label class="cell"><span data-t="swing"></span><input id="swing" type="number" min="0" max="100"></label>
+    <label class="cell"><span data-t="length"></span><div><input id="len" type="number" min="1" max="64"><output id="lent"></output></div></label>
+    <div class="cell sp" id="keyc"><span data-t="key"></span><div><select id="root" data-al="key"></select><select id="scale" data-al="scale"></select></div></div>
+    <button id="undo" class="ico" data-al="undo"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h8.5a4.5 4.5 0 0 1 0 9H8"/></svg></button><button id="redo" class="ico" data-al="redo"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:scaleX(-1)"><path d="M7 4 3 8l4 4M3 8h8.5a4.5 4.5 0 0 1 0 9H8"/></svg></button>
+    <button id="open" data-t="open"></button><button id="save" class="pri" data-t="save"></button></div>
+
+  <div class="card" id="secs">
+    <div class="row" id="sechead"><h2 data-t="sections"></h2><label class="f" id="whatl"><span data-t="plays"></span></label><div class="seg" id="what" role="group" aria-labelledby="whatl"><button data-w="song" data-t="whole"></button><button data-w="sec" id="loopb"></button></div>
+      <span class="sp"></span><label class="f"><span data-t="end"></span><select id="end"></select></label></div>
+    <div class="tl"><div class="rows" id="rows"></div><button id="add" popovertarget="addm" data-t="addSec"></button><p class="mut" id="hint" data-t="hint"></p></div>
+    <div class="row" id="rowopt"></div>
+  </div>
+  <div id="addm" popover></div>
+
+  <div class="card" id="tracks" style="gap:2px;padding:8px"></div>
+
+  <div class="card" id="edit">
+    <div class="row"><h2 id="ed-t"></h2><div class="seg" id="kind" role="group"><button data-k="notes" data-t="notes"></button><button data-k="drums" data-t="drums"></button></div>
+      <label class="f" id="everyl"><span data-t="every"></span><select id="tlen"></select></label><span class="mut" id="ed-n"></span><span class="sp"></span>
+      <button id="zo" data-al="zoomOut">−</button><button id="zi" data-al="zoomIn">+</button></div>
+    <div class="row" id="insp"></div>
+    <div id="roll"><canvas id="cv" tabindex="0" role="application"></canvas><div id="space" aria-hidden="true"></div></div>
+    <div class="row" style="flex-wrap:nowrap;align-items:start"><p class="mut sp" id="help" style="font-size:14px"></p><button id="lang" style="font-size:14px"></button></div>
+  </div>
+</main>
+
+<dialog id="d-open"><div class="b">
+  <div><h1 id="o-h"></h1><p class="mut" id="o-p" style="margin-top:6px"></p></div>
+  <button id="o-go" class="pri" hidden></button>
+  <h2 data-t="fresh"></h2><div class="pats" id="o-pats"></div>
+  <h2 data-t="openH"></h2><div class="row"><button id="o-fm1" data-t="fromFm1"></button><button id="o-file" data-t="fromFile"></button><input id="file" type="file" accept=".hlsong,.json,.mid,.midi,application/json,audio/midi" hidden></div>
+  <p id="o-msg" role="status" hidden></p><div class="sl" id="o-list" hidden></div>
+  <div class="row"><span class="sp"></span><button data-x data-t="cancel" id="o-x"></button></div></div></dialog>
+
+<dialog id="d-save"><div class="b"><h1 data-t="saveH"></h1>
+  <div class="opt"><h2 data-t="toFm1"></h2><p class="mut" id="s-msg" role="status"></p>
+    <div class="row"><button id="s-conn" data-t="connect"></button><select id="s-slot" data-al="slot" hidden></select><button id="s-go" class="pri" data-t="saveHere" hidden></button><label class="f" id="s-ol" hidden><input id="s-open" type="checkbox" checked><span data-t="openThere"></span></label></div></div>
+  <div class="opt"><h2 data-t="toFile"></h2><p class="mut" data-t="toFileP"></p><div class="row"><button id="s-file" data-t="saveFile"></button><button id="s-midi" data-t="saveMidi"></button></div></div>
+  <div class="row"><span class="sp"></span><button data-x data-t="close"></button></div></div></dialog>
+
+<dialog id="d-midi"><div class="b"><div><h1 data-t="midiH"></h1><p class="mut" data-t="midiP" style="margin-top:6px"></p></div><div class="grid2" id="m-map"></div>
+  <div class="row"><button id="m-go" class="pri" data-t="midiGo"></button><button data-x data-t="cancel"></button></div></div></dialog>
+
+<dialog id="snd"><div class="b"><div class="row"><h1 id="snd-h" class="sp" style="font-size:22px"></h1></div>
+  <div><label class="vh" for="find" data-t="find"></label><input id="find" type="search" style="width:100%"></div>
+  <div class="list" id="snd-l"></div><div class="row"><button class="pri" id="snd-ok" data-t="keep"></button><button id="snd-no" data-t="back"></button></div></div></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module">
+/*LIB*/
+const VER = "/*VER*/", $ = (id) => document.getElementById(id);
+const TEXT = {
+  en: {
+    other: "日本語", play: "▶ Play", stop: "■ Stop", whole: "Whole song", songName: "Song name", tempo: "Tempo", swing: "Swing", key: "Key", scale: "Scale", undo: "Undo (⌘Z)", redo: "Redo (⇧⌘Z)", open: "Open…", save: "Save…",
+    sections: "Sections", addSec: "+ Add section", hint: "When your loop sounds good, add a section to grow it into a song.", loopName: "LOOP", bars: (n) => (n === 1 ? "1 bar" : `${n} bars`), barsU: (n) => (n === 1 ? "bar" : "bars"), name: "Section name", length: "Length", plays: "Listen to", loopSec: (n) => `Just ${n}`,
+    addH: "Something new", copyOf: (n) => `Copy ${n}`, thisLoop: "this loop", copyP: (n) => `Starts the same. Change it, and ${n} stays as it is.`, empty2: "Empty section", emptyP2: (n) => `${n}, no notes yet`, againH: "Play one again", againP2: "The same section, once more. Change its notes and they change everywhere it plays.",
+    times: "Plays", timesU: (n) => (n === 1 ? "time" : "times"), plays2: "Tracks", inHere: (n) => `${n} plays here`, outHere: (n) => `${n} is left out here`, fill: "Drum fill", fillT: "End this section with a drum fill", left: "Move earlier", right: "Move later", remove: "Remove", removed: (n) => `${n} removed. Undo brings it back.`, places: (n, k) => `${n} is in the song ${k} times, always with the same notes and length.`, split: "Make this one separate",
+    notIn: "Not in the song:", addBack: "Add to the song", delSec: "Delete", blockT: "Click to edit. Double-click to play from here. Drag to move.", end: "When it ends", ends: ["Stop", "Start again", "Next song on the FM-1"],
+    noKey: "Off", keyT: "Pick a key to see which notes belong to it. It never changes the notes you've written.", keyHint: (k) => `Bright rows are in ${k}.`,
+    volume: "Volume", pan: "Pan", mute: "Mute", solo: "Solo", change: "Change sound", yours: "Your own sound", notes: "Notes", drums: "Drums", every: "Loops every", track: (n) => `Track ${n}`, div: (d) => `Each step is ${d} on this track.`, ghost: "Faded notes repeat from earlier bars. Change anything here and this part becomes its own.", zoomIn: "Zoom in", zoomOut: "Zoom out",
+    helpN: "Drag a note to move it, its right edge to change its length. Double-click deletes. Shift-drag selects several. The bars along the bottom are how hard each step plays.",
+    helpD: "Shift-click makes a drum an accent. Click a drum's name to choose it: the bars along the bottom are how hard it plays each time, and clicking one changes that hit alone.",
+    none: "Click the grid to add a note, and drag to make it longer. Click a note to change how it plays, or a bar number to copy the whole bar.", noneD: "Click a square to add or remove a drum. To change a hit, click the drum's name, then its bar along the bottom. Click a bar number to copy the whole bar.",
+    barN: (a, b) => (a === b ? `Bar ${a}` : `Bars ${a}–${b}`), thisTr: "This track", allTr: "All tracks", copyB: "Copy", pasteB: (a, b, all) => `Paste ${all ? "all tracks " : ""}on ${a === b ? `bar ${a}` : `bars ${a}–${b}`}`, pasteNo: "Paste", clearB: "Clear", pickBar: "Click a bar number to choose where to paste.", lastBar: "There are no bars after this one. Click another bar to paste there, or make this part longer.", isNotes: "You copied notes. Choose a track with notes to paste them.", isDrums: "You copied drums. Choose a drum track to paste them.", at: (b, s) => `Bar ${b}, step ${s}`, many: (n) => `${n} notes`, len: "Length", vel: "Velocity", accent: "Accent", slide: "Slide", chance: "Chance", always: "Always", repeats: "Repeats", del: "Delete", cond: (a, b) => `Round ${a} of ${b}`, fillOn: "Only in fills", fillOff: "Never in fills",
+    four: "A step holds four notes at most.", fourD: "A step holds four of these drums at most.", full: "A song holds 64 bars at most.", maxSec: "A song holds eight sections at most.", maxRow: "A song holds 32 rows at most.", big: "This song is too full for the FM-1. The last change was taken back.",
+    first: "Write a song for your FM-1", firstP: (n) => `Lay out every part on a big screen and hear it with ${n}${/s$/i.test(n) ? "'" : "'s"} own sounds. Save it to your FM-1 when it's ready. You can write without one connected.`, again: "Open another song", againP: "Undo brings back the song you have open.", goOn: (n) => `Continue ${n}`, fresh: "Start fresh", empty: "Empty song", emptyP: "Four sounds, no notes", openH: "Open a song", fromFm1: "From my FM-1", fromFile: "Song or MIDI file…", cancel: "Cancel", close: "Close",
+    saveH: "Save your song", toFm1: "To your FM-1", connect: "Connect", connP: "Connect the FM-1 with a USB cable. Stop playback on it first.", slot: "Slot", saveHere: "Save here", replace: (n) => `Replace ${n}`, again2: "Save again", emptySlot: "empty", openThere: "Open it on the FM-1 too", toFile: "To this computer", toFileP: "The song file opens here again with everything in it. MIDI is for your DAW.", saveFile: "Song file", saveMidi: "MIDI file",
+    looking: "Looking for your FM-1…", reading: "Reading its songs…", saving: "Saving to your FM-1…", saved: (s) => `Saved to your FM-1 in ${s}`, savedOpen: (s) => `Saved in ${s} and open on your FM-1`, savedNot: (s) => `Saved in ${s}. Open it on the FM-1 from its song list.`, dirty: (s) => `Saved in ${s}. The song open on your FM-1 has changes you haven't saved. Open this one and lose them?`, sure: (s, n) => `${s} holds ${n}. Replace it with this song? This can't be undone.`, noSongs: "No saved songs on this FM-1 yet.",
+    nomidi: "This browser can't reach your FM-1. Open this page in Chrome or Edge.", denied: "MIDI wasn't allowed. Allow it in the site settings (left of the address) and try again.", notfound: "No FM-1 found. Check that the USB cable carries data, close other apps that use MIDI, and try again.", notMine: (n) => `This FM-1 doesn't run ${n}. Install it first.`, otherClear: "This FM-1 still holds another firmware's songs and sounds. Saving here erases all of them.\n\nBack them up on that firmware's install page first. Erase them and go on?", lost: "The FM-1 was unplugged.",
+    midiH: "Bring in a MIDI file", midiP: "Pick the part each track plays. Notes land on 1/16 steps, up to four at once and 64 bars. You can change every sound afterwards.", midiGo: "Bring it in", part: (n) => `${n} notes`, nothing: "Nothing", noNotes: "There are no notes in this MIDI file.", cut: "The file is longer than 64 bars. The first 64 are here.",
+    find: "Find a sound", keep: "Use this sound", back: "Keep the old one", sndH: (n) => `Sound for track ${n}`, loading: "Loading the sounds…", noAudio: "The sound engine didn't start. Reload the page and try again.", wasmBad: "The page couldn't load the sounds. Check your connection and reload.",
+    scales: ["", "Major", "Minor", "Dorian", "Mixolydian", "Pentatonic", "Minor pentatonic", "Harmonic minor", "Phrygian", "Lydian", "Locrian", "Melodic minor", "Blues", "Whole tone", "Half-whole", "Whole-half"],
+  },
+  ja: {
+    other: "English", play: "▶ 再生", stop: "■ 停止", whole: "曲全体", songName: "曲名", tempo: "テンポ", swing: "スウィング", key: "キー", scale: "スケール", undo: "元に戻す (⌘Z)", redo: "やり直す (⇧⌘Z)", open: "開く…", save: "保存…",
+    sections: "セクション", addSec: "＋ セクションを追加", hint: "ループができたら、セクションを追加して曲に広げましょう。", loopName: "ループ", bars: (n) => `${n} 小節`, barsU: () => "小節", name: "セクション名", length: "長さ", plays: "聴く範囲", loopSec: (n) => `${n} だけ`,
+    addH: "新しく作る", copyOf: (n) => `${n} を複製`, thisLoop: "このループ", copyP: (n) => `同じ内容から始めます。変えても ${n} はそのままです。`, empty2: "空のセクション", emptyP2: (n) => `${n}、ノートなし`, againH: "もう一度鳴らす", againP2: "同じセクションをもう一度使います。変更は、鳴るところすべてに反映されます。",
+    times: "くり返し", timesU: () => "回", plays2: "トラック", inHere: (n) => `${n} はここで鳴ります`, outHere: (n) => `${n} はここでは休みます`, fill: "ドラムフィル", fillT: "このセクションの最後にドラムフィルを入れる", left: "前へ移動", right: "後へ移動", remove: "外す", removed: (n) => `${n} を外しました。「元に戻す」で戻せます。`, places: (n, k) => `${n} は曲の ${k} か所にあり、ノートと長さは共通です。`, split: "ここだけ別にする",
+    notIn: "曲に入っていないもの:", addBack: "曲に追加", delSec: "削除", blockT: "クリックで編集、ダブルクリックでここから再生、ドラッグで移動。", end: "曲の終わり", ends: ["停止", "最初から", "FM-1 の次の曲"],
+    noKey: "オフ", keyT: "キーを選ぶと、そのキーの音がわかります。書いたノートは変わりません。", keyHint: (k) => `明るい行が ${k} の音です。`,
+    volume: "音量", pan: "パン", mute: "ミュート", solo: "ソロ", change: "音色を変える", yours: "自分の音色", notes: "ノート", drums: "ドラム", every: "ループの長さ", track: (n) => `トラック ${n}`, div: (d) => `このトラックの 1 ステップは ${d} です。`, ghost: "薄いノートは前の小節のくり返しです。ここで変えると、この部分だけの内容になります。", zoomIn: "拡大", zoomOut: "縮小",
+    helpN: "ノートをドラッグで移動、右端で長さを変更。ダブルクリックで削除。Shift + ドラッグで複数選択。下のバーは各ステップの強さです。",
+    helpD: "Shift + クリックでアクセント。ドラムの名前をクリックして選ぶと、下のバーがその強さになります。バーをクリックすると、その音だけを変えられます。",
+    none: "クリックでノートを追加、そのままドラッグで長くします。ノートをクリックすると鳴り方を変えられます。小節番号をクリックすると、小節ごとコピーできます。",
+    barN: (a, b) => (a === b ? `${a} 小節目` : `${a}–${b} 小節目`), thisTr: "このトラック", allTr: "全トラック", copyB: "コピー", pasteB: (a, b, all) => `${a === b ? a : `${a}–${b}`} 小節目に${all ? "全トラックを" : ""}貼り付け`, pasteNo: "貼り付け", clearB: "消去", pickBar: "貼り付け先の小節番号をクリックしてください。", lastBar: "この後に小節がありません。別の小節をクリックするか、長さを増やしてください。", isNotes: "コピーしたのはノートです。ノートのトラックを選んでください。", isDrums: "コピーしたのはドラムです。ドラムのトラックを選んでください。",
+    noneD: "マスをクリックしてドラムを追加・削除。1 つの音を変えるには、ドラムの名前をクリックしてから、下のバーをクリックします。", at: (b, s) => `${b} 小節目 ${s} ステップ`, many: (n) => `${n} ノート`, len: "長さ", vel: "強さ", accent: "アクセント", slide: "スライド", chance: "確率", always: "必ず", repeats: "連打", del: "削除", cond: (a, b) => `${b} 回中 ${a} 回目`, fillOn: "フィルのときだけ", fillOff: "フィル以外",
+    four: "1 ステップは 4 音までです。", fourD: "このドラムは 1 ステップに 4 つまでです。", full: "曲は 64 小節までです。", maxSec: "セクションは 8 つまでです。", maxRow: "曲の行は 32 までです。", big: "FM-1 に入りきらないため、最後の変更を取り消しました。",
+    first: "FM-1 の曲をここで作る", firstP: (n) => `すべてのパートを大きな画面で並べ、${n} の音で聴けます。できあがったら FM-1 に保存。FM-1 をつながなくても作れます。`, again: "別の曲を開く", againP: "今の曲には「元に戻す」で戻れます。", goOn: (n) => `${n} を続ける`, fresh: "新しく始める", empty: "空の曲", emptyP: "4 つの音色、ノートなし", openH: "曲を開く", fromFm1: "FM-1 から", fromFile: "曲ファイル / MIDI…", cancel: "キャンセル", close: "閉じる",
+    saveH: "曲を保存", toFm1: "FM-1 へ", connect: "接続", connP: "FM-1 を USB でつなぎ、FM-1 の再生を止めてください。", slot: "スロット", saveHere: "ここに保存", replace: (n) => `${n} と置き換える`, again2: "もう一度保存", emptySlot: "空", openThere: "FM-1 でも開く", toFile: "このパソコンへ", toFileP: "曲ファイルはこのページでそのまま開けます。MIDI は DAW 用です。", saveFile: "曲ファイル", saveMidi: "MIDI ファイル",
+    looking: "FM-1 を探しています…", reading: "曲を読み込んでいます…", saving: "FM-1 に保存しています…", saved: (s) => `FM-1 の ${s} に保存しました`, savedOpen: (s) => `${s} に保存し、FM-1 で開きました`, savedNot: (s) => `${s} に保存しました。FM-1 の曲リストから開いてください。`, dirty: (s) => `${s} に保存しました。FM-1 で開いている曲に保存していない変更があります。破棄してこの曲を開きますか？`, sure: (s, n) => `${s} には ${n} があります。この曲と置き換えますか？元には戻せません。`, noSongs: "この FM-1 に保存した曲はまだありません。",
+    nomidi: "このブラウザでは FM-1 につながりません。Chrome か Edge で開いてください。", denied: "MIDI が許可されませんでした。アドレスの左のサイト設定で許可して、もう一度お試しください。", notfound: "FM-1 が見つかりません。データ通信できる USB ケーブルか確かめ、MIDI を使うほかのアプリを閉じて、もう一度お試しください。", notMine: (n) => `この FM-1 のファームウェアは ${n} ではありません。先にインストールしてください。`, otherClear: "この FM-1 には、別のファームウェアのソングと音色が残っています。ここに保存すると、それらはすべて消去されます。\n\n先にそのファームウェアのインストールページでバックアップしてください。消去して続けますか？", lost: "FM-1 の接続が切れました。",
+    midiH: "MIDI ファイルを読み込む", midiP: "各トラックで鳴らすパートを選んでください。ノートは 1/16 ステップに置かれ、同時に 4 音、64 小節までです。音色はあとで変えられます。", midiGo: "読み込む", part: (n) => `${n} ノート`, nothing: "なし", noNotes: "この MIDI ファイルにはノートがありません。", cut: "64 小節より長いため、最初の 64 小節だけ読み込みました。",
+    find: "音色を探す", keep: "この音色を使う", back: "元の音色に戻す", sndH: (n) => `トラック ${n} の音色`, loading: "音色を読み込んでいます…", noAudio: "音が出せませんでした。ページを再読み込みしてください。", wasmBad: "音色を読み込めませんでした。接続を確かめて再読み込みしてください。",
+    scales: ["", "メジャー", "マイナー", "ドリアン", "ミクソリディアン", "ペンタトニック", "マイナーペンタ", "ハーモニックマイナー", "フリジアン", "リディアン", "ロクリアン", "メロディックマイナー", "ブルース", "ホールトーン", "半全", "全半"],
+  },
+};
+const COL = {{layers}};           // the FM-1's layers: BASS DRUMS PAD LEAD TEXTURE KEYS
+const SCOL = ["#5aa9ff", "#ff8f5a", "#5ad6a0", "#e07ae0", "#ffd166", "#8f8cff", "#ff7a8a", "#6fd3e8"];   // sections A..H
+const PITCH = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], pname = (n) => PITCH[n % 12] + (Math.floor(n / 12) - 1);
+const CONDS = [[1, 2], [2, 2], [1, 3], [2, 3], [3, 3], [1, 4], [2, 4], [3, 4], [4, 4]];
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const btn = (text, fn, cls = "") => { const b = el("button", cls, text); b.onclick = fn; return b; };
+let toastT = 0;
+function toast(text, bad = false) {
+  clearTimeout(toastT); const d = document.querySelector("dialog[open] .b"); (d || document.body).append($("toast"));   // (a dialog covers the page: the message goes into it)
+  $("toast").hidden = !text; $("toast").className = bad ? "bad" : ""; $("toast").textContent = text; if (text) toastT = setTimeout(() => { $("toast").hidden = true; }, bad ? 8000 : 3500);
+}
+const oops = (e) => { console.error(e); const m = e?.message || String(e); toast(m === "FULL" ? t("full") : m === "SECTIONS" ? t("maxSec") : m, true); };
+
+// ---------------------------------------------------------------------------------------------- the firmware ---
+// two of them: `fw` answers (sounds, patterns), here; the other plays, in the worklet
+let wasm = null, fw = null, I = null;
+const fwSong = (n) => decodeSong(new Uint8Array(fw.memory.buffer, fw.seq_rec(), n).slice());
+function fwPut(song) { const b = encodeSong(seal(song)); new Uint8Array(fw.memory.buffer, fw.seq_rec(), b.length).set(b); return fw.seq_put(b.length, 1); }
+async function boot() {
+  const r = await fetch(`seq.wasm?v=${VER}`); if (!r.ok) throw new Error(t("wasmBad"));
+  wasm = await r.arrayBuffer(); fw = (await WebAssembly.instantiate(wasm, {})).instance.exports;
+  fw._initialize(); fw.web_nor_erase(); fw.web_boot(); for (let i = 0; i < 400; i++) fw.web_render(128);
+  const n = fw.seq_info(); I = JSON.parse(new TextDecoder().decode(new Uint8Array(fw.memory.buffer, fw.lab_text(), n)));
+}
+let ctx = null, node = null, ready = null;
+function audio() {
+  return ready ||= (async () => {
+    ctx = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    await ctx.audioWorklet.addModule(`worklet.js?v=${VER}`);
+    node = new AudioWorkletNode(ctx, "seq", { numberOfInputs: 0, outputChannelCount: [2] }); node.connect(ctx.destination);
+    await ctx.resume();
+    await new Promise((ok, no) => { node.port.onmessage = (e) => { if (e.data.type === "ready") ok(); else no(new Error(e.data.message)); }; node.port.postMessage({ type: "load", wasm }); });
+    node.port.onmessage = (e) => { if (e.data.type === "at") moved(e.data.at); else if (e.data.type === "error") console.error(e.data.message); };
+    if (song) { tell(true); mix(); }
+  })().catch((e) => { ready = null; console.error(e); toast(t("noAudio"), true); throw e; });
+}
+const post = (m) => node?.port.postMessage(m);
+
+// ------------------------------------------------------------------------------------------------- the song ---
+let song = null, tr = 0, sec = 0, row = -1, sel = [], dl = 0, what = "sec", at = null, playing = false, asked = false, off = 0, follow = true;
+let mute = 0, solo = 0, stash = [{}, {}, {}, {}], hist = [], now = -1, slot = 0, zoom = 1, lastLen = 2;
+const STORE = "hl-song-" + OWN.mark;
+const T = () => song.tracks[tr], isDrum = (x) => x.engine === I.drum;
+const curSec = () => { const L = secs(song); return L.length ? L.find((s) => s.i === sec) || L[0] : { i: -1, start: 0, len: songLen(song), name: 0 }; };
+const secName = (s) => (s.i < 0 ? t("loopName") : I.secs[s.name]), rowsOf = (i) => (song.arr ? song.arr.row.slice(0, song.arr.nrow).filter((x) => x.sec === i).length : 0);
+// what is chosen is always a block of the song (row), or a section no block plays (row -1)
+function settle() {
+  const n = song.arr?.nrow || 0; if (row >= n) row = n - 1; if (row >= 0) sec = song.arr.row[row].sec;
+  else { const c = curSec(); sec = Math.max(0, c.i); if (n && rowsOf(c.i)) row = song.arr.row.findIndex((x) => x.sec === c.i); }
+  if (!n) what = "sec";
+}
+const soundAt = (x) => I.sounds.findIndex((s) => s[2] === x.engine && s[3] === x.preset);
+const ownSound = (k) => !!song.users && song.users[1 + 3 * k] > 0;
+const catOf = (x) => { const n = soundAt(x); return n < 0 ? null : I.cats[I.sounds[n][0]]; };
+const color = (k) => { const c = catOf(song.tracks[k]); return COL[c ? c[1] : 2]; };
+const tint = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
+
+// the player hears the song as it is
+function tell(fresh = false) {
+  if (!node) return;
+  const p = forPlay(song, what === "song" ? { row: off } : { sec: curSec().i }); let rec; try { rec = encodeSong(p.song); } catch { return; } post({ type: "put", rec, fresh });   // (too big: done() says so)
+}
+const mix = () => post({ type: "mix", mute, solo });
+const b64of = (b) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
+// a change is done: kept for Undo, kept in this browser, heard, shown. same: the same control still moving is one step back
+let lastSame = "", lastAt = 0;
+function done(same = "") {
+  let rec; try { rec = encodeSong(seal(song)); } catch (e) { restore(now); toast(t("big"), true); return; }
+  settle(); const h = { rec, stash: structuredClone(stash), tr, sec, row, slot };
+  if (same && same === lastSame && Date.now() - lastAt < 1200 && now > 0) hist[now] = h;
+  else { hist = hist.slice(Math.max(0, now - 199), now + 1); hist.push(h); now = hist.length - 1; }
+  lastSame = same; lastAt = Date.now();
+  try { localStorage.setItem(STORE, JSON.stringify({ rec: b64of(rec), slot })); } catch { /* private window */ }
+  tell(); draw();
+}
+function restore(n) {
+  if (!hist[n]) return;
+  const was = song?.name, w = hist[n < now ? now : n]; now = n; const h = hist[n]; song = decodeSong(h.rec); stash = structuredClone(h.stash); tr = w.tr; sec = w.sec; row = w.row; settle();   // (where the change was)
+  slot = h.slot; sel = []; lastSame = "";
+  try { localStorage.setItem(STORE, JSON.stringify({ rec: b64of(h.rec), slot })); } catch { /* */ }
+  tell(was !== song.name && !playing); draw();
+}
+const edit = (f, same) => { try { if (f() !== false) done(same); } catch (e) { restore(now); oops(e); } };
+function opened(s, from = 0) {
+  if (playing) stop();
+  song = s; slot = from; stash = [{}, {}, {}, {}]; sel = []; bars = lastBars = null; row = -1; mute = solo = 0; off = 0; zoom = 1;
+  sec = secs(song)[0]?.i ?? 0; row = song.arr?.nrow ? 0 : -1; what = song.arr?.nrow ? "song" : "sec"; tr = song.tracks.findIndex((x) => x.steps.some(sounds)); if (tr < 0) tr = 0;
+  if (!song.name.trim()) song.name = "NEW SONG";
+  done(); tell(true); mix(); scrollToNotes(); for (const d of document.querySelectorAll("dialog[open]")) d.close();
+}
+
+// ------------------------------------------------------------------------------------------------ transport ---
+async function play(fromRow = -1) {
+  asked = true;
+  try { await audio(); await ctx.resume(); } catch { return; }
+  if (what === "song" && !song.arr?.nrow) what = "sec";
+  off = what === "song" ? Math.max(0, fromRow) : 0; follow = true;
+  const p = forPlay(song, what === "song" ? { row: off } : { sec: curSec().i });
+  off = p.off; post({ type: "go", rec: encodeSong(p.song), sec: p.sec }); playing = true; drawTop();
+}
+function stop() { asked = false; post({ type: "halt" }); playing = false; at = null; drawTop(); drawRoll(); marks(); }
+$("play").onclick = () => (playing ? stop() : play());
+const rowNow = () => (at && playing && what === "song" && song.arr?.nrow ? (at[1] + off) % song.arr.nrow : -1);
+function moved(a) {
+  const was = playing; at = a;
+  if (a[0]) { asked = false; if (!playing) { playing = true; drawTop(); } } else if (playing && !asked) { playing = false; at = null; }
+  if (was !== playing) drawTop();
+  const r = rowNow(); if (r >= 0 && follow) { const s = song.arr.row[r].sec; if (r !== row) { const same = s === curSec().i; row = r; sec = s; if (!same) sel = []; drawSong(); drawTracks(); if (!same) { drawEdit(); drawInsp(); layout(); } } }
+  frame();
+}
+let due = 0; const frame = () => { due ||= requestAnimationFrame(() => { due = 0; drawRoll(); marks(); }); };
+function marks() {                                          // the song row that plays, the tracks' playheads
+  const r = rowNow(), B = $("rows").querySelectorAll(".rw:not(.out)"), n = song.arr?.nrow || 0;
+  B.forEach((b, i) => { const w = song.arr?.row[i], len = n ? song.arr.sec[w.sec].len : curSec().len, on = playing && at && (!n || (what === "song" ? i === r : i === row)); b.lastElementChild.style.display = on ? "block" : "none";
+    if (on) b.lastElementChild.style.left = `${100 * (what === "song" && n ? (at[2] * len + at[3] + at[5] / 16) / (len * w.rep) : (at[3] + at[5] / 16) / len)}%`; });
+  const x = headX(); document.querySelectorAll(".tr canvas").forEach((c, k) => drawMini(c, k, x));
+}
+function headX() { const s = curSec(); if (!at || !playing || at[4] < s.start || at[4] >= s.start + s.len) return -1; return (at[4] - s.start) * BAR + at[5 + tr]; }
+const preview = (k, notes, ms = 220) => { if (!playing) audio().then(() => post({ type: "note", k, notes, ms, vel: 100 })).catch(() => {}); };
+
+// ------------------------------------------------------------------------------------------------ the top ---
+function drawTop() {
+  $("play").textContent = t(playing ? "stop" : "play"); $("play").classList.toggle("on", playing); $("play").setAttribute("aria-pressed", playing);
+  const put = (e, v) => { if (document.activeElement !== e) e.value = v; };
+  put($("name"), song.name.trim()); put($("bpm"), song.g[K.G_BPM]); put($("swing"), song.g[K.G_SWING]);
+  const n = song.arr?.nrow || 0, bars = n ? playedBars(song) : songLen(song), q = Math.round(bars * 240 / song.g[K.G_BPM]); $("len").hidden = !!n; put($("len"), bars);
+  $("lent").textContent = n ? `${t("bars")(bars)}, ${Math.floor(q / 60)}:${String(q % 60).padStart(2, "0")}` : t("barsU")(bars);
+  const m = song.tracks.find((x) => !isDrum(x)), sc = m ? m.values[I.ids.scale] : 0; $("keyc").hidden = !m; $("root").value = sc ? m.values[I.ids.root] : -1; $("scale").value = sc || 2; $("scale").hidden = !sc;
+  $("undo").disabled = now <= 0; $("redo").disabled = now >= hist.length - 1;
+}
+$("what").onclick = (e) => { const w = e.target.dataset.w; if (!w || w === what) return; what = w; if (playing) play(w === "song" ? Math.max(0, row) : -1); else off = 0; drawSong(); };
+$("name").onchange = () => edit(() => { song.name = $("name").value.toUpperCase().replace(/[^ -~]/g, "").trim() || "NEW SONG"; });
+$("name").onkeydown = (e) => { if (e.key === "Enter") e.target.blur(); };
+const num = (id, g, lo, hi) => { $(id).onchange = () => edit(() => { const v = Math.round(+$(id).value); song.g[g] = Math.max(lo, Math.min(hi, Number.isFinite(v) && $(id).value !== "" ? v : song.g[g])); $(id).value = song.g[g]; }, id); };
+num("bpm", K.G_BPM, 40, 240); num("swing", K.G_SWING, 0, 100);
+const setKey = (root, sc) => edit(() => { for (const x of song.tracks) if (!isDrum(x)) { if (root >= 0) x.values[I.ids.root] = root; x.values[I.ids.scale] = root < 0 ? 0 : sc; } });
+$("root").onchange = () => setKey(+$("root").value, +$("scale").value || 2); $("scale").onchange = () => setKey(+$("root").value, +$("scale").value);
+// the length, while the song is one loop: more bars go round again, fewer are cut off
+$("len").onchange = () => edit(() => { const was = songLen(song), v = Math.max(1, Math.min(MAXBARS, Math.round(+$("len").value) || was)); $("len").value = v; if (v === was) return false; sel = [];
+  for (const x of song.tracks) { if (v > was && x.len === was * BAR) unroll(x, v * BAR); else if (x.len > v * BAR) setLen(x, v * BAR); } if (songLen(song) < v) unroll(song.tracks[tr], v * BAR); });
+$("undo").onclick = () => restore(now - 1); $("redo").onclick = () => restore(now + 1);
+
+// --------------------------------------------------------------------------------------- sections and the song ---
+const step = (label, v, lo, hi, fn, unit = "") => { const l = el("label", "f"), i = el("input"); i.type = "number"; i.min = lo; i.max = hi; i.value = v; i.onchange = () => fn(Math.max(lo, Math.min(hi, Math.round(+i.value) || v))); l.append(el("span", "", label), i); if (unit) l.append(el("span", "", unit)); return l; };
+// a block is chosen: it is what the tracks and the grid below show; while the song plays, it goes there
+function choose(r, i = -1) {
+  const was = curSec().i; row = r; sec = r >= 0 ? song.arr.row[r].sec : i; const same = sec === was; if (!same) sel = [];
+  if (playing && what === "song" && r >= 0) { off = 0; tell(); post({ type: "row", row: r }); follow = true; } else if (r < 0 && what === "song") { what = "sec"; if (playing) play(); } else if (playing && !same) { tell(); post({ type: "sec", sec }); }
+  draw(); if (!same) scrollToNotes();
+}
+// a section as a block: its name, how long, and a line for each track (bright: it has notes here; dotted: left out)
+function block(s, r, i) {
+  const b = el("button", "rw" + (i === -2 ? " out" : "")), bars = s.len * (r ? r.rep : 1), n = el("b"); b.style.setProperty("--h", SCOL[Math.max(0, s.i)]);
+  if (s.i >= 0) n.append(el("em", "", LETTER[s.i])); n.append(secName(s)); b.append(n, el("small", "", t("bars")(s.len) + (r?.rep > 1 ? ` ×${r.rep}` : ""))); const L = el("span", "ln");
+  song.tracks.forEach((x, k) => { const u = el("u", r && r.mute >> k & 1 ? "off" : ""); if (!u.className) for (let j = 0; j < s.len * BAR; j++) if (sounds(x.steps[(s.start * BAR + j) % x.len])) { u.className = "on"; break; } u.style.setProperty("--k", color(k)); L.append(u); });
+  b.append(L, el("i")); b.dataset.bars = bars; return b;
+}
+function drawSong() {
+  const L = secs(song), cur = curSec(), a = song.arr, n = a?.nrow || 0, R = $("rows"), keepX = R.scrollLeft, hadFocus = R.contains(document.activeElement); R.replaceChildren();
+  $("sechead").hidden = !L.length; $("hint").hidden = L.length > 0; $("rowopt").hidden = !L.length;
+  if (!L.length) { const b = block(cur, null, -1); b.setAttribute("aria-pressed", "true"); R.append(b); }
+  for (let i = 0; i < n; i++) { const b = block({ ...a.sec[a.row[i].sec], i: a.row[i].sec }, a.row[i], i); b.setAttribute("aria-pressed", i === row); b.title = t("blockT"); b.onclick = () => { if (!moved4) choose(i); }; b.ondblclick = () => { what = "song"; row = i; play(i); drawSong(); }; dragBlock(b, i); R.append(b); }
+  const spare = L.filter((s) => !rowsOf(s.i)); if (spare.length) R.append(Object.assign(el("small", "mut", t("notIn")), { style: "align-self:center;padding:0 6px;white-space:nowrap" }));
+  for (const s of spare) { const b = block(s, null, -2); b.setAttribute("aria-pressed", row < 0 && s.i === cur.i); b.onclick = () => choose(-1, s.i); R.append(b); }
+  widths(); R.scrollLeft = keepX; if (hadFocus) R.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true });
+  if (!L.length) return;
+  for (const b of $("what").children) { b.setAttribute("aria-pressed", b.dataset.w === what); b.disabled = b.dataset.w === "song" && !n; } $("loopb").textContent = t("loopSec")(secName(cur));
+  $("end").replaceChildren(...t("ends").map((x, i) => new Option(x, i))); $("end").value = a.end;
+  const O = $("rowopt"), r = row >= 0 ? a.row[row] : null, hue = el("span", "hue"), nm = el("select"); hue.style.setProperty("--h", SCOL[cur.i]);
+  nm.setAttribute("aria-label", t("name")); I.secs.forEach((x, i) => nm.append(new Option(x, i))); nm.value = cur.name; nm.style.fontWeight = 800; nm.onchange = () => edit(() => { a.sec[cur.i].name = +nm.value; });
+  O.replaceChildren(hue, nm, step(t("length"), cur.len, 1, MAXBARS, (v) => edit(() => { sel = []; setSectionLen(song, cur.i, v); }), t("barsU")(cur.len)));
+  if (!r) { O.append(btn(t("addBack"), () => edit(() => { if (!addRow(song, cur.i)) { toast(t("maxRow"), true); return false; } row = a.nrow - 1; }), "pri"), btn(t("delSec"), () => edit(() => { deleteSection(song, cur.i); sec = secs(song)[0]?.i ?? 0; sel = []; row = song.arr?.nrow ? 0 : -1; }))); return; }
+  const g = el("span", "seg trk"); g.setAttribute("role", "group"); g.setAttribute("aria-label", t("plays2"));
+  for (let k = 0; k < 4; k++) { const on = !(r.mute >> k & 1), b = btn(String(k + 1), () => edit(() => { r.mute ^= 1 << k; })); b.setAttribute("aria-pressed", on); b.style.setProperty("--k", color(k)); b.title = t(on ? "inHere" : "outHere")(soundName(k)); b.setAttribute("aria-label", b.title); g.append(b); }
+  O.append(step(t("times"), r.rep, 1, 16, (v) => edit(() => { r.rep = v; }), t("timesU")(r.rep)), el("span", "f mut", t("plays2")), g);
+  if (r.flags & 1 || song.tracks.some(isDrum)) { const f = btn(t("fill"), () => edit(() => { r.flags ^= 1; }), "tgl"); f.setAttribute("aria-pressed", !!(r.flags & 1)); f.title = t("fillT"); O.append(f); }
+  O.append(el("span", "sp"));
+  if (n > 1) for (const d of [-1, 1]) { const b = btn(d < 0 ? "←" : "→", () => edit(() => { row = moveRow(song, row, row + d); }), "ico"); b.title = t(d < 0 ? "left" : "right"); b.setAttribute("aria-label", b.title); b.disabled = row + d < 0 || row + d >= n; O.append(b); }
+  O.append(btn(t("remove"), () => { const nme = secName(cur); let ok = false; edit(() => { row = removeBlock(song, row); sel = []; ok = true; }); if (ok) toast(t("removed")(nme)); }));
+  const k = rowsOf(cur.i); if (k > 1) { const m = el("span", "note"); m.append(t("places")(secName(cur), k) + " ", btn(t("split"), () => edit(() => { sec = splitBlock(song, row); }), "lnk")); O.append(m); }
+}
+// as wide as they are long, all in view when they fit
+function widths() { const B = [...$("rows").querySelectorAll(".rw")], total = B.reduce((n, b) => n + +b.dataset.bars, 0), room = $("secs").clientWidth - 190 - B.length * 5, px = Math.max(8, Math.min(24, room / total)); for (const b of B) { b.style.minWidth = "max-content"; b.style.width = Math.max(92, Math.round(b.dataset.bars * px)) + "px"; } }
+// drag a block along the song (a mouse or a pen: a finger scrolls, the arrows move it)
+let moved4 = false;
+function dragBlock(b, i) {
+  b.onpointerdown = (e) => {
+    if (e.button || e.pointerType === "touch") return; const x0 = e.clientX, B = [...$("rows").querySelectorAll(".rw:not(.out)")]; let to = i; moved4 = false;
+    const clear = () => B.forEach((q) => q.classList.remove("bef", "aft"));
+    const mv = (v) => { if (!moved4 && Math.abs(v.clientX - x0) < 6) return; if (!moved4) { moved4 = true; b.setPointerCapture(e.pointerId); b.classList.add("drag"); } b.style.transform = `translateX(${v.clientX - x0}px)`; clear();
+      to = B.filter((q, j) => { if (j === i) return false; const w = q.getBoundingClientRect(); return v.clientX > w.left + w.width / 2; }).length; if (to !== i) (to < i ? B[to] : B[to]).classList.add(to < i ? "bef" : "aft"); };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); clear(); b.style.transform = ""; b.classList.remove("drag"); if (moved4) { setTimeout(() => { moved4 = false; }, 0); if (to !== i) edit(() => { row = moveRow(song, i, to); }); } };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  };
+}
+$("end").onchange = () => edit(() => { song.arr.end = +$("end").value; });
+// + Add section: something new, or one that is there once more
+$("addm").onbeforetoggle = (e) => { if (e.newState !== "open") return; const M = $("addm"), cur = curSec(), L = secs(song), nm = cur.i < 0 ? t("thisLoop") : secName(cur); M.replaceChildren(el("h3", "", t("addH")));
+  const big = (h, p, f) => { const b = btn("", () => { M.hidePopover(); edit(f); $("rows").scrollLeft = 1e5; scrollToNotes(); }, "big"); b.append(el("span", "", h), el("small", "", p)); M.append(b); };
+  const add = (blank) => () => { const n = song.arr?.nrow || 0; if (n >= NROW) { toast(t("maxRow"), true); return false; } sec = addSection(song, Math.max(0, cur.i), blank); row = song.arr.nrow - 1; sel = []; follow = false; if (playing) { what = "sec"; setTimeout(() => post({ type: "sec", sec }), 0); } };
+  big(t("copyOf")(nm), t("copyP")(nm), add(false)); big(t("empty2"), t("emptyP2")(t("bars")(cur.len)), add(true));
+  if (L.length) { M.append(el("h3", "", t("againH")), el("p", "", t("againP2"))); const q = el("span", "row"); for (const s of L) { const b = btn("", () => { M.hidePopover(); edit(() => { if (!addRow(song, s.i)) { toast(t("maxRow"), true); return false; } row = song.arr.nrow - 1; sec = s.i; sel = []; }); $("rows").scrollLeft = 1e5; }, "chip"); b.style.setProperty("--h", SCOL[s.i]); b.append(el("b", "", LETTER[s.i]), secName(s)); q.append(b); } M.append(q); }
+};
+$("addm").ontoggle = (e) => { if (e.newState !== "open") return; const M = $("addm"), b = $("add").getBoundingClientRect(); M.style.left = Math.max(12, Math.min(b.left, innerWidth - M.offsetWidth - 12)) + "px"; M.style.top = Math.max(12, Math.min(b.bottom + 6, innerHeight - M.offsetHeight - 12)) + "px"; M.querySelector("button")?.focus(); };
+for (const id of ["edit", "rowopt"]) $(id).addEventListener("pointerdown", () => { if (playing) follow = false; });   // (the view stays with what is being changed)
+
+// -------------------------------------------------------------------------------------------------- tracks ---
+const soundName = (k) => { const n = soundAt(song.tracks[k]); return ownSound(k) || n < 0 ? t("yours") : I.sounds[n][1]; };
+function pickTrack(k) { if (tr === k) return; tr = k; sel = []; draw(); scrollToNotes(); }
+function drawTracks() {
+  $("tracks").style.setProperty("--s", song.arr?.nrow ? SCOL[Math.max(0, curSec().i)] : "transparent"); const box = $("tracks"), foc = document.activeElement?.dataset?.f; box.replaceChildren();
+  song.tracks.forEach((x, k) => {
+    const d = el("div", "tr" + (k === tr ? " cur" : "")); d.style.setProperty("--c", color(k));
+    const n = btn(String(k + 1), () => pickTrack(k), "n"); n.setAttribute("aria-label", t("track")(k + 1)); n.setAttribute("aria-pressed", k === tr);
+    const s = btn("", () => { pickTrack(k); openSounds(); }, "snd"); s.title = t("change"); const c = catOf(x); s.append(el("b", "", soundName(k)), el("small", "", ownSound(k) || !c ? " " : c[0]));
+    const m = btn("M", () => { mute ^= 1 << k; mix(); drawTracks(); }, "ms m"), o = btn("S", () => { solo ^= 1 << k; mix(); drawTracks(); }, "ms");
+    m.setAttribute("aria-label", t("mute")); m.setAttribute("aria-pressed", !!(mute >> k & 1)); o.setAttribute("aria-label", t("solo")); o.setAttribute("aria-pressed", !!(solo >> k & 1)); m.dataset.f = "m" + k; o.dataset.f = "o" + k; n.dataset.f = "n" + k;
+    const slide = (cls, id, lo, hi, show) => { const l = el("label", cls), h = el("span"), v = el("b", "", show(x.values[id])), r = el("input"); r.type = "range"; r.min = lo; r.max = hi; r.value = x.values[id]; r.setAttribute("aria-label", `${t(cls === "vol" ? "volume" : "pan")} ${k + 1}`);
+      r.oninput = () => { x.values[id] = +r.value; v.textContent = show(+r.value); tell(); }; r.onchange = () => done(cls + k); r.ondblclick = () => edit(() => { x.values[id] = cls === "vol" ? 104 : 0; }); h.append(el("span", "", t(cls === "vol" ? "volume" : "pan")), v); l.append(h, r); return l; };
+    const cv = el("canvas"); cv.onclick = () => pickTrack(k);
+    d.append(n, s, m, o, slide("vol", I.ids.level, 0, 127, (v) => v), slide("pan", I.ids.pan, -64, 63, (v) => (v ? (v < 0 ? "L" : "R") + Math.abs(v) : "C")), cv); box.append(d); drawMini(cv, k, headX());
+  });
+  if (foc) box.querySelector(`[data-f=${foc}]`)?.focus();
+}
+function fit(cv, w, h) { const d = devicePixelRatio || 1; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); cv.style.width = w + "px"; cv.style.height = h + "px"; } const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); return g; }
+function drawMini(cv, k, head) {
+  const w = cv.parentElement ? Math.floor(cv.clientWidth) : 0, h = 40; if (!w) return;
+  const d = devicePixelRatio || 1; if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = h * d; } const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0);
+  g.clearRect(0, 0, w, h); const s = curSec(), x = song.tracks[k], n = s.len * BAR, cw = w / n, drum = isDrum(x), r = song.arr?.row[playing ? rowNow() : row], quiet = (solo ? !(solo >> k & 1) : mute >> k & 1) || (r && r.sec === s.i && r.mute >> k & 1);   // (a song block can leave a track out)
+  g.fillStyle = "#1a1c29"; for (let b = 1; b < s.len; b++) g.fillRect(Math.round(b * BAR * cw), 0, 1, h);
+  const B = barSel(); if (B && (barAll || k === tr)) { g.fillStyle = "rgba(255,255,255,.16)"; g.fillRect((B.a - s.start) * BAR * cw, 0, (B.b - B.a) * BAR * cw, h); }
+  let lo = 127, hi = 0; if (!drum) for (const y of x.steps) for (let j = 0; j < y.n; j++) { lo = Math.min(lo, y.note[j]); hi = Math.max(hi, y.note[j]); } const range = Math.max(11, hi - lo);
+  g.fillStyle = quiet ? "#4a4d63" : color(k);
+  for (let i = 0; i < n; i++) {
+    const q = (s.start * BAR + i) % x.len, y = x.steps[q]; if (!sounds(y)) continue; g.globalAlpha = s.start * BAR + i >= x.len ? .5 : 1;
+    if (drum) for (const L of lanesOf(y, I.lanes, I.laneof)) g.fillRect(i * cw, 3 + L * (h - 6) / I.lanes.length, Math.max(2, cw - 1), 2.5);
+    else for (let j = 0; j < y.n; j++) g.fillRect(i * cw, 4 + (hi - y.note[j]) * (h - 11) / range, Math.max(2, Math.min(spanOf(x, q), n - i) * cw - 1), 3);
+  }
+  g.globalAlpha = 1; if (head >= 0) { g.fillStyle = "#fff"; g.fillRect((head + .5) * cw, 0, 1.5, h); }
+}
+
+// ------------------------------------------------------------------------------------ the piano roll / drum grid ---
+const RH = 24, VH = 62, LO = 12, HI = 115;
+const G = () => { const drum = isDrum(T()), s = curSec(), box = $("roll"), gw = drum ? 128 : 54, rh = drum ? 24 : 16, w = box.clientWidth, h = box.clientHeight, n = s.len * BAR, cw = Math.max(11, (w - gw) / n) * zoom, rows = drum ? I.lanes.length : HI - LO + 1;
+  return { drum, s, gw, rh, w, h, n, cw, rows, from: s.start * BAR, sx: box.scrollLeft, sy: box.scrollTop, bot: h - VH }; };
+function layout() { const g = G(), W = Math.ceil(g.gw + g.cw * g.n), H = RH + g.rows * g.rh + VH; $("space").style.cssText = `width:${W}px;height:${Math.max(1, H - g.h)}px`; }
+const yOf = (g, p) => RH - g.sy + (g.drum ? p : HI - p) * g.rh, xOf = (g, i) => g.gw - g.sx + (i - g.from) * g.cw;
+const real = (i) => i % T().len;                           // the step that plays at i (a shorter track goes round)
+function scrollToNotes() {
+  layout(); const g = G(), b = $("roll"); b.scrollLeft = 0; if (g.drum) { b.scrollTop = 0; drawRoll(); return; }
+  const a = []; for (let i = 0; i < g.n; i++) { const s = T().steps[real(g.from + i)]; if (sounds(s)) a.push(...s.note.slice(0, s.n)); }
+  const m = a.length ? a.reduce((x, y) => x + y, 0) / a.length : 54; b.scrollTop = Math.max(0, (HI - m + .5) * g.rh - (g.bot - RH) / 2); drawRoll();
+}
+let marquee = null, hover = null, hoverBar = -1;
+// whole bars chosen by their numbers: bars a up to b (not b) of the song, null none; barAll: on all four tracks; lastBars: where the last copy or paste is
+let bars = null, barAll = false, lastBars = null;
+const barSel = () => { const s = curSec(); return bars && bars.a >= s.start && bars.b <= s.start + s.len ? bars : null; };
+const isSel = (i, p) => sel.some((x) => x.i === i && x.p === p);
+function drawRoll() {
+  if (!song) return; const g = G(), c = fit($("cv"), g.w, g.h), x = T(), col = color(tr), kit = g.drum ? I.kits[x.preset] || Object.values(I.kits)[0] : null;
+  const root = x.values[I.ids.root], sc = x.values[I.ids.scale], mask = I.scales[sc] ?? 0xFFF, inKey = (p) => mask >> (p - root + 120) % 12 & 1;
+  c.fillStyle = "#0a0b12"; c.fillRect(0, 0, g.w, g.h); c.font = '600 12px "Inter Tight",Inter,system-ui,sans-serif'; c.textBaseline = "middle";
+  c.save(); c.beginPath(); c.rect(g.gw, RH, g.w - g.gw, g.bot - RH); c.clip();
+  const r0 = Math.max(0, Math.floor(g.sy / g.rh)), r1 = Math.min(g.rows, r0 + Math.ceil((g.bot - RH) / g.rh) + 1);
+  for (let r = r0; r < r1; r++) { const p = g.drum ? r : HI - r, y = yOf(g, p);
+    c.fillStyle = g.drum ? (Math.floor(r / 4) % 2 ? "#0d0f18" : "#11131e") : sc ? (inKey(p) ? ((p - root + 120) % 12 ? "#141724" : tint(col, .16)) : "#090a10") : [1, 3, 6, 8, 10].includes(p % 12) ? "#0c0d15" : "#12141f";
+    c.fillRect(g.gw, y, g.w, g.rh - 1); }
+  const i0 = g.from + Math.max(0, Math.floor(g.sx / g.cw)), i1 = Math.min(g.from + g.n, i0 + Math.ceil(g.w / g.cw) + 2);
+  for (let i = i0; i < i1; i++) { const q = i % BAR; c.fillStyle = q === 0 ? "#4b4f6d" : q % 4 === 0 ? "#2b2e44" : "#191b29"; c.fillRect(Math.round(xOf(g, i)), RH, q === 0 ? 2 : 1, g.bot); }
+  for (let i = g.from; i < i1; i++) {
+    const s = x.steps[real(i)]; if (!sounds(s)) continue; const X = xOf(g, i), ghost = i >= x.len;
+    const cell = (y, w, acc, on, v = acc ? 127 : velOf(s), rep = repeatsOf(s), ch = chanceOf(s)) => {
+      c.globalAlpha = (ghost ? .4 : 1) * (.5 + .5 * v / 127); c.fillStyle = acc ? "#fff" : col; const W = Math.max(3, w - 2), h = g.rh - 3; c.beginPath(); c.roundRect(X + 1.5, y + 1, W, h, 3); c.fill();
+      if (acc) { c.fillStyle = col; c.fillRect(X + 3, y + h - 3, W - 3, 3); }
+      c.globalAlpha = 1; if (rep > 1) { c.fillStyle = "#0a0b12"; const cwid = Math.min(W, g.cw - 2); for (let k = 1; k < rep; k++) c.fillRect(X + 1.5 + cwid * k / rep - .5, y + 1, 1.5, h); }
+      if (ch !== 100) { c.strokeStyle = "#0a0b12"; c.lineWidth = 2; c.setLineDash([3, 3]); c.strokeRect(X + 3.5, y + 3, W - 4, h - 4); c.setLineDash([]); }
+      if (!g.drum && s.flags & SLIDE) { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.moveTo(X + W, y + h / 2); c.lineTo(X + W + 6, y + h / 2 + 6); c.stroke(); }
+      if (on) { c.strokeStyle = acc ? col : "#fff"; c.lineWidth = 2; c.beginPath(); c.roundRect(X + 1.5, y + 1, W, h, 3); c.stroke(); }
+    };
+    if (g.drum) for (const L of lanesOf(s, I.lanes, I.laneof)) { const h = laneGet(s, L, I.laneof); cell(yOf(g, L), g.cw, h.acc, isSel(i, L), h.acc ? 127 : h.vel, h.roll, laneChance(h)); }
+    else { const w = Math.min(spanOf(x, real(i)), g.from + g.n - i) * g.cw; for (let j = 0; j < s.n; j++) cell(yOf(g, s.note[j]), w, s.flags & ACCENT, isSel(i, s.note[j])); }
+  }
+  const B = barSel(); if (B) { c.fillStyle = tint(col, .13); c.fillRect(xOf(g, B.a * BAR), RH, (B.b - B.a) * BAR * g.cw, g.bot); }
+  const H = headX(); if (H >= 0) { c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(xOf(g, g.from + H), RH, g.cw, g.bot); }
+  if (marquee) { c.strokeStyle = "#fff"; c.lineWidth = 1; c.setLineDash([4, 3]); c.strokeRect(Math.min(marquee.x0, marquee.x), Math.min(marquee.y0, marquee.y), Math.abs(marquee.x - marquee.x0), Math.abs(marquee.y - marquee.y0)); c.setLineDash([]); }
+  c.restore();
+  // the keys, or the drums' names
+  c.fillStyle = "#0e0f18"; c.fillRect(0, RH, g.gw, g.bot - RH); c.save(); c.beginPath(); c.rect(0, RH, g.gw, g.bot - RH); c.clip();
+  for (let r = r0; r < r1; r++) { const p = g.drum ? r : HI - r, y = yOf(g, p);
+    if (g.drum) { if (r === dl) { c.fillStyle = tint(col, .22); c.fillRect(0, y, g.gw, g.rh - 1); c.fillStyle = col; c.fillRect(0, y, 3, g.rh - 1); } c.fillStyle = hover?.p === p || r === dl ? "#fff" : "#c9ccdc"; c.fillText(kit[r], 10, y + g.rh / 2, g.gw - 14); }
+    else { const up = [1, 3, 6, 8, 10].includes(p % 12); c.fillStyle = up ? "#1c1e2c" : "#d9dbe6"; c.fillRect(0, y, up ? g.gw * .62 : g.gw - 2, g.rh - 1); if (p % 12 === 0 || hover?.p === p) { c.fillStyle = up ? "#fff" : "#1a1c29"; c.fillText(pname(p), up ? 4 : g.gw - 28, y + g.rh / 2); } } }
+  c.restore();
+  // the bars' numbers; how hard each step plays
+  c.fillStyle = "#11121b"; c.fillRect(0, 0, g.w, RH); c.fillRect(0, g.bot, g.w, VH); c.fillStyle = "#2b2e44"; c.fillRect(0, g.bot, g.w, 1);
+  c.save(); c.beginPath(); c.rect(g.gw, 0, g.w, g.h); c.clip();
+  for (let b = 0; b < g.s.len; b++) { const X = xOf(g, g.from + b * BAR), n = g.s.start + b, on = B && n >= B.a && n < B.b; c.fillStyle = on ? col : n === hoverBar ? "#33374f" : "#1e2030"; c.beginPath(); c.roundRect(X + 2, 2, BAR * g.cw - 3, RH - 4, 5); c.fill(); c.fillStyle = on ? "#0a0b12" : "#fff"; c.fillText(String(b + 1), X + 9, RH / 2); if (g.cw * 4 > 40) { c.fillStyle = on ? "#0a0b12" : "#8d92ad"; for (let q = 1; q < 4; q++) c.fillText(`${b + 1}.${q + 1}`, X + q * 4 * g.cw + 4, RH / 2); } }
+  for (let i = i0; i < i1; i++) { const s = x.steps[real(i)]; if (!sounds(s)) continue; const q = g.drum ? laneGet(s, dl, I.laneof) : null; if (g.drum && !q) continue; const v = q ? (q.acc ? 127 : q.vel) : s.flags & ACCENT ? 127 : velOf(s), h = Math.max(3, (VH - 10) * v / 127), on = g.drum ? isSel(i, dl) : sel.some((z) => z.i === i); c.globalAlpha = i >= x.len ? .4 : 1; c.fillStyle = on ? "#fff" : col; c.fillRect(xOf(g, i) + 2, g.h - 4 - h, Math.max(3, Math.min(14, g.cw - 4)), h); c.globalAlpha = 1; }
+  c.restore(); c.fillStyle = "#9a9eb6"; c.fillText(t("vel"), 8, g.bot + VH / 2 - (g.drum ? 9 : 0), g.gw - 10); if (g.drum) { c.fillStyle = "#fff"; c.fillText(kit[dl], 8, g.bot + VH / 2 + 9, g.gw - 10); }
+}
+
+// ---- the mouse
+const cv = $("cv"); let drag = null;
+const spot = (e) => { const r = cv.getBoundingClientRect(), g = G(), x = e.clientX - r.left, y = e.clientY - r.top, i = Math.floor((x - g.gw + g.sx) / g.cw) + g.from, z = Math.floor((y - RH + g.sy) / g.rh);
+  return { g, x, y, i, ok: i >= g.from && i < g.from + g.n, p: g.drum ? Math.max(0, Math.min(I.lanes.length - 1, z)) : Math.max(LO, Math.min(HI, HI - z)), zone: y >= g.bot ? "vel" : y < RH ? "top" : x < g.gw ? "keys" : "grid" }; };
+// the note under (i, p): its first step (a held one's), -1 none
+const noteAt = (i, p) => { const x = T(), q = real(i), h = headOf(x, q); return h >= 0 && x.steps[h].note.slice(0, x.steps[h].n).includes(p) ? i - (q - h) : -1; };
+// a step past the track's own end is written out before it changes
+function own(i) { if (i >= T().len) unroll(T(), (curSec().start + curSec().len) * BAR); }
+const snap = () => ({ steps: structuredClone(T().steps), len: T().len });
+const back = (b) => { T().steps = structuredClone(b.steps); T().len = b.len; };
+cv.onpointerdown = (e) => {
+  if (e.button > 0 && e.button !== 2) return; const s = spot(e), x = T(); cv.focus({ preventScroll: true });
+  if (s.zone === "keys") { if (s.g.drum) { dl = s.p; sel = []; drawInsp(); drawRoll(); } preview(tr, [s.g.drum ? I.lanes[s.p][0] : s.p], 400); return; }
+  if (!s.ok) return;
+  cv.setPointerCapture(e.pointerId);
+  if (s.zone === "top") { const n = Math.floor(s.i / BAR), B = barSel(); drag = { how: "bars", n: e.shiftKey && B ? (n < B.a ? B.b - 1 : B.a) : n }; pickBars(drag.n, n); return; }
+  bars = null;
+  if (s.zone === "vel") { drag = { how: "vel", last: s.i }; setVel(s); return; }
+  if (s.g.drum) {
+    const on = lanesOf(x.steps[real(s.i)], I.lanes, I.laneof).has(s.p); own(s.i); dl = s.p; sel = [];
+    if (e.shiftKey) { if (!on) setLane(x, s.i, s.p, true, I.lanes, I.laneof); const y = x.steps[s.i]; setLaneAccent(y, s.p, !laneAccent(y, s.p, I.laneof), I.laneof); done(); return; }
+    const to = e.button === 2 ? false : !on; drag = { how: "paint", on: to, p: s.p, changed: true };
+    if (!setLane(x, s.i, s.p, to, I.lanes, I.laneof)) { drag = null; toast(t("fourD"), true); return; }
+    if (to) preview(tr, [I.lanes[s.p][0]]); tell(); drawInsp(); drawRoll(); return;
+  }
+  if (e.shiftKey && noteAt(s.i, s.p) < 0) { drag = { how: "box" }; marquee = { x0: s.x, y0: s.y, x: s.x, y: s.y, keep: [...sel] }; return; }
+  let h = noteAt(s.i, s.p);
+  if (e.button === 2) { if (h >= 0) edit(() => { own(h); takeNote(x, h, s.p); sel = []; }); return; }
+  if (h < 0) {                                            // a new note: the drag makes it longer
+    own(s.i); const b = snap();
+    if (!putNote(x, s.i, s.p, { len: lastLen })) { toast(t("four"), true); return; }
+    sel = [{ i: s.i, p: s.p }]; drag = { how: "len", i: s.i, b, from: x.steps[s.i].n > 1 ? spanOf(x, s.i) : lastLen, x: s.i, changed: true }; preview(tr, [s.p]);
+  } else {
+    own(h); const right = xOf(s.g, h) + spanOf(x, h) * s.g.cw, edge = right - s.x < Math.min(8, s.g.cw / 3);
+    if (e.shiftKey) sel = isSel(h, s.p) ? sel.filter((z) => z.i !== h || z.p !== s.p) : [...sel, { i: h, p: s.p }];
+    else if (!isSel(h, s.p)) sel = [{ i: h, p: s.p }];
+    drag = edge ? { how: "len", i: h, b: snap(), from: spanOf(x, h), x: h + spanOf(x, h) - 1 } : { how: "move", b: snap(), sel: [...sel], i: s.i, p: s.p, di: 0, dp: 0 };
+    preview(tr, x.steps[h].note.slice(0, x.steps[h].n));
+  }
+  drawInsp(); drawRoll();
+};
+function setVel(s) { const x = T(), q = real(s.i); if (!sounds(x.steps[q]) || s.g.drum && !laneGet(x.steps[q], dl, I.laneof)) return; own(s.i); const v = Math.max(1, Math.min(127, Math.round(127 * (s.g.h - 4 - s.y) / (VH - 10)))); if (s.g.drum) laneSet(x.steps[s.i], dl, I.laneof, { vel: v, acc: false }); else { x.steps[s.i].vel = v; x.steps[s.i].flags &= ~ACCENT; } sel = s.g.drum ? [{ i: s.i, p: dl }] : x.steps[s.i].note.slice(0, x.steps[s.i].n).map((p) => ({ i: s.i, p })); drag.changed = true; drawRoll(); drawInsp(); }
+cv.onpointermove = (e) => {
+  if (drag && !e.buttons) cv.onpointerup();                // (let go over the scroll bar: the canvas is not told)
+  const s = spot(e), x = T(), hb = !drag && s.zone === "top" && s.ok ? Math.floor(s.i / BAR) : -1; if (hb !== hoverBar) { hoverBar = hb; drawRoll(); } if (!drag) { const h = s.zone === "grid" || s.zone === "keys" ? s : null; if (h?.p !== hover?.p) { hover = h; drawRoll(); }
+    let k = "default"; if (s.zone === "grid" && s.ok) { k = "pointer"; if (!s.g.drum) { const n = noteAt(s.i, s.p); k = n < 0 ? "crosshair" : xOf(s.g, n) + spanOf(x, real(n)) * s.g.cw - s.x < Math.min(8, s.g.cw / 3) ? "ew-resize" : "grab"; } } else if (s.zone === "vel") k = "ns-resize"; else if (hb >= 0) k = "pointer"; cv.style.cursor = k; return; }
+  const i = Math.max(s.g.from, Math.min(s.g.from + s.g.n - 1, s.i));
+  if (drag.how === "bars") { pickBars(drag.n, Math.floor(i / BAR)); return; }
+  if (drag.how === "vel") { if (s.ok) setVel(s); return; }
+  if (drag.how === "paint") { if (s.ok) { own(i); if (lanesOf(x.steps[i], I.lanes, I.laneof).has(drag.p) !== drag.on && setLane(x, i, drag.p, drag.on, I.lanes, I.laneof)) { tell(); drawRoll(); } } return; }
+  if (drag.how === "box") { marquee.x = s.x; marquee.y = s.y; const g = s.g, a = [...marquee.keep], X0 = Math.min(marquee.x0, s.x), X1 = Math.max(marquee.x0, s.x), Y0 = Math.min(marquee.y0, s.y), Y1 = Math.max(marquee.y0, s.y);
+    for (let j = g.from; j < g.from + g.n && j < x.len; j++) { const y = x.steps[j]; if (!sounds(y)) continue; for (const p of y.note.slice(0, y.n)) { const nx = xOf(g, j), ny = yOf(g, p); if (nx < X1 && nx + spanOf(x, j) * g.cw > X0 && ny < Y1 && ny + g.rh > Y0 && !a.some((z) => z.i === j && z.p === p)) a.push({ i: j, p }); } } sel = a; drawRoll(); return; }
+  if (drag.how === "len") { if (i === drag.x && !drag.moved) return; drag.moved = true; const n = Math.max(1, i - drag.i + 1); if (n === spanOf(x, drag.i)) return; back(drag.b); if (drag.changed) putNote(T(), drag.i, sel[0].p); lastLen = setSpan(T(), drag.i, n); drag.changed = true; tell(); drawRoll(); drawInsp(); return; }
+  if (drag.how === "move") { const di = Math.max(s.g.from - Math.min(...drag.sel.map((z) => z.i)), Math.min(s.g.from + s.g.n - 1 - Math.max(...drag.sel.map((z) => z.i)), s.i - drag.i)), dp = s.p - drag.p; if (di === drag.di && dp === drag.dp) return;
+    const was = snap(), ws = sel; back(drag.b); const to = moveNotes(T(), drag.sel, di, dp); if (!to) { back(was); sel = ws; return; } if (dp !== drag.dp) preview(tr, [...new Set(to.map((z) => z.p))].slice(0, 4)); sel = to; drag.di = di; drag.dp = dp; drag.changed = !!(di || dp); tell(); drawRoll(); drawInsp(); }
+};
+cv.onpointerup = cv.onpointercancel = () => { const d = drag; drag = null; if (!d) return; marquee = null; if (d.how === "len" && sel[0]) lastLen = spanOf(T(), sel[0].i); if (d.changed) done(); else { drawRoll(); drawInsp(); } };
+cv.onpointerleave = () => { if ((hover || hoverBar >= 0) && !drag) { hover = null; hoverBar = -1; drawRoll(); } };
+cv.oncontextmenu = (e) => e.preventDefault();
+cv.ondblclick = (e) => { const s = spot(e); if (s.g.drum || s.zone !== "grid") return; const h = noteAt(s.i, s.p); if (h >= 0) edit(() => { own(h); takeNote(T(), h, s.p); sel = []; }); };
+$("roll").onscroll = () => drawRoll();
+const zoomTo = (z) => { const b = $("roll"), g = G(), mid = (b.scrollLeft + (g.w - g.gw) / 2) / g.cw; zoom = Math.max(1, Math.min(6, z)); layout(); b.scrollLeft = mid * G().cw - (g.w - g.gw) / 2; $("zo").disabled = zoom <= 1; $("zi").disabled = zoom >= 6; drawRoll(); };
+$("zi").onclick = () => zoomTo(zoom * 1.5); $("zo").onclick = () => zoomTo(zoom / 1.5);
+
+// ---- whole bars: chosen by their numbers, copied, pasted, cleared
+function pickBars(a, b) { const B = { a: Math.min(a, b), b: Math.max(a, b) + 1 }; if (bars && bars.a === B.a && bars.b === B.b && !sel.length) return; bars = B; sel = []; toast(""); showBars(); }
+function showBars() { drawInsp(); drawRoll(); const H = headX(); document.querySelectorAll("#tracks canvas").forEach((c, k) => drawMini(c, k, H)); }
+function copyBars() { const B = barSel(); if (!B) return; const ks = barAll ? [0, 1, 2, 3] : [tr]; clip = { bars: B.b - B.a, all: barAll, parts: ks.map((k) => ({ k, drum: isDrum(song.tracks[k]), steps: liftBars(song.tracks[k], B.a, B.b - B.a) })) }; lastBars = { ...B, tr }; drawInsp(); }
+// where a paste goes: over the bars chosen (all of them, the copy repeated), or on from the last copy or paste while that is what is chosen.
+// No bar chosen: nowhere, so a paste never replaces a bar that nothing on the page points at
+function pasteAt() {
+  const s = curSec(), B = barSel(); if (!clip?.bars || !B) return null; const next = lastBars && B.a === lastBars.a && B.b === lastBars.b && (clip.all || lastBars.tr === tr);
+  const a = next ? B.b : B.a, b = Math.min(s.start + s.len, a + (!next ? Math.max(clip.bars, B.b - B.a) : clip.bars)); return b > a ? { a, b } : null;
+}
+function overBars(parts, B) { const total = songLen(song), n = (B.b - B.a) * BAR; for (const q of parts) putBars(song.tracks[q.k], B.a, Array.from({ length: n }, (_, i) => q.steps[i % q.steps.length]), total); }
+function pasteBars() {
+  const to = pasteAt(); if (!to) { toast(t(barSel() ? "lastBar" : "pickBar"), true); return; }
+  const one = clip.parts[0], parts = clip.all ? clip.parts.filter((q) => isDrum(song.tracks[q.k]) === q.drum) : isDrum(T()) === one.drum ? [{ ...one, k: tr }] : [];
+  if (!parts.length) { toast(t(one.drum ? "isDrums" : "isNotes"), true); return; }
+  toast(""); edit(() => { overBars(parts, to); sel = []; bars = to; lastBars = { ...to, tr }; });
+}
+function clearBars() { const B = barSel(); if (B) edit(() => { overBars((barAll ? [0, 1, 2, 3] : [tr]).map((k) => ({ k, steps: [emptyStep()] })), B); }); }
+function barTools(box, B) {
+  const s = curSec(), nr = (x) => [x.a - s.start + 1, x.b - s.start], to = pasteAt(), g = el("span", "seg"); box.append(el("b", "", t("barN")(...nr(B)))); g.setAttribute("role", "group");
+  for (const all of [false, true]) { const b = btn(t(all ? "allTr" : "thisTr"), () => { barAll = all; showBars(); }); b.setAttribute("aria-pressed", barAll === all); g.append(b); }
+  const p = btn(to ? t("pasteB")(...nr(to), clip.all) : t("pasteNo"), pasteBars); p.disabled = !clip?.bars; const c = btn(t("copyB"), copyBars); c.title = "⌘C"; p.title = "⌘V"; box.append(g, c, p, btn(t("clearB"), clearBars));
+}
+
+// ---- what is selected
+function drawInsp() {
+  const box = $("insp"), x = T(), drum = isDrum(x), at0 = [...new Set(sel.map((z) => z.i))].filter((i) => i < x.len && sounds(x.steps[i]) && (!drum || laneGet(x.steps[i], sel[0].p, I.laneof))); box.replaceChildren();
+  if (!at0.length && barSel()) { barTools(box, barSel()); return; }
+  if (!at0.length) { const sc = x.values[I.ids.scale]; box.append(el("span", "mut", t(drum ? "noneD" : "none") + (!drum && sc ? " " + t("keyHint")(`${PITCH[x.values[I.ids.root] % 12]} ${lang === "en" && sc !== 2 && sc !== 1 ? t("scales")[sc] : t("scales")[sc].toLowerCase()}`) : ""))); return; }
+  const L = drum ? sel[0].p : 0, s = x.steps[at0[0]], h0 = drum ? laneGet(s, L, I.laneof) : null, vel0 = drum ? h0.vel : velOf(s), rep0 = drum ? h0.roll : repeatsOf(s), each = (f, same) => edit(() => { for (const i of at0) f(x.steps[i], i); }, same), i0 = at0[0] - curSec().start * BAR;
+  box.append(el("b", "", at0.length > 1 ? t("many")(sel.length) : `${t("at")(Math.floor(i0 / BAR) + 1, i0 % BAR + 1)}${"  " + (drum ? (I.kits[x.preset] || Object.values(I.kits)[0])[L] : s.note.slice(0, s.n).map(pname).join(" "))}`));
+  if (!drum) box.append(step(t("len"), spanOf(x, at0[0]), 1, 1024, (v) => { each((_, i) => { lastLen = setSpan(x, i, v); }); }));
+  const l = el("label", "f"), r = el("input"), v = el("span", "v", vel0); r.type = "range"; r.min = 1; r.max = 127; r.value = vel0; r.oninput = () => { v.textContent = r.value; for (const i of at0) if (drum) laneSet(x.steps[i], L, I.laneof, { vel: +r.value }); else x.steps[i].vel = +r.value; tell(); drawRoll(); }; r.onchange = () => done("vel"); l.append(el("span", "", t("vel")), r, v); box.append(l);
+  const tg = (k, f) => { const on = at0.every((i) => (drum ? laneAccent(x.steps[i], L, I.laneof) : x.steps[i].flags & f)), b = btn(t(k), () => each((y, i) => (drum ? setLaneAccent(y, L, !on, I.laneof) : setFlag(x, i, f, !on))), "tgl"); b.setAttribute("aria-pressed", on); return b; };
+  box.append(tg("accent", ACCENT)); if (!drum) box.append(tg("slide", SLIDE));
+  const c = el("select"), cl = el("label", "f"), cur = drum ? laneChance(h0) : chanceOf(s); for (const q of [...new Set([100, 90, 75, 66, 50, 33, 25, 10, 0, ...(cur <= 100 ? [cur] : [])])].sort((a, b) => b - a)) c.append(new Option(q === 100 ? t("always") : q + "%", q)); CONDS.forEach(([a, b], k) => c.append(new Option(t("cond")(a, b), 102 + k))); c.append(new Option(t("fillOn"), 111), new Option(t("fillOff"), 112));
+  c.value = cur; c.onchange = () => each((y) => (drum ? laneSet(y, L, I.laneof, { chance: toChance(+c.value) }) : setChance(y, +c.value))); cl.append(el("span", "", t("chance")), c); box.append(cl);
+  const g = el("span", "seg"); g.setAttribute("role", "group"); g.setAttribute("aria-label", t("repeats")); for (let n = 1; n < 5; n++) { const b = btn("×" + n, () => each((y) => (drum ? laneSet(y, L, I.laneof, { roll: n }) : setRepeats(y, n)))); b.setAttribute("aria-pressed", rep0 === n); g.append(b); } box.append(el("span", "f mut", t("repeats")), g);
+  box.append(btn(t("del"), wipe));
+}
+function wipe() { if (!sel.length) return; edit(() => { const x = T(); if (isDrum(x)) for (const { i, p } of sel) setLane(x, i, p, false, I.lanes, I.laneof); else for (const { i, p } of sel) takeNote(x, i, p); sel = []; }); }
+
+// ---- the track being edited
+function drawEdit() {
+  const x = T(), drum = isDrum(x), s = $("tlen"), n = trackBars(x), most = Math.max(n, songLen(song)); $("edit").style.setProperty("--c", color(tr));
+  const cs = curSec(); $("ed-t").replaceChildren(...(cs.i < 0 ? [] : [Object.assign(el("span", "", secName(cs)), { style: `color:${SCOL[cs.i]}` }), el("span", "mut", " › ")]), Object.assign(el("span", "", `${tr + 1} ${soundName(tr)}`), { style: `color:${color(tr)}` }));
+  for (const b of $("kind").children) b.setAttribute("aria-pressed", (b.dataset.k === "drums") === drum);
+  $("everyl").hidden = !!song.arr; s.replaceChildren(); for (let i = 1; i <= most; i++) if (i === n || [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64].includes(i) || i === most) s.append(new Option(t("bars")(i), i)); s.value = n;
+  const q = curSec(), g = x.len < (q.start + q.len) * BAR && x.steps.some(sounds);
+  $("ed-n").textContent = [x.values[K.P_SDIV] === 2 ? "" : t("div")(I.divs[x.values[K.P_SDIV]] || ""), g ? t("ghost") : ""].join(" ").trim(); $("help").textContent = t(drum ? "helpD" : "helpN"); cv.setAttribute("aria-label", `${t("track")(tr + 1)}: ${t(drum ? "drums" : "notes")}. ${$("help").textContent}`);
+}
+$("tlen").onchange = () => edit(() => { sel = []; setLen(T(), +$("tlen").value * BAR); });
+// a track made drums or notes: its other part is kept while the page is open
+function toKind(drum, n = -1) {
+  const x = T(); if (isDrum(x) === drum) return; stash[tr][drum ? "notes" : "drums"] = { steps: x.steps, len: x.len, sound: soundAt(x) };
+  const k = stash[tr][drum ? "drums" : "notes"]; if (n < 0) n = k?.sound >= 0 && k ? k.sound : I.sounds.findIndex((s) => (s[2] === I.drum) === drum);
+  x.steps = k ? structuredClone(k.steps) : Array.from({ length: x.len }, emptyStep); x.len = k ? k.len : x.len; sel = []; setSound(tr, n);
+}
+$("kind").onclick = (e) => { const k = e.target.dataset.k; if (k) edit(() => { if (isDrum(T()) === (k === "drums")) return false; toKind(k === "drums"); scrollSoon = true; }); };
+let scrollSoon = false;
+
+// -------------------------------------------------------------------------------------------------- sounds ---
+// the firmware puts the sound on the track; the page takes that track's settings from it
+function setSound(k, n) {
+  if (fwPut(song)) throw new Error("The firmware refused the song"); const g = fwSong(fw.seq_sound(k, n)), a = g.tracks[k], x = song.tracks[k];
+  x.engine = a.engine; x.preset = a.preset; x.values = [...a.values]; x.fm6 = a.fm6; x.fm = a.fm; song.drums = g.drums; song.drumfx = g.drumfx;
+  if (song.users) { song.users = song.users.slice(); song.users.fill(0, 1 + 3 * k, 4 + 3 * k); if (![0, 1, 2, 3].some((j) => song.users[1 + 3 * j])) song.users = null; }
+}
+let before = null;
+function openSounds() { before = { n: now, stash: structuredClone(stash) }; $("snd-h").textContent = t("sndH")(tr + 1); $("find").value = ""; $("find").placeholder = t("find"); drawSounds(); $("snd").showModal(); $("snd-l").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "center" }); }
+function drawSounds() {
+  const L = $("snd-l"), q = $("find").value.trim().toUpperCase(), cur = ownSound(tr) ? -1 : soundAt(T()); L.replaceChildren(); let cat = -1;
+  I.sounds.forEach(([c, name], n) => { if (q && !name.includes(q) && !I.cats[c][0].includes(q)) return; const h = COL[I.cats[c][1]];
+    if (c !== cat) { cat = c; const e = el("h3", "", I.cats[c][0]); e.style.setProperty("--h", h); L.append(e); }
+    const b = btn("", () => tryOn(n), "it"); b.style.setProperty("--h", h); b.setAttribute("aria-pressed", n === cur); b.dataset.n = n; b.append(el("i"), el("span", "", name)); L.append(b); });
+}
+function tryOn(n) {
+  edit(() => { const drum = I.sounds[n][2] === I.drum; if (drum !== isDrum(T())) { toKind(drum, n); scrollSoon = true; } else setSound(tr, n); }, "snd" + tr); lastAt = Date.now() + 6e5;   // (however long the listening takes: one step back)
+  for (const b of $("snd-l").querySelectorAll(".it")) b.setAttribute("aria-pressed", +b.dataset.n === n);
+  const x = T(), first = x.steps.find((s) => sounds(s) && s.n); preview(tr, isDrum(x) ? [36, 42] : first ? first.note.slice(0, first.n) : [I.cats[I.sounds[n][0]][1] === 0 ? 36 : 60], 700);
+}
+$("find").oninput = drawSounds;
+$("snd-l").onkeydown = (e) => { if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return; const a = [...$("snd-l").querySelectorAll(".it")], b = a[a.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1)]; if (b) { e.preventDefault(); b.focus(); b.click(); } };
+$("snd-ok").onclick = () => $("snd").close(); $("snd-no").onclick = () => { if (now > before.n) { restore(before.n); hist.length = now + 1; drawTop(); } $("snd").close(); };
+$("snd").onclose = () => { lastSame = ""; };
+
+// ------------------------------------------------------------------------------------------------ the FM-1 ---
+let access = null, link = null, list = null;
+const req = (r, o) => link.request(r, o), slotName = (n) => "U" + String(n).padStart(2, "0");
+async function connect(say) {
+  if (link && !link.lost) return true; link?.close(); link = null; list = null;
+  if (!navigator.requestMIDIAccess) { say(t("nomidi")); return false; } say(t("looking"));
+  if (!access) try { access = await navigator.requestMIDIAccess({ sysex: true }); } catch { say(t("denied")); return false; }
+  const f = await findFm1(access); if (!f) { say(t("notfound")); return false; }
+  if (!f.info.mine) { f.link.close(); say(t("notMine")(I.name)); return false; }
+  link = f.link; link.onOther = async () => confirm(t("otherClear")); return true;
+}
+async function readList(say) { if (!await connect(say)) return false; say(t("reading")); list = await listSongs(req); say(""); return true; }
+let busy = false;
+async function job(say, f) { if (busy) return; busy = true; const d = document.querySelector("dialog[open]"); if (d) d.inert = true; try { await f(); } catch (e) { console.error(e); say(link?.lost ? t("lost") : e.message); } finally { busy = false; if (d) d.inert = false; } }
+const say = (id) => (x) => { $(id).textContent = x; $(id).hidden = !x; };
+
+// ---- open
+const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } };
+function openDlg(first) {
+  const s = first && saved(); let name = ""; if (s) try { name = decodeSong(Uint8Array.from(atob(s.rec), (c) => c.charCodeAt(0))).name.trim(); } catch { name = ""; }
+  $("o-h").textContent = t(first ? "first" : "again"); $("o-p").textContent = first ? t("firstP")(I.name) : t("againP"); $("o-go").hidden = !name; $("o-go").textContent = t("goOn")(name); $("o-x").hidden = first;
+  $("o-go").onclick = () => { audio().catch(() => {}); opened(decodeSong(Uint8Array.from(atob(s.rec), (c) => c.charCodeAt(0))), s.slot || 0); };
+  const P = $("o-pats"); P.replaceChildren(); [[t("empty"), t("emptyP")], ...I.beats.map(([n, b]) => [n, b + " BPM"])].forEach(([n, sub], i) => { const b = btn("", () => { audio().catch(() => {}); const x = fwSong(fw.seq_start_with(i)); if (!i) x.name = "NEW SONG"; opened(x); }); b.append(el("span", "", n), el("small", "", sub)); P.append(b); });
+  $("o-list").hidden = true; say("o-msg")(""); if (!$("d-open").open) $("d-open").showModal(); $("d-open").oncancel = (e) => { if (first && !song) e.preventDefault(); };
+}
+$("open").onclick = () => openDlg(false);
+$("o-fm1").onclick = () => job(say("o-msg"), async () => {
+  if (!await readList(say("o-msg"))) return; const L = $("o-list"), a = list.filter((s) => s.size); L.replaceChildren(); L.hidden = !a.length; if (!a.length) say("o-msg")(t("noSongs"));
+  for (const s of a) { const b = btn("", () => job(say("o-msg"), async () => { say("o-msg")(t("reading")); const r = await getSong(req, s); mine.set(s.slot, s.crc); say("o-msg")(""); $("d-open").inert = false; opened(decodeSong(r), s.slot); })); b.append(el("small", "", slotName(s.slot)), el("span", "", s.name)); L.append(b); }
+});
+$("o-file").onclick = () => $("file").click();
+$("file").onchange = async () => { const f = $("file").files[0]; $("file").value = ""; if (f) take(f); };
+async function take(f) {
+  audio().catch(() => {});
+  try { const b = new Uint8Array(await f.arrayBuffer()); if (String.fromCharCode(...b.subarray(0, 4)) === "MThd") midiDlg(parseMidi(b), f.name.replace(/\.midi?$/i, "")); else opened(decodeSong(readSongFile(new TextDecoder().decode(b)))); }
+  catch (e) { oops(e instanceof SyntaxError ? new Error("Not a {{name}} song file") : e); }
+}
+addEventListener("dragover", (e) => e.preventDefault()); addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && I) take(f); });
+function midiDlg(m, name) {
+  if (!m.tracks.length) { toast(t("noNotes"), true); return; }
+  const base = song || fwSong(fw.seq_start_with(0)), map = autoMap(m, base), M = $("m-map"); M.replaceChildren();
+  base.tracks.forEach((x, k) => { const l = el("label", "", ""), s = el("select"); s.append(new Option(t("nothing"), -1)); m.tracks.forEach((p, i) => s.append(new Option(`${p.name || (p.channel === 9 ? t("drums") : "CH " + (p.channel + 1))} (${t("part")(p.notes.length)})`, i))); s.value = map[k]; s.onchange = () => { map[k] = +s.value; }; const n = soundAt(x); l.append(el("span", "", `${t("track")(k + 1)}: ${n < 0 ? t("yours") : I.sounds[n][1]}`), s); M.append(l); });
+  $("m-go").onclick = () => { try { const s = importMidi(m, base, map, name.toUpperCase().replace(/[^ -~]/g, "").slice(0, 12)); map.forEach((p, k) => { if (p < 0) { s.tracks[k].steps = Array.from({ length: BAR }, emptyStep); s.tracks[k].len = BAR; } }); s.motion = [0, 0];
+    const long = m.tracks.some((p, i) => map.includes(i) && p.notes.some((n) => n.t / (m.ppq / 4) >= K.TSTEP)); opened(s); if (long) toast(t("cut")); } catch (e) { oops(e); } };
+  $("d-midi").showModal();
+}
+
+// ---- save
+const fileName = (x) => (song.name.trim().replace(/[^A-Za-z0-9 _-]/g, "").trim() || "song") + x;
+function drawSlots() {
+  const S = $("s-slot"), on = !!list && !!link; $("s-conn").hidden = on; S.hidden = $("s-go").hidden = $("s-ol").hidden = !on; if (!on) return;
+  if (!S.options.length || S.options.length !== list.length) S.replaceChildren(...list.map((s) => new Option("", s.slot))); list.forEach((s, i) => { S.options[i].textContent = `${slotName(s.slot)}  ${s.size ? s.name : t("emptySlot")}`; });
+  if (!S.dataset.set) { S.value = slot && list[slot - 1] ? slot : (list.find((s) => !s.size) || list[0]).slot; S.dataset.set = "1"; } label();
+}
+// what this page last wrote to or read from a slot: saving over that again loses nothing, so it isn't asked about
+const mine = new Map(), isMine = (s) => s.size > 0 && slot === s.slot && mine.get(s.slot) === s.crc;
+const label = () => { const s = list[+$("s-slot").value - 1]; $("s-go").textContent = isMine(s) ? t("again2") : s.size ? t("replace")(s.name || slotName(s.slot)) : t("saveHere"); };
+$("s-slot").onchange = label;
+$("save").onclick = () => { $("s-slot").dataset.set = ""; say("s-msg")(link && !link.lost ? "" : t("connP")); if (link?.lost) { link = null; list = null; } drawSlots(); $("d-save").showModal(); if (link) job(say("s-msg"), async () => { await readList(say("s-msg")); drawSlots(); }); };
+$("s-conn").onclick = () => job(say("s-msg"), async () => { await readList(say("s-msg")); drawSlots(); });
+$("s-go").onclick = () => job(say("s-msg"), async () => {
+  const n = +$("s-slot").value, id = slotName(n), rec = encodeSong(seal(song)); list = await listSongs(req); drawSlots(); const there = list[n - 1];
+  if (there.size && !isMine(there) && !confirm(t("sure")(id, there.name || id))) return;
+  say("s-msg")(t("saving")); await putSong(req, n, rec); slot = n; mine.set(n, bkCrc(rec)); if (hist[now]) hist[now].slot = n; try { localStorage.setItem(STORE, JSON.stringify({ rec: b64of(rec), slot })); } catch { /* */ }
+  let r = "no"; if ($("s-open").checked) { r = await openSong(req, n); if (r === "changed") r = confirm(t("dirty")(id)) ? await openSong(req, n, true) : "no"; }
+  list = await listSongs(req); drawSlots(); say("s-msg")(r === "open" ? t("savedOpen")(id) : r === "no" ? t("saved")(id) : t("savedNot")(id));
+});
+$("s-file").onclick = () => saveFile(songFile(encodeSong(seal(song)), song.name), fileName(".hlsong"));
+$("s-midi").onclick = () => saveFile(exportMidi(seal(song)), fileName(".mid"), "audio/midi");
+document.querySelectorAll("[data-x]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
+
+// ------------------------------------------------------------------------------------------------ keyboard ---
+let clip = null;
+addEventListener("keydown", (e) => {
+  if (!song || document.querySelector("dialog[open]")) return; const a = document.activeElement, typing = a && (a.tagName === "SELECT" || a.tagName === "INPUT" && a.type !== "range" && a.type !== "checkbox"), cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
+  if (typing) return;
+  if (cmd && key === "z") { e.preventDefault(); restore(now + (e.shiftKey ? 1 : -1)); return; }
+  if (cmd && key === "y") { e.preventDefault(); restore(now + 1); return; }
+  if (cmd && key === "s") { e.preventDefault(); $("save").click(); return; }
+  if (e.key === " " && !(a && a.tagName === "BUTTON" && a !== $("play") && a.matches(":focus-visible"))) { e.preventDefault(); $("play").click(); return; }
+  const x = T(), drum = isDrum(x), s = curSec();
+  if ((e.key === "Delete" || e.key === "Backspace") && sel.length) { e.preventDefault(); wipe(); return; }
+  if ((e.key === "Delete" || e.key === "Backspace") && barSel()) { e.preventDefault(); clearBars(); return; }
+  if (e.key === "Escape" && (sel.length || bars)) { sel = []; bars = null; showBars(); return; }
+  if (cmd && (key === "c" || key === "x") && !sel.length && barSel()) { e.preventDefault(); copyBars(); if (key === "x") clearBars(); return; }
+  if (cmd && key === "v" && clip?.bars) { e.preventDefault(); pasteBars(); return; }
+  if (!cmd && !sel.length && (e.key === "ArrowLeft" || e.key === "ArrowRight") && (a === cv || barSel() && a === document.body)) {   // (Shift: more bars)
+    e.preventDefault(); const B = barSel(), d = e.key === "ArrowLeft" ? -1 : 1, in_ = (v) => Math.max(s.start, Math.min(s.start + s.len - 1, v)); if (!B) pickBars(s.start, s.start); else if (e.shiftKey) pickBars(B.a, Math.max(B.a, in_(B.b - 1 + d))); else { const n = in_(d < 0 ? B.a - 1 : B.b); pickBars(n, n); } return;
+  }
+  if (drum) return;
+  if (cmd && key === "a") { e.preventDefault(); bars = null; own((s.start + s.len) * BAR - 1); sel = []; for (let i = s.start * BAR; i < (s.start + s.len) * BAR; i++) if (sounds(x.steps[i])) for (const p of x.steps[i].note.slice(0, x.steps[i].n)) sel.push({ i, p }); drawInsp(); drawRoll(); return; }
+  if (cmd && (key === "c" || key === "x") && sel.length) { e.preventDefault(); clip = liftNotes(x, sel); if (key === "x") wipe(); return; }
+  if (cmd && key === "v" && clip?.length) {               // after what is selected, on the next bar line; nothing selected: at the section's start
+    e.preventDefault(); const first = clip[0].i, last = Math.max(...clip.map((g) => g.i + g.len)), base = Math.floor(first / BAR) * BAR, n = Math.ceil((last - base) / BAR) * BAR, to = sel.length ? Math.floor(Math.min(...sel.map((z) => z.i)) / BAR) * BAR + n : (barSel()?.a ?? s.start) * BAR;
+    edit(() => { const end = (s.start + s.len) * BAR; own(end - 1); const fits = clip.filter((g) => g.i + to - base < end); if (!fits.length) return false; const r = dropNotes(x, fits, to - base, 0); if (!r) throw new Error(t("four")); sel = r; bars = null; }); return;
+  }
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (mv && sel.length && (a === cv || a === document.body)) { e.preventDefault(); const di = mv[0] * (e.shiftKey ? 4 : 1), dp = mv[1] * (e.shiftKey ? 12 : 1), lo = s.start * BAR, hi = (s.start + s.len) * BAR; if (sel.some((z) => z.i + di < lo || z.i + di >= hi || z.p + dp < LO || z.p + dp > HI)) return; edit(() => { const r = moveNotes(x, sel, di, dp); if (!r) return false; sel = r; if (dp) preview(tr, [...new Set(r.map((z) => z.p))].slice(0, 4)); }, "nudge"); }
+});
+addEventListener("resize", () => { if (song) { widths(); layout(); drawRoll(); marks(); } });
+
+function draw() { bars = barSel(); drawTop(); drawSong(); drawTracks(); drawEdit(); drawInsp(); layout(); if (scrollSoon) { scrollSoon = false; scrollToNotes(); } drawRoll(); }
+function words() {
+  document.documentElement.lang = lang; document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); }); document.querySelectorAll("[data-al]").forEach((e) => { e.setAttribute("aria-label", t(e.dataset.al)); if (e.tagName === "BUTTON") e.title = t(e.dataset.al); }); $("keyc").title = t("keyT"); $("lang").textContent = t("other");
+  $("root").replaceChildren(new Option(t("noKey"), -1), ...PITCH.map((p, i) => new Option(p, i))); $("scale").replaceChildren(...t("scales").map((s, i) => new Option(s, i)).slice(1));
+}
+$("lang").onclick = () => { lang = lang === "en" ? "ja" : "en"; words(); draw(); };
+words(); $("main").style.visibility = "hidden"; toast(t("loading"));
+boot().then(() => { toast(""); song = fwSong(fw.seq_start_with(0)); draw(); song = null; $("main").style.visibility = ""; openDlg(true); document.fonts?.ready.then(() => { if (song) drawRoll(); }); }).catch((e) => { console.error(e); toast(t("wasmBad"), true); });
+</script>
+</body>
+</html>

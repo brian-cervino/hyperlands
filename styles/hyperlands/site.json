@@ -1,0 +1,33 @@
+{
+  "name": "Hyperlands",
+  "brand": "HYPERLANDS",
+  "slug": "hyperlands",
+  "number": "FM-1_4857",
+  "number_smk37": "SMK-37 Pro_957",
+  "number_smk37_elite": "SMK-37 Elite_957",
+  "smk": {"tracks": ["or", "te", "bl", "cr"], "pick": "circuit bend",
+    "look": {"bg": "#06070c", "card": "#11121b", "line": "#24263a", "tx": "#ececf3", "mut": "#9a9eb6", "go": "#3fb8e8", "go2": "#6fcbf0", "sun": "#e0a050", "teal": "#2fc4a0", "ok": "#2ee67f", "bad": "#ff7a6b", "dark": "#06070c", "off": "#8286a0", "btn": "#1d2030", "btn2": "#2b2f47", "btn3": "#151723"},
+    "tag": "All its sounds, drum kits and circuit bends, laid out for 37 keys, 16 pads, eight knobs and four faders.",
+    "gets": [["Keep playing", "All 37 keys play the track you've chosen, whatever is on the screen. Hit them harder and they get louder. Change a sound, mute a track or write a beat without taking your other hand off the keys."],
+      ["Shape it by hand", "Four faders change the sound you're playing, starting from where it is, so nothing jumps. Tap a pad to put a circuit bend on it, and tap again to take it off."],
+      ["Run the song from the pads", "The 16 pads are your beat while you write it. When you perform, they are the parts of your song, your mutes and your effects. Play it alongside an FM-1 with Hyperlands, and both change songs together."]],
+    "built": "Hyperlands is built on Felucca by Leo Kuroshita (Hügelton Instruments)."},
+  "site_url": "https://brian-cervino.github.io/hyperlands/",
+  "source_url": "https://github.com/brian-cervino/hyperlands",
+  "source_smk37": "https://github.com/brian-cervino/hyperlands/tree/smk37",
+  "source_label": "github.com/brian-cervino/hyperlands",
+  "media": "docs/hyperlands",
+  "social": {
+    "": ["Hyperlands: free, open-source industrial, EBM and synthpop firmware for the M-VAVE FM-1",
+         "A four-track groovebox with 200 sounds, 13 drum kits, 15 circuit bends, full songs and live sets. Install it from your browser."],
+    "smk37/": ["Hyperlands for the SMK-37",
+               "Free industrial, EBM and synthpop firmware: 200 sounds, 13 drum kits and 15 circuit bends under 37 keys, 16 pads and four faders. Install it from Chrome or Edge."],
+    "smk37/map.html": ["Hyperlands control map for the SMK-37", "The whole keyboard on one page, and what its pads and keys do on each menu. You can print it."]
+  },
+  "card": {
+    "screen": "card.webp",
+    "top": "FREE FIRMWARE FOR THE M-VAVE FM-1",
+    "lines": ["Industrial, EBM, darkwave", "and synthpop."]
+  },
+  "layers": ["#e0a050", "#b8ab8a", "#2fc4a0", "#3fb8e8", "#9b7cf0", "#e8609e"]
+}

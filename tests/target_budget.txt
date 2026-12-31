@@ -1,0 +1,92 @@
+# FELUCCA target cost budget (tests/target_budget.py): instructions in the loops of each
+# function in build/felucca.dis, x4 per nesting level, divides x9. The check allows +10 %.
+# Rewritten by BUDGET_UPDATE=1.
+# FM-1 SK (Nov 26): sk_run, the SK-ONE voices; kv_run, the prototype's other kits (kv_voice.c): every building
+# block's loop counts here (static), a drum runs only its own.
+# FM-1 SK (Nov 28): bend_track, the circuit bends (bend.c): all 15 bends' loops count here, a bent part runs one
+# (Nov 29, with the replay fades: the static count is high, its divides once a 16th; tests/bend_test.c measures
+# each bend: 0.5 .. 2.1 % of the device). (Dec 7: 83370 -> 100406, LATCH REVERSE STUTTER OCTAVE track the latest hit,
+# bend_test.c: OCTAVE 2.3 %, the most.)
+# FM-1 SK (Nov 29): built without SAMPLE's recordings: sample_render's static count rose (128 -> 1097; the user
+# slots' path, to be measured when samples load in Phase 7); GRAIN's fell (its PIANO source gone).
+# FM-1 SK (Nov 29): sy_render (SYNTH, sy_voice.c) and ow_reverb (the reverb, ow_reverb.c, in rev_room / rev_spring /
+# rev_hall's place); measured in tests/sy_test.c and tests/rv_test.c.
+# FM-1 SK (Nov 30): the app at -O2 with the FPU (tools/build.py): inlining and unrolling lengthen these static counts
+# (the audio ISR takes in what it calls); a step's real cost is the FM-1's CPU meter. kv_run, sk_run, sy_render and
+# ow_reverb run from RAM (.ram_text).
+# (Dec 16, Hyperlands: DRUM's room line shared (eng_drum.c kv_room_line): drum_render 72 -> 397, a block the
+# compiler placed after the function jumps back into it, which this count reads as a loop around dv_metal_run and
+# dv_run (no new per-sample work); the device's CPU meter is the measure)
+# (Dec 10, Hyperlands: re-baselined after the per-part render path moved to RAM (core.h OW_RA: its helpers out of line
+# in .ram_audio, so bend_track, mix_part and their kin count less each and the audio ISR more); the device's own timers
+# (GLO > INFO) measure the result)
+analog_render 614
+phase_render 77
+phase_render_f 107
+lofi_render 123
+sample_render 1104
+formant_render 265
+trio_render 380
+trio_pass 175
+wheel_render 267
+wheel_block 0
+grain_render 3589
+grain_block 169
+phys_render 64
+drum_render 397
+noise_render 240
+fm6_render 393
+fm6_op_run 72
+fm6_op_fb 26
+px_modal_block 192
+px_modal_run 192
+px_memb_block 164
+px_string_excite 171
+px_string_run 264
+px_symp_run 252
+dv_metal_run 26
+dv_kick_run 151
+dv_snare_run 154
+dv_clap_run 74
+dv_hat_run 61
+dv_tom_run 75
+dv_rim_run 61
+dv_bell_run 52
+dv_cym_run 67
+dv_out 35
+dv_metal_mix 16
+sk_run 420
+# (Dec 9, Hyperlands: kv_run 6829 -> 14178 counted: a layer faded under -60 dB is skipped (kv_voice.c KV_GONE), so its
+# loops appear twice in the code; measured on the host the kits cost less: ACOUSTIC's kick 491 -> 323)
+kv_run 14178
+bend_track 129
+sy_render 32670
+gv_render 37940
+# (Dec 10, Hyperlands: ow_reverb 2512 -> 2801 counted: its eight lines, four diffusers, early reflections and the
+# return to the full rate each in one pass, unrolled (more code in one loop, fewer loads and stores: the same output to
+# the bit, tests/rv_test.c); the FM-1's FX meter went from 15 to 13-14 with the same sends)
+# (Dec 10: 2801 -> 3853: the light reverb's four-line late part beside the eight-line one, GLO > INFO's A/B: one of
+# the two runs; the light one ~15 % cheaper on the host, tests/rv_test.c)
+ow_reverb 2961
+# (Dec 10: -> 22257: the master skipped on settled silence (fx.c ms_state, inlined here) and its
+# timers (fx.c prof, GLO > INFO; for the diagnostic builds))
+fm1_alnk0_irq 28517
+# (Dec 30: 32393 before. The same loops and 64 instructions fewer; the compiler put one jump back elsewhere, so the estimate
+# sees one loop as two, one in the other, and weighs its inside once more)
+fm1_timer5_irq 49562
+click_render 30
+mod_begin 309
+mod_voice 30
+mod_end 6
+perf_begin 0
+perf_mute 18
+perf_pre 26
+perf_block 838
+perf_master 30
+perf_flanger 211
+perf_phaser 417
+perf_throw 50
+rev_side_mix 8
+track_insert 3
+ins_drive 166
+ins_swept 216

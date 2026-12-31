@@ -1,0 +1,19 @@
+{
+  "what": "A four-track synth and sequencer for industrial, EBM, darkwave and synthpop. Start from one of 10 genre-inspired patterns, shape 200 sounds and 13 drum kits, add circuit bends, arrange full songs and play them live with mutes, fills and filter sweeps.",
+  "displayname": "Hyperlands",
+  "author": "Brian Cervino",
+  "kinds": [
+    "groove"
+  ],
+  "devices": [
+    "m-vave-fm-1"
+  ],
+  "play": "https://brian-cervino.github.io/hyperlands/webapp/emu/",
+  "editor": "https://brian-cervino.github.io/hyperlands/webapp/editor/",
+  "cheat": "https://brian-cervino.github.io/hyperlands/guide/",
+  "video": "https://brian-cervino.github.io/hyperlands/media/overview.mp4",
+  "image": "docs/card.webp",
+  "color": "#2EE67F",
+  "sounds": "CC0: Versilian Studios VSCO 2 Community Edition and VCSL (flute, piano and sax recordings in the source, not built into the firmware). The 200 presets are synth settings, many reworked from the factory programs of the open-source engines credited in THIRD_PARTY.md.",
+  "verify": "hub-f646aceb"
+}

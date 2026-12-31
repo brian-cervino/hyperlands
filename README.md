@@ -16,6 +16,8 @@
 
 Industrial, EBM and synthpop firmware for the M-VAVE FM-1.
 
+Hyperlands also runs on the M-VAVE SMK-37 Pro and Elite: [install it here](https://brian-cervino.github.io/hyperlands/smk37/). Its source is on the [`smk37` branch](https://github.com/brian-cervino/hyperlands/tree/smk37).
+
 Hyperlands turns the FM-1 into a four-track synth and sequencer for rivetheads, goths and post-punks. Start from a pattern built for your genre, write parts on the keys, arrange them into songs, and play a whole set live.
 
 ## How it works

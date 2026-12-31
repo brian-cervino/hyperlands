@@ -134,7 +134,20 @@ it's full, the oldest fading notes go first.
 ### MIDI clock out
 
 `ow_rt` in `firmware/src/fx.c` sends clock over USB MIDI, with start and stop from `seq.c`, so the FM-1 can lead
-other gear.
+other gear. The first pulse goes out with the first beat.
+
+### Following a clock, and songs that change together
+
+`midi_clock_tempo` in `firmware/src/midi_clock.c` works out the tempo over eight beats, so the number on screen stays
+steady. `firmware/src/ow_link.c` (LINK) sends the song's number as a MIDI Song Select when a song loads, and the device
+that follows loads the same slot and joins in on the beat. Songs are followed on the MIDI IN jack only.
+
+- **Tests:** `tests/link_test.c` runs two of them on one clock.
+
+### Two cores, shared by measured time
+
+`mix_split` in `firmware/src/fx.c` picks which tracks the second core plays from the time each one took in the last
+blocks (`part_tk`), instead of an estimate.
 
 ### Worlds
 

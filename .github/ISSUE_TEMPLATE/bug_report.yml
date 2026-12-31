@@ -42,7 +42,7 @@ body:
     attributes:
       label: Hyperlands version
       description: Tap GLO on the FM-1 and go to the last page, INFO. If you can't get there, write "don't know".
-      placeholder: "1.1.6"
+      placeholder: "1.1.7"
     validations:
       required: true
   - type: textarea

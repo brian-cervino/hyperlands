@@ -1,3 +1,15 @@
+# Hyperlands 1.1.7
+
+- Hyperlands now runs on the M-VAVE SMK-37 Pro and Elite too, with the same sounds, sequencer and songwriting on 37 keys, pads and faders. It has its own install page: brian-cervino.github.io/hyperlands/smk37/. It runs well on a Pro. Have an Elite? Try it and tell us how it goes.
+- Jump to any section and it plays from its start. Hold HOME and press lower keys 9-16, with or without an arrangement. Before, a section that wasn't in ARRANGE could repeat the one you were in or start partway through. Press the key again before it starts to call it off.
+- Start a song from any section. While it's stopped, hold HOME, press the section's key, then PLAY.
+- LOOP lets go cleanly. The song carries on from where it is instead of jumping back to section A. LOOP also turns off when you load a song or a beat, start a NEW SEQ or clear the song, so a new song can't get stuck on its first bar.
+- Change songs on two devices at once. Turn on LINK in GLO > CLOCK on both, and the FM-1 loads the same song number as the device it follows. The FM-1 hears song changes through its MIDI IN jack, not over USB.
+- Tighter sync with other gear. The FM-1's clock now starts right on the first beat, and the tempo it follows no longer wavers.
+- Heavy songs should drop out less. The FM-1's two processor cores now share the tracks by how long each one really takes, so two demanding sounds are less likely to land on the same core.
+- Cleaner screens. Chord names in SEQ no longer run into the section name.
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.1.6
 
 - See everything in black and white. Turn on B & W in GLO > SCREEN and every page and world is drawn in white on black. It's off to start with, and the FM-1 remembers your choice. Muted tracks in ARRANGE get a white box instead of a red one.

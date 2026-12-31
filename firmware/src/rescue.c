@@ -46,7 +46,7 @@ static int rescue_boot(int crashed)
     if (!crashed || h.inv != ~h.len || !h.len || h.len > sizeof proj_slot - RSC_HDR ||
         rsc_sum(m + RSC_HDR, h.len) != h.sum || ows_restore(m + RSC_HDR, h.len))
         return 0;
-    proj_kept = ~autosave_sig();                    /* (not saved anywhere: a load asks first) */
+    proj_kept = ~project_sig(1);                    /* (not saved anywhere: a load asks first) */
     ui_message("SONG RESCUED: SAVE IT");
     return 1;
 }

@@ -1418,7 +1418,7 @@ static void draw_uboot(void)
     if (!ui.force && shown == ui.uboot)
         return;
     shown = ui.uboot;
-    lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, T_BG);
+    lcd_fill(0, H_OVER, 240, 240 - H_OVER, T_BG);
     ui.head_sig = ~0u;
     draw_text_box(0, 76, 240, &AF_M, "UPDATE MODE IN", T_TEXT, 1);
     draw_text_box(0, 102, 240, &AF_L, d, T_THEME, 1);
@@ -1447,7 +1447,7 @@ static void draw_countin(void)
     if (!ui.force && shown == sig)
         return;
     shown = sig;
-    lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, T_BG);
+    lcd_fill(0, H_OVER, 240, 240 - H_OVER, T_BG);
     ui.head_sig = ~0u;
     draw_text_box(0, 44, 240, &AF_M, "COUNT-IN", T_TEXT, 1);
     if (total > 4u) {
@@ -1550,7 +1550,7 @@ static void confirm_text(char *a, char *b)
         break;
     case CF_CLEAR_ALL:                               /* 1.8 (#266): MENU > SYSTEM */
         str_cpy(a, "CLEAR ALL?", 24);
-        str_cpy(b, "SAVED PROJECTS STAY", 24);
+        str_cpy(b, FM1SK_SONG ? "SAVED SONGS STAY" : "SAVED PROJECTS STAY", 24);
         break;
     case CF_CLEAR_MOTION:
         str_cpy(a, "CLEAR T1 AUTOMATION?", 24); a[7] = (char)('1' + k % NTRK);
@@ -1591,7 +1591,7 @@ static void draw_confirm(void)
     char a[24], b[24];
     const aafont_t *tf = &AF_M;
     confirm_text(a, b);
-    lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, T_BG);
+    lcd_fill(0, H_OVER, 240, 240 - H_OVER, T_BG);
     ui.head_sig = ~0u;
     cv_begin(DLG_W, DLG_H, T_BG);                     /* a SURF card: warning, the question, the detail, two buttons */
     if (ux.style)                                     /* LINE: no card, a 1 px rule round it */
@@ -1661,6 +1661,9 @@ static void ui_draw(void)
 }
 static void ui_draw_page(uint32_t counting)
 {
+#if FM1SK_UI
+    int again;
+#endif
     if (ui.uboot) {
         draw_uboot();
         draw_head();
@@ -1738,7 +1741,7 @@ static void ui_draw_page(uint32_t counting)
             ow_seq_draw();
         else
             ow_pg_draw();
-        ow_bank_box();                                   /* (Dec 16) OCT + PRESETS: the bank box */
+        again = ow_bank_box();                          /* (Dec 16) OCT + PRESETS: the bank box */
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
             ui.msg2[0] = 0;
@@ -1748,7 +1751,8 @@ static void ui_draw_page(uint32_t counting)
             ui.bpm_t--;
         if (ui.hot_t)
             ui.hot_t--;
-        ui.force = 0;
+        ui.force = (uint8_t)again;                      /* (the box just went: the page whole again; asked for and
+                                                         * cleared here at once, the box stayed on SEQ) */
         return;
     }
 #endif
@@ -1758,8 +1762,7 @@ static void ui_draw_page(uint32_t counting)
     if (!ow_head_own())
         draw_head();
     ow_pg_draw();
-    ow_bank_box();
-    ui.force = 0;
+    ui.force = (uint8_t)ow_bank_box();
 }
 #else
     if (!UI_HOME && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without

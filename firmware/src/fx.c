@@ -1753,6 +1753,12 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
 #define C1_SPLIT() mix_split()
 #endif
 static uint32_t c1_blocks;                              /* blocks the second core took parts of (console) */
+#if FM1SK_RT && FM1SK_UI
+/* the time each part really took, in the timer's ticks (24 a microsecond), on whichever core: up at once, down by quarters.
+ * part_cost only estimates: two heavy tracks could end up on one core, and the sound was cut */
+static uint32_t part_tk[NTRK];
+#define PART_TOOK(i, d) do { uint32_t d_ = (d), o_ = part_tk[i]; part_tk[i] = d_ > o_ ? d_ : o_ - ((o_ - d_) >> 2); } while (0)
+#endif
 
 OW_RA static void c1_parts(uint32_t arg)                      /* arg: the parts (bit k = part k) | n << 8 */
 {
@@ -1764,8 +1770,15 @@ OW_RA static void c1_parts(uint32_t arg)                      /* arg: the parts 
     for (i = 0; i < n; i++)
         sm->l[i] = sm->r[i] = sm->c[i] = sm->d[i] = sm->v[i] = 0;
     for (i = 0; i < NPART; i++)
-        if (arg >> i & 1u)
+        if (arg >> i & 1u) {
+#if FM1SK_RT && FM1SK_UI
+            uint32_t t1 = PROF_T();
             mix_part(&trk[i], n, sm);
+            PART_TOOK(i, PROF_T() - t1);
+#else
+            mix_part(&trk[i], n, sm);
+#endif
+        }
 #if FM1SK_RT && FM1SK_UI
     prof_acc[21] += PROF_T() - t0;                      /* (Dec 10: core 1's parts, on core 1) */
 #endif
@@ -1777,20 +1790,26 @@ OW_RA static void c1_parts(uint32_t arg)                      /* arg: the parts 
 static volatile uint8_t c1_mode __attribute__((section(".pool")));
 #endif
 
-/* which parts go to the second core: the split of the last block's costs that leaves the busier core the least; none
+/* which parts go to the second core: the split of the last blocks' costs that leaves the busier core the least; none
  * when that saves less than handing them over costs (C1_HAND) */
 #define C1_HAND 40u
 static uint32_t mix_split(void)
 {
-    uint32_t m, i, best = 0, all = 0, lo;
-    for (i = 0; i < NPART; i++)
-        all += part_cost[i];
+    uint32_t m, i, best = 0, all = 0, lo, cost[NPART];
+    for (i = 0; i < NPART; i++) {
+#if FM1SK_RT && FM1SK_UI
+        cost[i] = part_tk[i] / 44u;                     /* (measured, in part_cost's unit: a quarter of 1 % of a block) */
+#else
+        cost[i] = part_cost[i];
+#endif
+        all += cost[i];
+    }
     lo = all;
     for (m = 1; m < (1u << NPART) - 1u; m++) {
         uint32_t a = 0, w;
         for (i = 0; i < NPART; i++)
             if (m >> i & 1u)
-                a += part_cost[i];
+                a += cost[i];
         w = (a > all - a ? a : all - a) + C1_HAND;
         if (w < lo) {
             lo = w;

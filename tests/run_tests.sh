@@ -652,4 +652,8 @@ run "DRIVE: SOFT HARD FOLD FUZZ CRUSH keep the track's level and its highs, at e
 $CC -O1 -w $HALI -Ibuild/gen -o "$OUT/sound_keep_test" tests/sound_keep_test.c -lm
 run "Every sound, saved with a song and loaded: each of its values as it was" "$OUT/sound_keep_test"
 
+# (Dec 31: last, the sections before keep their numbers)
+$CC -O1 -w $HALI -Ibuild/gen -o "$OUT/link_test" tests/link_test.c -lm
+run "Two devices on one clock: every beat together, a set's songs changing on both (LINK, ow_link.c)" "$OUT/link_test"
+
 [ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }

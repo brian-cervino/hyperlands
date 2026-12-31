@@ -11,14 +11,18 @@
 #endif
 #if STYLE_GUARD && FELUCCA_FLASH
 static uint32_t own_mk;                          /* the mark of another firmware found (0: none) */
-
+static uint8_t own_sure;                         /* .. and at least one piece says it for certain */
+static uint8_t own_old;                          /* (own_mark) the piece just read is Felucca's or an early Hyperlands': both stored sounds as UPB1, UPF6 */
 /* the mark in a stored magic m of that kind ('2' songs, '3' sounds, '4' patches, '1' a session), 0: not a firmware's of
  * this family (erased, Felucca's, or what a power cut left: free room, as before marks) */
 static uint32_t own_mark(uint32_t m, uint32_t kind)
 {
     uint32_t i;
-    if ((kind == '3' && m == 0x31425055u) || (kind == '4' && m == 0x36465055u))   /* UPB1, UPF6 */
+    if ((kind == '3' && m == 0x31425055u) || (kind == '4' && m == 0x36465055u)) {   /* UPB1, UPF6 */
+        own_old = 1;
         return OWN_HL;
+    }
+    own_old = 0;
     if (m >> 24 != kind)
         return 0;
     for (i = 0; i < 3u; i++) {
@@ -55,6 +59,7 @@ static int own_walk(int clear)
     int obj, bad = 0;
     own_bits = 0;
     own_mk = 0;
+    own_sure = 0;
     for (q = 0; q < OWS2_NSEC; q++) {
         at = OWS2_BASE_NEW + q * OWS2_SEC;
         if (!(k = own_other_at(-1, 0, at)))
@@ -68,6 +73,7 @@ static int own_walk(int clear)
         bad |= clear;
         own_bits |= OWN_MUSIC;
         own_mk = k;
+        own_sure |= !own_old;
     }
     for (obj = OBJ_UPRESET0; obj < (int)OBJ_COUNT; obj++) {
         if (obj == OBJ_FM6BANK)                    /* (Felucca's, retired: it shares OBJ_UPFM6's sectors) */
@@ -80,13 +86,15 @@ static int own_walk(int clear)
             bad |= clear;
             own_bits |= obj == OBJ_AUTOSAVE ? OWN_SESSION : OWN_MUSIC;
             own_mk = k;
+            own_sure |= !own_old;
         }
     }
     return bad;
 }
 static void own_scan(void) { (void)own_walk(0); }
 static int own_other(void) { return own_bits != 0u; }
-static const char *own_who(void) { return own_mk == OWN_HL ? "HYPERLANDS" : "ANOTHER FIRMWARE"; }
+/* (Dec 22: named only when its songs or later sounds say so: Felucca's were called Hyperlands') */
+static const char *own_who(void) { return own_mk == OWN_HL && own_sure ? "HYPERLANDS" : "ANOTHER FIRMWARE"; }
 /* another firmware's music cleared (the transport stopped; up to 3 s): 0 done, else what is left stays held */
 static int own_replace(void)
 {

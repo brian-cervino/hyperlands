@@ -73,7 +73,9 @@ ow_reverb 2961
 # (Dec 10: -> 22257: the master skipped on settled silence (fx.c ms_state, inlined here) and its
 # timers (fx.c prof, GLO > INFO; for the diagnostic builds))
 fm1_alnk0_irq 28517
-fm1_timer5_irq 32393
+# (32393 before: the same source and calls, 58 instructions fewer; the compiler put one jump back elsewhere, so the estimate
+# sees one loop as two, one in the other, and weighs its inside once more)
+fm1_timer5_irq 49562
 click_render 30
 mod_begin 309
 mod_voice 30

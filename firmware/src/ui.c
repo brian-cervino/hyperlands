@@ -96,7 +96,7 @@ static void ow_pg_draw(void);
 static int ow_seq_play(void);     /* (Dec 16) SEQ held + PLAY: SONG / SEQ (ow_ui.c) */
 static void ow_seq_press_open(void);   /* (Dec 16) SEQ pressed on another page: ours, the page before kept (ow_ui.c) */
 static void ow_seq_tap(void);          /* (Dec 16) SEQ let go as a tap: ours, unless it was SEQ + PLAY (ow_ui.c) */
-static void ow_bank_box(void);   /* (Dec 16) OCT + PRESETS: the bank box (ow_ui.c) */
+static int ow_bank_box(void);   /* (Dec 16) OCT + PRESETS: the bank box (ow_ui.c) */
 static uint32_t ow_pg_btn(void);
 static void ow_fx_btn(uint32_t pressed);
 static int ow_fx_on(void);
@@ -226,6 +226,7 @@ static uint8_t sync_reload;                  /* engine / preset / project / user
  * the panel 76..198 (a SURF area; the graphs live in it), footer 202..240; BG between them */
 #define Y_HEAD 0
 #define H_HEAD 24
+#define H_OVER (FM1SK_UI ? 18 : H_HEAD)     /* (our top bar is lower: a dialog clears the rows up to it too) */
 #define Y_LABEL 28                    /* the cards */
 #define Y_SEP_END 72
 #define CARD_W 57

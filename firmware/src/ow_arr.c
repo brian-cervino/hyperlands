@@ -45,6 +45,10 @@ static struct {
     volatile uint8_t mute;                               /* the playing row's mutes */
     volatile uint8_t autofill;                           /* (round 2) a row's FILL is due: its last bar began */
     volatile uint8_t gonext;                             /* (round 2) END NEXT: the song ended, the next one loads */
+    volatile uint8_t qsec;                               /* a section asked for (+ 1) that plays by itself: from the next bar line it
+                                                          * goes round until another is asked for (no arrangement, or none of
+                                                          * its rows plays it) */
+    uint8_t alone;                                       /* .. it is playing: ar.lsec, whatever the rows say */
 } ar;
 
 static const arr_sec_t *arr_sec(uint32_t s) { return &arr.sec[s % ARR_NSEC]; }
@@ -83,7 +87,16 @@ static void arr_defaults(void)
 static int arr_song(void) { return arr.mode == ARR_SONG && arr_has(); }
 
 /* the section the player is in (row's, or LOOP's when it holds one outside the rows) */
-static uint32_t ar_cur_sec(void) { return ar.loop && !arr_song() ? ar.lsec : arr.row[ar.row % ARR_NROW].sec; }
+static uint32_t ar_cur_sec(void) { return ar.alone || (ar.loop && !arr_song()) ? ar.lsec : arr.row[ar.row % ARR_NROW].sec; }
+static void ar_take_sec(void)                            /* the section asked for, from its start, round and round */
+{
+    ar.lsec = (uint8_t)((ar.qsec - 1u) % ARR_NSEC);
+    ar.qsec = 0;
+    ar.qrow = 0;
+    ar.alone = ar.loop = 1;
+    ar.extra = 0;
+    ar.rep = ar.sbar = 0;
+}
 /* a new song bar: where the arrangement goes (once a bar, audio side) */
 static void ar_bar(int first)
 {
@@ -94,10 +107,18 @@ static void ar_bar(int first)
             ar.loop = ar.qloop == 1u;
             ar.qloop = 0;
         }
+        if (!arr_song() && !ar.loop && !ar.qsec && !ar.qrow) {   /* LOOP let go, no arrangement: on to the bar after this one */
+            ar.alone = 0;
+            ar.mbar++;
+            return;
+        }
         s = arr_sec(ar_cur_sec());
         len = s->len ? s->len : 1u;
-        if (ar.qrow) {                                   /* a jump: that row from its start */
+        if (ar.qsec) {
+            ar_take_sec();
+        } else if (ar.qrow) {                            /* a jump: that row from its start */
             uint32_t r = arr_from(ar.qrow - 1u);
+            ar.alone = 0;
             ar.row = (uint8_t)(r < arr.nrow ? r : arr_from(0));
             ar.qrow = 0;
             ar.rep = 0;
@@ -108,6 +129,11 @@ static void ar_bar(int first)
                 ;                                        /* LOOP: the section again */
             } else if (ar.extra) {
                 ar.extra--;                              /* REPEAT: once more */
+            } else if (ar.alone) {                       /* a section by itself, let go: the song goes on after the row it left */
+                uint32_t r = arr_from(ar.row + 1u);
+                ar.alone = 0;
+                ar.rep = 0;
+                ar.row = (uint8_t)(r < arr.nrow ? r : arr_from(0));
             } else if (arr_song() && ++ar.rep >= (arr.row[ar.row].rep ? arr.row[ar.row].rep : 1u)) {
                 uint32_t r = arr_from(ar.row + 1u);
                 ar.rep = 0;
@@ -126,12 +152,19 @@ static void ar_bar(int first)
         ar.row = (uint8_t)arr_from(0);
         ar.rep = 0;
         ar.sbar = 0;
+        if (ar.qsec) {                                   /* asked for before PLAY: it starts there */
+            ar_take_sec();
+        } else if (ar.qrow) {
+            uint32_t r = arr_from(ar.qrow - 1u);
+            ar.row = (uint8_t)(r < arr.nrow ? r : arr_from(0));
+            ar.qrow = 0;
+        }
     }
     s = arr_sec(ar_cur_sec());
     ar.mbar = (uint8_t)(s->start + (s->len ? ar.sbar % s->len : 0u));
-    ar.mute = arr_song() ? arr.row[ar.row % ARR_NROW].mute : 0u;
+    ar.mute = arr_song() && !ar.alone ? arr.row[ar.row % ARR_NROW].mute : 0u;
     ow_quiet = (uint8_t)(ow_qbase | ar.mute);
-    if (arr_song() && !ar.loop && !ar.extra && !ar.end) {  /* (round 2) the row's last bar, its last pass: its FILL */
+    if (arr_song() && !ar.alone && !ar.loop && !ar.extra && !ar.end) {  /* (round 2) the row's last bar, its last pass: its FILL */
         const arr_row_t *r = &arr.row[ar.row % ARR_NROW];
         if ((r->flags & ARR_FFILL) && ar.sbar + 1u >= (s->len ? s->len : 1u) && ar.rep + 1u >= (r->rep ? r->rep : 1u))
             ar.autofill = 1;
@@ -143,15 +176,28 @@ static uint32_t ar_peek(uint32_t n)
 {
     uint32_t row = ar.row, rp = ar.rep, sb = ar.sbar, ex = ar.extra, lp = ar.loop, qr = ar.qrow, ql = ar.qloop;
     const arr_sec_t *s;
+    uint32_t al = ar.alone, ls = ar.lsec, qs = ar.qsec;
+#define AR_PSEC() (al || (lp && !arr_song()) ? ls : arr.row[row % ARR_NROW].sec)
     while (n--) {
         uint32_t len;
         if (ql) {
             lp = ql == 1u;
             ql = 0;
         }
-        s = arr_sec(lp && !arr_song() ? ar.lsec : arr.row[row % ARR_NROW].sec);
+        s = arr_sec(AR_PSEC());
+        if (!arr_song() && !lp && !qs && !qr) {          /* (LOOP let go: the bars after this one) */
+            s = arr_sec(ls);
+            return (uint32_t)s->start + (s->len ? sb % s->len : 0u) + n + 1u;
+        }
         len = s->len ? s->len : 1u;
+        if (qs) {
+            ls = qs - 1u;
+            al = lp = 1;
+            qs = qr = ex = rp = sb = 0;
+            continue;
+        }
         if (qr) {
+            al = 0;
             row = arr_from(qr - 1u);
             if (row >= arr.nrow)
                 row = arr_from(0);
@@ -164,7 +210,12 @@ static uint32_t ar_peek(uint32_t n)
                 ;
             else if (ex)
                 ex--;
-            else if (arr_song() && ++rp >= (arr.row[row % ARR_NROW].rep ? arr.row[row % ARR_NROW].rep : 1u)) {
+            else if (al) {
+                al = rp = 0;
+                row = arr_from(row + 1u);
+                if (row >= arr.nrow)
+                    row = arr_from(0);
+            } else if (arr_song() && ++rp >= (arr.row[row % ARR_NROW].rep ? arr.row[row % ARR_NROW].rep : 1u)) {
                 rp = 0;
                 row = arr_from(row + 1u);
                 if (row >= arr.nrow)
@@ -172,7 +223,7 @@ static uint32_t ar_peek(uint32_t n)
             }
         }
     }
-    s = arr_sec(lp && !arr_song() ? ar.lsec : arr.row[row % ARR_NROW].sec);
+    s = arr_sec(AR_PSEC());
     return (uint32_t)s->start + (s->len ? sb % s->len : 0u);
 }
 /* (round 2) the bars played so far in the arrangement (REPEAT's extra passes not counted), for the timelines */
@@ -186,7 +237,7 @@ static uint32_t ar_done(void)
     return d + (uint32_t)ar.rep * arr_sec(arr.row[ar.row % ARR_NROW].sec)->len + ar.sbar;
 }
 /* the player has the tracks: SONG playing, or a LOOP */
-static int ar_active(void) { return song.playing && (arr_song() || ar.loop || ar.qloop == 1u); }
+static int ar_active(void) { return song.playing && (arr_song() || ar.loop || ar.qloop == 1u || ar.qsec); }
 /* track k moves on to its next step (len: its LEN): the step it plays. top: PLAY's first step */
 static uint32_t ar_next(uint32_t k, const track_t *t, uint32_t len, int top)
 {
@@ -199,7 +250,7 @@ static uint32_t ar_next(uint32_t k, const track_t *t, uint32_t len, int top)
                 ar.ss[i] = (uint32_t)trk[i].seq_idx % 16u;
             ar.bar = 0;
             ar.lsec = (uint8_t)(sec >= 0 ? sec : 0);
-            if (sec < 0) {                               /* (no section there: the bar alone) */
+            if (sec < 0 && !ar.qsec) {                   /* (no section there: the bar alone) */
                 ar.lsec = ARR_NSEC - 1u;
                 if (!arr.sec[ar.lsec].len) {
                     arr.sec[ar.lsec].start = (uint8_t)(t->seq_idx / 16u);
@@ -213,6 +264,8 @@ static uint32_t ar_next(uint32_t k, const track_t *t, uint32_t len, int top)
             ar.sbar = (uint8_t)((uint32_t)t->seq_idx / 16u - arr_sec(ar.lsec)->start);
             ar.mbar = (uint8_t)(t->seq_idx / 16u);
             ar.on = 1;
+        } else if (ar.on && !ar.bar && !(ar.ss[0] | ar.ss[1] | ar.ss[2] | ar.ss[3])) {
+            return ((uint32_t)ar.mbar * 16u) % len;      /* (the first of the tracks has set it up, what was asked for used up) */
         } else {
             uint32_t i;
             for (i = 0; i < NTRK; i++)
@@ -238,45 +291,96 @@ static void ar_stop(void)                                /* the transport stoppe
     ar.loop = 0;
     ar.qloop = 0;
     ar.qrow = 0;
+    ar.qsec = ar.alone = 0;
     ar.extra = 0;
     ar.end = 0;
     ar.mute = 0;
     ar.autofill = 0;
     ow_quiet = ow_qbase;
 }
+/* another song, or this one cleared: LOOP, a section by itself and what was asked for next were the old one's. The tracks go
+ * on from where they are, or with the new song's rows */
+static void ar_forget(void)
+{
+    ar.qsec = ar.qrow = ar.qloop = ar.extra = 0;
+    ar.loop = ar.alone = 0;
+}
 /* the player gives the tracks back (SEQ, LOOP off): each goes on from where it is, as before */
-static void ar_release(void) { ar.on = 0; ar.mute = 0; ow_quiet = ow_qbase; }
+static void ar_release(void)
+{
+    ar.on = 0;
+    ar.mute = 0;
+    ow_quiet = ow_qbase;
+    ar.alone = 0;
+}
 
 /* --------------------------------------------------- the live controls (main loop) --- */
+/* the section that plays (ARR_NSEC: none: stopped, or a bar in no section), and the one asked for */
+static uint32_t ar_sec_now(void)
+{
+    int32_t s;
+    if (!song.playing)
+        return ARR_NSEC;
+    if (ar.on && (arr_song() || ar.loop))
+        return ar_cur_sec();
+    s = arr_sec_of((uint32_t)TSEL->seq_idx / 16u);
+    return s < 0 ? ARR_NSEC : (uint32_t)s;
+}
+static uint32_t ar_sec_next(void)
+{
+    uint32_t q = ar.qsec, r = ar.qrow;
+    return q ? q - 1u : r && r <= arr.nrow ? arr.row[r - 1u].sec : ARR_NSEC;
+}
+/* to row r (0 up) at the next bar line; stopped: PLAY starts there. A section that plays by itself is let go */
+static void ar_to_row(uint32_t r)
+{
+    ar.qsec = 0;
+    if (ar.alone)
+        ar.qloop = 2;
+    ar.qrow = (uint8_t)(r + 1u);
+}
 static void ar_jump_row(int32_t r)
 {
     if (!arr_has())
         return;
-    r = r < 0 ? 0 : r >= (int32_t)arr.nrow ? (int32_t)arr.nrow - 1 : r;
-    ar.qrow = (uint8_t)(r + 1);
+    ar_to_row((uint32_t)(r < 0 ? 0 : r >= (int32_t)arr.nrow ? (int32_t)arr.nrow - 1 : r));
 }
-/* a section key: the next row that plays it (from the one after this, round); none: LOOP it */
+/* a section key: the next row that plays it (from the one after this, round); none, or no arrangement: the section by
+ * itself, from its start, round until another is asked for or LOOP is pressed. Pressed again before it plays: called off */
 static void ar_jump_sec(uint32_t s)
 {
     uint32_t i;
     if (!arr_sec_used(s))
         return;
+    if (s == ar_sec_next()) {
+        if (ar.qrow && ar.alone)
+            ar.qloop = 0;
+        ar.qsec = ar.qrow = 0;
+        return;
+    }
     if (arr_song())
-        for (i = 1; i <= arr.nrow; i++) {
-            uint32_t r = (ar.row + i) % arr.nrow;
+        for (i = song.playing ? 1u : 0u; i <= arr.nrow; i++) {
+            uint32_t r = ((song.playing ? ar.row : 0u) + i) % arr.nrow;
             if (arr.row[r].sec == s) {
-                ar.qrow = (uint8_t)(r + 1u);
+                ar_to_row(r);
                 return;
             }
         }
-    ar.lsec = (uint8_t)s;
-    ar.qloop = 1;
+    ar.qrow = ar.qloop = 0;
+    ar.qsec = (uint8_t)(s + 1u);
 }
 static void ar_loop_toggle(void) { ar.qloop = ar.loop || ar.qloop == 1u ? 2u : 1u; }
 /* REPEAT: this section once more; pressed again, off (Dec 16: it
  * stayed on when the song wasn't playing). Stopping clears it too (ar_stop) */
 static void ar_repeat(void) { ar.extra = ar.extra ? 0u : 1u; }
-static void ar_again(void) { if (arr_song()) ar.qrow = (uint8_t)(ar.row + 1u); }
+static void ar_again(void)                               /* the section that plays, from its start */
+{
+    if (ar.alone) {
+        ar.qrow = 0;
+        ar.qsec = (uint8_t)(ar.lsec + 1u);
+    } else if (arr_song())
+        ar_to_row(ar.row);
+}
 
 /* --------------------------------------------------- the rows change (Dec 29) --- */
 /* row r out. The song plays: the player stays on its own row; its own row gone, the next one starts at the bar line (it

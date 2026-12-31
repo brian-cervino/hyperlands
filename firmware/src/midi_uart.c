@@ -7,7 +7,7 @@
  * USB-MIDI packets (cable 0, CIN = status >> 4), so seq.c routes them by channel
  * exactly as USB (CH1-4 or SEL;
  * host tests: midi_uart_test, hostsim TRACKS trs_test);
- * Clock/Start/Continue/Stop retain timestamps and source; other realtime,
+ * Clock/Start/Continue/Stop and Song Select retain timestamps and source; other realtime,
  * system common and SysEx are ignored (no SysEx->UBOOT from DIN). */
 #include "../hal/fm1_uart.h"   /* registers; relative, so the host tests find it too */
 
@@ -44,6 +44,10 @@ static void um_byte(uint32_t b)
         um.sysex = b == 0xF0u;
         um.st = b < 0xF0u ? (uint8_t)b : 0;        /* system common/SysEx cancel running status */
         um.need = (uint8_t)um_len(b);
+        if (b == 0xF3u) {                          /* Song Select: one number (ow_link.c) */
+            um.st = 0xF3u;
+            um.need = 1u;
+        }
         um.got = 0;
         return;
     }
@@ -58,6 +62,8 @@ static void um_byte(uint32_t b)
         uint32_t d1 = um.need == 2u ? um.d0 : b, d2 = um.need == 2u ? b : 0u;
         uint32_t pkt = (um.st >> 4) | (uint32_t)um.st << 8 | d1 << 16 | d2 << 24;
         um.got = 0;
+        if (um.st == 0xF3u)
+            um.st = 0;                             /* (no running status) */
         if (midi_enqueue(pkt, 2u)) {
             um.msgs++;
         } else {

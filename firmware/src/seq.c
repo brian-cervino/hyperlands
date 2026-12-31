@@ -1053,7 +1053,8 @@ static void seq_start(void)
     uint32_t i;
     midi_grid_reset();
     if ((ow_mout & 1u) && !song.g[G_CLOCK]) {           /* (FM-1 SK: CLOCK OUT: START, the pulses from here) */
-        ow_clk_acc = 0;
+        ow_clk_acc = beat_samples() / 24u;              /* (the first pulse is the first beat's, in the next block: a pulse
+                                                         * later, whoever follows plays that much late) */
         ow_rt(0xFAu);
     }
     motion_begin();
@@ -1618,6 +1619,9 @@ static track_t *midi_track(uint32_t ch)
 
 #include "midi_control.c"
 #include "midi_clock.c"
+#if FM1SK_UI
+#include "ow_link.c"               /* songs that change together on two devices */
+#endif
 
 /* the count-in: its first beat now (accented) */
 static __attribute__((noinline)) void cin_begin(void)
@@ -1702,7 +1706,16 @@ static void events_block(uint32_t n)
         memset(&midi_clock, 0, sizeof midi_clock);
         midi_clock.mode = (uint8_t)clock_mode;
         midi_beat_samples = 0;
+#if FM1SK_UI
+        lk_slot = lk_done = lk_bad = 0;
+#endif
     }
+#if FM1SK_UI
+    if (lk_out)
+        lk_tell();
+    if (lk_done)
+        lk_loaded();
+#endif
     if (cin_left && !clock_mode)
         cin_block(n);
     if (transport_req == 1u) {
@@ -1777,8 +1790,12 @@ static void events_block(uint32_t n)
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
         mi_r++;
-        if (status >= 0xF8u) {
+        if (status >= 0xF8u || status == 0xF3u) {
             if (clock_mode == source) {
+#if FM1SK_UI
+                if (lk_heard(status, d1, ms))
+                    continue;
+#endif
                 if (status == 0xF8u)
                     midi_clock_pulse(ms);
                 else

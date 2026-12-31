@@ -1066,6 +1066,11 @@ static int song_load(uint32_t s)                       /* 0: loaded */
         ui_message("EMPTY SLOT");
         return 1;
     }
+#if FM1SK_UI
+    if ((ow_mout & 0x21u) == 0x21u && !song.g[G_CLOCK])
+        lk_out = (uint8_t)(s + 1u);                    /* (LINK: the other device loads it too, ow_link.c) */
+    lk_bad = 0;
+#endif
     n = ows2_get(s, ows2_buf());
     if (!n || ows_restore(ows2_buf(), n)) {
         ows2_done();
@@ -1152,17 +1157,24 @@ static int song_delete(uint32_t s)
     ows2_done();
     return 0;
 }
-/* the slot whose song is this record, byte for byte; OWS_N: none (project.c autosave_boot) */
+/* the slot whose song is this record, byte for byte; OWS_N: none (project.c autosave_boot). But for the track selected,
+ * CLOCK IN and a tempo followed (Dec 30: they are no change to the song, project.c proj_changed) */
 static uint32_t song_same(const uint8_t *r, uint32_t n)
 {
-    uint32_t s, i;
+    uint32_t s, i, g = 8u + PROJ_NAME_LEN;
     uint8_t *b = ows2_buf();
     ows2_init();
     for (s = 0; s < OWS_N; s++) {
         uint32_t l = 0;
         for (i = 0; i < ows2.s[s].n; i++)
             l += ows2.s[s].len[i];
-        if (ows2_has(s) && l == n && ows2_get(s, b) == n && !memcmp(b, r, n))
+        if (!ows2_has(s) || l != n || ows2_get(s, b) != n)
+            continue;
+        b[7] = r[7];
+        memcpy(b + g + 2u * G_CLOCK, r + g + 2u * G_CLOCK, 2);
+        if (r[g + 2u * G_CLOCK])
+            memcpy(b + g + 2u * G_BPM, r + g + 2u * G_BPM, 2);
+        if (!memcmp(b, r, n))
             break;
     }
     ows2_done();

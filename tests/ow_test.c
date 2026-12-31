@@ -892,6 +892,26 @@ int main(void)
         press(B_HOME);
         bad += check("drums, PLAY: every key its drum, nothing written; WRITE: the keys are the steps (Dec 28)", ok);
     }
+    {   /* (Dec 28) a chord's names on SEQ's top line, shorter where the section's name leaves too little room */
+        uint32_t k0 = song.sel, q;
+        for (q = 0; q < NTRK && drum_track(TSEL); q++) song.sel = (uint8_t)q;     /* (a synth track) */
+        step_t keep = TSEL->step[0], *s = &TSEL->step[0];
+        int32_t sel0 = ow.sel;
+        char a[32], b[32], c[32];
+        ow.sel = 0;
+        step_clear(s);
+        s->time = ST_NOTE; s->n = 4;
+        s->note[0] = 61; s->note[1] = 66; s->note[2] = 70; s->note[3] = 75;
+        s->flags |= SF_ACCENT;
+        ok = !drum_track(TSEL);
+        ow_info(a, sizeof a, 0); ow_info(b, sizeof b, 1); ow_info(c, sizeof c, 2);
+        ok &= str_eq(a, "C#4 F#4 A#4 D#5  ACC") && str_eq(b, "C#4 F# A# D#  ACC") && str_eq(c, "ACC");
+        if (!ok) printf("    [%s] [%s] [%s] drum %d\n", a, b, c, drum_track(TSEL));
+        *s = keep;
+        ow.sel = (int16_t)sel0;
+        song.sel = (uint8_t)k0;
+        bad += check("a chord's names on SEQ: whole, without octaves, or its flags alone (Dec 28)", ok);
+    }
     {   /* (Dec 21) SEQ on a synth track while playing: the keys light the notes as they play, as HOME;
          * stopped: the cursor step's notes */
         uint32_t s, ka = 99, kb = 99, lit, sawb = 0, sawa = 0;
@@ -1118,6 +1138,91 @@ int main(void)
             if (!(o1 && o2 && o3 && o4 && o5 && o6)) printf("  (rows %d wait %d plays %d all %d end %d old %d; nrow %u row %u on %u)\n", o1, o2, o3, o4, o5, o6, arr.nrow, ar.row, ar.on);
             bad += check("ARRANGE: every row can go; a section taken away takes its rows along (Dec 29)", o1 && o2 && o3 && o4 && o5 && o6);
         }
+    {   /* (Dec 31) a section's key: that section plays, from its start, whether or not a row has it; asked for before PLAY:
+         * PLAY starts there; asked for twice: called off; LOOP lets go of it */
+        uint32_t k2, b[8];
+        char nw[24], nx[24];
+        ui_power_on();
+        for (k2 = 0; k2 < NTRK; k2++) trk[k2].p[P_SLEN] = 96;   /* (6 bars) */
+        song.g[G_BPM] = 120;                              /* (a bar: 2 s) */
+        arr_defaults();
+        arr.sec[0] = (arr_sec_t){0, 2, 1, 0};              /* A: bars 1 2, VERSE */
+        arr.sec[1] = (arr_sec_t){2, 2, 3, 0};              /* B: bars 3 4, CHORUS */
+        arr.sec[2] = (arr_sec_t){4, 1, 4, 0};              /* C: bar 5, BRIDGE */
+        press(B_PLAY); aframes(1000);                      /* no arrangement: SEQ plays round */
+        ar_jump_sec(1);
+        ok = ow_song_status(nw, nx) && !strcmp(nw, "VERSE") && !strcmp(nx, "NEXT: CHORUS");
+        aframes(2000); b[0] = trk[0].seq_idx / 16u;
+        aframes(2000); b[1] = trk[0].seq_idx / 16u;
+        aframes(2000); b[2] = trk[0].seq_idx / 16u;
+        ok &= b[0] == 2u && b[1] == 3u && b[2] == 2u && ar.loop;
+        if (!ok) printf("  (no rows: bars %u %u %u, %s %s)\n", b[0], b[1], b[2], nw, nx);
+        ar_jump_sec(2); aframes(2000); b[3] = trk[0].seq_idx / 16u;   /* another one: at the next bar */
+        ar_jump_sec(0); ar_jump_sec(0); aframes(2000); b[4] = trk[0].seq_idx / 16u;   /* (called off) */
+        ar_loop_toggle(); aframes(2000); b[5] = trk[0].seq_idx / 16u;   /* let go: on from there */
+        ok &= b[3] == 4u && b[4] == 4u && b[5] == 5u && !ar.on && !ar.alone;
+        ar_jump_sec(1); aframes(2000); ar_loop_toggle(); aframes(4000); b[6] = trk[0].seq_idx / 16u;   /* (in the middle too) */
+        aframes(2000); ar_loop_toggle(); aframes(2000); ar_loop_toggle(); aframes(2000); b[7] = trk[0].seq_idx / 16u;   /* LOOP by hand, bar 6 */
+        ok &= b[6] == 4u && b[7] == 0u;
+        if (!ok) printf("  (let go: bars %u %u)\n", b[6], b[7]);
+        if (!ok) printf("  (then: bars %u %u %u, on %u alone %u)\n", b[3], b[4], b[5], ar.on, ar.alone);
+        press(B_PLAY); aframes(100);
+        arr.row[0] = (arr_row_t){0, 1, 0, 0}; arr.row[1] = (arr_row_t){1, 1, 8u, 0};   /* A, B; C in no row */
+        arr.nrow = 2; arr.end = ARR_TOP;
+        ar_jump_sec(1);                                    /* stopped: PLAY starts there */
+        k2 = ow_song_status(nw, nx) && !strcmp(nw, "CHORUS") && !strcmp(nx, "PLAY: FROM HERE");
+        press(B_PLAY); aframes(1000); b[0] = trk[0].seq_idx / 16u;
+        ok &= k2 && b[0] == 2u && (ow_quiet & 8u);
+        for (k2 = 1; k2 < NTRK; k2++) ok &= trk[k2].seq_idx / 16u == 2u;
+        ar_jump_sec(2); aframes(2000); b[1] = trk[0].seq_idx / 16u;    /* no row has it: by itself, the row's mute gone */
+        ok &= b[1] == 4u && !(ow_quiet & 8u);
+        aframes(4000); b[2] = trk[0].seq_idx / 16u;
+        ar_jump_sec(0); aframes(2000); b[3] = trk[0].seq_idx / 16u;    /* a row has it: the arrangement goes on from it */
+        aframes(4000); b[4] = trk[0].seq_idx / 16u;
+        ok &= b[2] == 4u && b[3] == 0u && b[4] == 2u && !ar.loop && !ar.alone;
+        if (!ok) printf("  (rows: bars %u %u %u %u %u, loop %u alone %u)\n", b[0], b[1], b[2], b[3], b[4], ar.loop, ar.alone);
+        press(B_PLAY); aframes(100);
+        ar_jump_sec(2); ow_play_reset(); ok &= !ar.qsec;   /* (another song: what was asked for is forgotten) */
+        arr_defaults();
+        bad += check("a section's key plays that section from its start, with rows or without, playing or before PLAY (Dec 31)", ok);
+    }
+    {   /* (Dec 31) LOOP belongs to the song it was pressed in: a beat or a song loaded, NEW SEQ or CLEAR SONG while a section
+         * goes round: LOOP is off, and the song made longer plays all its bars */
+        uint32_t w, k2, seen, looped, rows;
+        ok = 1;
+        for (w = 0; w < 6u; w++) {
+            ui_power_on();
+            song.g[G_BPM] = 120;
+            arr_defaults();
+            for (k2 = 0; k2 < NTRK; k2++) trk[k2].p[P_SLEN] = 64;
+            if (w == 5u) {                                 /* (a song with rows: B, A) */
+                arr.sec[0] = (arr_sec_t){0, 1, 1, 0}; arr.sec[1] = (arr_sec_t){2, 1, 3, 0};
+                arr.row[0] = (arr_row_t){1, 1, 0, 0}; arr.row[1] = (arr_row_t){0, 1, 0, 0}; arr.nrow = 2; arr.end = ARR_TOP;
+            }
+            if (w >= 4u) { song_save_as(OWS_N - 2u, "NEXT"); arr_defaults(); }
+            arr.sec[0] = (arr_sec_t){0, 2, 1, 0};
+            arr.sec[2] = (arr_sec_t){3, 1, 4, 0};
+            press(B_PLAY); aframes(1000);
+            if (w == 1u) ar_loop_toggle(); else ar_jump_sec(2);   /* (LOOP by hand; the others: a section by itself) */
+            aframes(4000);
+            looped = ar.loop;
+            if (w < 2u) ow_load_rhythm(ow_rhy_of(2u));
+            else if (w == 2u) ow_new_seq();
+            else if (w == 3u) { ow.song_clr_ms = 0; ow_song_clear_tap(); ow_song_clear_tap(); }
+            else song_load(OWS_N - 2u);
+            if (!song.playing) press(B_PLAY);
+            for (k2 = 0; k2 < NTRK; k2++) trk[k2].p[P_SLEN] = 64;   /* (longer: 4 bars) */
+            song.g[G_BPM] = 120;
+            aframes(2100);
+            for (k2 = seen = 0; k2 < 8u; k2++) { aframes(1000); seen |= 1u << (trk[0].seq_idx / 16u); }
+            rows = w == 5u ? 5u : 15u;                     /* (its sections' bars, 1 and 3; else all four) */
+            if (!looped || ar.loop || ar.alone || ar.qsec || seen != rows)
+                ok = 0, printf("  (load %u: looped %u, loop %u alone %u, bars %x not %x)\n", w, looped, ar.loop, ar.alone, seen, rows);
+            press(B_PLAY); aframes(100);
+        }
+        arr_defaults();
+        bad += check("LOOP ends with its song: a beat, NEW SEQ, CLEAR SONG, a song loaded while a section goes round (Dec 31)", ok);
+    }
         if (getenv("OW_SHOTS")) {                          /* the song view's pages and a song playing */
             const char *d = getenv("OW_SHOTS");
             arr.sec[2] = (arr_sec_t){1, 1, 1, 0};          /* C: bar 2, VERSE */
@@ -2995,7 +3100,7 @@ int main(void)
         okp &= ow_lfo_dest(t2) == MD_PITCH && !t2->p[P_M2SRC] && !t2->p[P_M2DST] && !t2->p[P_M2AMT] && t2->p[P_LD_PIT] > 0;   /* (VOLUME on the way has no minus) */
         bad += check("LFO: DEST past PITCH FILTER VOLUME: PAN .. the sound's own knobs, its depth along with it (Dec 27)", okp);
 
-        press(B_LFO); press(B_LFO); okp = op.pg == OP_NOTES;
+        press(B_LFO); press(B_LFO); okp = op.pg == OP_NOTES && ow_pg_btn() == B_LFO;
         (void)ow_pg_kval(0, &lb, v); okp &= str_eq(v, "VELOCITY") && !t2->p[P_M1SRC];   /* unused: nothing written yet */
         (void)ow_pg_kval(1, &lb, v); okp &= str_eq(v, "FILTER");
         for (i = 0; i < 100u && t2->p[P_M1AMT] < 38; i++) turn(EN_K3, 1);

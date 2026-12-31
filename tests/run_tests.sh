@@ -648,4 +648,8 @@ run "drums: each drum of a step its own accent, roll, chance and velocity: set, 
 $CC -O2 -w $HALI -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/drive_test" tests/drive_test.c -lm
 run "DRIVE: SOFT HARD FOLD FUZZ CRUSH keep the track's level and its highs, at every amount and MIX" "$OUT/drive_test"
 
+# (Dec 30)
+$CC -O1 -w $HALI -Ibuild/gen -o "$OUT/sound_keep_test" tests/sound_keep_test.c -lm
+run "Every sound, saved with a song and loaded: each of its values as it was" "$OUT/sound_keep_test"
+
 [ $fail -eq 0 ] && echo "ALL HOST TESTS PASSED" || { echo "HOST TESTS FAILED"; exit 1; }

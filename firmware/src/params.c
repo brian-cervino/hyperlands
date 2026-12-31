@@ -322,6 +322,17 @@ static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
     if ((e == 13u || e == ENGI_GV) && (id == DP_ADEC || id == DP_ASUS || id == DP_SLOPE || id == DP_FATK ||
                                       id == DP_FDEC || id == DP_FSUS))
         return &DP_DESC;
+    /* (Dec 30) PROPHET's mod wheel at 64: all of the LFO is the wheel's (ow_ui.c ow_lfo_open). It came back as 63, so a song
+     * just loaded looked changed */
+    static const param_desc_t WHL_DESC = PD("WHL", F_BIPCT, -64, 64, 0);
+    if (e == ENGI_P600 && id == P_M4AMT)
+        return &WHL_DESC;
+#if FM1SK_JP
+    /* (Dec 30) SUPERSAW's TUNE 2, FINE, KEY FOLLOW, OSC SHIFT, BASS and TREBLE go below 0: they came back as 0 with a song or a user's
+     * sound (tests/sound_keep_test.c). What is stored was right all along */
+    if (e == ENGI_JP && (id == JP_SEMI || id == JP_FINE || id == JP_KEY || id == JP_SHIFT || id == JP_BASS || id == JP_TREB))
+        return &DP_DESC;
+#endif
 #endif
     return id >= P_E0 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
 }

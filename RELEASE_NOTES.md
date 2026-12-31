@@ -1,3 +1,10 @@
+# Hyperlands 1.1.6
+
+- See everything in black and white. Turn on B & W in GLO > SCREEN and every page and world is drawn in white on black. It's off to start with, and the FM-1 remembers your choice. Muted tracks in ARRANGE get a white box instead of a red one.
+- Super Saw sounds stay the way you saved them. When you loaded a song or one of your own sounds, 27 of the 32 Super Saw sounds lost some of their tuning, bass or treble settings. WALL OF SYNTH and FUTURE ANTHEM, for example, lost their lower octave. Your saved songs should sound right again as soon as you load them. If one still sounds thin, it was probably loaded and saved again on an older version: choose its sound again in PRESETS, then save.
+- Screen and key light settings are easier to find. GLO now has a SCREEN page (black and white, animation, sleep and wake) and a LEDS page (how the keys light, and the scale shown on them).
+- Your saved songs and sounds work as before. The install page backs them up first.
+
 # Hyperlands 1.1.5
 
 - Should fix random crashes with a red screen. Hyperlands now sets the chip's supply voltage to the level M-VAVE's own firmware uses. Before, it ran on the lower level the FM-1 starts with, which seems to be too low for some units when both processor cores are busy. We can't promise it cures every crash, so please update and tell us if you still see one. If you turned 2ND CORE off because of crashes, you can turn it back on in GLO > SYSTEM.

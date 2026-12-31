@@ -117,6 +117,9 @@ headphones.
 - **Crash details** (`crash_log` in `firmware/src/main.c`, `ow_crash_line` in `firmware/src/ow_ui.c`): the red screen's
   numbers, the build and the voltages, kept for GLO > INFO until power-off. A release build keeps its `.elf`
   (`tools/build.py --release`), which turns the PC and RETS numbers into a place in the code.
+- **Black and white** (`firmware/src/ow_bw.h`): one flag turns every screen white on black. It works on the pixels just
+  before they go to the panel (`cv_blit` in `gfx.c`, `lcd_fill` in `lcd.c`, `hw_present` in `ow_ui.c`), so pages need no
+  second set of colours. Check anything only a colour tells apart: we gave muted tracks their own look.
 - **Between firmwares** (`firmware/src/owner.c`): each firmware marks what it stores. Hyperlands never opens another
   firmware's songs with the wrong sounds, and asks before it clears them.
 - **128 user presets** (`OW_UP`, `firmware/src/upreset.c`): kept in flash, with only a list of them in RAM.

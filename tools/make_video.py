@@ -20,6 +20,7 @@ TX = (236, 236, 243)
 MUT = (154, 158, 182)
 VI, BL, GR, OR = (160, 100, 255), (60, 168, 255), (46, 230, 127), (255, 150, 46)
 URL = "brian-cervino.github.io/hyperlands"
+OPEN = (0.10, 0.40, 5.5)                                 # the first picture shows the screen as it is at 5.5 s, gone by 0.4 s
 
 _fonts = {}
 
@@ -88,8 +89,8 @@ def cues(ev):
     P, B = ev["play_at"], ev["bar_len"]
     b = lambda n: P + n * B
     return [
-        (b(0) + 0.2, b(4), [(b(0) + 0.2, "FM-1 firmware", 104, TX), (b(1), "built for", 104, TX),
-                            (b(1) + B / 2, "industrial, EBM,", 104, TX), (b(2) + B / 2, "and synthpop.", 104, OR)]),
+        (0.0, b(4), [(-1.0, "FM-1 firmware", 104, TX), (-1.0, "built for", 104, TX),     # (there from the first picture,
+                     (-1.0, "industrial, EBM,", 104, TX), (-1.0, "and synthpop.", 104, OR)]),   # which is the thumbnail)
         (b(4), b(6), [(b(4), "Program", 112, TX), (b(4) + B / 2, "the drums.", 112, GR)]),
         (b(6), b(8), [(b(6), "Or start from", 84, MUT), (b(6) + B / 4, "a genre-inspired", 84, MUT),
                       (b(6) + B / 4, "pattern.", 84, MUT)]),
@@ -187,7 +188,7 @@ def layout(t, ev):
     split = (1060, 150, 780, 1.0)
     gone = (1060, 150, 780, 0.0)
     big = (480, 80, 920, 1.0)
-    keys = [(0.0, gone), (0.25, split), (P + 10 * B - 0.01, split), (P + 10 * B, gone), (P + 11 * B - 0.01, gone),
+    keys = [(0.0, split), (P + 10 * B - 0.01, split), (P + 10 * B, gone), (P + 11 * B - 0.01, gone),
             (P + 11 * B, big), (P + 12 * B - 0.3, big), (P + 12 * B, split), (ev["stop"] - 0.4, split), (ev["stop"], gone),
             (1e9, gone)]
     for (ta, a), (tb, b) in zip(keys, keys[1:]):
@@ -250,9 +251,14 @@ def frame_at(i, ev, env, raw, cs):
         fi = int(ev["song_view"] * FPS) + 1
     scr = Image.fromarray(np.array(raw[min(fi, len(raw) - 1)]))
     end0 = ev["stop"]
-    reveal = ease((t - 0.3) / 2.6)
+    reveal = 1.0                                         # (the lines are whole from the first picture)
     drop = P + 10 * B
     slam = max(0.0, 1 - (t - drop) / 0.6) if t >= drop else 0.0
+    if t < OPEN[1]:                                      # the opening: the screen with the riff on it, then the empty page
+        k = ease((t - OPEN[0]) / (OPEN[1] - OPEN[0]))
+        j = int(OPEN[2] * FPS)
+        scr = Image.blend(Image.fromarray(np.array(raw[j])), scr, k)
+        e = env[j] + (e - env[j]) * k
     draw_ridges(img, glow, t, e, reveal, spike=slam * 0.8)
     lay, _ = layout(t, ev)
     paste_screen(img, glow, scr, lay, e[0])
@@ -273,7 +279,7 @@ def frame_at(i, ev, env, raw, cs):
     g = glow.filter(ImageFilter.GaussianBlur(10)).resize((W, H), Image.BILINEAR)
     out = np.minimum(np.asarray(img, np.uint16) + (np.asarray(g, np.uint16) * 3) // 2, 255).astype(np.uint8)
     last = len(raw) / FPS
-    fade = min(1.0, (last - t) / 0.8, t / 0.5)          # in from black, out to black
+    fade = min(1.0, (last - t) / 0.8)                   # out to black (never in from black: a preview would be a black box)
     if fade < 1:
         out = (out.astype(np.float32) * max(0.0, fade)).astype(np.uint8)
     return out
